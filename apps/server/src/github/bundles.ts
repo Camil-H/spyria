@@ -189,15 +189,22 @@ export const branchBundle = ({ url, token, branch, baseBranch, runtimeHeads }: B
     return { head, bundle: bundled.output }
   })
 
-const defaultBranchOf = async (inRepository: InRepository, url: string) => {
+const defaultBranchOf = async (
+  inRepository: InRepository,
+  url: string,
+  repository: string,
+): Promise<{ branch: string } | { failure: string }> => {
   const listed = await inRepository('ls-remote', '--symref', url, 'HEAD')
-  return listed.isDone ? (defaultBranchLine.exec(listed.stdout)?.[1] ?? null) : null
+  if (!listed.isDone) return { failure: `GitHub refused the fetch: ${lastLinesOf(listed.output)}` }
+  const branch = defaultBranchLine.exec(listed.stdout)?.[1]
+  return branch ? { branch } : { failure: `${repository} has no default branch on GitHub` }
 }
 
 export const repositoryArchive = ({ url, token, repository, branch, path }: RepositoryArchiveRequest) =>
   inTemporaryRepository(url, token, async (inRepository, _directory, gitChildInRepository) => {
-    const readBranch = branch ?? (await defaultBranchOf(inRepository, url))
-    if (!readBranch) return { failure: `${repository} has no default branch on GitHub` }
+    const defaultBranch = branch ? { branch } : await defaultBranchOf(inRepository, url, repository)
+    if ('failure' in defaultBranch) return defaultBranch
+    const readBranch = defaultBranch.branch
     const fetched = await inRepository(
       'fetch',
       '--quiet',
@@ -214,7 +221,7 @@ export const repositoryArchive = ({ url, token, repository, branch, path }: Repo
       }
     const head = (await inRepository('rev-parse', '--verify', readRef)).stdout.trim()
     const archived = await cappedOutputOf(
-      gitChildInRepository('archive', '--format=tar.gz', readRef, ...(path ? ['--', path] : [])),
+      gitChildInRepository('--literal-pathspecs', 'archive', '--format=tar.gz', readRef, ...(path ? ['--', path] : [])),
     )
     const what = path ? `The files of ${path} in ${repository}` : `The files of ${repository}`
     if ('isTooLarge' in archived) return { failure: `${tooLargeOf(what)}: copy one folder of it with path` }

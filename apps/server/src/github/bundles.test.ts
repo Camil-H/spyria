@@ -134,6 +134,7 @@ test('a repository archive holds the files at the tip of the default branch or t
   expect(filesOf(await read(null, 'packages/ui'))).toEqual(['packages/', 'packages/ui/', 'packages/ui/button.ts'])
   expect(await read('gone', null)).toEqual({ failure: 'acme/lib has no branch gone on GitHub' })
   expect(await read(null, 'docs')).toEqual({ failure: 'acme/lib has no docs at main' })
+  expect(await read(null, 'pack*')).toEqual({ failure: 'acme/lib has no pack* at main' })
 
   writeFileSync(join(upstream, 'large.bin'), crypto.getRandomValues(new Uint8Array(12_100_000)))
   git('-C', 'read-upstream', 'add', '.')
