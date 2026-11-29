@@ -47,6 +47,7 @@ import {
   mediaOf,
   mergeOf,
   pushedOf,
+  repositoryCopyOf,
   statusOf,
   treeOf,
 } from './workspace.ts'
@@ -156,7 +157,7 @@ const workspaceRoute = /^\/api\/workspace\/(tree|file|media|changes|commits|stat
 const branchReads = { changes: changesOf, commits: commitLogOf, status: statusOf }
 const workspaceActions = { bundle: bundleOf, commit: commitOf, fetch: fetchOf, merge: mergeOf, pushed: pushedOf }
 const actionsRunningHooks = ['commit', 'merge']
-const workspaceActionRoute = /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|screenshot|checks)$/
+const workspaceActionRoute = /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks)$/
 const setupToolCallId = 'spyria-setup'
 const setupCallOf = (command: string) => ({ toolCallId: setupToolCallId, title: command, kind: 'execute' })
 const setupStartOf = (command: string) => ({
@@ -328,6 +329,7 @@ export const startAgent = ({
   packageCacheDirectory = '/var/cache/spyria',
   snapshotDirectory = '/var/lib/spyria/snapshot',
   attachmentsDirectory = '/workspace/attachments',
+  repositoriesDirectory = '/workspace/repositories',
   rememberedPromptCount = 50,
 }: {
   apiKey: string
@@ -343,6 +345,7 @@ export const startAgent = ({
   packageCacheDirectory?: string
   snapshotDirectory?: string
   attachmentsDirectory?: string
+  repositoriesDirectory?: string
   rememberedPromptCount?: number
 }) => {
   const packageCacheEnvironment = packageCacheEnvironmentOf(packageCacheDirectory)
@@ -354,6 +357,8 @@ export const startAgent = ({
   const checksRunner = createChecksRunner({ cwd: workspaceDirectory, environment: () => toolEnvironmentWith({}) })
   const actions = {
     ...workspaceActions,
+    repository: (_directory: string, body: object, env: Record<string, string>) =>
+      repositoryCopyOf(repositoriesDirectory, body, env),
     screenshot: createScreenshotTaker(browserDirectory),
     checks: async (_directory: string, body: unknown) => checksRunner.start(body),
   }

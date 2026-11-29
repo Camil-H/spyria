@@ -1,5 +1,15 @@
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAgentTestbed } from './testing.ts'
@@ -577,4 +587,58 @@ test('a FIFO in the workspace is not read, so a file read or a media read never 
   ])
   expect(reads).toEqual([404, 404, 404, 404, 404])
   expect((await read('/api/workspace/file?path=src/app.ts')).status).toBe(200)
+})
+
+const archiveOf = (files: Record<string, string>) => {
+  const folder = mkdtempSync(join(directory, 'archive-'))
+  write(folder, files)
+  return Buffer.from(Bun.spawnSync(['tar', '-cz', '-C', folder, '.']).stdout).toString('base64')
+}
+
+test('a repository copy unpacks into repositories/<owner>/<repo>, replaces the whole copy or only the path asked for, and refuses names or paths that leave it', async () => {
+  const repositories = join(directory, 'repositories')
+  const { call } = started({ repositoriesDirectory: repositories })
+  const copy = join(repositories, 'acme/lib')
+  const copyRequest = (archive: string, path?: string) =>
+    call('POST', '/api/workspace/repository', { repository: 'acme/lib', archive, ...(path && { path }) })
+
+  expect(
+    await copyRequest(archiveOf({ 'README.md': 'v1\n', 'packages/ui/button.ts': 'v1\n', 'old.md': 'v1\n' })),
+  ).toEqual({
+    status: 200,
+    body: { directory: copy },
+  })
+  expect(await Bun.file(join(copy, 'packages/ui/button.ts')).text()).toBe('v1\n')
+  expect(await copyRequest(archiveOf({ 'packages/ui/button.ts': 'v2\n' }), 'packages/ui')).toEqual({
+    status: 200,
+    body: { directory: join(copy, 'packages/ui') },
+  })
+  expect(await Bun.file(join(copy, 'packages/ui/button.ts')).text()).toBe('v2\n')
+  expect(await Bun.file(join(copy, 'README.md')).text()).toBe('v1\n')
+  expect(await copyRequest(archiveOf({ 'README.md': 'v3\n' }))).toMatchObject({ status: 200 })
+  expect(existsSync(join(copy, 'old.md'))).toBe(false)
+  expect(existsSync(join(copy, 'packages'))).toBe(false)
+  expect(await Bun.file(join(copy, 'README.md')).text()).toBe('v3\n')
+
+  expect(await copyRequest(Buffer.from('not an archive').toString('base64'))).toEqual({
+    status: 422,
+    body: { error: 'The files of acme/lib could not be unpacked' },
+  })
+  expect(await Bun.file(join(copy, 'README.md')).text()).toBe('v3\n')
+  expect(await copyRequest(archiveOf({ 'README.md': 'v4\n' }), 'docs')).toEqual({
+    status: 422,
+    body: { error: 'The files of acme/lib hold no docs' },
+  })
+  for (const request of [
+    { repository: '../etc', archive: '' },
+    { repository: 'acme/..', archive: '' },
+    { repository: 'acme/lib/extra', archive: '' },
+    { repository: 'acme/lib', path: '../../outside', archive: '' },
+    { repository: 'acme/lib' },
+  ])
+    expect(await call('POST', '/api/workspace/repository', request)).toEqual({
+      status: 422,
+      body: { error: 'The repository copy request is not valid' },
+    })
+  expect(readdirSync(join(repositories, '.incoming'))).toEqual([])
 })
