@@ -225,7 +225,7 @@ A change applies to the agent's next step and to each browser when it next start
 **Spyria** comes first. Its tools are given to every role (boxes ticked and locked):
 
 - Read: `open_page`, `browser_snapshot`, `browser_wait`, `browser_navigate`, `browser_screenshot`, `take_screenshot`, `web_search`, `list_public_chats`, `search_public_chats`, `read_public_chat`, `await_task`.
-- Write: `browser_click`, `browser_type`, `browser_fill`, `browser_press`, `browser_run_javascript`, `delegate`, `check_task`, `finish_work`, `report_review`.
+- Write: `browser_click`, `browser_type`, `browser_fill`, `browser_press`, `browser_run_javascript`, `post_message`, `delegate`, `check_task`, `finish_work`, `report_review`.
 - Settings live with their feature, linked from the rows: **Browser** for `open_page` and the `browser_` tools, **Quality gates** for `finish_work` and `report_review`.
 
 **GitHub** comes next:

@@ -316,6 +316,7 @@ test('/mcp runs on the prompter’s key with Spyria’s attribution, lists only 
     'list_public_chats',
     'search_public_chats',
     'read_public_chat',
+    'post_message',
   ])
   const spyriaInitialized = await mcpCall(
     host,

@@ -107,6 +107,10 @@ The agent finds what the workspace already discussed with three tools of Spyria'
 
 They read only the public, unarchived chats of the chat's workspace, which every member can read anyway: never a private chat, not even one the prompter is in, because the answer shows to everyone in the chat. Deleted messages and agent steps are left out. They use no member's connections, never wait for approval, and once the prompter has left the workspace they are refused. Each call is recorded as a read-only call of Spyria's server.
 
+## Posting in channels
+
+The agent posts in a channel, or replies in one of its threads, with `post_message`, another tool of Spyria's tool server that Pi, Claude Code and Codex all have. The message shows as **Agent from** the member who prompted, with the agent's robot, and posts only where that member can post: a public channel, or a private channel they post in, never one they only read, an archived channel or an AI chat. It does not add the member to the channel, nobody can edit or delete it, and it counts toward that member's limit of messages per minute. Its answer gives the new message's id but not the channel's name, since it shows to everyone in the chat. Once the prompter has left the workspace it is refused. Each call is recorded as a write call of Spyria's server.
+
 ## Delegation and subagents
 
 On a Spyria runtime the agent has three tools for parallel work: `delegate` hands a self-contained task to a subagent that shares the runtime's files, `await_task` waits for a task still running, and `check_task` reads the steps a running task has taken so far, or cancels it. A delegated task answers within 45 seconds when it can; otherwise the agent gets a task id and collects the answer later with `await_task`. A cancelled task reads as stopped in the chat, like one stopped with the turn; `check_task` on a task that has finished returns its answer.
