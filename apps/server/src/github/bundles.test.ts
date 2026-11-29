@@ -144,3 +144,33 @@ test('a repository archive holds the files at the tip of the default branch or t
   })
   expect(filesOf(await read(null, 'packages'))).toEqual(['packages/', 'packages/ui/', 'packages/ui/button.ts'])
 }, 30_000)
+
+test('a repository archive holds the files as committed, whatever the repository marks export-ignore or export-subst', async () => {
+  git('init', '-q', 'attributes-upstream')
+  const upstream = join(directory, 'attributes-upstream')
+  mkdirSync(join(upstream, 'tests'), { recursive: true })
+  writeFileSync(join(upstream, '.gitattributes'), 'tests export-ignore\nversion.txt export-subst\n')
+  writeFileSync(join(upstream, 'tests/app.test.ts'), 'test\n')
+  writeFileSync(join(upstream, 'version.txt'), '$Format:%H$\n')
+  git('-C', 'attributes-upstream', 'add', '.')
+  git('-C', 'attributes-upstream', 'commit', '-q', '-m', 'Attributes')
+  const read = async (path: string | null) => {
+    const archived = await repositoryArchive({
+      url: `file://${upstream}`,
+      token: 'unused',
+      repository: 'acme/attributes',
+      branch: null,
+      path,
+    })
+    const folder = mkdtempSync(join(directory, 'attributes-copy-'))
+    Bun.spawnSync(['tar', '-xz', '-C', folder], {
+      stdin: Buffer.from((archived as { archive: string }).archive, 'base64'),
+    })
+    return folder
+  }
+
+  const whole = await read(null)
+  expect(await Bun.file(join(whole, 'tests/app.test.ts')).text()).toBe('test\n')
+  expect(await Bun.file(join(whole, 'version.txt')).text()).toBe('$Format:%H$\n')
+  expect(await Bun.file(join(await read('tests'), 'tests/app.test.ts')).text()).toBe('test\n')
+}, 30_000)

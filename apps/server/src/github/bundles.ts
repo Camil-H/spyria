@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BundleOf } from '@spyria/conversation/server'
@@ -19,6 +19,7 @@ const maximumBundleBytes = 12_000_000
 const missingRemoteRef = /couldn't find remote ref/
 const defaultBranchLine = /^ref: refs\/heads\/(\S+)\tHEAD$/m
 const readRef = 'refs/spyria/read'
+const filesAsCommitted = '* -export-ignore -export-subst\n'
 const lastLinesOf = (output: string) => output.trimEnd().split('\n').slice(-shownOutputLines).join('\n')
 const prerequisitesOf = (bundle: Buffer) =>
   bundle
@@ -201,7 +202,10 @@ const defaultBranchOf = async (
 }
 
 export const repositoryArchive = ({ url, token, repository, branch, path }: RepositoryArchiveRequest) =>
-  inTemporaryRepository(url, token, async (inRepository, _directory, gitChildInRepository) => {
+  inTemporaryRepository(url, token, async (inRepository, directory, gitChildInRepository) => {
+    const attributes = join(directory, 'repository.git', 'info')
+    await mkdir(attributes, { recursive: true })
+    await writeFile(join(attributes, 'attributes'), filesAsCommitted)
     const defaultBranch = branch ? { branch } : await defaultBranchOf(inRepository, url, repository)
     if ('failure' in defaultBranch) return defaultBranch
     const readBranch = defaultBranch.branch
