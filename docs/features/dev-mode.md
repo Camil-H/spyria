@@ -15,7 +15,7 @@ The App's credentials (client secret, private key, webhook secret) are shown onl
 
 ## Repositories
 
-The repositories a workspace can use are exactly those granted to its GitHub App's installations on GitHub. **Workspace settings** > **GitHub** lists them; to add one, change the installation on GitHub. The one-click setup creates the App with these permissions and events:
+The repositories a workspace can use are exactly those granted to its GitHub App's installations on GitHub. **Workspace settings** > **GitHub** lists them; to add one, change the installation on GitHub. Each repository there has a checkbox per workspace role, all ticked by default: a member whose role is unticked does not see the repository in **New chat**, and cannot start a dev chat on it or fork one of its dev chats into a new chat. Dev chats already on the repository keep working. The one-click setup creates the App with these permissions and events:
 
 | Permission | Access | Why |
 |---|---|---|
@@ -31,7 +31,7 @@ Events: `pull_request`, `pull_request_review`, `pull_request_review_comment`, `p
 
 ## Creating a dev chat
 
-In **New chat**, answer No to "Is it public", **AI chat**, and Yes to "Does it need GitHub access?", then pick a **Repository** (from the granted ones; the only one is already chosen) and a **Base branch** (the default branch is preselected). Without a GitHub App the dialog says "Connect GitHub in Workspace settings" instead of the pickers.
+In **New chat**, answer No to "Is it public", **AI chat**, and Yes to "Does it need GitHub access?", then pick a **Repository** (from the granted ones your role may use; the only one is already chosen) and a **Base branch** (the default branch is preselected). Without a GitHub App the dialog says "Connect GitHub in Workspace settings" instead of the pickers.
 
 The chat gets its own working branch, `spyria/<chat name slug>-<6 characters of the chat id>`, created from the base branch. The composer's folder chip shows the repository and the branch chip the working branch.
 
