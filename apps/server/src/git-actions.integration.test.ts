@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatId } from '@spyria/kernel'
@@ -263,5 +263,78 @@ test('the agent fetches a branch into origin/<branch> from a thin bundle of that
   ]).toEqual([
     { tool: 'fetch_branch', read_only: true, status: 'succeeded' },
     { tool: 'fetch_branch', read_only: true, status: 'refused' },
+  ])
+})
+
+test('the agent copies the files of another granted repository into the runtime and refreshes them, with a read-only token for that repository alone that never reaches the runtime; a repository the App was not granted is refused', async () => {
+  const { relay } = await stack.agentHost('Repository read host', { routesModelCalls: true })
+  const { id } = await newDevChat(baseBranchOf('repository-read'))
+  const { workspace } = await runtimeWorkspaceOf(id)
+  const docsCopy = `${workspace}-repositories/acme/docs`
+  const branch = `e2e-base-read-${crypto.randomUUID().slice(0, 8)}`
+  const firstHead = fakeGitHub.commitToBranch('acme/docs', {
+    branch,
+    files: { 'guides/start.md': 'first\n' },
+    message: 'Write the start guide',
+  })
+  const requestsBefore = relay.requests.length
+  const issuedBefore = new Set(fakeGitHub.installationTokens.keys())
+  const toolResultsOf = async (promptId: string) =>
+    (await stack.repliesTo(promptId, ['step'])).flatMap(({ step }) => {
+      const toolStep = step as { type?: string; result?: string } | undefined
+      return toolStep?.type === 'tool' ? [toolStep.result] : []
+    })
+  const readOnce = async (steps: { tool: string; arguments: Record<string, unknown> }[]) => {
+    stack.setFakeLlmScript({ steps, text: 'Read.' })
+    const promptId = await stack.prompt(id, 'Read the docs repository')
+    await stack.answered(promptId)
+    await waitFor(async () => (await stack.turnOf(id)) === null, 20_000)
+    return toolResultsOf(promptId)
+  }
+
+  expect(
+    await readOnce([
+      { tool: 'read_repository', arguments: { repository: 'acme/docs' } },
+      { tool: 'read_repository', arguments: { repository: 'acme/docs', branch, path: 'guides' } },
+      { tool: 'read_repository', arguments: { repository: 'acme/secret' } },
+    ]),
+  ).toEqual([
+    `Copied acme/docs at main (${fakeGitHub.branchHeadOf('acme/docs', 'main').slice(0, 7)}) into ${docsCopy}, without its history`,
+    `Copied guides of acme/docs at ${branch} (${firstHead.slice(0, 7)}) into ${docsCopy}/guides, without its history`,
+    "acme/secret is not granted to the workspace's GitHub App",
+  ])
+  expect(readFileSync(join(docsCopy, 'README.md'), 'utf8')).toBe('# acme docs\n')
+  expect(readFileSync(join(docsCopy, 'guides/start.md'), 'utf8')).toBe('first\n')
+  expect(existsSync(join(docsCopy, '.git'))).toBe(false)
+
+  const secondHead = fakeGitHub.commitToBranch('acme/docs', {
+    branch,
+    files: { 'guides/start.md': 'second\n' },
+    message: 'Rewrite the start guide',
+  })
+  expect(
+    await readOnce([{ tool: 'read_repository', arguments: { repository: 'acme/docs', branch, path: 'guides' } }]),
+  ).toEqual([
+    `Copied guides of acme/docs at ${branch} (${secondHead.slice(0, 7)}) into ${docsCopy}/guides, without its history`,
+  ])
+  expect(readFileSync(join(docsCopy, 'guides/start.md'), 'utf8')).toBe('second\n')
+  expect(readFileSync(join(docsCopy, 'README.md'), 'utf8')).toBe('# acme docs\n')
+
+  const readTokens = [...fakeGitHub.installationTokens.keys()].filter((token) => !issuedBefore.has(token))
+  expect(readTokens.map((token) => fakeGitHub.installationTokens.get(token))).toEqual(
+    Array.from({ length: 3 }, () =>
+      expect.objectContaining({ repositories: ['docs'], permissions: { contents: 'read', metadata: 'read' } }),
+    ),
+  )
+  const sentToRuntime = JSON.stringify(relay.requests.slice(requestsBefore))
+  for (const token of [...fakeGitHub.installationTokens.keys(), ...fakeGitHub.userTokens()])
+    expect(sentToRuntime).not.toContain(token)
+  expect([
+    ...(await database.$client`select tool, read_only, status from tool_calls where chat_id = ${id} order by called_at`),
+  ]).toEqual([
+    { tool: 'read_repository', read_only: true, status: 'succeeded' },
+    { tool: 'read_repository', read_only: true, status: 'succeeded' },
+    { tool: 'read_repository', read_only: true, status: 'refused' },
+    { tool: 'read_repository', read_only: true, status: 'succeeded' },
   ])
 })

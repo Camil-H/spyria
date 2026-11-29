@@ -51,6 +51,33 @@ test('a fetched branch name drops refs/heads/ or origin/ and refuses option-like
   expect(githubToolCallOf('fetch_branch', {})).toEqual({ refusal: 'An empty name is not a branch name' })
 })
 
+test('a repository to read is owner/name, from a GitHub URL too, with an optional branch and a path that stays inside it', () => {
+  expect(githubToolCallOf('read_repository', { repository: 'acme/docs' })).toEqual({
+    tool: 'read_repository',
+    repository: 'acme/docs',
+    branch: null,
+    path: null,
+  })
+  expect(
+    githubToolCallOf('read_repository', {
+      repository: ' https://github.com/acme/docs.git ',
+      branch: 'release/2',
+      path: '/packages//ui/',
+    }),
+  ).toEqual({ tool: 'read_repository', repository: 'acme/docs', branch: 'release/2', path: 'packages/ui' })
+  for (const repository of ['acme', 'acme/docs/extra', '../docs', 'acme/..', '-x/docs', 'acme/docs name', 3])
+    expect(githubToolCallOf('read_repository', { repository })).toEqual({
+      refusal: 'Name the repository as owner/name',
+    })
+  expect(githubToolCallOf('read_repository', { repository: 'acme/docs', branch: '--upload-pack=x' })).toEqual({
+    refusal: '--upload-pack=x is not a branch name',
+  })
+  for (const path of ['../secrets', 'docs/../../x', ':(glob)**', 4])
+    expect(githubToolCallOf('read_repository', { repository: 'acme/docs', path })).toEqual({
+      refusal: 'The path must stay inside the repository',
+    })
+})
+
 test('read tools take a positive number, issue filters default to open and every argument is checked', () => {
   expect(githubToolCallOf('read_review_threads', {})).toEqual({ tool: 'read_review_threads', number: null })
   expect(githubToolCallOf('read_review_threads', { number: 4 })).toEqual({ tool: 'read_review_threads', number: 4 })
@@ -83,6 +110,7 @@ test('the agent gets every tool of the GitHub row, marked read-only when it chan
   expect(githubToolDefinitions.map(({ name }) => name)).toEqual(githubTools.map(({ name }) => name))
   expect(githubToolDefinitions.filter((tool) => 'annotations' in tool).map(({ name }) => name)).toEqual([
     'fetch_branch',
+    'read_repository',
     'read_review_threads',
     'read_checks',
     'list_issues',

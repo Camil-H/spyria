@@ -13,11 +13,11 @@ const githubAccessOf = (access: Partial<ToolServerAccess>): ToolServerAccess => 
   ...access,
 })
 const writeTools = ['push_branch', 'open_pull_request', 'update_pull_request']
-const readTools = ['fetch_branch', 'read_review_threads', 'read_checks', 'list_issues', 'read_issue']
+const readTools = ['fetch_branch', 'read_repository', 'read_review_threads', 'read_checks', 'list_issues', 'read_issue']
 
 test('a role without a GitHub setting reads and writes, so dev chats work before an admin sets levels', () => {
   expect(githubToolsOf([], bobAsMember)).toEqual([...writeTools, ...readTools])
-  expect(githubToolsOf([githubAccessOf({ connectionId: 'crm', level: 'none' })], bobAsMember)).toHaveLength(8)
+  expect(githubToolsOf([githubAccessOf({ connectionId: 'crm', level: 'none' })], bobAsMember)).toHaveLength(9)
 })
 
 test("a role's GitHub level and single tools narrow it, for that role only", () => {
@@ -29,7 +29,7 @@ test("a role's GitHub level and single tools narrow it, for that role only", () 
   ])
   const rows = [githubAccessOf({ level: 'none' }), githubAccessOf({ roleId: 'admin', level: 'write' })]
   expect(githubToolsOf(rows, bobAsMember)).toEqual([])
-  expect(githubToolsOf(rows, { memberId: memberId('lee'), roleId: 'admin' })).toHaveLength(8)
+  expect(githubToolsOf(rows, { memberId: memberId('lee'), roleId: 'admin' })).toHaveLength(9)
 })
 
 test("GitHub's read tools are the ones that change nothing on GitHub, and no call waits until its member asks", () => {
