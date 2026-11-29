@@ -204,8 +204,6 @@ const postMessage = async (
 ) => {
   const post = channelPostOf(input)
   if ('refusal' in post) return refused(post.refusal)
-  const limited = limitedBy(limitMessage)
-  if (limited) return refused(limited)
   return transactor.run(async ({ members, chats, messages }) => {
     if (!(await members.isMember(memberId))) return refused(notAMember)
     const permissions = await chats.permissions(post.chatId, memberId)
@@ -217,6 +215,8 @@ const postMessage = async (
     if (channel.archived) return refused(closedChannelRefusal)
     if (post.threadRootId && !isThreadRootOf(post.chatId, await messages.find(post.threadRootId)))
       return refused(noThreadRefusal)
+    const limited = limitedBy(limitMessage)
+    if (limited) return refused(limited)
     const message = newMessage({
       id: messageId(crypto.randomUUID()),
       workspaceId: channel.workspaceId,

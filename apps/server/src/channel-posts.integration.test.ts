@@ -177,7 +177,7 @@ test('an agent cannot post once its prompter has left the workspace', async () =
   }
 })
 
-test("an agent's posts and its prompter's own messages share one message rate limit, which refuses both once spent", async () => {
+test("an agent's posts and its prompter's own messages share one message rate limit, which refuses both once spent and which a refused post does not spend", async () => {
   const frozenAt = Date.now()
   const limit = createRateLimiter(
     { ...rateBudgets, messages: { count: 2, perMilliseconds: 60_000, per: 'member' } },
@@ -204,6 +204,13 @@ test("an agent's posts and its prompter's own messages share one message rate li
     const channel = await newChat({ type: 'channel' })
     const host = await hosts.fakeHost('Rate limited posts host')
     const { token } = await runtimeTurn(host, bob)
+    const privateChannel = await newChat({ type: 'channel', visibility: 'private' })
+    expect((await postMessage(host, token, { chatId: privateChannel, text: 'Hi' })).text).toBe(
+      'No channel the member who prompted can see has this id',
+    )
+    expect((await postMessage(host, token, { chatId: channel, text: 'Hi', threadId: 'message-unknown' })).text).toBe(
+      'No thread of this channel starts with the message given in threadId',
+    )
     const sendAsBob = (id: string) =>
       requestMutation(limitedApp, database, bobInAcme, 'conversation.sendMessage', {
         workspaceId: acme,
