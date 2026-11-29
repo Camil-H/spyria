@@ -8,6 +8,7 @@ import { websocket } from 'hono/bun'
 import { createAgentBridge } from '../agent-bridge/bridge.ts'
 import { createApp } from '../app.ts'
 import { createModelCallRelay } from '../llm-relay.ts'
+import { createRateLimiter } from '../rate-limits.ts'
 import { createRuntimeHostGateway } from '../runtime-hosts/gateway.ts'
 import { acme, aliceInAcme, sessionTokenOf, testAuthSettings, testSecretsKeyring, waitFor } from './testing.ts'
 
@@ -36,14 +37,16 @@ export const startDockerTestHost = async ({
   const deployment = `spyria-test-${crypto.randomUUID().slice(0, 8)}`
   const prefix = `${deployment}-`
   const stateDirectory = mkdtempSync(join(tmpdir(), 'spyria-test-host-'))
+  const rateLimiter = createRateLimiter(testAuthSettings.rateLimits)
   const gateway = createRuntimeHostGateway({
     secretsKeyring: testSecretsKeyring,
     databases: () => [database],
     spyriaAgentImage,
-    relayModelCall: llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge }),
+    relayModelCall:
+      llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit: rateLimiter }),
   })
   const agentBridge = createAgentBridge({ sandboxProvider: gateway.sandboxProvider, spyriaAgentImage })
-  const app = createApp({ database, ...testAuthSettings, llmGateway, runtimeHosts: gateway, agentBridge })
+  const app = createApp({ database, ...testAuthSettings, rateLimiter, llmGateway, runtimeHosts: gateway, agentBridge })
   const server = Bun.serve({ port: 0, fetch: app.fetch, websocket })
   const added = await app.request('/api/runtime-hosts', {
     method: 'POST',

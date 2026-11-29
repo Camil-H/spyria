@@ -10,12 +10,15 @@ import {
   acme,
   aliceInAcme,
   bob,
+  bobInAcme,
   createFakeHosts,
+  failedWith,
   lee,
   mcpCall,
   newChat,
   openSharedTestApp,
   replyTo,
+  requestMutation,
   rpcOf,
   runtimeTurn,
   sendTo,
@@ -174,27 +177,47 @@ test('an agent cannot post once its prompter has left the workspace', async () =
   }
 })
 
-test("an agent's posts count toward its prompter's message rate limit, which refuses them once spent", async () => {
-  const limit = createRateLimiter({ ...rateBudgets, messages: { count: 1, perMilliseconds: 60_000, per: 'member' } })
+test("an agent's posts and its prompter's own messages share one message rate limit, which refuses both once spent", async () => {
+  const frozenAt = Date.now()
+  const limit = createRateLimiter(
+    { ...rateBudgets, messages: { count: 2, perMilliseconds: 60_000, per: 'member' } },
+    () => frozenAt,
+  )
+  const refusal = 'Too many requests: try again in 30 seconds.'
   const runtimeHosts = createRuntimeHostGateway({
     secretsKeyring: testSecretsKeyring,
     databases: () => [database],
     relayModelCall: createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit }),
   })
   const agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, llm: fakeAgentLlm })
-  const limitedApp = createApp({ database, ...testAuthSettings, llmGateway, runtimeHosts, agentBridge })
+  const limitedApp = createApp({
+    database,
+    ...testAuthSettings,
+    rateLimiter: limit,
+    llmGateway,
+    runtimeHosts,
+    agentBridge,
+  })
   const server = Bun.serve({ port: 0, fetch: limitedApp.fetch, websocket })
   const hosts = createFakeHosts({ port: Number(server.port), database })
   try {
     const channel = await newChat({ type: 'channel' })
     const host = await hosts.fakeHost('Rate limited posts host')
     const { token } = await runtimeTurn(host, bob)
+    const sendAsBob = (id: string) =>
+      requestMutation(limitedApp, database, bobInAcme, 'conversation.sendMessage', {
+        workspaceId: acme,
+        chatId: channel,
+        id,
+        text: 'Own message',
+      })
+    expect(await sendAsBob(`message-${crypto.randomUUID()}`)).toEqual(succeeded)
     expect((await postMessage(host, token, { chatId: channel, text: 'First' })).isError).toBe(false)
     const refused = await postMessage(host, token, { chatId: channel, text: 'Second' })
-    expect(refused.text).toStartWith('Too many requests: try again in')
-    expect(refused.isError).toBe(true)
+    expect(refused).toEqual({ text: refusal, isError: true })
     const bodies = await database.$client`select body from messages where chat_id = ${channel} and kind = 'agent'`
     expect(bodies.map(({ body }) => body)).toEqual(['First'])
+    expect(await sendAsBob(`message-${crypto.randomUUID()}`)).toEqual(failedWith(refusal))
   } finally {
     await hosts.disconnectFakeHosts()
     void server.stop(true)

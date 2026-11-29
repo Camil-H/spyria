@@ -5,6 +5,7 @@ import { createAgentBridge } from './agent-bridge/bridge.ts'
 import { createApp } from './app.ts'
 import { startJobWorker } from './job-worker.ts'
 import { createModelCallRelay } from './llm-relay.ts'
+import { createRateLimiter } from './rate-limits.ts'
 import { createRuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import {
   acme,
@@ -332,6 +333,7 @@ test('a model call is retried once when the gateway refuses the connection, then
       return Response.json({ error: { message: 'overloaded' } }, { status: 503 })
     },
   })
+  const rateLimiter = createRateLimiter(testAuthSettings.rateLimits)
   const runtimeHosts = createRuntimeHostGateway({
     secretsKeyring: testSecretsKeyring,
     databases: () => [database],
@@ -339,10 +341,11 @@ test('a model call is retried once when the gateway refuses the connection, then
       llmGateway,
       gatewayUrlOf: () => nextGatewayUrls.shift() ?? llmGateway.url,
       agentBridge: () => agentBridge,
+      limit: rateLimiter,
     }),
   })
   const agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider })
-  const relayApp = createApp({ database, ...testAuthSettings, llmGateway, runtimeHosts, agentBridge })
+  const relayApp = createApp({ database, ...testAuthSettings, rateLimiter, llmGateway, runtimeHosts, agentBridge })
   const server = Bun.serve({ port: 0, fetch: relayApp.fetch, websocket })
   const hosts = createFakeHosts({ port: Number(server.port), database })
   try {

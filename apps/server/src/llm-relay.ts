@@ -59,7 +59,7 @@ import {
 import type { ConnectedHost } from '@spyria/runtime/server'
 import { createBudgetGuard } from '@spyria/usage/server'
 import type { AgentBridge } from './agent-bridge/bridge.ts'
-import { createRateLimiter, type RateLimiter, rateBudgets } from './rate-limits.ts'
+import type { RateLimiter } from './rate-limits.ts'
 import { traceHeadersOf, withSpan } from './telemetry.ts'
 import { toolListChangesOf } from './tool-list-changes.ts'
 
@@ -152,13 +152,13 @@ export const createModelCallRelay = ({
   gatewayUrlOf = () => llmGateway.url,
   agentBridge,
   providerHeadersOf,
-  limit = createRateLimiter(rateBudgets),
+  limit,
 }: {
   llmGateway: ReturnType<typeof createLlmGateway>
   gatewayUrlOf?: (database: Database) => string
   agentBridge: () => AgentBridge
   providerHeadersOf?: (database: Database, chat: AgentChat) => Record<string, string>
-  limit?: RateLimiter
+  limit: RateLimiter
 }) => {
   const accessByDatabase = new Map<Database, ReturnType<typeof accessOf>>()
   const accessOf = (database: Database) => {
