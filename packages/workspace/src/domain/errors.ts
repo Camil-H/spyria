@@ -92,6 +92,11 @@ export const RepositoryNotGranted = errorKind(
   (repository: string) => `${repository} is not granted to the workspace's GitHub App`,
   WorkspaceError,
 )
+export const RepositoryNotAllowed = errorKind(
+  'repository_not_allowed',
+  (repository: string) => `Your role may not use ${repository}`,
+  WorkspaceError,
+)
 export const BranchNotFound = errorKind(
   'branch_not_found',
   (repository: string, branch: string) => `${repository} has no branch ${branch}`,

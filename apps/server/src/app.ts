@@ -140,8 +140,8 @@ import {
   finishGitHubConnection,
   type GitHubDependencies,
   githubConnectionOf,
-  grantedRepositories,
   isGitHubConfigured,
+  memberRepositories,
   readGitHubSettings,
   receiveGitHubWebhook,
   repositoryBranches,
@@ -214,6 +214,7 @@ const browserDownloadFormBytes = 16 * 1024
 const statusByErrorCode: Record<string, number> = {
   missing_workspace_permission: 403,
   missing_chat_permission: 403,
+  repository_not_allowed: 403,
   github_refused: 422,
   github_unreachable: 502,
   local_sessions_off: 403,
@@ -871,11 +872,7 @@ export const createApp = ({
     })
     .get(githubRepositoriesPath, (context) =>
       endpointResponse('Listing GitHub repositories', 200, async () => ({
-        repositories: await grantedRepositories(
-          context.get('database'),
-          githubDependencies,
-          context.get('zeroContext').workspaceId,
-        ),
+        repositories: await memberRepositories(context.get('database'), githubDependencies, context.get('zeroContext')),
       })),
     )
     .get(githubBranchesPath, (context) =>
@@ -883,7 +880,7 @@ export const createApp = ({
         branches: await repositoryBranches(
           context.get('database'),
           githubDependencies,
-          context.get('zeroContext').workspaceId,
+          context.get('zeroContext'),
           context.req.query('repository') ?? '',
         ),
       })),
@@ -891,10 +888,10 @@ export const createApp = ({
     .post(devChatsPath, rateLimited('runtimeCreation'), async (context) => {
       const body = await context.req.json().catch(() => null)
       const database = context.get('database')
-      const { workspaceId } = context.get('zeroContext')
+      const member = context.get('zeroContext')
       return endpointResponse('Creating a dev chat', 201, () =>
-        createDevChatFromRequest(context.get('transact'), context.get('zeroContext'), body, {
-          branches: (fullName) => repositoryBranches(database, githubDependencies, workspaceId, fullName),
+        createDevChatFromRequest(context.get('transact'), member, body, {
+          branches: (fullName) => repositoryBranches(database, githubDependencies, member, fullName),
         }),
       )
     })

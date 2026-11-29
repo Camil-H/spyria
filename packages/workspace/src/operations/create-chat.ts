@@ -8,6 +8,7 @@ import {
 } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { type Chat, devChat, movedChat, visibleChat } from '../domain/chat.ts'
+import { requireRepositoryForMember } from '../domain/github.ts'
 import type { Name } from '../domain/name.ts'
 
 type Dependencies = { transactor: WorkspaceTransactor }
@@ -27,6 +28,12 @@ export const createChat = (
   { id, workspaceId, ownerId, type, visibility, name, projectId, repository }: Input,
 ) =>
   transactor.run(async (unitOfWork) => {
+    if (repository)
+      requireRepositoryForMember(
+        await unitOfWork.workspaces.repositoryRestrictions(),
+        await unitOfWork.memberships.get(ownerId),
+        repository.fullName,
+      )
     const looseChat: Chat = {
       id: chatId(id),
       workspaceId,
