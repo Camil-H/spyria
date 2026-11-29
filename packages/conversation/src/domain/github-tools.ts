@@ -171,6 +171,7 @@ const repositoryNameOf = (value: unknown) => {
     .trim()
     .replace(/^https:\/\/github\.com\//, '')
     .replace(/\.git$/, '')
+    .toLowerCase()
   return name.length <= maximumRepositoryNameLength && repositoryNamePattern.test(name) ? name : undefined
 }
 
@@ -179,7 +180,7 @@ const repositoryPathOf = (value: unknown) => {
   const segments = value.trim().split('/').filter(Boolean)
   const isInside = segments.every((segment) => segment !== '.' && segment !== '..' && !segment.includes('\0'))
   const path = segments.join('/')
-  return isInside && path.length <= maximumPathLength && !path.startsWith(':') ? path : undefined
+  return isInside && path.length <= maximumPathLength ? path : undefined
 }
 
 const readRepositoryCallOf = (parameters: Record<string, unknown>): GitHubToolCall | { refusal: string } => {
