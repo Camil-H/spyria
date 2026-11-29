@@ -6,8 +6,7 @@ import {
   type ToolServerAccess,
   type WorkspaceId,
 } from '@spyria/kernel'
-import { ErrorMessage, overlineClass, useGuardedAction } from '@spyria/ui'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { AllCheckbox, ErrorMessage, overlineClass, RoleHeading, useGuardedAction } from '@spyria/ui'
 import type { ServerAccessList } from '../queries/list-workspace-connections.ts'
 import { useProfileCommands } from './providers.tsx'
 import { type TableTool, ToolTable } from './ToolTable.tsx'
@@ -19,44 +18,6 @@ const levelOf = (access: ToolServerAccess | undefined) => access?.level ?? acces
 
 const isAllowedFor = (role: Role, tool: ConnectionTool) =>
   ownValueOf(role.access?.toolChanges ?? {}, tool.name) ?? isAllowedAtLevel(levelOf(role.access), tool)
-
-export const AllToolsCheckbox = ({
-  label,
-  allowedCount,
-  toolCount,
-  disabled,
-  onChange,
-}: {
-  label: string
-  allowedCount: number
-  toolCount: number
-  disabled: boolean
-  onChange?: (isAllowed: boolean) => void
-}) => {
-  const checkboxRef = useRef<HTMLInputElement>(null)
-  const isPartlyAllowed = allowedCount > 0 && allowedCount < toolCount
-  useLayoutEffect(() => {
-    if (checkboxRef.current) checkboxRef.current.indeterminate = isPartlyAllowed
-  })
-  return (
-    <input
-      ref={checkboxRef}
-      type="checkbox"
-      aria-label={label}
-      title={label}
-      disabled={disabled || toolCount === 0}
-      checked={toolCount > 0 && allowedCount === toolCount}
-      onChange={() => onChange?.(allowedCount < toolCount)}
-    />
-  )
-}
-
-export const RoleHeading = ({ name, children }: { name: string; children: ReactNode }) => (
-  <span className="flex flex-col items-center gap-1">
-    {name}
-    {children}
-  </span>
-)
 
 export const ServerAccessGrid = ({ target, connection }: { target: Target; connection: ServerAccessList }) => {
   const commands = useProfileCommands()
@@ -80,10 +41,10 @@ export const ServerAccessGrid = ({ target, connection }: { target: Target; conne
           key: role.id,
           heading: (shownTools, kind) => (
             <RoleHeading name={role.name}>
-              <AllToolsCheckbox
+              <AllCheckbox
                 label={`All ${kind.toLowerCase()} tools shown for ${role.name}`}
                 allowedCount={shownTools.filter((tool) => isAllowedFor(role, tool)).length}
-                toolCount={shownTools.length}
+                count={shownTools.length}
                 disabled={isPending}
                 onChange={(isAllowed) => setAllowed(role, shownTools, isAllowed)}
               />
