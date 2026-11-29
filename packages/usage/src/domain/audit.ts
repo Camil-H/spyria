@@ -19,7 +19,7 @@ const auditKindsByGroup = {
     'setup_commands.changed',
   ],
   'Sign-in': ['sso.configured', 'sso.secret_rotated', 'sso.removed', 'domain.claimed', 'domain.released'],
-  GitHub: ['github.configured', 'github.secret_rotated'],
+  GitHub: ['github.configured', 'github.secret_rotated', 'github.repository_access_changed'],
   Tools: [
     'connection.added',
     'connection.updated',
@@ -75,6 +75,7 @@ const actionByKind: Record<string, string> = {
   'domain.released': 'Released a domain',
   'github.configured': 'Configured the GitHub App',
   'github.secret_rotated': "Replaced the GitHub App's secrets",
+  'github.repository_access_changed': 'Changed which roles may use repositories',
   'connection.added': 'Added a tool server',
   'connection.updated': 'Changed a tool server',
   'connection.removed': 'Removed a tool server',

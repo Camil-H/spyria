@@ -42,7 +42,7 @@ test.describe('GitHub setup', () => {
     const connected = section.getByRole('status').filter({ hasText: 'GitHub App connected' })
     await expect(connected).toBeVisible()
     await expect(creation).toHaveCount(0)
-    await expect(section.getByRole('list', { name: 'Granted repositories' }).getByRole('listitem')).toHaveText([
+    await expect(section.getByRole('table', { name: 'Granted repositories' }).getByRole('rowheader')).toHaveText([
       'acme/appmain',
       'acme/docsmain',
     ])
@@ -77,7 +77,7 @@ test.describe('GitHub setup', () => {
       'Subscribe to events: Pull request, Pull request review, Pull request review comment, Pull request review thread, Check suite, Check run.',
     )
     const app = await configureGitHubApp(page)
-    await expect(section.getByRole('list', { name: 'Granted repositories' }).getByRole('listitem')).toHaveText([
+    await expect(section.getByRole('table', { name: 'Granted repositories' }).getByRole('rowheader')).toHaveText([
       'acme/appmain',
       'acme/docsmain',
     ])
@@ -92,6 +92,29 @@ test.describe('GitHub setup', () => {
     await expect(section.getByText(`${appOrigin}/api/github/webhooks`, { exact: true })).toBeHidden()
     await section.getByText('How to create the GitHub App').click()
     await expect(section.getByText(`${appOrigin}/api/github/webhooks`, { exact: true })).toBeVisible()
+  })
+
+  test('As an admin, I tick which roles may use each granted repository, and a member of a role I untick no longer finds that repository when starting a dev chat', {
+    tag: ['@spec-51'],
+  }, async ({ page, browser, workerStack }) => {
+    await configureGitHubApp(page)
+    const grid = githubSectionOf(page).getByRole('table', { name: 'Granted repositories' })
+    const memberOnApp = grid.getByRole('checkbox', { name: 'acme/app for Member' })
+    await expect(memberOnApp).toBeChecked()
+    await expect(grid.getByRole('checkbox', { name: 'All repositories for Member' })).toBeChecked()
+    await memberOnApp.uncheck()
+    await expect(memberOnApp).not.toBeChecked()
+    await expect(grid.getByRole('checkbox', { name: 'All repositories for Member' })).not.toBeChecked()
+    await expect(grid.getByRole('checkbox', { name: 'acme/app for Admin' })).toBeChecked()
+    await page.reload()
+    await expect(memberOnApp).not.toBeChecked()
+
+    const bobPage = await openPageAs(browser, workerStack, 'member-bob')
+    await bobPage.getByRole('button', { name: 'New chat' }).click()
+    const dialog = newChatDialogOf(bobPage)
+    await answerNewAiChat(dialog, { needsGitHub: true })
+    await expect(dialog.getByLabel('Repository').getByRole('option')).toHaveText(['Choose a repository', 'acme/docs'])
+    await bobPage.context().close()
   })
 
   test('As a member without the Connect GitHub permission, I see no GitHub settings, and an AI chat without GitHub access asks me for no repository', {
