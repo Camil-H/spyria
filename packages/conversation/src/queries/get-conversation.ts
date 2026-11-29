@@ -26,14 +26,8 @@ import type { AgentStep, StoredStep, ThoughtStep } from '../domain/agent-steps.t
 import { toolServerNamerOf } from '../domain/agent-steps.ts'
 import type { Attachment } from '../domain/attachments.ts'
 import { stillRunningOf, taskReportOf } from '../domain/delegation.ts'
-import {
-  type DevLoopStep,
-  devLoopAuthorName,
-  isActiveLoop,
-  isDevLoopPrompt,
-  movedCardLabelOf,
-} from '../domain/dev-loop.ts'
-import { isAgentActivity, isChangeableBy, isFrozen, quotableKinds } from '../domain/message.ts'
+import { type DevLoopStep, isActiveLoop, isDevLoopPrompt, movedCardLabelOf } from '../domain/dev-loop.ts'
+import { authorNameOf, isAgentActivity, isChangeableBy, isFrozen, quotableKinds } from '../domain/message.ts'
 import type { PullRequestStep } from '../domain/pull-requests.ts'
 import { isQueuedPrompt } from '../domain/queued-prompts.ts'
 import { type RunsOn, runsOnOf } from '../domain/session-routing.ts'
@@ -378,8 +372,6 @@ export const getConversation =
     )
     const isQueued = (message: MessageRow) =>
       !isChannel && message.deletedAt === null && isQueuedPrompt(message, repliesByPromptId.get(message.id) ?? [])
-    const authorNameOf = (message: MessageRow) =>
-      isDevLoopPrompt(message) ? devLoopAuthorName : memberName(message.authorId)
     const quoteOf = (quotedMessageId: MessageId | null): ConversationMessage['quote'] => {
       if (quotedMessageId === null) return null
       const quoted = chatMessageById.get(quotedMessageId)
@@ -387,7 +379,7 @@ export const getConversation =
         id: quotedMessageId,
         original: quoted
           ? {
-              authorName: authorNameOf(quoted),
+              authorName: authorNameOf(quoted, memberNameOf),
               body: quoted.deletedAt === null ? quoted.body : '',
               isDeleted: quoted.deletedAt !== null,
             }
@@ -401,7 +393,7 @@ export const getConversation =
       return {
         id: message.id,
         kind: message.kind,
-        authorName: authorNameOf(message),
+        authorName: authorNameOf(message, memberNameOf),
         authorAvatar: (!isDevLoopPrompt(message) && message.authorId && avatarByMemberId.get(message.authorId)) || null,
         createdAt: new Date(message.createdAt),
         body: message.body,

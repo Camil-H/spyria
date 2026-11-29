@@ -978,3 +978,17 @@ test('an ended loop’s card stays after its last round, with a marker where it 
   ])
   expect(conversation?.items[2]).toMatchObject({ message: { body: 'Quality gates: round 2, see below' } })
 })
+
+test('a message an agent posted in a channel for its prompter reads as Agent from them, and nobody edits it', () => {
+  const standup = chatId('chat-standup')
+  const posted = {
+    ...replyRow(90, 'agent', { body: 'The build is green', replyToId: null }),
+    chatId: standup,
+    authorId: bob,
+  }
+  const snapshot = createMockSnapshot()
+  const conversation = viewOf({ ...snapshot, messages: [...snapshot.messages, posted] }, { viewer: bob, chat: standup })
+  const shown = conversation?.messages.find(({ id }) => id === posted.id)
+  expect(shown).toMatchObject({ kind: 'agent', authorName: 'Agent from Bob', canEdit: false })
+  expect(shown?.canReply).toBe(true)
+})

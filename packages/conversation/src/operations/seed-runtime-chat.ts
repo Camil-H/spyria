@@ -2,8 +2,7 @@ import { type ChatId, type MemberId, memberActor, messageId as toMessageId, type
 import type { MemberDirectory } from '../contracts/repositories.ts'
 import type { RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
 import type { UnitOfWork } from '../contracts/transactor.ts'
-import { devLoopAuthorName, isDevLoopPrompt } from '../domain/dev-loop.ts'
-import { type Message, newMessage } from '../domain/message.ts'
+import { authorNameOf, type Message, newMessage } from '../domain/message.ts'
 import { seedMessageBodyOf } from '../domain/seed-message.ts'
 
 type Seed = {
@@ -19,16 +18,12 @@ type Seed = {
 }
 
 const quotedMessagesOf = async (members: MemberDirectory, messages: readonly Message[]) => {
-  const authorNameOf = await members.displayNamesOf([
+  const memberName = await members.displayNamesOf([
     ...new Set(messages.flatMap(({ authorId }) => (authorId ? [authorId] : []))),
   ])
   return messages.map((message) => ({
     ...message,
-    authorName: isDevLoopPrompt(message)
-      ? devLoopAuthorName
-      : message.authorId
-        ? authorNameOf(message.authorId)
-        : 'Agent',
+    authorName: authorNameOf(message, memberName),
   }))
 }
 
