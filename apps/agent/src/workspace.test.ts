@@ -629,6 +629,14 @@ test('a repository copy unpacks into repositories/<owner>/<repo>, replaces the w
     status: 422,
     body: { error: 'The files of acme/lib hold no docs' },
   })
+  const outside = join(directory, 'outside-the-copy')
+  write(outside, { 'src/keep.ts': 'kept\n' })
+  symlinkSync(outside, join(copy, 'linked'))
+  expect(await copyRequest(archiveOf({ 'linked/src/x.ts': 'x\n' }), 'linked/src')).toEqual({
+    status: 422,
+    body: { error: 'acme/lib/linked/src goes through a link in the copy: copy the whole repository again' },
+  })
+  expect(await Bun.file(join(outside, 'src/keep.ts')).text()).toBe('kept\n')
   for (const request of [
     { repository: '../etc', archive: '' },
     { repository: 'acme/..', archive: '' },

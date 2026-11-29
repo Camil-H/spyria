@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, mkdir, open, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, posix, relative, sep } from 'node:path'
 
@@ -397,6 +397,16 @@ const repositoryPathOf = (path: unknown) => {
   return segments.every((segment) => segment !== '.' && segment !== '..') ? segments.join('/') : undefined
 }
 
+const passesThroughLink = async (root: string, relativePath: string) => {
+  const segments = relativePath.split('/')
+  for (const [index] of segments.entries()) {
+    const entry = await lstat(join(root, ...segments.slice(0, index + 1))).catch(() => undefined)
+    if (!entry) return false
+    if (entry.isSymbolicLink()) return true
+  }
+  return false
+}
+
 export const repositoryCopyOf = async (
   repositoriesRoot: string,
   { repository, path, archive }: { repository?: unknown; path?: unknown; archive?: unknown },
@@ -413,6 +423,10 @@ export const repositoryCopyOf = async (
     if (!(await extracted(incoming, archive, env)))
       return { failure: `The files of ${repository} could not be unpacked` }
     const target = join(directory, copiedPath)
+    if (await passesThroughLink(repositoriesRoot, join(repository, copiedPath)))
+      return {
+        failure: `${join(repository, copiedPath)} goes through a link in the copy: copy the whole repository again`,
+      }
     await mkdir(join(target, '..'), { recursive: true })
     await rm(target, { recursive: true, force: true })
     const isMoved = await rename(join(incoming, copiedPath), target).then(
