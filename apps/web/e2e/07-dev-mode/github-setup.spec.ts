@@ -102,7 +102,7 @@ test.describe('GitHub setup', () => {
     const memberOnApp = grid.getByRole('checkbox', { name: 'acme/app for Member' })
     await expect(memberOnApp).toBeChecked()
     await expect(grid.getByRole('checkbox', { name: 'All repositories for Member' })).toBeChecked()
-    await memberOnApp.uncheck()
+    await memberOnApp.click()
     await expect(memberOnApp).not.toBeChecked()
     await expect(grid.getByRole('checkbox', { name: 'All repositories for Member' })).not.toBeChecked()
     await expect(grid.getByRole('checkbox', { name: 'acme/app for Admin' })).toBeChecked()
