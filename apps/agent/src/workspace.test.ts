@@ -625,10 +625,12 @@ test('a repository copy unpacks into repositories/<owner>/<repo>, replaces the w
     body: { error: 'The files of acme/lib could not be unpacked' },
   })
   expect(await Bun.file(join(copy, 'README.md')).text()).toBe('v3\n')
-  expect(await copyRequest(archiveOf({ 'README.md': 'v4\n' }), 'docs')).toEqual({
+  expect(await copyRequest(archiveOf({ 'README.md': 'v4\n' }), 'README.md')).toMatchObject({ status: 200 })
+  expect(await copyRequest(archiveOf({ 'other.md': 'v5\n' }), 'README.md')).toEqual({
     status: 422,
-    body: { error: 'The files of acme/lib hold no docs' },
+    body: { error: 'The files of acme/lib hold no README.md' },
   })
+  expect(await Bun.file(join(copy, 'README.md')).text()).toBe('v4\n')
   const outside = join(directory, 'outside-the-copy')
   write(outside, { 'src/keep.ts': 'kept\n' })
   symlinkSync(outside, join(copy, 'linked'))

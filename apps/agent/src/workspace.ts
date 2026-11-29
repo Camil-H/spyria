@@ -427,13 +427,13 @@ export const repositoryCopyOf = async (
       return {
         failure: `${join(repository, copiedPath)} goes through a link in the copy: copy the whole repository again`,
       }
+    const copied = join(incoming, copiedPath)
+    if (!(await lstat(copied).catch(() => undefined)))
+      return { failure: `The files of ${repository} hold no ${copiedPath}` }
     await mkdir(join(target, '..'), { recursive: true })
     await rm(target, { recursive: true, force: true })
-    const isMoved = await rename(join(incoming, copiedPath), target).then(
-      () => true,
-      () => false,
-    )
-    return isMoved ? { directory: target } : { failure: `The files of ${repository} hold no ${copiedPath}` }
+    await rename(copied, target)
+    return { directory: target }
   } finally {
     await rm(incoming, { recursive: true, force: true })
   }
