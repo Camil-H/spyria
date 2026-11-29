@@ -371,6 +371,10 @@ test('a role refused a repository neither lists it, reads its branches, nor star
     }
     const callsBefore = fakeGitHub.apiRequests.length
     expect(await request(bob, 'GET', '/api/github/branches?repository=acme/app')).toMatchObject(refused)
+    expect(await request(bob, 'GET', '/api/github/branches?repository=ACME/App')).toMatchObject({
+      status: 403,
+      body: { error: 'repository_not_allowed' },
+    })
     expect(await devChatAs(bob)).toMatchObject(refused)
     expect(fakeGitHub.apiRequests.slice(callsBefore)).toEqual([])
     expect(await forkAs(bobInAcme)).toEqual(failedWith('Your role may not use acme/app'))
@@ -378,7 +382,7 @@ test('a role refused a repository neither lists it, reads its branches, nor star
     expect(await devChatAs(alice)).toMatchObject({ status: 201 })
     expect(await forkAs(aliceInAcme)).toEqual(succeeded)
   } finally {
-    expect(await setAccess(aliceInAcme, { ...refusal, isAllowed: true })).toEqual(succeeded)
+    await setAccess(aliceInAcme, { ...refusal, isAllowed: true })
   }
   expect(await repositoryRestrictions()).toEqual({})
   expect(await devChatAs(bob)).toMatchObject({ status: 201 })

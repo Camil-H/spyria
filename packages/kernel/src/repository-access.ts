@@ -14,8 +14,10 @@ export const isRepositoryRestrictions = (value: unknown): value is RepositoryRes
 export const repositoryRestrictionsFrom = (stored: unknown) =>
   isRepositoryRestrictions(stored) ? stored : noRestrictions
 
+const keyOf = (repository: string) => repository.toLowerCase()
+
 const refusedRoleIdsOf = (restrictions: RepositoryRestrictions | null, repository: string) =>
-  ownValueOf(restrictions ?? {}, repository) ?? []
+  ownValueOf(restrictions ?? {}, keyOf(repository)) ?? []
 
 export const mayRoleUseRepository = (restrictions: RepositoryRestrictions | null, roleId: string, repository: string) =>
   !refusedRoleIdsOf(restrictions, repository).includes(roleId)
@@ -28,8 +30,8 @@ export const repositoryRestrictionsWith = (
   for (const repository of repositories) {
     const otherRoleIds = refusedRoleIdsOf(restrictions, repository).filter((refused) => refused !== roleId)
     const refusedRoleIds = isAllowed ? otherRoleIds : [...otherRoleIds, roleId]
-    if (refusedRoleIds.length === 0) changed.delete(repository)
-    else changed.set(repository, refusedRoleIds)
+    if (refusedRoleIds.length === 0) changed.delete(keyOf(repository))
+    else changed.set(keyOf(repository), refusedRoleIds)
   }
   return Object.fromEntries(changed)
 }

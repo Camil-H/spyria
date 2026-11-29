@@ -40,3 +40,16 @@ test('stored restrictions read back as they are, and anything else reads as no r
   expect(isRepositoryRestrictions({ 'acme/app': [1] })).toBe(false)
   expect(isRepositoryRestrictions([['guest']])).toBe(false)
 })
+
+test('a repository is restricted whatever the case of its name, as GitHub matches names', () => {
+  const restrictions = repositoryRestrictionsWith(null, {
+    roleId: 'guest',
+    repositories: ['Acme/App'],
+    isAllowed: false,
+  })
+  expect(restrictions).toEqual({ 'acme/app': ['guest'] })
+  expect(mayRoleUseRepository(restrictions, 'guest', 'ACME/app')).toBe(false)
+  expect(
+    repositoryRestrictionsWith(restrictions, { roleId: 'guest', repositories: ['acme/APP'], isAllowed: true }),
+  ).toEqual({})
+})
