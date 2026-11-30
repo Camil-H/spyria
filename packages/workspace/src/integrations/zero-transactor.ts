@@ -8,6 +8,7 @@ import {
   lockInvitation,
   lockMembership,
   lockOpenInvitation,
+  lockWorkspace,
   lockWorkspaceRole,
   scheduleWorkspaceDeletion,
   signOutMemberEverywhere,
@@ -39,6 +40,7 @@ import {
   memberId,
   memberRoleId,
   projectId,
+  repositoryRestrictionsFrom,
   type WorkspacePermission,
   type WorkspaceRole,
   workspaceId,
@@ -136,6 +138,10 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
     for (const permission of role.permissions)
       await tx.mutate.workspaceRolePermissions.insert({ workspaceId: inWorkspaceId, roleId: role.id, permission })
   }
+  const repositoryRestrictionsOf = async () =>
+    repositoryRestrictionsFrom(
+      (await tx.run(zql.workspaces.where('workspaceId', context.workspaceId).one()))?.repositoryRestrictions,
+    )
   const grantsOf = async (roleId: string) =>
     tx.run(zql.workspaceRolePermissions.where('workspaceId', context.workspaceId).where('roleId', roleId))
   const chatRoleRowOf = (role: ChatRole) => ({
@@ -172,6 +178,14 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       },
       setBrowserSettings: async (settings) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, browser: settings })
+      },
+      repositoryRestrictions: repositoryRestrictionsOf,
+      lockRepositoryRestrictions: async () => {
+        await lockWorkspace(tx, context.workspaceId)
+        return repositoryRestrictionsOf()
+      },
+      setRepositoryRestrictions: async (restrictions) => {
+        await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, repositoryRestrictions: restrictions })
       },
       scheduleDeletion: async ({ purgeAt, haltDelayMilliseconds, actorId }) => {
         await scheduleWorkspaceDeletion(tx, context.workspaceId, purgeAt)

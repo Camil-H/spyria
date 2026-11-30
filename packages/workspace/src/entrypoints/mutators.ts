@@ -26,6 +26,7 @@ import { reorderChats } from '../operations/reorder-chats.ts'
 import { revokeInvite } from '../operations/revoke-invite.ts'
 import { setBrowserSettings } from '../operations/set-browser-settings.ts'
 import { setDevLoop } from '../operations/set-dev-loop.ts'
+import { setRepositoryAccess } from '../operations/set-repository-access.ts'
 import { setSetupCommands } from '../operations/set-setup-commands.ts'
 import { transferChat } from '../operations/transfer-chat.ts'
 import { updateChatRole } from '../operations/update-chat-role.ts'
@@ -174,6 +175,14 @@ export const workspaceMutators = defineMutators({
       z.extend(workspaceArguments, { settings: browserSettingsArgument }),
       ({ tx, ctx, args }) =>
         setBrowserSettings(dependenciesOf(tx, ctx, args), { actorId: ctx.userId, settings: args.settings }),
+    ),
+    setRepositoryAccess: defineMutator(
+      z.extend(workspaceArguments, {
+        roleId: roleArgument,
+        repositories: z.array(z.string().check(z.maxLength(200))).check(z.maxLength(1000)),
+        isAllowed: z.boolean(),
+      }),
+      ({ tx, ctx, args }) => setRepositoryAccess(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId }),
     ),
     deleteWorkspace: defineMutator(
       z.extend(workspaceArguments, { confirmation: z.literal('DELETE') }),

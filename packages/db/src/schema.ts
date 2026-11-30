@@ -13,6 +13,7 @@ import {
   type MessageId,
   type ProjectId,
   permissionsOf,
+  type RepositoryRestrictions,
   type RuntimeHostId,
   type RuntimeId,
   type SetupCommand,
@@ -30,6 +31,7 @@ type WorkspaceRow = {
   devLoop: DevLoopSettings | null
   setupCommands: readonly SetupCommand[]
   browser: BrowserSettings
+  repositoryRestrictions: RepositoryRestrictions
 }
 type MembershipRow = {
   memberId: MemberId

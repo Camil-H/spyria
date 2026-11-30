@@ -2,6 +2,7 @@ import { useQuery } from '@spyria/db/react'
 import { builtInFeatures, builtInTools, type WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
+  AllCheckbox,
   buttonClass,
   cardClass,
   Dialog,
@@ -13,6 +14,7 @@ import {
   LabelledSection,
   labelClass,
   overlineClass,
+  RoleHeading,
   RowMenu,
   rowClass,
   StatusBadge,
@@ -30,7 +32,7 @@ import {
   listWorkspaceConnections,
 } from '../queries/list-workspace-connections.ts'
 import { useProfileCommands } from './providers.tsx'
-import { AllToolsCheckbox, RoleHeading, ServerAccessGrid } from './ServerAccessGrid.tsx'
+import { ServerAccessGrid } from './ServerAccessGrid.tsx'
 import { ToolList, toolCountsOf } from './ToolList.tsx'
 import { ToolTable } from './ToolTable.tsx'
 
@@ -404,10 +406,10 @@ const BuiltInToolsCard = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
             key: role.id,
             heading: (shownTools, kind) => (
               <RoleHeading name={role.name}>
-                <AllToolsCheckbox
+                <AllCheckbox
                   label={`All ${kind.toLowerCase()} tools shown for ${role.name}, always given`}
                   allowedCount={shownTools.length}
-                  toolCount={shownTools.length}
+                  count={shownTools.length}
                   disabled
                 />
               </RoleHeading>

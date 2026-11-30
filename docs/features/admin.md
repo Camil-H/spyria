@@ -180,6 +180,7 @@ Good to know:
 - Create the App in one click (on your account or an organization), or use **Create it manually** for an App made by hand, for example on GitHub Enterprise without manifests.
 - The App asks for contents, pull requests and workflows write; issues, checks, actions and metadata read. It subscribes to pull requests, reviews, review comments and threads, check suites and runs; for an App made by hand, the setup shows the webhook URL to enter.
 - Once connected: **GitHub App connected**, **Create a new App** (replaces the connected one), **Edit credentials**, and the repositories the App's installations grant.
+- **Granted repositories** has a checkbox per role for each repository, and one per role for all of them, as in **Tools**. Every role may use every repository until you untick it; members of an unticked role cannot pick that repository for a new dev chat. Changes are in the audit log.
 - **Members' accounts** shows each member's GitHub account as connected, needs reconnection, or not connected. The agent pushes and opens pull requests with the prompting member's account.
 - Who may use GitHub's commands is set in **Tools**, which the card links to.
 

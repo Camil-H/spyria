@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" ADD COLUMN "repository_restrictions" jsonb;

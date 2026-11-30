@@ -6,6 +6,7 @@ import type {
   DevLoopSettings,
   MemberId,
   ProjectId,
+  RepositoryRestrictions,
   SetupCommand,
   WorkspacePermission,
   WorkspaceRole,
@@ -63,6 +64,9 @@ export type WorkspaceRepository = {
   setDevLoop(settings: DevLoopSettings | null): Promise<void>
   setSetupCommands(commands: readonly SetupCommand[]): Promise<void>
   setBrowserSettings(settings: BrowserSettings): Promise<void>
+  repositoryRestrictions(): Promise<RepositoryRestrictions>
+  lockRepositoryRestrictions(): Promise<RepositoryRestrictions>
+  setRepositoryRestrictions(restrictions: RepositoryRestrictions): Promise<void>
 }
 
 type WorkspaceCleanup = { isPending: boolean; failed: readonly { type: string; count: number }[] }

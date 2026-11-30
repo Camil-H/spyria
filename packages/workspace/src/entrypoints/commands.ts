@@ -6,6 +6,7 @@ import type {
   DevLoopSettings,
   MemberId,
   ProjectId,
+  RepositoryAccessChange,
   SetupCommand,
   WorkspaceId,
   WorkspacePermission,
@@ -48,6 +49,7 @@ export type WorkspaceCommands = {
   setDevLoop: Command<{ settings: DevLoopSettings | null }>
   setSetupCommands: Command<{ commands: readonly SetupCommand[] }>
   setBrowserSettings: Command<{ settings: BrowserSettings }>
+  setRepositoryAccess: Command<RepositoryAccessChange>
   readSsoSettings: (input: {
     workspaceId: WorkspaceId
   }) => Promise<{ settings: SsoSettingsView | null; suggestion?: SsoSuggestion }>

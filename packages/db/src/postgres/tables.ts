@@ -7,6 +7,7 @@ import {
   type ChatVisibility,
   type DevLoopSettings,
   type HarnessId,
+  type RepositoryRestrictions,
   type SetupCommand,
   type WorkspacePermission,
 } from '@spyria/kernel'
@@ -84,6 +85,7 @@ export const workspaces = table('workspaces', {
   devLoop: jsonb().$type<DevLoopSettings>(),
   setupCommands: jsonb().$type<readonly SetupCommand[]>(),
   browser: jsonb().$type<BrowserSettings>(),
+  repositoryRestrictions: jsonb().$type<RepositoryRestrictions>(),
   createdAt: instant().notNull(),
   deletedAt: instant(),
   purgeAt: instant(),

@@ -1,5 +1,7 @@
-import type { WorkspaceId } from '@spyria/kernel'
+import { useQuery } from '@spyria/db/react'
+import { mayRoleUseRepository, type WorkspaceId } from '@spyria/kernel'
 import {
+  AllCheckbox,
   buttonClass,
   cardClass,
   ErrorMessage,
@@ -8,6 +10,7 @@ import {
   ghostButtonClass,
   LabelledSection,
   labelClass,
+  RoleHeading,
   rowClass,
   rowListClass,
   SettingRow,
@@ -18,7 +21,9 @@ import {
 import { GitBranch } from 'lucide-react'
 import { type SubmitEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import type { GitHubMemberAccount, GitHubSecrets, GitHubSettingsView } from '../domain/github.ts'
+import type { GitHubMemberAccount, GitHubRepository, GitHubSecrets, GitHubSettingsView } from '../domain/github.ts'
+import { repositoryRestrictionsOf } from '../queries/get-repository-restrictions.ts'
+import { listWorkspaceRoles } from '../queries/list-roles.ts'
 import { GitHubAppCreationForm } from './GitHubAppCreationForm.tsx'
 import { GitHubAppGuide } from './GitHubAppGuide.tsx'
 import { useWorkspaceCommands } from './providers.tsx'
@@ -57,25 +62,94 @@ const MemberAccounts = ({ accounts }: { accounts: readonly GitHubMemberAccount[]
   </LabelledSection>
 )
 
-const GrantedRepositories = ({ settings }: { settings: GitHubSettingsView }) => (
+const RepositoryAccessGrid = ({
+  workspaceId,
+  repositories,
+}: {
+  workspaceId: WorkspaceId
+  repositories: readonly GitHubRepository[]
+}) => {
+  const commands = useWorkspaceCommands()
+  const roles = useQuery(listWorkspaceRoles, workspaceId)
+  const restrictions = useQuery(repositoryRestrictionsOf, workspaceId)
+  const { errorMessage, isPending, run } = useGuardedAction()
+  const fullNames = repositories.map(({ fullName }) => fullName)
+  const setAllowed = (roleId: string, changed: readonly string[], isAllowed: boolean) =>
+    run(() => commands.setRepositoryAccess({ workspaceId, roleId, repositories: changed, isAllowed }))
+  return (
+    <>
+      <div className={`${cardClass} overflow-x-auto`}>
+        <table aria-label="Granted repositories" className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-line">
+              <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-muted">
+                Repository
+              </th>
+              {roles.map((role) => (
+                <th key={role.id} scope="col" className="min-w-28 px-3 py-2 text-center font-medium">
+                  <RoleHeading name={role.name}>
+                    <AllCheckbox
+                      label={`All repositories for ${role.name}`}
+                      allowedCount={
+                        fullNames.filter((fullName) => mayRoleUseRepository(restrictions, role.id, fullName)).length
+                      }
+                      count={fullNames.length}
+                      disabled={isPending}
+                      onChange={(isAllowed) => setAllowed(role.id, fullNames, isAllowed)}
+                    />
+                  </RoleHeading>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {repositories.map(({ fullName, defaultBranch }) => (
+              <tr key={fullName} className="hover:bg-hover">
+                <th scope="row" className="px-4 py-2 text-left font-normal">
+                  <span className="flex flex-col">
+                    <span className="font-medium">{fullName}</span>
+                    <span className="flex items-center gap-1 text-xs text-muted">
+                      <GitBranch aria-hidden className="size-3.5" />
+                      {defaultBranch}
+                    </span>
+                  </span>
+                </th>
+                {roles.map((role) => {
+                  const isAllowed = mayRoleUseRepository(restrictions, role.id, fullName)
+                  return (
+                    <td key={role.id} className="px-3 py-2 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`${fullName} for ${role.name}`}
+                        disabled={isPending}
+                        checked={isAllowed}
+                        onChange={() => setAllowed(role.id, [fullName], !isAllowed)}
+                      />
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ErrorMessage message={errorMessage} />
+    </>
+  )
+}
+
+const GrantedRepositories = ({ workspaceId, settings }: { workspaceId: WorkspaceId; settings: GitHubSettingsView }) => (
   <LabelledSection title="Granted repositories" titleClass="text-sm font-medium">
-    <p className="-mt-2 text-sm text-muted">To add or remove one, change the App's installation on GitHub.</p>
+    <p className="-mt-2 text-sm text-muted">
+      Members start dev chats only on the repositories their role is ticked for. To add or remove a repository, change
+      the App's installation on GitHub.
+    </p>
     {settings.listingFailure ? (
       <ErrorMessage message={settings.listingFailure} />
     ) : settings.repositories.length === 0 ? (
       <p className={`${cardClass} px-4 py-6 text-center text-sm text-muted`}>The App is installed on no repository</p>
     ) : (
-      <ul aria-label="Granted repositories" className={rowListClass}>
-        {settings.repositories.map(({ fullName, defaultBranch }) => (
-          <li key={fullName} className={rowClass}>
-            <span className="min-w-0 flex-1 truncate font-medium">{fullName}</span>
-            <span className="flex items-center gap-1 text-muted">
-              <GitBranch aria-hidden className="size-3.5" />
-              {defaultBranch}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <RepositoryAccessGrid workspaceId={workspaceId} repositories={settings.repositories} />
     )}
   </LabelledSection>
 )
@@ -234,7 +308,7 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
       )}
       {settings && (
         <>
-          <GrantedRepositories settings={settings} />
+          <GrantedRepositories workspaceId={workspaceId} settings={settings} />
           <MemberAccounts accounts={settings.memberAccounts} />
         </>
       )}
