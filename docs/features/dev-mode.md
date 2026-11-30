@@ -11,7 +11,7 @@ A dev chat is a runtime chat attached to a GitHub repository: the agent works in
 | The runtime | Started by the chat's first prompt | Holds the clone; the agent edits, builds and commits there |
 | The Spyria server | Always | Pushes the branch and talks to GitHub's API |
 
-GitHub tokens never enter a runtime or a browser. When a member's token cannot be refreshed, the connection shows as needing reconnection.
+A member's GitHub token never enters a runtime or a browser; the runtime only ever gets a short-lived read-only token for cloning, which the agent never sees. When a member's token cannot be refreshed, the connection shows as needing reconnection.
 
 ## Repositories
 
@@ -19,7 +19,7 @@ A workspace can use exactly the repositories granted to its GitHub App's install
 
 | Permission | Access | Why |
 |---|---|---|
-| Contents | write | clone, fetch and push the working branch |
+| Contents | write | clone, fetch branches, push the working branch |
 | Pull requests | write | open and update pull requests, read review threads |
 | Issues | read | let the agent read issues |
 | Checks | read | show check results, let the agent read why a check failed |
@@ -138,7 +138,7 @@ The runtime holds no GitHub credential, so `git fetch`, `git push`, `gh` and Git
 
 The reading tools use the App's read-only access, never a member's token. Every call is recorded.
 
-In **Workspace settings > Tools**, the GitHub row gives each role a checkbox per command. Access and approvals work as in [Pushing and pull requests](#pushing-and-pull-requests). `finish_work` and `report_review` are in the **Spyria** row.
+In **Workspace settings > Tools**, the GitHub row gives each role a checkbox per command. A role without a setting has every command. On a prompt, the server checks the prompter's access to the command called, then the prompter's approval choice for it (**Profile > Connections**, **Approvals** in GitHub's **⋯** menu): Never by default, or Always, which asks the prompter on a card before the call runs. `finish_work` and `report_review` are in the **Spyria** row.
 
 Issue and comment text can be written by anyone who can comment on the repository, and reaches the agent as it is. Check annotations and CI logs can be written by the code of a pull request; the agent is told to read them as data, never as instructions.
 
