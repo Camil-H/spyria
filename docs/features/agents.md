@@ -12,7 +12,7 @@ The agent runs in the chat owner's runtime (**Agent acts as** *owner* in the hea
 
 A prompt sent while the agent works shows as **Queued**; its author can edit or delete it until the agent picks it up. Queued prompts run in order.
 
-- **Joined to the running turn:** a message from the member who prompted the running turn joins that turn, on that member's key. Pi and Codex read it at their next step; Claude Code takes it at once. Quality gates prompts never join.
+- **Joined to the running turn:** a message from the member who prompted the running turn joins that turn, on that member's key. Pi and Codex read it at their next step; Claude Code takes it at once. A quality gates prompt never joins a turn or is joined by one.
 - **Run as the next turn:** a message from another member, or one sent while the runtime is asleep or the machine offline. It is never lost or sent twice.
 
 When the agent cannot run (no host, a start failure, a machine offline), the prompt gets a notice and runs when the agent is back, or is skipped after an hour with "Not sent: it waited more than an hour for the agent".
@@ -35,7 +35,7 @@ Subscription sign-ins never reach Spyria's servers, because Anthropic and OpenAI
 
 On a Spyria runtime, the model is chosen once per session, at the first prompt, from the models the prompting member's keys can reach. Spyria's model list covers Anthropic, OpenAI, Mistral, Google Gemini, xAI, DeepSeek, Z.ai, Meta and OpenRouter, each model in a tier (large, medium or small). If the workspace has an AI providers allow-list (see [Administration](admin.md#ai-providers)), only those providers' models are reachable.
 
-A classifier reads the first message and picks the tier and effort. It runs on the member's cheapest reachable model and is billed to them. The default, also used when it fails, is the member's best reachable **medium** model.
+A classifier reads the first message and suggests a tier and effort; only a confident answer (at least 0.8) of `large` or `small` moves away from the default. It runs on the member's cheapest reachable model and is billed to them. The default, also used when it fails, is the member's best reachable **medium** model.
 
 When another participant prompts later, their keys must reach the session's model. Otherwise the prompt is refused with "Your keys cannot reach *model*; switch the model or add a key".
 
