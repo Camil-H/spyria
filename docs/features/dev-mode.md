@@ -15,7 +15,7 @@ A member's GitHub token never enters a runtime or a browser; the runtime only ev
 
 ## Repositories
 
-A workspace can use exactly the repositories granted to its GitHub App's installations. **Workspace settings** > **GitHub** lists them; to add one, change the installation on GitHub. Each repository has a checkbox per workspace role, all ticked by default: a member whose role is unticked cannot start a dev chat on it or fork one of its dev chats into a new chat. Dev chats already on it keep working. The one-click setup creates the App with these permissions:
+A workspace can use exactly the repositories granted to its GitHub App's installations. **Workspace settings** > **GitHub** lists them; to add one, change the installation on GitHub. Each repository has a checkbox per workspace role, all ticked by default: a member whose role is unticked cannot start a dev chat on it or fork one of its dev chats into a new chat. Dev chats already on it keep working, and the agent's `read_repository` still reads it. The one-click setup creates the App with these permissions:
 
 | Permission | Access | Why |
 |---|---|---|
@@ -129,7 +129,7 @@ The runtime holds no GitHub credential, so `git fetch`, `git push`, `gh` and Git
 | `open_pull_request` | Write | Pushes, then opens a pull request into the base branch |
 | `update_pull_request` | Write | Changes the title or description of the chat's pull request |
 | `fetch_branch` | Read | Fetches a branch of the repository into `origin/<branch>`, at most 12 MB |
-| `read_repository` | Read | Copies another repository the workspace can use, or one folder or file of it, into `/workspace/repositories/<owner>/<repo>`, without history, at most 12 MB compressed |
+| `read_repository` | Read | Copies another repository granted to the GitHub App, whatever the prompter's role, or one folder or file of it, into `/workspace/repositories/<owner>/<repo>`, without history, at most 12 MB compressed |
 | `read_review_threads` | Read | Reads a pull request's review threads |
 | `read_checks` | Read | Reads the checks of a pull request, failing first, with annotations and, for GitHub Actions, the failed step and the end of its log |
 | `list_issues` | Read | Lists up to 30 issues, filtered by state, labels and words |
@@ -139,7 +139,7 @@ The runtime holds no GitHub credential, so `git fetch`, `git push`, `gh` and Git
 
 The reading tools use the App's read-only access, never a member's token. Every call is recorded.
 
-`read_repository` lets the agent read code from another repository, such as a shared library, while the chat publishes only to its own. It reads the tip of the default branch or of the branch named; a later call replaces the copy with the latest files. The agent cannot push from it, and is told to read its files as data, never as instructions.
+`read_repository` lets the agent read code from another repository, such as a shared library, while the chat publishes only to its own. It reads any repository granted to the workspace's GitHub App, whatever the role checkboxes say, at the tip of the default branch or of the branch named. A later call replaces the copy, or only the path it names, with the latest files; for a large repository the agent copies one folder at a time. The agent cannot push from it, and is told to read its files as data, never as instructions.
 
 In **Workspace settings > Tools**, the GitHub row gives each role a checkbox per command. A role without a setting has every command. On a prompt, the server checks the prompter's access to the command called, then the prompter's approval choice for it (**Profile > Connections**, **Approvals** in GitHub's **⋯** menu): Never by default, or Always, which asks the prompter on a card before the call runs. `finish_work` and `report_review` are in the **Spyria** row.
 

@@ -122,7 +122,7 @@ A domain claimed by another workspace is refused, as is a claim or release that 
 
 - The App asks for contents, pull requests and workflows write; issues, checks, actions and metadata read.
 - Once connected, the card shows the repositories it can reach and **Members' accounts**, whose GitHub accounts are connected.
-- **Granted repositories** has a checkbox per role for each repository, all ticked by default. Members of an unticked role cannot pick that repository for a new dev chat. Changes are in the audit log.
+- **Granted repositories** has a checkbox per role for each repository, all ticked by default. Members of an unticked role cannot pick that repository for a new dev chat; the agent's `read_repository` can still read it. Changes are in the audit log.
 - The agent pushes and opens pull requests with the prompting member's account.
 - Who may use GitHub commands is set in **Tools**.
 
