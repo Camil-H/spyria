@@ -151,6 +151,7 @@ export const createSpyriaAgentRelay = ({
         OH_SESSION_API_KEYS_0: apiKey,
         SPYRIA_WORKSPACE_DIR: workspaceOf(apiKey),
         SPYRIA_ATTACHMENTS_DIR: `${workspaceOf(apiKey)}-attachments`,
+        SPYRIA_REPOSITORIES_DIR: `${workspaceOf(apiKey)}-repositories`,
         SPYRIA_BROWSER_DIR: `${repositoryRoot}apps/agent/fixtures/stub-browser`,
       },
       stdout: 'pipe',

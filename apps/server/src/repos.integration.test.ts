@@ -13,6 +13,7 @@ import {
   bob,
   bobInAcme,
   captureLogs,
+  failedWith,
   lee,
   rejectionOf,
   succeeded,
@@ -41,6 +42,9 @@ const appRow = async () =>
   (await database.$client`select * from github_apps where workspace_id = ${acme}`)[0] as Record<string, string>
 const connectionRow = async () =>
   (await database.$client`select * from github_connections where workspace_id = ${acme} and user_id = ${alice}`)[0]
+const repositoryRestrictions = async () =>
+  (await database.$client`select repository_restrictions from workspaces where workspace_id = ${acme}`)[0]
+    ?.repository_restrictions
 const githubEvents = async () => (await workspaceEventsOf(database)).filter(({ type }) => type.startsWith('github.'))
 
 test('GitHub App settings: admins only, secrets required at first, sealed at rest, never returned, rotations recorded, refused credentials refused, configured readable without secrets', async () => {
@@ -318,6 +322,84 @@ test('a dev chat needs a granted repository and an existing base branch, and sto
     visibility: 'public',
   })
   expect(await stack.chatRow(String(publicChat.body.chatId))).toMatchObject({ mode: 'dev', visibility: 'public' })
+})
+
+test('a role refused a repository neither lists it, reads its branches, nor starts or continues a dev chat on it; only GitHub managers change it, and the change is recorded', async () => {
+  await ensureGitHubApp(webhookSecret)
+  await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  const source = await newDevChat({ participants: [{ memberId: bob, roleId: 'editor' }] })
+  const refusal = { workspaceId: acme, roleId: 'member', repositories: ['acme/app'], isAllowed: false }
+  const setAccess = (member: typeof aliceInAcme, change: Record<string, unknown>) =>
+    stack.mutate(member, 'workspace.setRepositoryAccess', change)
+  const forkAs = (member: typeof aliceInAcme) =>
+    stack.mutate(member, 'conversation.forkChat', {
+      workspaceId: acme,
+      id: `message-${crypto.randomUUID()}`,
+      chatId: chatId(crypto.randomUUID()),
+      sourceChatId: source.id,
+      keepsBranch: false,
+    })
+  const devChatAs = (member: string) =>
+    request(member, 'POST', '/api/dev-chats', {
+      name: 'Fix the totals',
+      projectId: null,
+      repository: 'acme/app',
+      baseBranch: 'main',
+    })
+  const eventsBefore = (await githubEvents()).length
+  expect(await setAccess(bobInAcme, refusal)).toEqual(
+    failedWith('Your workspace role does not allow this: Connect GitHub'),
+  )
+  expect(await setAccess(aliceInAcme, { ...refusal, roleId: 'nobody' })).toEqual(
+    failedWith('nobody is not a role of this workspace'),
+  )
+  expect(await setAccess(aliceInAcme, { ...refusal, repositories: ['acme/../app'] })).toEqual(
+    failedWith("acme/../app is not granted to the workspace's GitHub App"),
+  )
+  expect(await setAccess(aliceInAcme, refusal)).toEqual(succeeded)
+  try {
+    expect(await repositoryRestrictions()).toEqual({ 'acme/app': ['member'] })
+    expect(await request(bob, 'GET', '/api/github/repositories')).toMatchObject({
+      body: { repositories: [{ fullName: 'acme/docs' }] },
+    })
+    expect(await request(alice, 'GET', '/api/github/repositories')).toMatchObject({
+      body: { repositories: [{ fullName: 'acme/app' }, { fullName: 'acme/docs' }] },
+    })
+    const refused = {
+      status: 403,
+      body: { error: 'repository_not_allowed', message: 'Your role may not use acme/app' },
+    }
+    const callsBefore = fakeGitHub.apiRequests.length
+    expect(await request(bob, 'GET', '/api/github/branches?repository=acme/app')).toMatchObject(refused)
+    expect(await request(bob, 'GET', '/api/github/branches?repository=ACME/App')).toMatchObject({
+      status: 403,
+      body: { error: 'repository_not_allowed' },
+    })
+    expect(await devChatAs(bob)).toMatchObject(refused)
+    expect(fakeGitHub.apiRequests.slice(callsBefore)).toEqual([])
+    expect(await forkAs(bobInAcme)).toEqual(failedWith('Your role may not use acme/app'))
+    expect(await request(bob, 'GET', '/api/github/branches?repository=acme/docs')).toMatchObject({ status: 200 })
+    expect(await devChatAs(alice)).toMatchObject({ status: 201 })
+    expect(await forkAs(aliceInAcme)).toEqual(succeeded)
+  } finally {
+    await setAccess(aliceInAcme, { ...refusal, isAllowed: true })
+  }
+  expect(await repositoryRestrictions()).toEqual({})
+  expect(await devChatAs(bob)).toMatchObject({ status: 201 })
+  expect(
+    (await githubEvents()).slice(eventsBefore).map(({ type, actorId, payload }) => ({ type, actorId, payload })),
+  ).toEqual([
+    {
+      type: 'github.repository_access_changed',
+      actorId: alice,
+      payload: { roleId: 'member', repositories: ['acme/app'], isAllowed: false },
+    },
+    {
+      type: 'github.repository_access_changed',
+      actorId: alice,
+      payload: { roleId: 'member', repositories: ['acme/app'], isAllowed: true },
+    },
+  ])
 })
 
 test('GitHub enforces token permissions: branches need contents read; a refusal answers 422 with GitHub reason and logs one github.refused line without secrets', async () => {

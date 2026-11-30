@@ -279,6 +279,7 @@ test.each([
   ['POST', '/api/workspace/fetch'],
   ['POST', '/api/workspace/merge'],
   ['POST', '/api/workspace/pushed'],
+  ['POST', '/api/workspace/repository'],
   ['POST', '/api/workspace/screenshot'],
   ['POST', '/api/workspace/checks'],
   ['WS', `/sockets/events/${conversationId}`],

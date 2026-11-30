@@ -5,6 +5,7 @@ import {
   devLoopSettingsFrom,
   domainErrorOf,
   type MemberId,
+  repositoryRestrictionsFrom,
   setupCommandsFrom,
   type WorkspaceId,
   workspacePermissions,
@@ -181,15 +182,27 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
     uniqueBy(workspaces, (workspace) => workspace.workspaceId),
   )
   const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces']) =>
-    workspaces.map(({ workspaceId, name, localSessions, aiProviderAllowList, devLoop, setupCommands, browser }) => ({
-      id: workspaceId,
-      name,
-      localSessions: localSessions ?? true,
-      aiProviderAllowList: aiProviderAllowListFrom(aiProviderAllowList),
-      devLoop: devLoopSettingsFrom(devLoop),
-      setupCommands: setupCommandsFrom(setupCommands),
-      browser: browserSettingsFrom(browser),
-    })),
+    workspaces.map(
+      ({
+        workspaceId,
+        name,
+        localSessions,
+        aiProviderAllowList,
+        devLoop,
+        setupCommands,
+        browser,
+        repositoryRestrictions,
+      }) => ({
+        id: workspaceId,
+        name,
+        localSessions: localSessions ?? true,
+        aiProviderAllowList: aiProviderAllowListFrom(aiProviderAllowList),
+        devLoop: devLoopSettingsFrom(devLoop),
+        setupCommands: setupCommandsFrom(setupCommands),
+        browser: browserSettingsFrom(browser),
+        repositoryRestrictions: repositoryRestrictionsFrom(repositoryRestrictions),
+      }),
+    ),
   )
   const membershipsOf = memoizedOnSources(
     (workspaces: ZeroRows['workspaces'], memberships: ZeroRows['memberships'], users: ZeroRows['users']) => {

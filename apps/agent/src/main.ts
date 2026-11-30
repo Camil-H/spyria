@@ -15,6 +15,7 @@ const agent = startAgent({
   workspaceDirectory: process.env.SPYRIA_WORKSPACE_DIR,
   browserDirectory: process.env.SPYRIA_BROWSER_DIR,
   attachmentsDirectory: process.env.SPYRIA_ATTACHMENTS_DIR,
+  repositoriesDirectory: process.env.SPYRIA_REPOSITORIES_DIR,
 })
 log.info({ event: 'agent.listening', body: 'spyria-agent is listening', attributes: { 'server.port': agent.port } })
 for (const signal of ['SIGTERM', 'SIGINT'] as const)

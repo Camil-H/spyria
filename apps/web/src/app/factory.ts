@@ -298,6 +298,7 @@ export const createApp = async (
       setDevLoop: mutateConfirmed(workspaceMutators.workspace.setDevLoop),
       setSetupCommands: mutateConfirmed(workspaceMutators.workspace.setSetupCommands),
       setBrowserSettings: mutateConfirmed(workspaceMutators.workspace.setBrowserSettings),
+      setRepositoryAccess: mutateConfirmed(workspaceMutators.workspace.setRepositoryAccess),
       createChatRole: mutateConfirmed(workspaceMutators.workspace.createChatRole),
       updateChatRole: mutateConfirmed(workspaceMutators.workspace.updateChatRole),
       deleteChatRole: mutateConfirmed(workspaceMutators.workspace.deleteChatRole),

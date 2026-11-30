@@ -100,6 +100,7 @@ export const githubTools: readonly GitHubTool[] = [
   githubWriteTool('open_pull_request', 'Pushes, then opens a pull request into the base branch'),
   githubWriteTool('update_pull_request', "Changes the title or the description of the chat's open pull request"),
   githubReadTool('fetch_branch', 'Fetches a branch of the repository into the runtime'),
+  githubReadTool('read_repository', "Copies the files of another of the workspace's repositories into the runtime"),
   githubReadTool('read_review_threads', "Reads a pull request's review threads"),
   githubReadTool('read_checks', "Reads the checks of a pull request's head commit, failing first"),
   githubReadTool('list_issues', 'Lists issues of the repository'),

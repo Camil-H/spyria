@@ -127,6 +127,9 @@ export const lockMembership = (tx: Transaction, workspaceId: string, userId: str
 export const lockWorkspaceRole = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'select 1 from workspace_roles where workspace_id = $1 and id = $2 for update', [workspaceId, id])
 
+export const lockWorkspace = (tx: Transaction, workspaceId: string) =>
+  onServer(tx, 'select 1 from workspaces where workspace_id = $1 for update', [workspaceId])
+
 export const lockInvitation = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'select 1 from invitations where workspace_id = $1 and id = $2 for update', [workspaceId, id])
 

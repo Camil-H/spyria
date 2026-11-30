@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, open, readdir, realpath, rm, stat, utimes } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, posix, relative, sep } from 'node:path'
 
@@ -9,6 +9,8 @@ const maximumMediaBytes = 20 * 1024 * 1024
 const maximumPatchCharacters = 400_000
 const maximumCommits = 200
 const branchPattern = /^\w[\w./-]*$/
+const repositoryNamePattern = /^\w[\w-]*\/(?!\.\.?$)[\w.][\w.-]*$/
+const incomingFolder = '.incoming'
 const commitPattern = /^[0-9a-f]{40}$/
 const maximumBundleBytes = 12_000_000
 const identityPattern = /^[^<>\n\0]+$/
@@ -376,4 +378,63 @@ export const pushedOf = async (root: string, { head }: { head?: unknown }, env: 
   if (!(await isCommit(root, head, env))) return { failure: 'The pushed head is not in the runtime' }
   await gitBytes(root, ['update-ref', '--create-reflog', '-m', 'pushed', pushedRef, head], env)
   return {}
+}
+
+const extracted = async (directory: string, archive: string, env: Record<string, string>) => {
+  const child = Bun.spawn(['tar', '-xz', '--no-same-owner', '--no-same-permissions', '-C', directory], {
+    env,
+    stdin: Buffer.from(archive, 'base64'),
+    stdout: 'ignore',
+    stderr: 'ignore',
+  })
+  return (await child.exited) === 0
+}
+
+const repositoryPathOf = (path: unknown) => {
+  if (path === undefined || path === null) return ''
+  if (typeof path !== 'string') return undefined
+  const segments = path.split('/').filter(Boolean)
+  return segments.every((segment) => segment !== '.' && segment !== '..') ? segments.join('/') : undefined
+}
+
+const passesThroughLink = async (root: string, relativePath: string) => {
+  const segments = relativePath.split('/')
+  for (const [index] of segments.entries()) {
+    const entry = await lstat(join(root, ...segments.slice(0, index + 1))).catch(() => undefined)
+    if (!entry) return false
+    if (entry.isSymbolicLink()) return true
+  }
+  return false
+}
+
+export const repositoryCopyOf = async (
+  repositoriesRoot: string,
+  { repository, path, archive }: { repository?: unknown; path?: unknown; archive?: unknown },
+  env: Record<string, string>,
+) => {
+  const copiedPath = repositoryPathOf(path)
+  const isValid = typeof repository === 'string' && repositoryNamePattern.test(repository)
+  if (!isValid || copiedPath === undefined || typeof archive !== 'string')
+    return { failure: 'The repository copy request is not valid' }
+  const directory = join(repositoriesRoot, repository)
+  const incoming = join(repositoriesRoot, incomingFolder, crypto.randomUUID())
+  try {
+    await mkdir(incoming, { recursive: true })
+    if (!(await extracted(incoming, archive, env)))
+      return { failure: `The files of ${repository} could not be unpacked` }
+    const target = join(directory, copiedPath)
+    if (await passesThroughLink(repositoriesRoot, join(repository, copiedPath)))
+      return {
+        failure: `${join(repository, copiedPath)} goes through a link in the copy: copy the whole repository again`,
+      }
+    const copied = join(incoming, copiedPath)
+    if (!(await lstat(copied).catch(() => undefined)))
+      return { failure: `The files of ${repository} hold no ${copiedPath}` }
+    await mkdir(join(target, '..'), { recursive: true })
+    await rm(target, { recursive: true, force: true })
+    await rename(copied, target)
+    return { directory: target }
+  } finally {
+    await rm(incoming, { recursive: true, force: true })
+  }
 }

@@ -1,5 +1,5 @@
-import type { ChatVisibility } from '@spyria/kernel'
-import { BranchNotFound, InvalidGitHubSettings, RepositoryNotGranted } from './errors.ts'
+import { type ChatVisibility, mayRoleUseRepository, type RepositoryRestrictions } from '@spyria/kernel'
+import { BranchNotFound, InvalidGitHubSettings, RepositoryNotAllowed, RepositoryNotGranted } from './errors.ts'
 
 export type GitHubSettingsInput = {
   appId: string
@@ -71,6 +71,15 @@ export const repositoryNameOf = (repository: string) => {
   if (!repositoryNamePattern.test(trimmed(repository)))
     throw new RepositoryNotGranted(trimmed(repository) || 'The repository')
   return trimmed(repository)
+}
+
+export const requireRepositoryForMember = (
+  restrictions: RepositoryRestrictions,
+  member: { role: string } | undefined,
+  repository: string,
+) => {
+  if (!member || !mayRoleUseRepository(restrictions, member.role, repository))
+    throw new RepositoryNotAllowed(repository)
 }
 
 export const existingBranchOf = (repository: string, branches: readonly string[], branch: string) => {

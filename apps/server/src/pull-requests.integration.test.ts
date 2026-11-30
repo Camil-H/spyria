@@ -22,7 +22,14 @@ const {
 const { app, database } = stack
 const webhookSecret = 'whsec-pull-requests-0123'
 const noGitHubAccount = 'Connect your GitHub account in your profile to push'
-const githubReadTools = ['fetch_branch', 'read_review_threads', 'read_checks', 'list_issues', 'read_issue']
+const githubReadTools = [
+  'fetch_branch',
+  'read_repository',
+  'read_review_threads',
+  'read_checks',
+  'list_issues',
+  'read_issue',
+]
 const allGitHubTools = ['push_branch', 'open_pull_request', 'update_pull_request', ...githubReadTools]
 
 const publish = (userId: string, chat: ChatId, action: string, draft: object = {}) =>
@@ -306,6 +313,7 @@ test('the agent pushes and opens a pull request with its tools on the prompterâ€
     'open_pull_request',
     'update_pull_request',
     'fetch_branch',
+    'read_repository',
     'read_review_threads',
     'read_checks',
     'list_issues',

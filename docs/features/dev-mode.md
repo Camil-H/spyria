@@ -15,7 +15,7 @@ A member's GitHub token never enters a runtime or a browser; the runtime only ev
 
 ## Repositories
 
-A workspace can use exactly the repositories granted to its GitHub App's installations. **Workspace settings** > **GitHub** lists them; to add one, change the installation on GitHub. The one-click setup creates the App with these permissions:
+A workspace can use exactly the repositories granted to its GitHub App's installations. **Workspace settings** > **GitHub** lists them; to add one, change the installation on GitHub. Each repository has a checkbox per workspace role, all ticked by default: a member whose role is unticked cannot start a dev chat on it or fork one of its dev chats into a new chat. Dev chats already on it keep working. The one-click setup creates the App with these permissions:
 
 | Permission | Access | Why |
 |---|---|---|
@@ -37,7 +37,7 @@ An App created before Spyria asked for **Issues**, **Actions** or **Workflows** 
 
 ## Creating a dev chat
 
-In **New chat**, answer No to "Is it public", choose **AI chat**, and answer Yes to "Does it need GitHub access?". Then pick a **Repository** and a **Base branch** (the default branch is preselected). Without a GitHub App the dialog says "Connect GitHub in Workspace settings" instead.
+In **New chat**, answer No to "Is it public", choose **AI chat**, and answer Yes to "Does it need GitHub access?". Then pick a **Repository** (one your role may use) and a **Base branch** (the default branch is preselected). Without a GitHub App the dialog says "Connect GitHub in Workspace settings" instead.
 
 The chat gets its own working branch, `spyria/<chat name slug>-<6 characters of the chat id>`, created from the base branch.
 
@@ -129,6 +129,7 @@ The runtime holds no GitHub credential, so `git fetch`, `git push`, `gh` and Git
 | `open_pull_request` | Write | Pushes, then opens a pull request into the base branch |
 | `update_pull_request` | Write | Changes the title or description of the chat's pull request |
 | `fetch_branch` | Read | Fetches a branch of the repository into `origin/<branch>`, at most 12 MB |
+| `read_repository` | Read | Copies another repository the workspace can use, or one folder or file of it, into `/workspace/repositories/<owner>/<repo>`, without history, at most 12 MB compressed |
 | `read_review_threads` | Read | Reads a pull request's review threads |
 | `read_checks` | Read | Reads the checks of a pull request, failing first, with annotations and, for GitHub Actions, the failed step and the end of its log |
 | `list_issues` | Read | Lists up to 30 issues, filtered by state, labels and words |
@@ -137,6 +138,8 @@ The runtime holds no GitHub credential, so `git fetch`, `git push`, `gh` and Git
 | `report_review` | Built in | Reports a code review's findings for the quality gates |
 
 The reading tools use the App's read-only access, never a member's token. Every call is recorded.
+
+`read_repository` lets the agent read code from another repository, such as a shared library, while the chat publishes only to its own. It reads the tip of the default branch or of the branch named; a later call replaces the copy with the latest files. The agent cannot push from it, and is told to read its files as data, never as instructions.
 
 In **Workspace settings > Tools**, the GitHub row gives each role a checkbox per command. A role without a setting has every command. On a prompt, the server checks the prompter's access to the command called, then the prompter's approval choice for it (**Profile > Connections**, **Approvals** in GitHub's **⋯** menu): Never by default, or Always, which asks the prompter on a card before the call runs. `finish_work` and `report_review` are in the **Spyria** row.
 
