@@ -33,7 +33,7 @@ import {
 } from '@spyria/workspace/server'
 import type { SecretBox } from '../auth/secret-box.ts'
 import { recordWorkspaceEvent, requireMemberPermission } from '../auth/sso.ts'
-import { branchBundle, pushBundle } from './bundles.ts'
+import { branchBundle, pushBundle, repositoryArchive } from './bundles.ts'
 import {
   appJwtOf,
   type GitHubApi,
@@ -633,6 +633,13 @@ export const createGitHubCheckouts = (database: Database, dependencies: GitHubDe
       )
       const url = api.cloneUrlOf(repository)
       return branchBundle({ url, token, branch: branch ?? baseBranch, baseBranch, runtimeHeads })
+    },
+    repositoryArchiveOf: async (chat, { repository, branch, path }) => {
+      const credentials = await appCredentialsOf(database, dependencies, chat.workspaceId)
+      const token = await githubCall(chat.workspaceId, () =>
+        repositoryTokenOf(api, credentials, repository, { contents: 'read' }),
+      )
+      return repositoryArchive({ url: api.cloneUrlOf(repository), token, repository, branch, path })
     },
     authorOf: async (chat, ownerId) => {
       const connection = await connectionWithTokenOf(database, dependencies, {

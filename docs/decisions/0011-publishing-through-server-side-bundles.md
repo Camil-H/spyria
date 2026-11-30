@@ -6,7 +6,7 @@ Dev chats edit a repository inside a runtime and end in a branch and a pull requ
 
 ## Decision
 
-- The workspace's GitHub App clones with a short-lived, read-only installation token for that one repository, passed to `git` as a one-off header, never left in the environment or `.git/config`.
+- The workspace's GitHub App clones with a short-lived, read-only installation token for that one repository, passed to `git` as a one-off header, never left in the environment or `.git/config`. The agent may read the files of the workspace's other granted repositories the same way, through the server, but a chat publishes only to its own repository.
 - Only the chat **owner** publishes, with their own linked GitHub account, and only on their own action: their button, or the agent's push and pull request tools on the owner's own prompts. Other participants can prompt edits but cannot push.
 - To publish, the runtime hands the server a git bundle of the working branch; the server pushes it with the owner's token. No force push.
 

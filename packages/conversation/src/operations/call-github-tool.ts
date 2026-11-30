@@ -1,5 +1,5 @@
 import { agentActor, DomainError, type MemberId, requireChatPermission } from '@spyria/kernel'
-import type { AgentChat, RepositoryCheckouts } from '../contracts/agent.ts'
+import type { AgentChat, RepositoryCheckouts, RepositoryRead } from '../contracts/agent.ts'
 import { asleepRefusal } from '../domain/git-actions.ts'
 import {
   checkRunsTextOf,
@@ -37,6 +37,27 @@ const fetchBranch = async (
   return answered(`Fetched ${branch} at ${bundled.head.slice(0, 7)} into origin/${branch}`)
 }
 
+const readRepository = async (
+  { runtimes, agentClient, checkouts }: RepositoryDependencies,
+  { chat }: RepositoryChat,
+  read: RepositoryRead,
+) => {
+  const endpoint = await runtimes.endpointOf(chat)
+  if (!endpoint) return refused(asleepRefusal)
+  const archived = await checkouts.repositoryArchiveOf(chat, read)
+  if ('failure' in archived) return refused(archived.failure)
+  const copied = await agentClient.actOnWorkspace(endpoint, 'repository', {
+    repository: read.repository,
+    path: read.path,
+    archive: archived.archive,
+  })
+  if ('failure' in copied) return refused(String(copied.failure))
+  const copiedPath = read.path ? `${read.path} of ${read.repository}` : read.repository
+  return answered(
+    `Copied ${copiedPath} at ${archived.branch} (${archived.head.slice(0, 7)}) into ${String(copied.directory)}, without its history`,
+  )
+}
+
 const readPullRequest = async (
   { checkouts }: RepositoryDependencies,
   { chat, pullRequestNumber }: RepositoryChat,
@@ -56,6 +77,7 @@ const repositoryTool = (
   const { checkouts } = dependencies
   const { chat } = repositoryChat
   if (call.tool === 'fetch_branch') return fetchBranch(dependencies, repositoryChat, call.branch)
+  if (call.tool === 'read_repository') return readRepository(dependencies, repositoryChat, call)
   if (call.tool === 'read_review_threads' || call.tool === 'read_checks')
     return readPullRequest(dependencies, repositoryChat, call)
   if (call.tool === 'list_issues') return checkouts.issuesOf(chat, call.filter).then(issuesTextOf).then(answered)

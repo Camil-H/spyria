@@ -230,7 +230,7 @@ A change applies to the agent's next step and to each browser when it next start
 
 **GitHub** comes next:
 
-- Read: `fetch_branch`, `read_review_threads`, `read_checks`, `list_issues`, `read_issue`. Write: `push_branch`, `open_pull_request`, `update_pull_request`.
+- Read: `fetch_branch`, `read_repository`, `read_review_threads`, `read_checks`, `list_issues`, `read_issue`. Write: `push_branch`, `open_pull_request`, `update_pull_request`.
 - Its access grid sets the commands each role may use; approvals are in each member's profile. A role without a GitHub setting has every command, so dev chats work before you set access.
 - Setup stays in **GitHub** (**Set up in GitHub**).
 - The agent's GitHub tools, the Changes panel's Push and Open pull request, the pull request card's Address review comments and the quality gates all use this same access check.

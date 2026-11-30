@@ -369,7 +369,7 @@ test.describe('Tools catalogue', () => {
     await openSettings(page, 'Tools')
     const github = serverCardOf(page, 'GitHub')
     await test.step('shows GitHub among the servers, folded, then every role given every tool until set, with nothing to edit or remove', async () => {
-      await expect(github).toContainText('8 tools · 5 read · 3 write')
+      await expect(github).toContainText('9 tools · 6 read · 3 write')
       await expect(github.getByRole('region', { name: 'Access to GitHub' })).toHaveCount(0)
       await openServer(page, 'GitHub')
       await expect(github.getByRole('tablist', { name: 'Tool kinds of GitHub' }).getByRole('tab')).toHaveText([
