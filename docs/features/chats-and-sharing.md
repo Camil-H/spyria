@@ -22,7 +22,7 @@ The member who creates a chat owns it for good. The agent of a runtime chat runs
 
 From a chat's menu, a member with the permission can **Move to** another project (or **No project**), rename, **Make private** / **Make public**, **Archive chat** or leave. Dragging a chat onto a project, or onto **Loose chats**, moves it too. Each member orders their own sidebar by dragging; this does not change anyone else's.
 
-An archived chat loses its runtime and takes no new messages, uploads or retries. A project's menu offers **New chat**, **Rename project** and **Archive project**, which can **Archive with its chats** or **Archive, keep chats** (they move to Loose chats).
+An archived chat loses its runtime and takes no new messages, uploads or retries ("This chat is archived: it takes no new messages"); a prompt still queued when it was archived gets no runtime. A project's menu offers **New chat**, **Rename project** and **Archive project**, which can **Archive with its chats** or **Archive, keep chats** (they move to Loose chats).
 
 ### Writing messages
 
@@ -58,7 +58,7 @@ An image from a web address shows as a **Load image from** *site* button. It loa
 
 A **public** chat is open to every member of the workspace: anyone can read it, and anyone can post after **Join channel** (**Join chat** for an AI chat). **Browse public chats** lists the ones you have not joined. A **private** chat is visible only to its participants. Agents read public chats, never private ones (see [Agents](./agents.md#public-chats)). Forks and runtime chats started from a channel message start private.
 
-Changing visibility needs **Rename, move and archive the chat, change its visibility**. When a chat becomes public, its Readers become Prompters. In a public AI chat, anyone who joins prompts the agent on their own key, as described in [Prompts from someone other than the owner](#prompts-from-someone-other-than-the-owner). A session on the owner's machine still answers only its owner.
+Changing visibility needs **Rename, move and archive the chat, change its visibility**. When a chat becomes public, any participant whose role cannot read and post (such as a Reader) becomes a Prompter. In a public AI chat, anyone who joins prompts the agent on their own key, as described in [Prompts from someone other than the owner](#prompts-from-someone-other-than-the-owner). A session on the owner's machine still answers only its owner.
 
 ## Message actions
 
@@ -141,7 +141,7 @@ Spyria ships four chat roles; admins can add custom ones (see [Admin](./admin.md
 The server enforces:
 
 - Nobody gives a role with permissions they do not hold.
-- The Owner role cannot be assigned, and the owner cannot leave.
+- The Owner role cannot be assigned. The owner cannot leave, and nobody can change their role or remove them.
 - In a public chat everyone reads and posts, so Reader cannot be given there: make the chat private to restrict someone.
 - Only workspace members can be invited.
 
