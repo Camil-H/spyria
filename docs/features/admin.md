@@ -25,7 +25,7 @@ Until the workspace is set up, the sidebar shows **Get started** with the next t
 | Connect a runtime | Manage runtime hosts and local sessions | a runtime host has been claimed |
 | Add your AI key | every member | they have an LLM key |
 | Invite members | Invite members | there is an invite or another member |
-| Link your GitHub account | every member, once there is a GitHub App | they linked their account |
+| Link your GitHub account | every member, once the workspace has had a GitHub App | they linked their account |
 | Add a profile picture | every member | they have a picture |
 
 A workspace task done by one admin is done for all, and stays done even if later undone. **Skip** hides a task for you only.
@@ -57,7 +57,7 @@ A chat role decides what a participant can do in that chat (see [Chats and shari
 | Change roles and remove people | yes | | | |
 | Rename, move and archive the chat, change its visibility | yes | | | |
 
-A custom chat role always includes **Read the chat**, never replaces Owner, and can be given only by someone who holds all its permissions in that chat. On a public channel it must include posting.
+A custom chat role always includes **Read the chat**, never replaces Owner, and can be given only by someone who holds all its permissions in that chat. On a public channel it must include posting. Deleting a chat role still held in a chat is refused, with the number of members and chats holding it.
 
 ## Members and invites
 
@@ -65,7 +65,7 @@ A custom chat role always includes **Read the chat**, never replaces Owner, and 
 
 - An invite allows one exact address. No account is created and no email is sent: tell the person yourself.
 - They sign in at that address with their own account, or through the workspace's provider when it enforces SSO. Nobody joins any other way.
-- An invite expires after 7 days and can be revoked.
+- An invite expires after 7 days and can be revoked. One pending invite per address; inviting a current member is refused.
 - Someone signed in with no membership or invite can create their own workspace.
 
 ### Removing a member
@@ -92,10 +92,10 @@ Providers:
 - **Microsoft Entra**: one tenant, from its tenant id.
 - **Another OIDC provider**.
 
-Each needs a client id and secret, unless the deployment has its own app for that provider (Microsoft still asks for the tenant id). The secret is stored encrypted and never shown again. If you signed in with one of these providers, the form is pre-filled.
+Each needs a client id and secret, unless the deployment has its own app for that provider (Microsoft still asks for the tenant id). The secret is stored encrypted and never shown again. While none is enforced, the form is pre-filled if you signed in with one of these providers.
 
 - **Enforce SSO**: you confirm by signing in through the provider with your own address; nothing changes if that fails. Then only that provider opens the workspace, for everyone, Admins included.
-- First, a dialog lists members and invites at other domains than yours. They can sign in only if the provider has an account with that exact address.
+- Before enforcing or changing the issuer, a dialog lists members and invites at other domains than yours. They can sign in only if the provider has an account with that exact address.
 - **Save and sign in again** changes the provider. A new issuer or tenant signs everyone out; a new client or secret does not.
 - **Stop enforcing SSO** signs everyone out and releases the claimed domains; refused when the deployment offers no account provider.
 
@@ -129,7 +129,7 @@ A domain claimed by another workspace is refused, as is a claim or release that 
 
 **Runtimes** lists runtime hosts with their state and resources; an amber badge means Docker runs as root or limits are not enforced. See [Machines](./machines.md).
 
-**Members can run sessions on their own machine** can be turned off to stop members adding a machine or starting a chat on one.
+**Members can run sessions on their own machine** can be turned off to stop members adding a machine or starting a chat on one; prompts in existing chats on a machine get "Sessions on members' machines are turned off for this workspace".
 
 **Setup commands** run when a dev chat's runtime starts (see [Dev mode](./dev-mode.md#clone-and-setup-script)):
 
@@ -171,7 +171,7 @@ The rest is the workspace's catalogue of approved tool servers (MCP); members ca
 - **Each member signs in** (default): each member connects their own account in **Profile** > **Connections**. You sign in once with **Sign in and add server** so Spyria can list the tools. The server must support OAuth dynamic client registration; GitHub's MCP server, for example, cannot be added yet. If the sign-in fails, Spyria removes the server and says why.
 - **One shared login**: every call uses a secret header you enter. It is kept in the model gateway only, never in Spyria's database, and never shown again.
 
-A server's address cannot change once added: remove it and add it again.
+A server's address cannot change once added: remove it and add it again. A catalogue server cannot be named GitHub.
 
 ### Reviewing and granting access
 
@@ -179,7 +179,7 @@ A server's address cannot change once added: remove it and add it again.
 - The **Read**, **Write** and **Destructive** tabs each show a tool × role grid. A role starts with no tool.
 - Access is per role only: a member who needs other tools needs another role.
 
-The gateway enforces each member's access on every call, and a role change applies at once. An agent uses the access and accounts of the member who prompted; on a guest's prompt, a shared-login server needs both the owner's and the guest's access. Which calls wait for approval is chosen in each member's profile ([Agents](./agents.md#tool-approvals)).
+The gateway enforces each member's access on every call, and a role change applies at once. An agent uses the access and accounts of the member who prompted; on a guest's prompt, a shared-login server needs both the owner's and the guest's access. Which calls wait for approval is chosen by the member whose account answers for the call: the prompter, or the chat owner on shared-login servers ([Agents](./agents.md#tool-approvals)).
 
 ## AI providers
 
@@ -198,7 +198,7 @@ Every member sees their own figures, and only theirs, in **Profile** > **Usage**
 On **AI budgets** (needs **Manage budgets**), set an optional dollar budget per workspace role for each day, week (from Monday) and month, in UTC. Each member gets their role's budget for themselves; it is not shared.
 
 - **Alerts** at 80% and 100%: the member sees a notice above the composer; admins see a badge on the **Costs and AI budgets** card.
-- **Hard stop** at 100%: the member's model calls, sub-agents included, are refused until the period ends or the budget is raised. The chat shows "<Name>'s daily AI budget is used up; a member with the Manage budgets permission can raise it in Workspace settings".
+- **Hard stop** at 100%: the member's model calls, sub-agents included, are refused until the period ends or the budget is raised. The chat names the longest period used up: "<Name>'s daily AI budget is used up; a member with the Manage budgets permission can raise it in Workspace settings".
 
 A call is priced after it runs, so a budget can be exceeded by a few seconds of calls, typically cents.
 
