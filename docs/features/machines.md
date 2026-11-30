@@ -68,7 +68,7 @@ When a Claude Code or Codex process dies, Spyria restarts it. A prompt that fail
 ## Isolation and egress
 
 - Runtimes on a host cannot reach each other where Docker isolates networks (Docker Engine on Linux; some desktop Docker products do not).
-- A runtime never holds a member's key or a GitHub token.
+- A runtime never holds a member's key or GitHub token; its only GitHub credential is a short-lived read-only token for cloning, which the agent never sees.
 - Outbound traffic is not filtered: the agent reaches whatever the host's network reaches. On a cloud host, block the metadata endpoint (`169.254.169.254`) and private ranges in the provider's firewall ([Operations](../guides/operations.md#outbound-traffic)).
 
 ## Limits and operator setup
@@ -76,7 +76,7 @@ When a Claude Code or Codex process dies, Spyria restarts it. A prompt that fail
 - A host runs about 25 runtimes at once with Docker's default settings ([Operations](../guides/operations.md#many-runtimes-on-one-host) raises it).
 - A host can sit behind an outbound proxy; runtimes get no proxy settings ([Operations](../guides/operations.md#behind-an-outbound-proxy)).
 - Any single transfer between Spyria and a runtime is limited to 256 MiB; feature limits such as attachments and pushes are smaller.
-- Two Spyria installs can share one machine's Docker without seeing each other's runtimes.
+- Two Spyria installs can share one machine's Docker without seeing each other's runtimes, as long as the operator gives each its own name when installing it.
 
 ## A member's own machine
 
@@ -109,4 +109,4 @@ If sign-in stays at "Waiting for spyria-host to connect to Spyria…", read `doc
 
 ## Turning members' machines off
 
-The switch **Members can run sessions on their own machine** is in **Workspace settings > Runtimes > Member local runtimes** (on by default). The section counts members using their machine, without naming them. When off, members cannot add a machine or start such a session (their profile says "Your workspace turned off sessions on members' machines"), and prompts in existing machine sessions get a notice.
+The switch **Members can run sessions on their own machine** is in **Workspace settings > Runtimes > Member local runtimes** (on by default). The section counts members using their machine, without naming them. When off, members cannot add a machine or start such a session (their profile says "Your workspace turned off sessions on members' machines"), and prompts in existing machine sessions get "Sessions on members' machines are turned off for this workspace".
