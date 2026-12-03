@@ -317,7 +317,9 @@ test('a turn ends with a notice when its runtime stops, its host stays offline p
   const removing = await newRuntimeChat()
   const removed = await prompt(removing, 'stub:long Keep working')
   await commandShown(removed)
-  expect(await mutate(aliceInAcme, 'runtime.removeHost', { workspaceId: acme, hostId: host.id })).toEqual(succeeded)
+  expect(
+    await mutate(aliceInAcme, 'runtime.removeHost', { workspaceId: acme, hostId: host.id, deleteRuntimes: false }),
+  ).toEqual(succeeded)
   await turnIs(removing, null)
   await endsWith(removed, stoppedEarly.body)
 })

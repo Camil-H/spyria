@@ -600,7 +600,11 @@ test('removing a host marks its runtimes failed/lost', async () => {
   await runningRuntime(runningChat)
   await stoppedRuntime(stoppedChat)
   expect(
-    await requestMutation(app, database, aliceInAcme, 'runtime.removeHost', { workspaceId: acme, hostId: host.id }),
+    await requestMutation(app, database, aliceInAcme, 'runtime.removeHost', {
+      workspaceId: acme,
+      hostId: host.id,
+      deleteRuntimes: false,
+    }),
   ).toEqual(succeeded)
   await host.closed()
   for (const chat of [runningChat, stoppedChat])

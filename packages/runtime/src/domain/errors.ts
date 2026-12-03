@@ -39,6 +39,11 @@ export const CodeNotValid = errorKind('code_not_valid', () => 'This code is not 
 export const CodeAlreadyUsed = errorKind('code_already_used', () => 'This code was already used', HostRefused)
 export const CodeExpired = errorKind('code_expired', () => 'This code has expired', HostRefused)
 export const HostRemoved = errorKind('host_removed', () => 'This host was removed', HostRefused)
+export const HostRemovedWithRuntimes = errorKind(
+  'host_removed_with_runtimes',
+  () => 'This host was removed with its runtimes and their files',
+  HostRefused,
+)
 export const HostNotRegistered = errorKind('host_not_registered', () => 'This host is not registered', HostRefused)
 export class HostNotConnected extends Error {
   constructor(readonly hostId: string) {

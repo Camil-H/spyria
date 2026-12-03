@@ -1,0 +1,1 @@
+ALTER TABLE "runtime_hosts" ADD COLUMN "delete_runtimes_on_removal" boolean DEFAULT false NOT NULL;
