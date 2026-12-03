@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { lineReaderOf } from './acp.ts'
 import { formShapes, startAgent } from './agent.ts'
+import { refreshLockOf } from './refresh-lock.ts'
 import { startTelemetry } from './telemetry.ts'
 import { type AgentEvent, apiKey, clientOf, createAgentTestbed, kindOf, questionAt, textOf } from './testing.ts'
 
@@ -840,6 +841,51 @@ test('a session found dead before any output is restarted and the prompt is sent
   expect(socket.events.find(kindOf('turn_end'))?.update.stopReason).toBe('end_turn')
   expect(textOf(socket.events)).toBe('[t2] Hello from the stub (model stub-default, mode bypassPermissions).')
   expect(socket.events.filter(kindOf('session_started'))).toHaveLength(2)
+})
+
+test('a Claude Code login refresh lock abandoned by a holder that died mid-refresh is removed before the harness starts and before it restarts, so its next refresh is not refused', async () => {
+  const homeDirectory = mkdtempSync(join(tmpdir(), 'spyria-agent-home-'))
+  const lock = refreshLockOf(homeDirectory)
+  const abandon = () => {
+    mkdirSync(lock, { recursive: true })
+    writeFileSync(`${lock}.owner`, '{"pid":111}')
+    const twoMinutesAgo = (Date.now() - 120_000) / 1000
+    utimesSync(lock, twoMinutesAgo, twoMinutesAgo)
+  }
+  try {
+    abandon()
+    const { call, create } = started({ homeDirectory })
+    const id = await create(launchOf())
+    expect(existsSync(lock)).toBe(false)
+    expect(existsSync(`${lock}.owner`)).toBe(false)
+
+    abandon()
+    expect((await call('POST', `/api/conversations/${id}/restart`, {})).body).toMatchObject({
+      execution_status: 'idle',
+    })
+    expect(existsSync(lock)).toBe(false)
+    expect(existsSync(`${lock}.owner`)).toBe(false)
+  } finally {
+    rmSync(homeDirectory, { recursive: true, force: true })
+  }
+})
+
+test('a login folder the agent cannot read leaves the refresh lock in place but still lets the harness start and restart', async () => {
+  const homeDirectory = mkdtempSync(join(tmpdir(), 'spyria-agent-home-'))
+  const loginDirectory = dirname(refreshLockOf(homeDirectory))
+  mkdirSync(loginDirectory)
+  chmodSync(loginDirectory, 0o000)
+  try {
+    const { call, create } = started({ homeDirectory })
+    const id = await create(launchOf())
+    expect((await call('GET', `/api/conversations/${id}`)).body).toMatchObject({ execution_status: 'idle' })
+    expect((await call('POST', `/api/conversations/${id}/restart`, {})).body).toMatchObject({
+      execution_status: 'idle',
+    })
+  } finally {
+    chmodSync(loginDirectory, 0o700)
+    rmSync(homeDirectory, { recursive: true, force: true })
+  }
 })
 
 test('restart ends a running turn and reloads the session; it also brings back a conversation whose adapter exited', async () => {
