@@ -19,6 +19,11 @@ import { useWorkspacePermissions } from './useWorkspacePermissions.ts'
 
 type Audience = 'members' | 'ai'
 
+const repositoryPlaceholderOf = (repositories: readonly GitHubRepository[] | undefined, hasFailed: boolean) => {
+  if (!repositories) return 'Loading…'
+  return repositories.length === 0 && !hasFailed ? 'No repository you may use' : 'Choose a repository'
+}
+
 const Question = <Answer extends string>({
   question,
   name,
@@ -172,7 +177,7 @@ export const NewChatDialog = ({
             <label className={labelClass}>
               Repository
               <select className={fieldClass} value={repository} onChange={(event) => setRepository(event.target.value)}>
-                <option value="">{repositories ? 'Choose a repository' : 'Loading…'}</option>
+                <option value="">{repositoryPlaceholderOf(repositories, loadFailure !== null)}</option>
                 {repositories?.map(({ fullName }) => (
                   <option key={fullName} value={fullName}>
                     {fullName}

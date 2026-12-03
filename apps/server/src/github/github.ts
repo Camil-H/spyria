@@ -10,7 +10,15 @@ import {
   type RepositoryCheckouts,
 } from '@spyria/conversation/server'
 import type { Database } from '@spyria/db/postgres'
-import { createBoundedCache, DomainError, log, memberActor, memberId } from '@spyria/kernel'
+import {
+  createBoundedCache,
+  DomainError,
+  log,
+  mayRoleUseRepository,
+  memberActor,
+  memberId,
+  repositoryRestrictionsFrom,
+} from '@spyria/kernel'
 import type { RepositoryAccess } from '@spyria/runtime/server'
 import {
   enteredSecretsOf,
@@ -30,10 +38,11 @@ import {
   organizationLoginOf,
   RepositoryNotGranted,
   repositoryNameOf,
+  requireRepositoryForMember,
 } from '@spyria/workspace/server'
 import type { SecretBox } from '../auth/secret-box.ts'
 import { recordWorkspaceEvent, requireMemberPermission } from '../auth/sso.ts'
-import { branchBundle, pushBundle } from './bundles.ts'
+import { branchBundle, pushBundle, repositoryArchive } from './bundles.ts'
 import {
   appJwtOf,
   type GitHubApi,
@@ -173,13 +182,33 @@ export const grantedRepositories = async (
   })
 }
 
+const repositoryAccessOf = async (database: Database, { workspaceId, userId }: Member) => {
+  const [row] = await database.$client<{ role: string; repositoryRestrictions: unknown }[]>`
+    select memberships.role, workspaces.repository_restrictions as "repositoryRestrictions"
+    from memberships join workspaces on workspaces.workspace_id = memberships.workspace_id
+    where memberships.workspace_id = ${workspaceId} and memberships.user_id = ${userId}
+      and memberships.removed_at is null`
+  return { membership: row, restrictions: repositoryRestrictionsFrom(row?.repositoryRestrictions) }
+}
+
+export const memberRepositories = async (database: Database, dependencies: GitHubDependencies, member: Member) => {
+  const { membership, restrictions } = await repositoryAccessOf(database, member)
+  if (!membership) return []
+  return (await grantedRepositories(database, dependencies, member.workspaceId)).filter(({ fullName }) =>
+    mayRoleUseRepository(restrictions, membership.role, fullName),
+  )
+}
+
 export const repositoryBranches = async (
   database: Database,
   dependencies: GitHubDependencies,
-  workspaceId: string,
+  member: Member,
   repository: string,
 ) => {
   const fullName = repositoryNameOf(repository)
+  const { membership, restrictions } = await repositoryAccessOf(database, member)
+  requireRepositoryForMember(restrictions, membership, fullName)
+  const { workspaceId } = member
   const credentials = await appCredentialsOf(database, dependencies, workspaceId)
   return githubCall(workspaceId, async () => {
     const token = await repositoryTokenOf(dependencies.api, credentials, fullName, { contents: 'read' })
@@ -633,6 +662,13 @@ export const createGitHubCheckouts = (database: Database, dependencies: GitHubDe
       )
       const url = api.cloneUrlOf(repository)
       return branchBundle({ url, token, branch: branch ?? baseBranch, baseBranch, runtimeHeads })
+    },
+    repositoryArchiveOf: async (chat, { repository, branch, path }) => {
+      const credentials = await appCredentialsOf(database, dependencies, chat.workspaceId)
+      const token = await githubCall(chat.workspaceId, () =>
+        repositoryTokenOf(api, credentials, repository, { contents: 'read' }),
+      )
+      return repositoryArchive({ url: api.cloneUrlOf(repository), token, repository, branch, path })
     },
     authorOf: async (chat, ownerId) => {
       const connection = await connectionWithTokenOf(database, dependencies, {

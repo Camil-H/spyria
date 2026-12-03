@@ -96,11 +96,13 @@ export type RepositoryCheckout = Readonly<{
   author?: GitAuthor
   setupCommand?: string
 }>
-type WorkspaceAction = 'commit' | 'fetch' | 'merge' | 'pushed' | 'screenshot' | 'checks'
+type WorkspaceAction = 'commit' | 'fetch' | 'merge' | 'pushed' | 'repository' | 'screenshot' | 'checks'
 type BranchBundle = Readonly<{ bundle: string } | { failure: string }>
 export type BundleOf = (branch: string, prerequisite: string | null) => Promise<BranchBundle>
 export type GitAuthor = Readonly<{ name: string; email: string }>
 type FetchedBundle = Readonly<{ head: string; bundle: string } | { failure: string }>
+export type RepositoryRead = Readonly<{ repository: string; branch: string | null; path: string | null }>
+type RepositoryArchive = Readonly<{ branch: string; head: string; archive: string } | { failure: string }>
 export type RepositoryCheckouts = {
   checkoutOf(chat: AgentChat): Promise<RepositoryCheckout | undefined>
   pushBranch(
@@ -109,6 +111,7 @@ export type RepositoryCheckouts = {
     bundleOf: BundleOf,
   ): Promise<{ branch: string; head?: string | undefined; failure?: string } | undefined>
   fetchBundle(chat: AgentChat, branch: string | null, runtimeHeads: string[]): Promise<FetchedBundle>
+  repositoryArchiveOf(chat: AgentChat, read: RepositoryRead): Promise<RepositoryArchive>
   authorOf(chat: AgentChat, ownerId: MemberId): Promise<GitAuthor | undefined>
   openPullRequest(chat: AgentChat, publisherId: MemberId, draft: PullRequestDraft): Promise<PullRequestStep>
   refreshPullRequest(chat: AgentChat, publisherId: MemberId, pullRequest: PullRequestStep): Promise<PullRequestStep>

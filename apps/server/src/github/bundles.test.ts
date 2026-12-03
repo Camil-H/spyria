@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { branchBundle, pushBundle } from './bundles.ts'
+import { branchBundle, pushBundle, repositoryArchive } from './bundles.ts'
 
 const directory = mkdtempSync(join(tmpdir(), 'spyria-bundles-'))
 afterAll(() => rmSync(directory, { recursive: true, force: true }))
@@ -100,4 +100,77 @@ test('a branch that merged its base pushes, with the base commits its bundle sta
     head: mergedHead,
   })
   expect(git('-C', 'merge-upstream.git', 'rev-parse', 'feature')).toBe(mergedHead)
+}, 30_000)
+
+test('a repository archive holds the files at the tip of the default branch or the one named, only the path asked for, and names what is missing or too large', async () => {
+  git('init', '-q', 'read-upstream')
+  const upstream = join(directory, 'read-upstream')
+  mkdirSync(join(upstream, 'packages/ui'), { recursive: true })
+  writeFileSync(join(upstream, 'README.md'), 'main\n')
+  writeFileSync(join(upstream, 'packages/ui/button.ts'), 'export const button = 1\n')
+  git('-C', 'read-upstream', 'add', '.')
+  git('-C', 'read-upstream', 'commit', '-q', '-m', 'Main')
+  const mainHead = git('-C', 'read-upstream', 'rev-parse', 'HEAD')
+  git('-C', 'read-upstream', 'checkout', '-q', '-b', 'release')
+  writeFileSync(join(upstream, 'README.md'), 'release\n')
+  git('-C', 'read-upstream', 'commit', '-q', '-am', 'Release')
+  const releaseHead = git('-C', 'read-upstream', 'rev-parse', 'HEAD')
+  git('-C', 'read-upstream', 'checkout', '-q', 'main')
+  const url = `file://${upstream}`
+  const read = (branch: string | null, path: string | null) =>
+    repositoryArchive({ url, token: 'unused', repository: 'acme/lib', branch, path })
+  const filesOf = (archived: unknown) => {
+    const { archive } = archived as { archive: string }
+    const listed = Bun.spawnSync(['tar', '-tz'], { stdin: Buffer.from(archive, 'base64') })
+    return listed.stdout.toString().split('\n').filter(Boolean).sort()
+  }
+
+  const whole = await read(null, null)
+  expect(whole).toMatchObject({ branch: 'main', head: mainHead })
+  expect(filesOf(whole)).toEqual(['README.md', 'packages/', 'packages/ui/', 'packages/ui/button.ts'])
+  const release = await read('release', 'README.md')
+  expect(release).toMatchObject({ branch: 'release', head: releaseHead })
+  expect(filesOf(release)).toEqual(['README.md'])
+  expect(filesOf(await read(null, 'packages/ui'))).toEqual(['packages/', 'packages/ui/', 'packages/ui/button.ts'])
+  expect(await read('gone', null)).toEqual({ failure: 'acme/lib has no branch gone on GitHub' })
+  expect(await read(null, 'docs')).toEqual({ failure: 'acme/lib has no docs at main' })
+  expect(await read(null, 'pack*')).toEqual({ failure: 'acme/lib has no pack* at main' })
+
+  writeFileSync(join(upstream, 'large.bin'), crypto.getRandomValues(new Uint8Array(12_100_000)))
+  git('-C', 'read-upstream', 'add', '.')
+  git('-C', 'read-upstream', 'commit', '-q', '-m', 'Large data')
+  expect(await read(null, null)).toEqual({
+    failure: 'The files of acme/lib weigh more than 12 MB: copy one folder of it with path',
+  })
+  expect(filesOf(await read(null, 'packages'))).toEqual(['packages/', 'packages/ui/', 'packages/ui/button.ts'])
+}, 30_000)
+
+test('a repository archive holds the files as committed, whatever the repository marks export-ignore or export-subst', async () => {
+  git('init', '-q', 'attributes-upstream')
+  const upstream = join(directory, 'attributes-upstream')
+  mkdirSync(join(upstream, 'tests'), { recursive: true })
+  writeFileSync(join(upstream, '.gitattributes'), 'tests export-ignore\nversion.txt export-subst\n')
+  writeFileSync(join(upstream, 'tests/app.test.ts'), 'test\n')
+  writeFileSync(join(upstream, 'version.txt'), '$Format:%H$\n')
+  git('-C', 'attributes-upstream', 'add', '.')
+  git('-C', 'attributes-upstream', 'commit', '-q', '-m', 'Attributes')
+  const read = async (path: string | null) => {
+    const archived = await repositoryArchive({
+      url: `file://${upstream}`,
+      token: 'unused',
+      repository: 'acme/attributes',
+      branch: null,
+      path,
+    })
+    const folder = mkdtempSync(join(directory, 'attributes-copy-'))
+    Bun.spawnSync(['tar', '-xz', '-C', folder], {
+      stdin: Buffer.from((archived as { archive: string }).archive, 'base64'),
+    })
+    return folder
+  }
+
+  const whole = await read(null)
+  expect(await Bun.file(join(whole, 'tests/app.test.ts')).text()).toBe('test\n')
+  expect(await Bun.file(join(whole, 'version.txt')).text()).toBe('$Format:%H$\n')
+  expect(await Bun.file(join(await read('tests'), 'tests/app.test.ts')).text()).toBe('test\n')
 }, 30_000)
