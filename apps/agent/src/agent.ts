@@ -34,6 +34,7 @@ import { outputTailOf } from './output-tail.ts'
 import { connectPi } from './pi.ts'
 import { agentProtocolVersion, agentVersion } from './protocol.ts'
 import { redacted } from './redaction.ts'
+import { removeAbandonedRefreshLock } from './refresh-lock.ts'
 import { createScreenshotTaker } from './screenshots.ts'
 import { contextOf, log, withSpan } from './telemetry.ts'
 import { emptySetupFiles, packageCacheEnvironmentOf, setupFilesOf, toolEnvironmentOf } from './tool-environment.ts'
@@ -576,7 +577,23 @@ export const startAgent = ({
     return loaded ?? request('session/resume')
   }
 
+  const removeAbandonedRefreshLockOf = (conversation: Conversation) => {
+    const attributes = { 'conversation.id': conversation.id }
+    try {
+      if (removeAbandonedRefreshLock(homeDirectory))
+        log.warn({ event: 'agent.refresh_lock_removed', body: 'Removed an abandoned login refresh lock', attributes })
+    } catch (error) {
+      log.warn({
+        event: 'agent.refresh_lock_removal_failed',
+        body: 'Could not remove an abandoned login refresh lock',
+        attributes,
+        error,
+      })
+    }
+  }
+
   const start = async (conversation: Conversation, { agent }: Launch, isReload = false) => {
+    if (agent?.adapter !== 'pi-rpc') removeAbandonedRefreshLockOf(conversation)
     const request = (method: string, params: Json) => requestWithin(conversation, method, params)
     const sessionParams = {
       cwd: conversation.cwd,
