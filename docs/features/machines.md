@@ -31,7 +31,7 @@ Either badge opens the update command, which keeps the host's pairing and sign-i
 
 ## Removing a host
 
-**Remove** disconnects a host or a member's machine for good and revokes its token; its runtimes show **Could not start**. Nothing is deleted from the machine ([Operations](../guides/operations.md#removing-a-runtime-host) explains how to free the disk).
+**Remove** disconnects a host or a member's machine for good and revokes its token; its runtimes stop and show **Could not start**. Their files stay on the machine unless **Also delete its runtimes and the files in them** is ticked; an offline host or machine deletes them when it next starts ([Operations](../guides/operations.md#removing-a-runtime-host) explains how to free the rest of the disk).
 
 ## Where a chat runs
 

@@ -48,7 +48,7 @@ flowchart LR
 | zero-cache | Rocicorp Zero's sync service. It replicates Postgres through logical replication (publication `spyria_zero`), keeps a replica, and asks the server which rows each member may see (`/api/query`) and to run each write (`/api/mutate`). |
 | Postgres | The source of truth: the data model, the append-only event store and the job queue. The gateway keeps its own database on the same server. |
 | Model gateway | Bifrost. It holds members' provider keys and the OAuth tokens of their tool connections, forwards model and MCP calls, and logs usage. Spyria never stores a provider key itself. |
-| Runtime host | Any machine with Docker running `spyria-host`. It dials out to the server, runs a fixed set of commands (create, start, stop, remove a runtime and install a harness) and relays traffic between the server and its runtimes. It never opens an inbound port. |
+| Runtime host | Any machine with Docker running `spyria-host`. It dials out to the server, runs a fixed set of commands (create, start, stop, remove a runtime and install a harness), stops or deletes its runtimes once removed, and relays traffic between the server and its runtimes. It never opens an inbound port. |
 | Runtime | A hardened container from Spyria's runtime image, one per chat, running `spyria-agent`. On workspace hosts `spyria-agent` drives Pi on the prompting member's API keys. |
 | A member's own machine | The same host program in personal mode. It runs Claude Code or Codex on the member's own subscription; their sign-in never leaves that machine. See [machines](../features/machines.md). |
 

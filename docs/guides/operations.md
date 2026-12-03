@@ -183,7 +183,7 @@ For more, set smaller pools in `/etc/docker/daemon.json` (4,096 networks) and re
 
 ### Removing a runtime host
 
-Removing a host in **Workspace settings › Runtimes** (or a member's machine in their profile) disconnects it and deletes nothing: `spyria-host` logs "This host was removed", turns off its container's restart policy and stops, and the stopped host container, runtime containers and volumes stay. To clean up, for the default deployment `spyria`:
+Removing a host in **Workspace settings › Runtimes** (or a member's machine in their profile) disconnects it and revokes its token: `spyria-host` logs "This host was removed", stops its runtimes, turns off its container's restart policy and stops. The runtime containers and volumes stay, unless **Also delete its runtimes and the files in them** is ticked: the host then deletes its runtime containers with their volumes and networks, its repository snapshots and package caches before it stops. A host that is offline does either when it next starts. The stopped host container and its state volume always stay. To clean up by hand, for the default deployment `spyria`:
 
 ```sh
 docker rm -f spyria-host
@@ -195,7 +195,7 @@ docker network rm $(docker network ls -q --filter label=spyria.managed=1 --filte
 docker volume rm spyria-host
 ```
 
-- Runtime volumes hold the agents' files: remove them only when nothing in them is needed. Caches hold only downloads; snapshots, a repository after its setup.
+- Runtime volumes hold the agents' files: delete them only when nothing in them is needed. A removal that deleted the runtimes leaves only the first and last commands to run. Caches hold only downloads; snapshots, a repository after its setup.
 - For another deployment, replace `spyria-` with `<deployment>-`; the name filter spares other deployments on the same daemon.
 - On a member's machine, also `docker volume rm` the sign-ins (`spyria-cred-claude-code`, `spyria-cred-codex`) and harnesses (`spyria-harnesses`) if the machine is not added again.
 - Added to another workspace instead, the new host removes these runtimes and volumes on connect, as unknown to that workspace.
@@ -215,7 +215,7 @@ Every Docker object carries the deployment name `SPYRIA_DEPLOYMENT`: host contai
 - Cleaned automatically: stopped after 60 minutes idle, removed 7 days after they stopped. A runtime's Docker network is released as soon as it stops.
 - On each connection, a host removes the runtimes Spyria no longer knows, and a package cache with the last runtime that uses it.
 - Runtimes kept ready are replaced after a day. A host keeps the newest snapshot of each repository that keeps runtimes ready and removes the others once unused.
-- Yours to prune: runtimes of removed hosts, with their volumes ([removing a runtime host](#removing-a-runtime-host)).
+- Yours to prune: runtimes of hosts removed without deleting them, with their volumes, and a removed host's container ([removing a runtime host](#removing-a-runtime-host)).
 
 **Runtime image**
 - About 350 MB of it is Chromium, for `take_screenshot` and members' browsers, shared by every runtime of a host.
