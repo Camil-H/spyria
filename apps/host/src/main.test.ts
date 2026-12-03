@@ -8,6 +8,8 @@ import type { WebSocketHandler } from 'bun'
 const directory = mkdtempSync(join(tmpdir(), 'spyria-host-main-'))
 const dockerSocket = join(directory, 'docker.sock')
 let dockerPaths: string[] = []
+let dockerChanges: string[] = []
+const runtimeLabels = { 'spyria.managed': '1', 'spyria.runtime': 'runtime-1' }
 let restartPolicyUpdates: unknown[] = []
 let isArchiveUnreadable = false
 const docker = Bun.serve({
@@ -15,6 +17,11 @@ const docker = Bun.serve({
   fetch: async (request) => {
     const { pathname } = new URL(request.url)
     dockerPaths.push(pathname)
+    if (request.method !== 'GET') dockerChanges.push(`${request.method} ${pathname}`)
+    if (pathname === '/containers/json')
+      return Response.json([{ Names: ['/spyria-rt-runtime-1'], Labels: runtimeLabels }])
+    if (pathname === '/containers/spyria-rt-runtime-1/json')
+      return Response.json({ Config: { Labels: runtimeLabels }, State: { Running: true } })
     if (pathname === '/info') await Bun.sleep(300)
     if (pathname.endsWith('/archive'))
       return isArchiveUnreadable
@@ -31,6 +38,7 @@ const startupMilliseconds = 30_000
 const testMilliseconds = 60_000
 beforeEach(() => {
   dockerPaths = []
+  dockerChanges = []
   restartPolicyUpdates = []
   isArchiveUnreadable = false
 })
@@ -119,6 +127,38 @@ test(
     const host = hostWith({ args: [claimUrlOf(spyria)] })
     expect(await host.exited).toBe(1)
     expect(restartPolicyUpdates).toEqual([{ RestartPolicy: { Name: 'no' } }])
+  },
+  testMilliseconds,
+)
+
+test.each([
+  ['host_removed', ['POST /containers/spyria-rt-runtime-1/stop']],
+  [
+    'host_removed_with_runtimes',
+    [
+      'DELETE /containers/spyria-rt-runtime-1',
+      'DELETE /volumes/spyria-rt-runtime-1-ws',
+      'DELETE /volumes/spyria-rt-runtime-1-home',
+      'DELETE /volumes/spyria-rt-runtime-1-tmp',
+    ],
+  ],
+  ['host_out_of_date', []],
+])(
+  'a host refused with %p stops or deletes its runtimes as told before it turns off its restart and exits',
+  async (code, runtimeChanges) => {
+    writeFileSync(join(directory, 'token'), 'host-token')
+    const spyria = listeningSpyria({
+      message: (socket) => {
+        socket.send(JSON.stringify({ type: 'refused', reason: 'Refused', code }))
+        socket.close(4001, 'Refused')
+      },
+    })
+    const host = hostWith({ args: [`ws://127.0.0.1:${spyria.port}`] })
+    expect(await host.exited).toBe(1)
+    const runtimeChangesMade = dockerChanges.filter((change) => change.includes('spyria-rt-runtime-1'))
+    expect(runtimeChangesMade).toEqual(expect.arrayContaining(runtimeChanges))
+    if (runtimeChanges.length === 0) expect(runtimeChangesMade).toEqual([])
+    expect(dockerChanges.at(-1)).toBe('POST /containers/spyria-host/update')
   },
   testMilliseconds,
 )
