@@ -39,7 +39,7 @@ import { openSessions } from '../auth/sessions.ts'
 import { createGitHubCheckouts, type GitHubDependencies } from '../github/github.ts'
 import { startJobWorker } from '../job-worker.ts'
 import { createModelCallRelay } from '../llm-relay.ts'
-import { type RateBudgets, rateBudgets } from '../rate-limits.ts'
+import { createRateLimiter, type RateBudgets, rateBudgets } from '../rate-limits.ts'
 import { createRuntimeHostGateway, serverWebSocket } from '../runtime-hosts/gateway.ts'
 import { createFakeLlm, type FakeLlmScript, fakeAgentLlm } from './fake-llm.ts'
 import { createFakeMcp, sharedToolServer } from './fake-mcp.ts'
@@ -239,13 +239,14 @@ const startSharedTestApp = async () => {
     )
   const llmGateway = llmGatewayAt(`http://127.0.0.1:${integrationGatewayPort}`)
   setModelDirectory(llmGateway.listedModels)
+  const rateLimiter = createRateLimiter(testAuthSettings.rateLimits)
   const runtimeHosts = createRuntimeHostGateway({
     secretsKeyring: testSecretsKeyring,
     databases: () => [database],
-    relayModelCall: createModelCallRelay({ llmGateway, agentBridge: () => agentBridge }),
+    relayModelCall: createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit: rateLimiter }),
   })
   const agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, llm: fakeAgentLlm })
-  const app = createApp({ database, ...testAuthSettings, llmGateway, runtimeHosts, agentBridge }).route(
+  const app = createApp({ database, ...testAuthSettings, rateLimiter, llmGateway, runtimeHosts, agentBridge }).route(
     '/fake-llm',
     fakeLlm,
   )
@@ -642,12 +643,13 @@ export const startAgentStack = async ({
 } = {}) => {
   const testApp = await openSharedTestApp()
   const { database, llmGateway } = testApp
+  const rateLimiter = createRateLimiter(testAuthSettings.rateLimits)
   const runtimeHosts = createRuntimeHostGateway({
     secretsKeyring,
     databases: () => [database],
     spyriaAgentImage,
     relayModelCall: routing
-      ? createModelCallRelay({ llmGateway, gatewayUrlOf, agentBridge: () => agentBridge })
+      ? createModelCallRelay({ llmGateway, gatewayUrlOf, agentBridge: () => agentBridge, limit: rateLimiter })
       : undefined,
     afterHello: promptsWaitingAfterHello
       ? (helloDatabase, host) => agentBridge.forDatabase(helloDatabase).resumeHost(host)
@@ -668,6 +670,7 @@ export const startAgentStack = async ({
   const app = createApp({
     database,
     ...testAuthSettings,
+    rateLimiter,
     llmGateway: routing ? llmGateway : undefined,
     runtimeHosts,
     agentBridge,

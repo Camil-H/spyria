@@ -108,6 +108,10 @@ Three tools let the agent find what the workspace already discussed:
 
 They read only public, unarchived chats of the workspace, never a private chat, even one the prompter is in, because the answer shows to everyone in the chat. Deleted messages and agent steps are left out. They never wait for approval and are refused once the prompter has left the workspace.
 
+## Posting in channels
+
+`post_message` posts a message in a channel, or replies in one of its threads, as **Agent from** the member who prompted. It posts only where that member can post, never in a channel they only read, an archived channel or an AI chat. It does not add them to the channel, nobody can edit or delete it, and it counts toward their messages per minute. Its answer leaves out the channel's name, because it shows to everyone in the chat. It is refused once the prompter has left the workspace.
+
 ## Delegation and subagents
 
 On a Spyria runtime the agent can hand a self-contained task to a subagent that shares the runtime's files (`delegate`), wait for it (`await_task`), or check its progress or cancel it (`check_task`).

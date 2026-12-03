@@ -16,7 +16,7 @@ import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { startJobWorker } from './job-worker.ts'
 import { createModelCallRelay } from './llm-relay.ts'
 import { productionProblemsOf } from './production.ts'
-import { trustedProxyOf } from './rate-limits.ts'
+import { createRateLimiter, rateBudgets, trustedProxyOf } from './rate-limits.ts'
 import { createRuntimeHostGateway, serverWebSocket } from './runtime-hosts/gateway.ts'
 import { readSpyriaAgentImage } from './spyria-agent-image.ts'
 import { startTelemetry } from './telemetry.ts'
@@ -61,6 +61,7 @@ const version = process.env.SPYRIA_VERSION || undefined
 const images = process.env.SPYRIA_IMAGES || undefined
 const hostImage = version && images ? `${images}/spyria-host:${version}` : undefined
 const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
+const rateLimiter = createRateLimiter(rateBudgets)
 const runtimeHosts = createRuntimeHostGateway({
   spyriaAgentImage,
   awaitsFirstWorkspace: async (claimCode) =>
@@ -69,7 +70,7 @@ const runtimeHosts = createRuntimeHostGateway({
   hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin, image: hostImage }),
   databases: () => [database],
   afterHello: (helloDatabase, host) => agentBridge.forDatabase(helloDatabase).resumeHost(host),
-  relayModelCall: createModelCallRelay({ llmGateway, agentBridge: () => agentBridge }),
+  relayModelCall: createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit: rateLimiter }),
 })
 const github = {
   api: createGitHubApi(githubDotCom),
@@ -114,6 +115,7 @@ const app = createApp({
   runtimeHosts,
   agentBridge,
   spyriaAgentImage,
+  rateLimiter,
   trustedProxy: trustedProxyOf(process.env.SPYRIA_TRUSTED_PROXY),
   zeroUrl: process.env.SPYRIA_ZERO_URL || undefined,
   version,
