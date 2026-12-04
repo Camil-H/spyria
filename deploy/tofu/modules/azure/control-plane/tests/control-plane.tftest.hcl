@@ -122,6 +122,10 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
     condition     = azurerm_container_app.zero.template[0].container[0].startup_probe[0].port == 4848 && azurerm_container_app.zero.template[0].container[0].startup_probe[0].interval_seconds * azurerm_container_app.zero.template[0].container[0].startup_probe[0].failure_count_threshold >= 1800
     error_message = "zero-cache gets 30 minutes for its first sync before Container Apps restarts it"
   }
+  assert {
+    condition     = length(regexall("BEGIN CERTIFICATE", module.settings.database_ca_environment.SPYRIA_DATABASE_CA)) == 3 && alltrue([for app in [azurerm_container_app.server, azurerm_container_app.zero, azurerm_container_app.gateway] : alltrue([for container in concat(app.template[0].container, app.template[0].init_container) : contains([for mount in container.volume_mounts : mount.path], "/database-ca")])])
+    error_message = "Every container checks the database certificate and its name against the Azure root CAs, which each app writes to a volume before anything connects"
+  }
 }
 
 run "without_an_azure_dns_zone_it_names_the_records_and_can_wait_to_bind" {

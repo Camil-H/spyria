@@ -37,6 +37,12 @@ mock_provider "aws" {
   }
 }
 
+mock_provider "http" {
+  mock_data "http" {
+    defaults = { status_code = 200, response_body = "-----BEGIN CERTIFICATE-----\nRDS\n-----END CERTIFICATE-----\n" }
+  }
+}
+
 variables {
   hostname        = "spyria.example.com"
   spyria_version  = "1.2.0"
@@ -110,6 +116,10 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
   assert {
     condition     = aws_route53_record.hostname[0].name == "spyria.example.com" && length(output.dns_records) == 0
     error_message = "With a Route 53 zone the module points the hostname itself"
+  }
+  assert {
+    condition     = jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.host == "spyria.abc.eu-west-1.rds.amazonaws.com" && jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.ssl_mode == "verify-full" && module.settings.database_ca_environment.SPYRIA_DATABASE_CA == data.http.database_ca.response_body && alltrue([for task in [aws_ecs_task_definition.server, aws_ecs_task_definition.zero, aws_ecs_task_definition.gateway] : alltrue([for container in jsondecode(task.container_definitions) : contains([for mount in container.mountPoints : mount.containerPath], "/database-ca")])])
+    error_message = "Every container checks the database certificate and its name against the RDS CA bundle of the region, which each task writes to a volume before anything connects"
   }
   assert {
     condition     = aws_lb_listener.https.ssl_policy == "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"

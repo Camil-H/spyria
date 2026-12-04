@@ -40,7 +40,7 @@ module "settings" {
     host              = local.database_host
     port              = 5432
     user              = "spyria"
-    requires_tls      = true
+    ca_certificates   = file("${path.module}/database-ca.pem")
     replication_grant = "psql -c \"alter role spyria with replication\""
     spyria_name       = "spyria"
     gateway_name      = "bifrost"

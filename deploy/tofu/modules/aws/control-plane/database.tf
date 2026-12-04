@@ -1,3 +1,13 @@
+data "http" "database_ca" {
+  url = "https://truststore.pki.rds.amazonaws.com/${data.aws_region.current.region}/${data.aws_region.current.region}-bundle.pem"
+  lifecycle {
+    postcondition {
+      condition     = self.status_code == 200 && strcontains(self.response_body, "BEGIN CERTIFICATE")
+      error_message = "The RDS CA bundle of the region could not be downloaded"
+    }
+  }
+}
+
 resource "aws_db_subnet_group" "postgres" {
   name       = var.name
   subnet_ids = aws_subnet.database[*].id

@@ -48,10 +48,10 @@ module "settings" {
   oidc_client_secret      = var.oidc_client_secret
   secrets                 = module.secrets.values
   database = {
-    host              = google_sql_database_instance.postgres.private_ip_address
+    host              = trimsuffix(google_sql_database_instance.postgres.dns_name, ".")
     port              = 5432
     user              = "spyria"
-    requires_tls      = true
+    ca_certificates   = google_sql_database_instance.postgres.server_ca_cert[0].cert
     replication_grant = "psql -c \"alter role spyria with replication\""
     spyria_name       = "spyria"
     gateway_name      = "bifrost"
@@ -138,6 +138,7 @@ resource "google_sql_database_instance" "postgres" {
       ipv4_enabled    = false
       private_network = google_compute_network.main.id
       ssl_mode        = "ENCRYPTED_ONLY"
+      server_ca_mode  = "GOOGLE_MANAGED_CAS_CA"
     }
     database_flags {
       name  = "cloudsql.logical_decoding"
@@ -151,6 +152,27 @@ resource "google_sql_database_instance" "postgres" {
   lifecycle {
     ignore_changes = [settings[0].disk_size]
   }
+}
+
+resource "google_dns_managed_zone" "database" {
+  project    = var.project
+  name       = "${var.name}-database"
+  dns_name   = "${trimsuffix(google_sql_database_instance.postgres.dns_name, ".")}."
+  visibility = "private"
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.main.id
+    }
+  }
+}
+
+resource "google_dns_record_set" "database" {
+  project      = var.project
+  managed_zone = google_dns_managed_zone.database.name
+  name         = google_dns_managed_zone.database.dns_name
+  type         = "A"
+  ttl          = 300
+  rrdatas      = [google_sql_database_instance.postgres.private_ip_address]
 }
 
 resource "google_sql_database" "spyria" {

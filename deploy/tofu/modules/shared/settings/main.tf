@@ -27,12 +27,12 @@ variable "secrets" {
   sensitive = true
 }
 variable "database" {
-  description = "Where the managed Postgres answers, whether it requires TLS, and the statement that lets the admin role replicate where the cloud needs one"
+  description = "Where the managed Postgres answers, under a name its certificate carries, the CA certificates its certificate chains to, and the statement that lets the admin role replicate where the cloud needs one"
   type = object({
     host              = string
     port              = number
     user              = string
-    requires_tls      = bool
+    ca_certificates   = string
     replication_grant = string
     spyria_name       = string
     gateway_name      = string
@@ -57,16 +57,18 @@ variable "trusted_proxy" {
 }
 
 locals {
-  origin       = "https://${var.hostname}"
-  tls_suffix   = var.database.requires_tls ? "?sslmode=require" : ""
-  database_url = "postgres://${var.database.user}:${var.secrets.database_password}@${var.database.host}:${var.database.port}/${var.database.spyria_name}${local.tls_suffix}"
+  origin                = "https://${var.hostname}"
+  database_url          = "postgres://${var.database.user}:${var.secrets.database_password}@${var.database.host}:${var.database.port}/${var.database.spyria_name}?sslmode=verify-full"
+  database_ca_directory = "/database-ca"
+  database_ca_file      = "${local.database_ca_directory}/ca.pem"
+  write_database_ca     = "printf '%s\\n' \"$SPYRIA_DATABASE_CA\" > ${local.database_ca_file}"
   gateway_store = {
     host           = var.database.host
     port           = tostring(var.database.port)
     user           = "bifrost"
     password       = "env.BIFROST_DB_PASSWORD"
     db_name        = var.database.gateway_name
-    ssl_mode       = var.database.requires_tls ? "require" : "disable"
+    ssl_mode       = "verify-full"
     max_open_conns = 10
     max_idle_conns = 2
   }
@@ -103,6 +105,7 @@ output "server_environment" {
     DATABASE_IDLE_TIMEOUT_SECONDS = "60"
     DATABASE_MAX_LIFETIME_SECONDS = "1800"
     DATABASE_APPLICATION_NAME     = "spyria-server"
+    NODE_EXTRA_CA_CERTS           = local.database_ca_file
   }
 }
 
@@ -122,7 +125,26 @@ output "server_secrets" {
   }
 }
 
+output "database_ca_directory" {
+  description = "Where every container finds the database CA certificates, on a volume of its task that the first container to start writes"
+  value       = local.database_ca_directory
+}
+
+output "database_ca_environment" {
+  description = "For the container that writes the database CA certificates"
+  value       = { SPYRIA_DATABASE_CA = var.database.ca_certificates }
+}
+
+output "database_ca_command" {
+  description = "Writes the database CA certificates, in the postgres client image, for a task whose other containers run as a user that cannot write the volume"
+  value       = ["sh", "-ec", local.write_database_ca]
+}
+
 output "migrate_command" { value = ["bun", "run", "--cwd", "packages/db", "migrate"] }
+
+output "migrate_environment" {
+  value = { NODE_EXTRA_CA_CERTS = local.database_ca_file }
+}
 
 output "zero_environment" {
   value = {
@@ -136,6 +158,7 @@ output "zero_environment" {
     ZERO_PORT               = "4848"
     ZERO_REPLICA_FILE       = var.zero_replica_file
     ZERO_ENABLE_TELEMETRY   = "false"
+    NODE_EXTRA_CA_CERTS     = local.database_ca_file
   }
 }
 
@@ -150,6 +173,7 @@ output "zero_secrets" {
 output "gateway_environment" {
   value = {
     SPYRIA_GATEWAY_OAUTH_BASE = "${local.origin}/gateway-oauth"
+    PGSSLROOTCERT             = local.database_ca_file
     BIFROST_CONFIG = jsonencode(merge(jsondecode(file("${path.module}/../../../../bifrost.json")), {
       config_store = { enabled = true, type = "postgres", config = local.gateway_store }
       logs_store   = { enabled = true, type = "postgres", config = local.gateway_store }
@@ -170,13 +194,14 @@ output "gateway_secrets" {
 }
 
 output "gateway_config_command" {
-  description = "Writes the gateway configuration from BIFROST_CONFIG, then creates its role and database once, in the managed Postgres"
+  description = "Writes the database CA certificates and the gateway configuration from BIFROST_CONFIG, then creates its role and database once, in the managed Postgres"
   value = [
     "sh",
     "-ec",
     join("\n", [
+      local.write_database_ca,
       "printf '%s' \"$BIFROST_CONFIG\" > /app/data/config.json",
-      "export PGHOST=${var.database.host} PGPORT=${var.database.port} PGUSER=${var.database.user} PGDATABASE=${var.database.spyria_name} PGSSLMODE=${var.database.requires_tls ? "require" : "disable"}",
+      "export PGHOST=${var.database.host} PGPORT=${var.database.port} PGUSER=${var.database.user} PGDATABASE=${var.database.spyria_name} PGSSLMODE=verify-full PGSSLROOTCERT=${local.database_ca_file}",
       "psql -tAc \"select 1 from pg_roles where rolname = 'bifrost'\" | grep -q 1 || psql -c \"create role bifrost login password '$BIFROST_DB_PASSWORD'\"",
       "psql -c \"grant bifrost to current_user\"",
       var.database.replication_grant,
@@ -197,10 +222,11 @@ output "install_host_claim_url" {
 }
 
 output "gateway_config_script" {
-  description = "Bun script for the clouds without init containers: writes the gateway configuration, creates its role and database, then answers on port 9000 so the gateway starts after it"
+  description = "Bun script for the clouds without init containers: writes the database CA certificates and the gateway configuration, creates the gateway's role and database, then answers on port 9000 so the containers that depend on it start after it"
   value       = <<-SCRIPT
+    await Bun.write('${local.database_ca_file}', `$${process.env.SPYRIA_DATABASE_CA}\n`)
     await Bun.write('/app/data/config.json', process.env.BIFROST_CONFIG)
-    const sql = new Bun.SQL(process.env.DATABASE_URL)
+    const sql = new Bun.SQL(`$${process.env.DATABASE_URL}&sslrootcert=${local.database_ca_file}`)
     const password = process.env.BIFROST_DB_PASSWORD
     if (!/^[A-Za-z0-9]+$/.test(password)) throw new Error('The gateway database password takes letters and digits only')
     if ((await sql`select 1 from pg_roles where rolname = 'bifrost'`).length === 0)
@@ -215,11 +241,13 @@ output "gateway_config_script" {
 }
 
 output "zero_wait_command" {
-  description = "Waits up to 10 minutes until the migrations created zero-cache's publication and its role may replicate, for the clouds that start zero-cache apart from the server"
+  description = "Writes the database CA certificates, then waits up to 10 minutes until the migrations created zero-cache's publication and its role may replicate, for the clouds that start zero-cache apart from the server"
   value = [
     "sh",
     "-ec",
     join("\n", [
+      local.write_database_ca,
+      "export PGSSLROOTCERT=${local.database_ca_file}",
       "for attempt in $(seq 1 300); do",
       "  psql \"$ZERO_UPSTREAM_DB\" -tAc \"${local.zero_ready_query}\" 2>/dev/null | grep -q 1 && exit 0",
       "  sleep 2",
