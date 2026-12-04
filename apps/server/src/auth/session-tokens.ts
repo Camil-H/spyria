@@ -13,7 +13,7 @@ export type Authentication =
 
 export const errorByStatus = { 401: 'unauthorized', 403: 'forbidden' } as const
 
-const algorithm = 'HS256'
+const algorithm = 'HS512'
 const defaultLifetimeSeconds = 15 * 60
 const clockToleranceSeconds = 5
 const keyOf = (secret: string) => new TextEncoder().encode(secret)

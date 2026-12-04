@@ -24,9 +24,9 @@ const authenticate = createSessionAuthenticator(secret, async ({ workspaceId, us
 )
 const nowInSeconds = () => Math.floor(Date.now() / 1000)
 const claimsOf = (workspace: string) => ({ workspaceId: workspace, sid: 'session-1' })
-const signed = (workspace: string, expiresAt: number, signingSecret = secret) =>
+const signed = (workspace: string, expiresAt: number, signingSecret = secret, algorithm = 'HS512') =>
   new SignJWT(claimsOf(workspace))
-    .setProtectedHeader({ alg: 'HS256' })
+    .setProtectedHeader({ alg: algorithm })
     .setSubject(aliceInAcme.userId)
     .setExpirationTime(expiresAt)
     .sign(new TextEncoder().encode(signingSecret))
@@ -72,6 +72,11 @@ test('refuses a token expired beyond the clock tolerance', async () => {
 test('refuses a token signed with another secret', async () => {
   const forged = await signed(aliceInAcme.workspaceId, nowInSeconds() + 60, 'another-secret')
   expect(await authenticate(bearer(forged))).toEqual({ status: 401 })
+})
+
+test('refuses a token signed with HS256 under the right secret, since only HS512 is accepted', async () => {
+  const downgraded = await signed(aliceInAcme.workspaceId, nowInSeconds() + 60, secret, 'HS256')
+  expect(await authenticate(bearer(downgraded))).toEqual({ status: 401 })
 })
 
 test('refuses a token whose payload was tampered with', async () => {
