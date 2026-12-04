@@ -100,8 +100,8 @@ const hostRow = async (hostId: string) => {
     ]),
   )
 }
-const removeHost = (member: Member, workspaceId: string, hostId: string) =>
-  requestMutation(app, database, member, 'runtime.removeHost', { workspaceId, hostId })
+const removeHost = (member: Member, workspaceId: string, hostId: string, deleteRuntimes = false) =>
+  requestMutation(app, database, member, 'runtime.removeHost', { workspaceId, hostId, deleteRuntimes })
 
 const connectFakeHost = async ({ answersPings = true } = {}) => {
   const socket = new WebSocket(`ws://localhost:${server.port}/host`)
@@ -523,15 +523,24 @@ test('the sweep marks a host unseen for three of its heartbeats offline with its
   slow.host.socket.close()
 })
 
-test('removing a host closes its connection and refuses its token afterwards', async () => {
-  const { id, token, host } = await pairedHost()
-  expect(await removeHost(aliceInAcme, acme, id)).toEqual(succeeded)
-  await host.closed
-  expect((await hostRow(id)).removed_at).toBeInstanceOf(Date)
-  const reconnection = await connectFakeHost()
-  reconnection.send({ type: 'hello', token, system: hostSystem, ...hostVersions })
-  expect((await reconnection.closed).reason).toBe('This host was removed')
-})
+test.each([
+  [false, 'host_removed', 'This host was removed'],
+  [true, 'host_removed_with_runtimes', 'This host was removed with its runtimes and their files'],
+])(
+  'removing a host, deleting its runtimes %p, closes its connection and refuses its token afterwards with what to do with its runtimes',
+  async (deleteRuntimes, code, reason) => {
+    const { id, token, host } = await pairedHost()
+    expect(await removeHost(aliceInAcme, acme, id, deleteRuntimes)).toEqual(succeeded)
+    await host.closed
+    const row = await hostRow(id)
+    expect(row.removed_at).toBeInstanceOf(Date)
+    expect(row.delete_runtimes_on_removal).toBe(deleteRuntimes)
+    const reconnection = await connectFakeHost()
+    reconnection.send({ type: 'hello', token, system: hostSystem, ...hostVersions })
+    expect(await reconnection.frameOrClose('refused')).toEqual({ frame: { type: 'refused', reason, code } })
+    expect((await reconnection.closed).reason).toBe(reason)
+  },
+)
 
 test('a member cannot remove a host or turn machine sessions off, and the admin of another workspace cannot reach it', async () => {
   const { id, host } = await pairedHost()

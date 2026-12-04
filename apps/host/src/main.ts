@@ -195,6 +195,33 @@ const exitForGood = () =>
     )
     .then(() => telemetry.shutdown())
     .finally(() => process.exit(1))
+const runtimesLeftByRemoval = new Map([
+  [
+    'host_removed',
+    {
+      leave: runner.stopRuntimes,
+      event: 'host.runtimes_stopped',
+      body: 'This host was removed, so its runtimes were stopped and their files kept',
+    },
+  ],
+  [
+    'host_removed_with_runtimes',
+    {
+      leave: runner.removeRuntimes,
+      event: 'host.runtimes_removed',
+      body: 'This host was removed with its runtimes, so they were deleted with their files',
+    },
+  ],
+])
+const leaveRuntimesAfter = async (refusalCode: string | undefined) => {
+  const removal = runtimesLeftByRemoval.get(refusalCode ?? '')
+  if (!removal) return
+  try {
+    log.info({ event: removal.event, body: removal.body, attributes: { 'host.runtimes': await removal.leave() } })
+  } catch (error) {
+    log.error({ event: 'host.runtimes_not_left', body: 'Stopping or deleting the runtimes of this host failed', error })
+  }
+}
 type Carrier = Record<string, unknown>
 
 const connect = () => {
@@ -291,11 +318,13 @@ const connect = () => {
     exitForGood()
   }
   let refusedReason: string | undefined
+  let refusedCode: string | undefined
   socket.onmessage = (message) => {
     const frame = JSON.parse(String(message.data))
     if (frame.type === 'ping') return send({ type: 'pong' })
     if (frame.type === 'refused') {
       refusedReason = String(frame.reason)
+      refusedCode = typeof frame.code === 'string' ? frame.code : undefined
       return
     }
     if (frame.type === 'token') {
@@ -319,23 +348,24 @@ const connect = () => {
     sendSignInsNow = declaration
     modelRelay.closeAll()
     const reason = refusedReason ?? event.reason
-    if (isRefusal(event.code) && storedToken() && claimCode && !isTokenRefused) {
-      log.warn({
-        event: 'host.token_refused',
-        body: 'The host token was refused, pairing again with the code in the URL',
-        attributes: { 'host.close_reason': reason },
+    if (isRefusal(event.code))
+      return void leaveRuntimesAfter(refusedCode).then(() => {
+        if (storedToken() && claimCode && !isTokenRefused) {
+          log.warn({
+            event: 'host.token_refused',
+            body: 'The host token was refused, pairing again with the code in the URL',
+            attributes: { 'host.close_reason': reason },
+          })
+          isTokenRefused = true
+          return connect()
+        }
+        log.error({
+          event: 'host.refused',
+          body: 'Spyria refused this host',
+          attributes: { 'host.close_reason': reason },
+        })
+        exitForGood()
       })
-      isTokenRefused = true
-      return connect()
-    }
-    if (isRefusal(event.code)) {
-      log.error({
-        event: 'host.refused',
-        body: 'Spyria refused this host',
-        attributes: { 'host.close_reason': reason },
-      })
-      return exitForGood()
-    }
     log.warn({
       event: 'host.disconnected',
       body: 'Disconnected from Spyria, reconnecting',

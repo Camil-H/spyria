@@ -20,6 +20,10 @@ Where agents run: the workspace's runtime hosts, or a member's own machine for C
 
 Either badge shows the update command, which keeps the host's pairing and sign-ins. Runtimes move to the new image at their next start, with their files.
 
+## Removing a host
+
+**Remove** disconnects a host or a member's machine for good and revokes its token; its runtimes stop. Tick **Also delete its runtimes and the files in them** to delete them from the machine too; an offline host does it when it next starts ([Operations](../guides/operations.md#removing-a-runtime-host)).
+
 ## Isolation and egress
 
 - Each runtime has its own Docker network; runtimes cannot reach each other where Docker isolates networks (Docker Engine on Linux, not every desktop Docker).

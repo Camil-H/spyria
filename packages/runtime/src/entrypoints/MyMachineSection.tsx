@@ -12,7 +12,6 @@ import {
 } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
-  buttonClass,
   Dialog,
   ErrorMessage,
   ghostButtonClass,
@@ -28,6 +27,7 @@ import { getMachine, localSessionsOf } from '../queries/list-runtime-hosts.ts'
 import { CommandBox, HostCommand, HostCommandDialog, PersonalNotice, useCloseOnceDone } from './HostCommandDialog.tsx'
 import { HostVersion } from './HostVersion.tsx'
 import { useRuntimeCommands } from './providers.tsx'
+import { RemoveHostDialog } from './RemoveHostDialog.tsx'
 import { hostStatusOf, statusLabelOf } from './RuntimeHostsSection.tsx'
 
 const StartMachine = ({
@@ -236,19 +236,12 @@ export const MyMachineSection = ({ workspaceId, memberId }: { workspaceId: Works
         <StartMachineDialog workspaceId={workspaceId} machine={machine} onClose={() => setOpenDialog(null)} />
       )}
       {openDialog === 'remove' && machine && (
-        <Dialog label="Remove my machine" onClose={() => setOpenDialog(null)}>
-          <p className="text-sm text-muted">The machine is disconnected and its token stops working.</p>
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={async () => {
-              await commands.removeHost({ workspaceId, hostId: machine.id })
-              setOpenDialog(null)
-            }}
-          >
-            Remove
-          </button>
-        </Dialog>
+        <RemoveHostDialog
+          label="Remove my machine"
+          noun="machine"
+          remove={(deleteRuntimes) => commands.removeHost({ workspaceId, hostId: machine.id, deleteRuntimes })}
+          onClose={() => setOpenDialog(null)}
+        />
       )}
     </section>
   )

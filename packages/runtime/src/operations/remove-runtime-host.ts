@@ -9,6 +9,7 @@ type Input = {
   memberId: MemberId
   permissions: readonly WorkspacePermission[]
   hostId: RuntimeHostId
+  deleteRuntimes: boolean
   now: number
 }
 
@@ -25,9 +26,13 @@ export const retireHost = async (
 
 export const removeRuntimeHost = (
   { transactor }: Dependencies,
-  { workspaceId, memberId, permissions, hostId, now }: Input,
+  { workspaceId, memberId, permissions, hostId, deleteRuntimes, now }: Input,
 ) =>
   transactor.run(async (unitOfWork) => {
-    const host = await unitOfWork.runtimeHosts.get(workspaceId, hostId)
-    await retireHost(unitOfWork, assertCanManage(assertNotRemoved(host), memberId, permissions), now)
+    const host = assertCanManage(
+      assertNotRemoved(await unitOfWork.runtimeHosts.get(workspaceId, hostId)),
+      memberId,
+      permissions,
+    )
+    await retireHost(unitOfWork, { ...host, deleteRuntimesOnRemoval: deleteRuntimes }, now)
   })

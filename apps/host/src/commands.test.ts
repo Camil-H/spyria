@@ -999,3 +999,84 @@ test('a browser started with a sign-in limit keeps it on its profile, so a host 
   await restartedHost.removeExpiredBrowsers()
   expect(deletionsOf(requests())).toEqual(browserRemoved)
 })
+
+const removedHostDocker = ({ failingRequest }: { failingRequest?: string } = {}) => {
+  const runtimeContainer = (deployment: string, runtimeId: string, isRunning: boolean) => ({
+    Names: [`/${deployment}-rt-${runtimeId}`],
+    Labels: { 'spyria.managed': '1', 'spyria.runtime': runtimeId },
+    isRunning,
+  })
+  const containers = [
+    runtimeContainer('spyria', 'running', true),
+    runtimeContainer('spyria', 'stopped', false),
+    runtimeContainer('other', 'theirs', true),
+  ]
+  const snapshot = `spyria-snapshot-${'e'.repeat(32)}-00mabc001`
+  const cache = `spyria-cache-${'a'.repeat(32)}`
+  const requests: string[] = []
+  const docker = (async (method: string, path: string) => {
+    requests.push(`${method} ${path}`)
+    if (`${method} ${path}` === failingRequest) throw new DockerError(500, 'Docker is busy')
+    if (path.startsWith('/containers/json'))
+      return containers.filter(({ isRunning }) => isRunning || path.includes('all=true'))
+    const found = containers.find(({ Names }) => path.startsWith(`/containers${Names[0]}/`))
+    if (path.startsWith('/containers/') && path.endsWith('/json')) {
+      if (!found) throw new DockerError(404, 'No such container')
+      return { Config: { Labels: found.Labels }, State: { Running: found.isRunning } }
+    }
+    if (method === 'GET' && path.startsWith('/volumes?')) {
+      const filters = decodeURIComponent(path)
+      if (filters.includes('spyria.snapshot'))
+        return { Volumes: [{ Name: snapshot, Labels: { 'spyria.snapshot': 'e'.repeat(32) } }] }
+      if (filters.includes('spyria-cache-')) return { Volumes: [{ Name: cache }] }
+      return { Volumes: [] }
+    }
+    return {}
+  }) as Docker
+  const changes = () => requests.filter((request) => !request.startsWith('GET'))
+  return { docker, changes, snapshot, cache }
+}
+
+test("a removed host stops each running runtime of its deployment and keeps every file, never touching another deployment's", async () => {
+  const { docker, changes } = removedHostDocker()
+  expect(await createCommandRunner({ docker, prefix: 'spyria-' }).stopRuntimes()).toBe(1)
+  expect(changes()).toEqual(['POST /containers/spyria-rt-running/stop?t=10', 'DELETE /networks/spyria-rt-running-net'])
+})
+
+test("a host removed with its runtimes deletes every runtime of its deployment, running or stopped, with its volumes, network, snapshots and package caches, and nothing of another deployment's", async () => {
+  const { docker, changes, snapshot, cache } = removedHostDocker()
+  expect(await createCommandRunner({ docker, prefix: 'spyria-' }).removeRuntimes()).toBe(2)
+  const deleted = changes().filter((request) => request.startsWith('DELETE'))
+  for (const runtimeId of ['running', 'stopped'])
+    expect(deleted).toEqual(
+      expect.arrayContaining([
+        `DELETE /containers/spyria-rt-${runtimeId}?force=true`,
+        `DELETE /volumes/spyria-rt-${runtimeId}-ws`,
+        `DELETE /volumes/spyria-rt-${runtimeId}-home`,
+        `DELETE /volumes/spyria-rt-${runtimeId}-tmp`,
+        `DELETE /networks/spyria-rt-${runtimeId}-net`,
+      ]),
+    )
+  expect(deleted).toContain(`DELETE /volumes/${snapshot}`)
+  expect(deleted).toContain(`DELETE /volumes/${cache}`)
+  expect(deleted.filter((request) => request.includes('other-'))).toEqual([])
+})
+
+test('a runtime the host fails to delete leaves the others, the snapshots and the caches deleted, and the deletion fails', async () => {
+  const { docker, changes, snapshot, cache } = removedHostDocker({
+    failingRequest: 'DELETE /containers/spyria-rt-running?force=true',
+  })
+  const failure = await createCommandRunner({ docker, prefix: 'spyria-' })
+    .removeRuntimes()
+    .catch((error: Error) => error)
+  expect(failure).toBeInstanceOf(AggregateError)
+  expect((failure as Error).message).toBe('1 of 2 runtimes failed')
+  expect(changes()).toEqual(
+    expect.arrayContaining([
+      'DELETE /containers/spyria-rt-stopped?force=true',
+      'DELETE /volumes/spyria-rt-stopped-ws',
+      `DELETE /volumes/${snapshot}`,
+      `DELETE /volumes/${cache}`,
+    ]),
+  )
+})

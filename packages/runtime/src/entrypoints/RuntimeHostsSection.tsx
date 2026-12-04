@@ -5,7 +5,6 @@ import {
   buttonClass,
   cardClass,
   Dialog,
-  dangerButtonClass,
   ErrorMessage,
   fieldClass,
   LabelledSection,
@@ -25,6 +24,7 @@ import { listRuntimeHosts, localSessionsOf, machineCountsOf } from '../queries/l
 import { HostCommandDialog } from './HostCommandDialog.tsx'
 import { HostVersion } from './HostVersion.tsx'
 import { useRuntimeCommands } from './providers.tsx'
+import { RemoveHostDialog } from './RemoveHostDialog.tsx'
 
 type OpenDialog =
   | { kind: 'add' }
@@ -200,19 +200,13 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
         />
       )}
       {openDialog?.kind === 'remove' && (
-        <Dialog label="Remove runtime host" subject={openDialog.host.name} onClose={closeDialog}>
-          <p className="text-sm text-muted">The host is disconnected and its token stops working.</p>
-          <button
-            type="button"
-            className={dangerButtonClass}
-            onClick={async () => {
-              await commands.removeHost({ workspaceId, hostId: openDialog.host.id })
-              closeDialog()
-            }}
-          >
-            Remove
-          </button>
-        </Dialog>
+        <RemoveHostDialog
+          label="Remove runtime host"
+          subject={openDialog.host.name}
+          noun="host"
+          remove={(deleteRuntimes) => commands.removeHost({ workspaceId, hostId: openDialog.host.id, deleteRuntimes })}
+          onClose={closeDialog}
+        />
       )}
     </LabelledSection>
   )

@@ -73,6 +73,7 @@ export default drizzleZeroConfig(tables, {
       ownerId: true,
       createdAt: true,
       removedAt: true,
+      deleteRuntimesOnRemoval: true,
     },
     machineCounts: true,
     runtimes: {

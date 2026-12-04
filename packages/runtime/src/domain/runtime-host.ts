@@ -5,7 +5,7 @@ import {
   type WorkspaceId,
   type WorkspacePermission,
 } from '@spyria/kernel'
-import { HostNotFound, PairedAsMachine, PairedAsWorkspaceHost } from './errors.ts'
+import { HostNotFound, HostRemoved, HostRemovedWithRuntimes, PairedAsMachine, PairedAsWorkspaceHost } from './errors.ts'
 
 export type HostSystem = {
   cpus: number
@@ -40,6 +40,7 @@ export type RuntimeHost = Readonly<{
   ownerId: MemberId | null
   createdAt: number
   removedAt: number | null
+  deleteRuntimesOnRemoval: boolean
 }>
 
 export const waitingHostOf = (
@@ -53,6 +54,7 @@ export const waitingHostOf = (
   protocolVersion: 0,
   lastSeenAt: null,
   removedAt: null,
+  deleteRuntimesOnRemoval: false,
 })
 
 const gibibyte = 1024 ** 3
@@ -75,6 +77,9 @@ export const assertNotRemoved = (host: RuntimeHost) => {
   if (host.removedAt !== null) throw new HostNotFound(host.id)
   return host
 }
+
+export const removalRefusalOf = (host: Pick<RuntimeHost, 'deleteRuntimesOnRemoval'>) =>
+  host.deleteRuntimesOnRemoval ? new HostRemovedWithRuntimes() : new HostRemoved()
 
 export const canRenewClaim = (host: RuntimeHost) =>
   host.status === 'waiting' || host.status === 'expired' || (host.ownerId !== null && host.status === 'offline')

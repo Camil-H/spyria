@@ -398,7 +398,7 @@ export const createRuntimeHostGateway = ({
       onMessage: (event, socket) =>
         receive(connection, String(event.data)).catch((error) => {
           if (error instanceof HostRefused) {
-            sendTo(connection, { type: 'refused', reason: error.message })
+            sendTo(connection, { type: 'refused', reason: error.message, code: error.code })
             return socket.close(refusedCloseCode, error.message.slice(0, maximumCloseReasonBytes))
           }
           if (error instanceof HostMarkedOffline) {

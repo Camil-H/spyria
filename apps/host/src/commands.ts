@@ -669,8 +669,31 @@ export const createCommandRunner = ({
     await removeNetwork(network)
     await removeUnusedPackageCaches()
   }
+  const runOnEach = async (op: 'stop' | 'remove', runtimeIds: string[]) => {
+    const failures: unknown[] = []
+    for (const runtimeId of runtimeIds) await run({ op, runtimeId }).catch((error) => failures.push(error))
+    return failures
+  }
+  const throwIfAny = (failures: unknown[], runtimeCount: number) => {
+    if (failures.length > 0) throw new AggregateError(failures, `${failures.length} of ${runtimeCount} runtimes failed`)
+  }
+  const stopRuntimes = async () => {
+    const runtimeIds = await runtimeIdsOf(false)
+    throwIfAny(await runOnEach('stop', runtimeIds), runtimeIds.length)
+    return runtimeIds.length
+  }
+  const removeRuntimes = async () => {
+    const runtimeIds = await runtimeIdsOf(true)
+    const failures = await runOnEach('remove', runtimeIds)
+    await removeSnapshots(() => true)
+    await removeUnusedPackageCaches()
+    throwIfAny(failures, runtimeIds.length)
+    return runtimeIds.length
+  }
   return {
     run,
+    stopRuntimes,
+    removeRuntimes,
     originOf: async (runtimeId: string) => {
       const container = await runningContainer(runtimeId)
       const networks = Object.values(container.NetworkSettings?.Networks ?? {})
