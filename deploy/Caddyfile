@@ -1,8 +1,13 @@
 {
 	acme_ca {$SPYRIA_ACME_CA}
 	email "{$SPYRIA_ACME_EMAIL}"
+	key_type p384
 }
 
 {$SPYRIA_APP_ORIGIN} {
+	tls {
+		protocols tls1.3
+		curves secp384r1
+	}
 	reverse_proxy server:3000
 }

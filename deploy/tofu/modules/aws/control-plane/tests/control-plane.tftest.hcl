@@ -122,8 +122,8 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
     error_message = "Every container checks the database certificate and its name against the RDS CA bundle of the region, which each task writes to a volume before anything connects"
   }
   assert {
-    condition     = aws_lb_listener.https.ssl_policy == "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"
-    error_message = "The HTTPS listener negotiates a hybrid ML-KEM key exchange, so traffic recorded today stays private against quantum attacks"
+    condition     = aws_lb_listener.https.ssl_policy == "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07" && aws_acm_certificate.main[0].key_algorithm == "EC_secp384r1"
+    error_message = "The HTTPS listener follows CNSA 2.0: TLS 1.3 only, AES-256, ML-KEM-1024 with P-384 as the only classical fallback, and a P-384 certificate"
   }
 }
 
