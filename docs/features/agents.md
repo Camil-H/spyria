@@ -1,6 +1,6 @@
 # Agents
 
-Every AI chat's agent runs in a sandboxed runtime, the owner's, on a workspace runtime host or on the owner's own machine ([Machines](./machines.md)). Each prompt runs on the prompter's key and accounts ([Chats and sharing](./chats-and-sharing.md)).
+Every AI chat's agent runs in its owner's sandboxed runtime, on a workspace runtime host or on the owner's own machine ([Machines](./machines.md)). On Pi, each prompt runs on the prompter's key and accounts ([Chats and sharing](./chats-and-sharing.md)).
 
 ## Harnesses
 
@@ -18,22 +18,22 @@ On Pi, the model is chosen once, at the first prompt, among the models the promp
 
 ## Tool management
 
-The agent has Spyria's own tools (browser, screenshots, web search, public chats, posting in channels, delegation, GitHub in a dev chat) and the workspace's tools catalogue, also from the shell through `spyria`. Every call goes through Spyria with the prompter's access and is audited; a server switched off in the chat's **Connected tools** tab is refused.
+The agent has Spyria's own tools (browser, screenshots, web search, public chats, posting in channels, delegation, GitHub in a dev chat) and the workspace's tools catalogue, which also works from the runtime's shell through `spyria`. Every call goes through Spyria with the prompter's access and is audited; a server switched off in the chat's **Connected tools** tab is refused.
 
 Each member sets which calls wait for their approval in **Profile > Connections** (**Approvals** in a server's **⋯** menu), per tool:
 
 | Tools | Default |
 |---|---|
-| Read | Never wait |
-| Marked destructive | Always wait |
-| Others, on servers each member signs in to and GitHub | Never wait |
-| Others, on shared-login servers | Wait on a guest's prompt |
+| Read | **Never** |
+| Marked destructive | **Always** |
+| Others, on servers each member signs in to and GitHub | **Never** |
+| Others, on shared-login servers | **On a guest's prompt** |
 
 Only the member whose account answers for the call approves it: the prompter, or the owner on shared-login servers. An unanswered call expires after 5 minutes.
 
 ## Budgets and usage
 
-Admins set daily, weekly and monthly AI budgets per workspace role, each member getting the full amount. **Profile > Usage** shows your budget and spend; a notice appears at 80%, and at 100% your model calls are refused until the period ends. A call in flight can overshoot by a few cents.
+Admins set daily, weekly and monthly AI budgets per workspace role, each member getting the full amount. **Profile > Usage** shows your budget and spend; a notice appears at 80%, and at 100% your model calls are refused until the period ends or the budget is raised. A call in flight can overshoot by a few cents.
 
 ## Keys
 
