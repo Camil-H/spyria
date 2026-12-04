@@ -31,7 +31,7 @@ const messageOf = (id: string, kind: ConversationMessage['kind'], replyToId: typ
 test('text the agent streams in a running turn shows below the fold of its finished steps', () => {
   const items: ConversationItem[] = [
     { type: 'message', message: messageOf('message-prompt', 'member', null) },
-    { type: 'fold', id: `${prompt}:0`, promptId: prompt, label: 'Working · 2 steps', steps: [] },
+    { type: 'fold', id: `${prompt}:0`, promptId: prompt, label: 'Working · 2 steps', items: [] },
     { type: 'message', message: messageOf('message-later', 'member', null) },
   ]
   const shown = withLiveMessage(items, messageOf('message-live', 'agent', prompt))

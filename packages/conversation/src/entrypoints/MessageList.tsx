@@ -38,7 +38,14 @@ const FoldedSteps = ({
           {fold.label}
         </button>
       </li>
-      {isExpanded && fold.steps.map((step) => <MessageItem key={step.id} message={step} hasMenu={false} />)}
+      {isExpanded &&
+        fold.items.map((item) =>
+          item.type === 'fold' ? (
+            <FoldedSteps key={`fold-${item.id}`} fold={item} />
+          ) : (
+            <MessageItem key={item.message.id} message={item.message} hasMenu={false} />
+          ),
+        )}
     </>
   )
 }

@@ -4,7 +4,12 @@ import { chatId, defaultDevLoopRules, messageId, runtimeHostId, runtimeId } from
 import { cancelledTaskOf, stillRunningOf, taskProgressOf } from '../domain/delegation.ts'
 import { type DevLoopStep, newDevLoop, restarted, stopped } from '../domain/dev-loop.ts'
 import type { RunsOn } from '../domain/session-routing.ts'
-import { durationLabelOf, getConversation } from './get-conversation.ts'
+import {
+  type ConversationItem,
+  type ConversationMessage,
+  durationLabelOf,
+  getConversation,
+} from './get-conversation.ts'
 
 const research = chatId('chat-research')
 const prompt = messageId('message-prompt')
@@ -137,15 +142,16 @@ const conversationWith = (rows: Snapshot['messages'], isTurnActive = false) => {
   const snapshot = snapshotWith({ turn: isTurnActive, waiting: false })
   return viewOf({ ...snapshot, messages: [...snapshot.messages, ...rows] })
 }
-const itemSummaryOf = (conversation: ReturnType<typeof conversationWith>) =>
-  conversation?.items.map((item) =>
-    item.type === 'fold'
-      ? `fold ${item.label}: ${item.steps.map((step) => step.step?.type).join(', ')}`
-      : `${item.message.kind}${item.message.step ? ` ${item.message.step.type}` : ''}`,
-  )
+const messagesOf = (item: ConversationItem): ConversationMessage[] =>
+  item.type === 'fold' ? item.items.flatMap(messagesOf) : [item.message]
+const summaryOf = (item: ConversationItem): string =>
+  item.type === 'fold'
+    ? `fold ${item.label}: ${item.items.map((inner) => (inner.type === 'fold' ? `(${summaryOf(inner)})` : (inner.message.step?.type ?? inner.message.kind))).join(', ')}`
+    : `${item.message.kind}${item.message.step ? ` ${item.message.step.type}` : ''}`
+const itemSummaryOf = (conversation: ReturnType<typeof conversationWith>) => conversation?.items.map(summaryOf)
 
-const foldIdsOf = (conversation: ReturnType<typeof conversationWith>) =>
-  conversation?.items.flatMap((item) => (item.type === 'fold' ? [item.id] : []))
+const foldIdsOf = (items: readonly ConversationItem[] = []): string[] =>
+  items.flatMap((item) => (item.type === 'fold' ? [item.id, ...foldIdsOf(item.items)] : []))
 
 test('an ended turn folds its steps into one line above the answer, with the thought before its command', () => {
   const conversation = conversationWith([
@@ -158,87 +164,153 @@ test('an ended turn folds its steps into one line above the answer, with the tho
     'fold Worked for 1m 12s · 3 steps: thought, command, file',
     'agent',
   ])
-  const fold = conversation?.items[1]
-  expect(fold?.type === 'fold' && fold.steps[0]?.step).toEqual(thought)
-  expect(fold?.type === 'fold' && fold.steps[1]?.step).not.toHaveProperty('thought')
+  const [folded, unthought] = conversation?.items[1] ? messagesOf(conversation.items[1]) : []
+  expect(folded?.step).toEqual(thought)
+  expect(unthought?.step).not.toHaveProperty('thought')
 })
 
-test('text the agent wrote between steps folds with them in order, and text before the first step stays above the fold', () => {
+test('text the agent wrote between steps splits their folds, and an ended turn folds all of it, in order, above the answer', () => {
   const conversation = conversationWith([
-    replyRow(2, 'agent', { body: 'Looking.' }),
+    replyRow(2, 'agent', { body: 'The bug is in the parser.\nThe test was wrong too.' }),
     replyRow(3, 'step', { step: { ...command(0), thought: undefined } }),
-    replyRow(4, 'agent', { body: 'Now the edit.' }),
-    replyRow(5, 'step', { step: edit }),
-    replyRow(6, 'agent', { body: 'Fixed.' }),
+    replyRow(4, 'step', { step: edit }),
+    replyRow(5, 'agent', { body: 'Fixed the parser, now the test, which expected the old totals.' }),
+    replyRow(6, 'step', { step: edit, at: 8 }),
+    replyRow(7, 'agent', { body: 'Fixed.', at: 10 }),
   ])
   expect(itemSummaryOf(conversation)).toEqual([
     'member',
-    'agent',
-    'fold Worked for 3s · 2 steps: command, , file',
+    'fold Worked for 8s · 3 steps: agent, (fold Worked for 2s · 2 steps: command, file), agent, file',
     'agent',
   ])
-  const fold = conversation?.items[2]
-  expect(fold?.type === 'fold' && fold.steps.map((step) => step.body)).toEqual(['step', 'Now the edit.', 'step'])
+  expect(conversation?.items[1] && messagesOf(conversation.items[1]).map((message) => message.body)).toEqual([
+    'The bug is in the parser.\nThe test was wrong too.',
+    'step',
+    'step',
+    'Fixed the parser, now the test, which expected the old totals.',
+    'step',
+  ])
 })
 
-test('a turn ended without a reply folds its steps and keeps the agent’s latest note visible below the fold', () => {
-  const conversation = conversationWith([
-    replyRow(2, 'agent', { body: 'Looking.' }),
+test('a short line the agent writes right before its steps labels their fold instead of showing on its own', () => {
+  const rows = [
+    replyRow(2, 'agent', { body: 'Let me check the config:' }),
     replyRow(3, 'step', { step: { ...command(0), thought: undefined } }),
-    replyRow(4, 'agent', { body: 'Host side pushed. Now the server…' }),
-    replyRow(5, 'step', { step: edit, at: 65 }),
+    replyRow(4, 'step', { step: edit }),
+  ]
+  const running = conversationWith(
+    [...rows, replyRow(5, 'step', { step: { ...command(null), thought: undefined } })],
+    true,
+  )
+  expect(itemSummaryOf(running)).toEqual([
+    'member',
+    'fold Let me check the config · 2 steps: command, file',
+    'step command',
+  ])
+  const single = conversationWith([...rows.slice(0, 2), replyRow(4, 'agent', { body: 'Done.' })])
+  expect(itemSummaryOf(single)).toEqual(['member', 'agent', 'step command', 'agent'])
+  const long = conversationWith(
+    [
+      replyRow(2, 'agent', { body: 'Let me check the config.\nIt sets the totals.' }),
+      ...rows.slice(1),
+      replyRow(5, 'step', { step: { ...command(null), thought: undefined } }),
+    ],
+    true,
+  )
+  expect(itemSummaryOf(long)).toEqual(['member', 'agent', 'fold Working · 2 steps: command, file', 'step command'])
+})
+
+test('the thought behind the agent’s text goes with that text, into the fold it labels or just before it, never into the fold above', () => {
+  const steps = [
+    replyRow(2, 'step', { step: { ...command(0), thought: undefined } }),
+    replyRow(3, 'step', { step: edit }),
+  ]
+  const after = [
+    replyRow(5, 'step', { step: { ...command(0), thought: undefined } }),
+    replyRow(6, 'step', { step: edit }),
+    replyRow(7, 'step', { step: { ...command(null), thought: undefined } }),
+  ]
+  const leadIn = conversationWith(
+    [...steps, replyRow(4, 'agent', { body: 'Now the tests.', step: thought }), ...after],
+    true,
+  )
+  expect(itemSummaryOf(leadIn)).toEqual([
+    'member',
+    'fold Worked for 2s · 2 steps: command, file',
+    'fold Now the tests · 3 steps: thought, command, file',
+    'step command',
+  ])
+  const long = conversationWith(
+    [
+      ...steps,
+      replyRow(4, 'agent', {
+        body: 'The tests expect the old totals, so they change next.\nThen the docs.',
+        step: thought,
+      }),
+      ...after,
+    ],
+    true,
+  )
+  expect(itemSummaryOf(long)).toEqual([
+    'member',
+    'fold Worked for 2s · 2 steps: command, file',
+    'step thought',
+    'agent',
+    'fold Working · 2 steps: command, file',
+    'step command',
+  ])
+})
+
+test('a turn ended without a reply folds what came before the agent’s latest note, the note and the steps after it staying visible', () => {
+  const conversation = conversationWith([
+    replyRow(2, 'agent', { body: 'Looking.\nFirst the host side.' }),
+    replyRow(3, 'step', { step: { ...command(0), thought: undefined } }),
+    replyRow(4, 'step', { step: edit }),
+    replyRow(5, 'agent', { body: 'Host side pushed. Now the server, which needs the new totals first.' }),
+    replyRow(6, 'step', { step: edit, at: 65 }),
   ])
   expect(itemSummaryOf(conversation)).toEqual([
     'member',
+    'fold Worked for 3s · 2 steps: agent, (fold Worked for 2s · 2 steps: command, file)',
     'agent',
-    'fold Worked for 1m 2s · 2 steps: command, file',
-    'agent',
+    'step file',
   ])
-  const note = conversation?.items[3]
-  expect(note?.type === 'message' && note.message.body).toBe('Host side pushed. Now the server…')
+  const note = conversation?.items[2]
+  expect(note?.type === 'message' && note.message.body).toBe(
+    'Host side pushed. Now the server, which needs the new totals first.',
+  )
 })
 
-test('a running turn folds its finished steps under Working, its running step and latest note below the fold', () => {
+test('a running turn folds its finished steps under Working, its running step below the fold, and keeps the fold’s id once it ends', () => {
   const conversation = conversationWith([replyRow(2, 'step', { step: command(null) })], true)
   expect(itemSummaryOf(conversation)).toEqual(['member', 'step thought', 'step command'])
   const running = conversation?.items[2]
   expect(running?.type === 'message' && running.message.isRunning).toBe(true)
-  const finishedSteps = [
-    replyRow(2, 'step', { step: command(0) }),
-    replyRow(3, 'agent', { body: 'Checked.' }),
-    replyRow(4, 'step', { step: edit }),
-    replyRow(5, 'agent', { body: 'Now the tests.' }),
-  ]
+  const finishedSteps = [replyRow(2, 'step', { step: command(0) }), replyRow(3, 'step', { step: edit })]
   const working = conversationWith(
-    [...finishedSteps, replyRow(6, 'step', { step: { ...command(null), thought: undefined } })],
+    [...finishedSteps, replyRow(4, 'step', { step: { ...command(null), thought: undefined } })],
     true,
   )
-  expect(itemSummaryOf(working)).toEqual([
-    'member',
-    'fold Working · 3 steps: thought, command, , file',
-    'agent',
-    'step command',
-  ])
-  const thinkingWhileRunning = conversationWith([...finishedSteps, replyRow(6, 'step', { step: command(null) })], true)
+  expect(itemSummaryOf(working)).toEqual(['member', 'fold Working · 3 steps: thought, command, file', 'step command'])
+  const thinkingWhileRunning = conversationWith([...finishedSteps, replyRow(4, 'step', { step: command(null) })], true)
   expect(itemSummaryOf(thinkingWhileRunning)).toEqual([
     'member',
-    'fold Working · 3 steps: thought, command, , file',
-    'agent',
+    'fold Working · 3 steps: thought, command, file',
     'step thought',
     'step command',
   ])
   const ended = conversationWith([
     ...finishedSteps,
-    replyRow(6, 'step', { step: { ...command(0), thought: undefined } }),
-    replyRow(7, 'agent', { body: 'Done.' }),
+    replyRow(4, 'step', { step: { ...command(0), thought: undefined } }),
+    replyRow(5, 'agent', { body: 'Done.' }),
   ])
   expect(itemSummaryOf(ended)).toEqual([
     'member',
-    'fold Worked for 5s · 4 steps: thought, command, , file, , command',
+    'fold Worked for 3s · 4 steps: thought, command, file, command',
     'agent',
   ])
-  expect(foldIdsOf(working)).toEqual([`${prompt}:0`])
-  expect(foldIdsOf(ended)).toEqual([`${prompt}:0`])
+  expect(foldIdsOf(working?.items)).toEqual([`${prompt}:0`])
+  expect(foldIdsOf(ended?.items)).toEqual([`${prompt}:0`])
 })
 
 test('a single step stays a row, and a failed step stays out of the fold of the steps around it', () => {
@@ -261,7 +333,7 @@ test('a single step stays a row, and a failed step stays out of the fold of the 
     'fold Worked for 2s · 2 steps: file, command',
     'agent',
   ])
-  expect(foldIdsOf(failed)).toEqual([`${prompt}:0`, `${prompt}:1`])
+  expect(foldIdsOf(failed?.items)).toEqual([`${prompt}:0`, `${prompt}:1`])
 })
 
 test('the error the interrupt causes is hidden in a stopped turn', () => {
@@ -273,7 +345,7 @@ test('the error the interrupt causes is hidden in a stopped turn', () => {
   expect(itemSummaryOf(stopped)).toEqual(['member', 'step file', 'notice'])
 })
 
-test('a stop keeps the folds a hidden error split apart, under the same ids, so an opened fold stays open', () => {
+test('a stop keeps the folds a hidden error split apart, under the same ids, inside the line that folds the ended turn', () => {
   const steps = [
     replyRow(2, 'step', { step: command(0) }),
     replyRow(3, 'step', { step: { type: 'error', message: 'boom' } }),
@@ -290,13 +362,11 @@ test('a stop keeps the folds a hidden error split apart, under the same ids, so 
   ])
   expect(itemSummaryOf(stopped)).toEqual([
     'member',
-    'fold Worked for 1s · 2 steps: thought, command',
-    'fold Worked for 2s · 2 steps: file, command',
+    'fold Worked for 4s · 4 steps: (fold Worked for 1s · 2 steps: thought, command), (fold Worked for 2s · 2 steps: file, command)',
     'notice',
   ])
-  expect(foldIdsOf(stopped)).toEqual(foldIdsOf(running))
+  expect(foldIdsOf(stopped?.items)).toEqual([`${prompt}:turn:0`, ...foldIdsOf(running?.items)])
 })
-
 test('a question stays out of the folds, answerable where it was asked, its answerer named', () => {
   const question = { type: 'question', questionId: 'q1', kind: 'question', answers: {}, answeredBy: alice } as const
   const conversation = conversationWith([
@@ -339,22 +409,20 @@ const delegatedEdit = (id: string, task = 'List the files') => ({
   delegation: { id, model: 'mistral/mistral-small-latest', modelName: 'Mistral Small', task },
 })
 const delegationsOf = (conversation: ReturnType<typeof conversationWith>) =>
-  conversation?.items
-    .flatMap((item) => (item.type === 'fold' ? item.steps : [item.message]))
-    .flatMap(({ id, step, delegation }) =>
-      delegation
-        ? [
-            {
-              id: String(id),
-              actionResult: step?.type === 'tool' ? step.result : undefined,
-              steps: delegation.steps.map((delegated) => String(delegated.id)),
-              durationMilliseconds: delegation.durationMilliseconds,
-              status: delegation.status,
-              result: delegation.result,
-            },
-          ]
-        : [],
-    )
+  conversation?.items.flatMap(messagesOf).flatMap(({ id, step, delegation }) =>
+    delegation
+      ? [
+          {
+            id: String(id),
+            actionResult: step?.type === 'tool' ? step.result : undefined,
+            steps: delegation.steps.map((delegated) => String(delegated.id)),
+            durationMilliseconds: delegation.durationMilliseconds,
+            status: delegation.status,
+            result: delegation.result,
+          },
+        ]
+      : [],
+  )
 
 test('the steps of a delegation are grouped into the delegate action whose task they carry', () => {
   const conversation = conversationWith([
