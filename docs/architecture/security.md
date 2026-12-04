@@ -152,10 +152,11 @@ The relay also refuses, before the gateway, a call to a model of a provider the 
 
 - `SPYRIA_SECRETS_KEY` seals, with AES-256-GCM, SSO client secrets, the GitHub App's credentials and members' GitHub tokens, and derives the key the server uses to reach each runtime. Each sealed value starts with the id of the key that sealed it (a hash prefix, never the key). It is [rotated](../guides/security.md#rotating-the-secrets-key) by keeping the previous key in `SPYRIA_PREVIOUS_SECRETS_KEYS`, which still opens and still reaches runtimes but seals nothing, sealing every stored secret again with the `secrets:reseal` operator command, and removing the previous key once no running runtime uses it. A runtime moves to the current key the next time it starts.
 - The gateway's encryption key seals members' provider keys in the gateway's database with AES-256-GCM. It cannot change without wiping that database. Without it the gateway would keep them in plain text, so the production Compose file refuses to start when it is empty.
-- The database is encrypted at rest by the cloud (AES-256) when a [cloud module](../guides/install.md) runs it. On a self-hosted install Spyria does not encrypt the Postgres volume: encrypt the host's disk.
 - `SPYRIA_TOKEN_SECRET` signs session tokens; changing it signs everyone out.
 
-In production the server refuses to start while any of these is missing, shorter than 32 characters or still a development default ([manual install](../guides/self-hosting.md) lists every check).
+In production the server refuses to start while `SPYRIA_SECRETS_KEY` or `SPYRIA_TOKEN_SECRET` is missing, shorter than 32 characters or still a development default ([manual install](../guides/self-hosting.md) lists every check).
+
+The database is encrypted at rest by the cloud (AES-256) on [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md). On a self-hosted install Spyria does not encrypt the Postgres volume: encrypt the host's disk.
 
 ## What is logged, and what never is
 
