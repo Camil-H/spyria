@@ -54,14 +54,14 @@ const snapshotWith = ({ turn, waiting }: { turn: boolean; waiting: boolean }): S
 }
 const activityOf = (state: { turn: boolean; waiting: boolean }) => {
   const conversation = viewOf(snapshotWith(state))
-  return { isAgentWorking: conversation?.isAgentWorking, hasActiveTurn: conversation?.hasActiveTurn }
+  return { isAgentWorking: conversation?.isAgentWorking, activeTurnId: conversation?.activeTurnId }
 }
 
 test('the agent works while the chat has an active turn or a prompt waiting for its turn; Stop needs the turn', () => {
-  expect(activityOf({ turn: false, waiting: false })).toEqual({ isAgentWorking: false, hasActiveTurn: false })
-  expect(activityOf({ turn: true, waiting: false })).toEqual({ isAgentWorking: true, hasActiveTurn: true })
-  expect(activityOf({ turn: false, waiting: true })).toEqual({ isAgentWorking: true, hasActiveTurn: false })
-  expect(activityOf({ turn: true, waiting: true })).toEqual({ isAgentWorking: true, hasActiveTurn: true })
+  expect(activityOf({ turn: false, waiting: false })).toEqual({ isAgentWorking: false, activeTurnId: null })
+  expect(activityOf({ turn: true, waiting: false })).toEqual({ isAgentWorking: true, activeTurnId: prompt })
+  expect(activityOf({ turn: false, waiting: true })).toEqual({ isAgentWorking: true, activeTurnId: null })
+  expect(activityOf({ turn: true, waiting: true })).toEqual({ isAgentWorking: true, activeTurnId: prompt })
 })
 
 test('a prompt shows as queued, and only its author can edit or delete it, until the agent picks it up', () => {
