@@ -17,7 +17,7 @@ A member's GitHub token never enters a runtime or a browser. The runtime hands t
 
 A workspace uses exactly the repositories granted to its GitHub App's installations; to add one, change the installation on GitHub. In **Workspace settings > GitHub**, each repository has a checkbox per workspace role (all ticked by default) deciding who may start a dev chat on it.
 
-The App needs **Contents**, **Pull requests** and **Workflows** write, and **Issues**, **Checks**, **Actions** and **Metadata** read. An App created before Spyria asked for **Issues**, **Actions** or **Workflows** must have them added on GitHub and accepted on the installation.
+The App needs **Contents**, **Pull requests** and **Workflows** write, and **Issues**, **Checks**, **Actions** and **Metadata** read.
 
 ## Clone and setup script
 
@@ -25,11 +25,11 @@ When the runtime starts, Spyria clones the repository with a read-only token the
 
 The setup command is set per repository in **Workspace settings > Runtimes > Setup commands**, with a default for the others; nothing runs without one, so set `sh .spyria/setup.sh` to run a script in the repository. Setup:
 
-- runs after the clone and before the agent starts, with live output, without any token, for up to 45 minutes; a failure is shown and the agent starts anyway;
+- runs after the clone and before the agent starts;
 - runs again on every runtime restart, so make it safe and fast to run twice;
 - is readable by every member, so it must hold no secret.
 
-What it installs reaches the agent, the gate commands and git hooks: `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `~/.deno/bin`, `~/go/bin` and mise shims are on `PATH`, and directories written to `$SPYRIA_PATH` and `NAME=value` lines to `$SPYRIA_ENV` are added, like GitHub Actions' `$GITHUB_PATH` and `$GITHUB_ENV`. Package downloads are cached per repository and chat owner on each host.
+Package downloads are cached per repository and chat owner on each host.
 
 ### Runtimes kept ready
 
@@ -49,5 +49,3 @@ With quality gates on, the agent checks its own work before the owner sees it: i
 Each gate but the pull request either sends the failure back to the agent, up to a number of times set per gate, or hands over to the owner. After a fix, the gates run again from the first. The default set is a code review, the pull request and CI.
 
 The run hands over to the owner when every gate passed ("Ready for your review on pull request #N"), a gate keeps failing, the agent ends a turn without `finish_work`, the run hits its time or cost limit or an AI budget, a member writes in the chat, the owner or an Editor presses **Stop**, or the gates are turned off. Only the owner's prompts start a run, and the gates' messages run on the owner's key.
-
-Admins with **Connect GitHub** set the gates in **Workspace settings > Quality gates**: default rules, and rules per repository, each with its switch (off by default), gates, a time limit (4 hours by default) and an optional cost limit. Every member can read them, so commands must hold no secret.
