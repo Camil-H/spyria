@@ -1,5 +1,13 @@
+locals {
+  database_ca_host_of_partition = {
+    aws        = "truststore.pki.rds.amazonaws.com"
+    aws-us-gov = "truststore.pki.us-gov-west-1.rds.amazonaws.com"
+    aws-cn     = "rds-truststore.s3.cn-north-1.amazonaws.com.cn"
+  }
+}
+
 data "http" "database_ca" {
-  url = "https://truststore.pki.rds.amazonaws.com/${data.aws_region.current.region}/${data.aws_region.current.region}-bundle.pem"
+  url = "https://${local.database_ca_host_of_partition[data.aws_partition.current.partition]}/${data.aws_region.current.region}/${data.aws_region.current.region}-bundle.pem"
   lifecycle {
     postcondition {
       condition     = self.status_code == 200 && strcontains(self.response_body, "BEGIN CERTIFICATE")
