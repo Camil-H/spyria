@@ -75,6 +75,8 @@ export const foldOf = (page: Page, steps: number) =>
   messageItemsOf(page).getByRole('button', { name: new RegExp(`^Worked for .+ · ${steps} steps$`) })
 export const workingFoldOf = (page: Page, steps: number) =>
   messageItemsOf(page).getByRole('button', { name: `Working · ${steps} steps`, exact: true })
+export const leadInFoldOf = (page: Page, leadIn: string, steps: number) =>
+  messageItemsOf(page).getByRole('button', { name: `${leadIn} · ${steps} steps`, exact: true })
 export const chatAction = async (page: Page, chatName: string, itemName: string) => {
   await page.getByRole('button', { name: `Chat actions for ${chatName}` }).click()
   await page.getByRole('menuitem', { name: itemName }).click()

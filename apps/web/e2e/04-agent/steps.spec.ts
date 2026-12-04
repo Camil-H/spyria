@@ -5,6 +5,7 @@ import {
   expect,
   foldOf,
   forEachHarness,
+  leadInFoldOf,
   llmSectionOf,
   mainOf,
   messageContaining,
@@ -80,16 +81,15 @@ test.describe('Steps', () => {
         await expect(messageContaining(page, '[t1]')).toBeVisible()
         await expect(workingIndicatorOf(page)).toBeVisible()
         await release('linger')
-        await expect(foldOf(page, 2)).toBeVisible()
+        await expect(leadInFoldOf(page, '[t1]', 2)).toBeVisible()
         await expect(workingIndicatorOf(page)).toHaveCount(0)
-        await test.step('text streamed before the steps stays before them, the answer after them', async () => {
-          await expect(messageItemsOf(page)).toHaveCount(4)
-          await expect(messageItemsOf(page).nth(1)).toContainText('[t1]')
-          await expect(messageItemsOf(page).nth(2)).toContainText(/^Worked for .+ · 2 steps$/)
-          await expect(messageItemsOf(page).nth(3)).toContainText('Hello from the stub')
-          await expect(messageItemsOf(page).nth(3)).not.toContainText('[t1]')
+        await test.step('text streamed right before the steps labels their fold, the answer comes after it', async () => {
+          await expect(messageItemsOf(page)).toHaveCount(3)
+          await expect(messageItemsOf(page).nth(1)).toContainText('[t1] · 2 steps')
+          await expect(messageItemsOf(page).nth(2)).toContainText('Hello from the stub')
+          await expect(messageItemsOf(page).nth(2)).not.toContainText('[t1]')
         })
-        await foldOf(page, 2).click()
+        await leadInFoldOf(page, '[t1]', 2).click()
         const edit = messageContaining(page, 'Edited app.ts +1 −1')
         await expect(edit).toHaveCount(1)
         await edit.getByRole('button').click()
@@ -107,13 +107,13 @@ test.describe('Steps', () => {
         return
       }
       await sendMessage(page, 'stub:read stub:tools stub:linger')
-      await workingFoldOf(page, 3).click()
+      await leadInFoldOf(page, '[t1]', 3).click()
       await expect(messageContaining(page, '$ npm test').getByRole('img', { name: 'Failed' })).toBeVisible()
       await expect(messageContaining(page, 'Read notes.md')).toBeVisible()
       await expect(page.getByRole('status', { name: 'Agent is working' })).toBeVisible()
       await release('linger')
       await expect(page.getByRole('status', { name: 'Agent is working' })).toHaveCount(0)
-      await expect(foldOf(page, 3)).toHaveAttribute('aria-expanded', 'true')
+      await expect(leadInFoldOf(page, '[t1]', 3)).toHaveAttribute('aria-expanded', 'true')
       await expect(messageContaining(page, 'Read notes.md')).toBeVisible()
       const command = messageContaining(page, '$ npm test')
       await expect(command.getByRole('img', { name: 'Failed' })).toBeVisible()
@@ -161,21 +161,55 @@ test.describe('Steps', () => {
       await expect(diff).toContainText('+ export const tax = 0.2')
     })
 
-    test('As a member, I see a turn that ended without a closing reply folded under "Worked for … · N steps", with the agent’s last note visible', {
+    test('As a member, I see a turn that ended without a closing reply folded under "Worked for … · N steps", with the agent’s last note and the step after it visible', {
       tag: ['@spec-10'],
     }, async ({ page, agentScript }) => {
       const note = 'Host side pushed. Now the server…'
       await agentScript(research, {
-        steps: [{ command: 'echo host' }, { command: 'echo pushed', say: note }],
+        steps: [{ command: 'echo host' }, { command: 'echo pushed' }, { command: 'echo server', say: note }],
         text: '',
       })
       await sendMessage(page, 'Push both sides')
 
       await expect(foldOf(page, 2)).toHaveAttribute('aria-expanded', 'false')
       await expect(workingIndicatorOf(page)).toHaveCount(0)
-      await expect(messageItemsOf(page)).toHaveCount(3)
+      await expect(messageItemsOf(page)).toHaveCount(4)
       await expect(messageItemsOf(page).nth(2)).toContainText(note)
+      await expect(messageItemsOf(page).nth(3)).toContainText('$ echo server')
       await expect(mainOf(page)).not.toContainText('$ echo host')
+    })
+
+    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in naming the steps it introduces, and the finished turn folds it all above the answer', {
+      tag: ['@spec-10'],
+    }, async ({ page, agentScript }) => {
+      const leadIn = 'Let me check the totals'
+      const decision =
+        'The totals were wrong because the parser dropped the tax line, so the parser is what I fix next.'
+      await agentScript(research, {
+        steps: [
+          { command: 'echo one', say: `${leadIn}:` },
+          { command: 'echo two' },
+          { command: 'echo three', say: decision },
+          { command: 'echo four' },
+        ],
+        text: fixedText,
+      })
+      await sendMessage(page, 'Fix the totals')
+
+      await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'false')
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
+      await expect(messageItemsOf(page)).toHaveCount(3)
+      await expect(messageItemsOf(page).nth(2)).toContainText(fixedText)
+      await expect(mainOf(page)).not.toContainText(decision)
+      await foldOf(page, 4).click()
+      await expect(messageItemsOf(page)).toHaveCount(6)
+      await expect(messageItemsOf(page).nth(2)).toContainText(`${leadIn} · 2 steps`)
+      await expect(messageItemsOf(page).nth(3)).toContainText(decision)
+      await expect(messageItemsOf(page).nth(4)).toContainText(/^Worked for .+ · 2 steps$/)
+      await expect(mainOf(page)).not.toContainText('$ echo one')
+      await leadInFoldOf(page, leadIn, 2).click()
+      await expect(messageContaining(page, '$ echo one')).toHaveCount(1)
+      await expect(messageContaining(page, '$ echo two')).toHaveCount(1)
     })
 
     test('As a member, I watch a running turn fold its finished steps under "Working · N steps", the running step showing below the fold', {
