@@ -37,18 +37,15 @@ test.each([
   ['SPYRIA_TOKEN_SECRET', 64],
   ['SPYRIA_SECRETS_KEY', 32],
   ['SPYRIA_SETUP_TOKEN', 32],
-])(
-  '%s is present, at least %d characters and not a dev default',
-  (name, minimumLength) => {
-    expect(problemsWith({ [name]: undefined })).toEqual([`${name} is required.`])
-    expect(problemsWith({ [name]: 'x'.repeat(minimumLength - 1) })).toEqual([
-      `${name} must be at least ${minimumLength} characters.`,
-    ])
-    expect(problemsWith({ [name]: `spyria-dev-${'x'.repeat(minimumLength)}` })).toEqual([
-      `${name} must not be a development default.`,
-    ])
-  },
-)
+])('%s is present, at least %d characters and not a dev default', (name, minimumLength) => {
+  expect(problemsWith({ [name]: undefined })).toEqual([`${name} is required.`])
+  expect(problemsWith({ [name]: 'x'.repeat(minimumLength - 1) })).toEqual([
+    `${name} must be at least ${minimumLength} characters.`,
+  ])
+  expect(problemsWith({ [name]: `spyria-dev-${'x'.repeat(minimumLength)}` })).toEqual([
+    `${name} must not be a development default.`,
+  ])
+})
 
 test('the app origin is https and the OIDC redirect is on it', () => {
   expect(
