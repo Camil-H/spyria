@@ -24,6 +24,13 @@ const { database } = testDatabase
 
 const idpKeys = await generateKeyPair('RS256')
 const idpPublicKey = { ...(await exportJWK(idpKeys.publicKey)), kid: 'fake-idp', alg: 'RS256', use: 'sig' }
+const idpPostQuantumKeys = await generateKeyPair('ML-DSA-65')
+const idpPostQuantumPublicKey = {
+  ...(await exportJWK(idpPostQuantumKeys.publicKey)),
+  kid: 'fake-idp-ml-dsa',
+  alg: 'ML-DSA-65',
+  use: 'sig',
+}
 let nextIdToken = ''
 const challengeOfCode = new Map<string, string>()
 const s256Of = async (verifier: string) =>
@@ -40,9 +47,9 @@ const idp = Bun.serve({
         jwks_uri: `${origin}/keys`,
         response_types_supported: ['code'],
         subject_types_supported: ['public'],
-        id_token_signing_alg_values_supported: ['RS256'],
+        id_token_signing_alg_values_supported: ['RS256', 'ML-DSA-65'],
       })
-    if (pathname === '/keys') return Response.json({ keys: [idpPublicKey] })
+    if (pathname === '/keys') return Response.json({ keys: [idpPublicKey, idpPostQuantumPublicKey] })
     if (pathname !== '/token') return new Response(null, { status: 404 })
     const form = new URLSearchParams(await request.text())
     const challenge = challengeOfCode.get(form.get('code') ?? '')
@@ -148,6 +155,21 @@ test('a verified email of a member opens a session in each of their workspaces',
   expect(userId).toBe('member-alice')
   expect(sessions.map(({ workspaceId }) => workspaceId)).toEqual([acme, globex])
   for (const session of sessions) expect((await queryWith(app, session.token)).status).toBe(200)
+})
+
+test('an ID token the provider signs with ML-DSA opens the member session', async () => {
+  const signIn = await signInWith((nonce) =>
+    new SignJWT({ nonce, sub: subjectOf('alice@example.com'), email: 'alice@example.com', email_verified: true })
+      .setProtectedHeader({ alg: 'ML-DSA-65', kid: 'fake-idp-ml-dsa' })
+      .setIssuer(idpIssuer)
+      .setAudience(testAuthSettings.oidc.clientId)
+      .setIssuedAt()
+      .setExpirationTime(nowInSeconds() + 60)
+      .sign(idpPostQuantumKeys.privateKey),
+  )
+  expect(signIn.status).toBe(200)
+  expect(signIn.page).toContain('"status":"signed_in"')
+  expect((await sessionsOf(signIn.cookie)).userId).toBe('member-alice')
 })
 
 test('a login for one workspace opens only that session', async () => {

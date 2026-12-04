@@ -19,6 +19,22 @@ type ClientSettings = OidcSettings & {
 }
 type LoginState = { state: string; nonce: string; codeVerifier: string }
 
+const idTokenAlgorithms = [
+  'RS256',
+  'RS384',
+  'RS512',
+  'PS256',
+  'PS384',
+  'PS512',
+  'ES256',
+  'ES384',
+  'ES512',
+  'EdDSA',
+  'Ed25519',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+]
 const idTokenClockToleranceSeconds = 30
 const idTokenMaxAgeSeconds = 60 * 60
 const providerTimeoutMilliseconds = 10_000
@@ -133,6 +149,7 @@ export const createOidc = ({
       const { payload } = await jwtVerify(result.id_token ?? '', keys, {
         issuer: tokenServer.issuer,
         audience: clientId,
+        algorithms: idTokenAlgorithms,
         clockTolerance: idTokenClockToleranceSeconds,
         maxTokenAge: idTokenMaxAgeSeconds,
       })
