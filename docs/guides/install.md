@@ -27,7 +27,7 @@ Setup asks for:
 4. **Cloudflare API token** (tunnel only), with the permissions setup names when it asks.
    - The tool creates a tunnel to the server and its DNS record; no port opens on the machine.
    - A hostname with other DNS records (an A or AAAA record of a website, say) is refused: delete them or choose another.
-5. **Account providers** (each optional). People sign in to Spyria with these accounts, create workspaces and join the ones they are invited to ([who can join and sign-in](./who-can-join.md)).
+5. **Account providers** (each optional). People sign in to Spyria with these accounts, create workspaces and join the ones they are invited to.
    - **Google**: an OAuth client (any Google account, Gmail included).
    - **Microsoft**: an app for any organizational directory and personal accounts. Answer `create` to register it with `az`; later runs reuse it.
    - **OIDC provider**: issuer URL, client id and secret.

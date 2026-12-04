@@ -32,7 +32,7 @@ Spyria checks permissions, never role names. A role is a named set of permission
 - **Chat roles** carry chat permissions (reading, prompting, configuring the session, inviting, managing participants, administering the chat). The built-ins go from Owner to Reader, and custom roles work the same way.
 - A member can grant only a role whose permissions they hold themselves. Public chats, channels or AI chats, give every workspace member read and post without a role; private chats are open to their owner and invitees only. In a public AI chat a member who is not the owner prompts as a guest ([0009](../decisions/0009-agent-acts-as-the-owner.md)).
 
-The permissions and built-in roles are defined in `packages/kernel/src/workspace-access.ts` and `packages/kernel/src/chat-access.ts`. How admins and owners use them: [admin](../features/admin.md) and [chats and sharing](../features/chats-and-sharing.md), which name each permission as the app shows it:
+The permissions and built-in roles are defined in `packages/kernel/src/workspace-access.ts` and `packages/kernel/src/chat-access.ts`. The app shows each permission as:
 
 | Workspace permission | Shown as |
 |---|---|
@@ -144,7 +144,7 @@ Outbound calls have timeouts; calls that are safe to repeat are retried a few ti
 
 ## Budgets
 
-Budgets are a hard stop, enforced by the relay before each model call: when one of the prompter's budgets (the day's, week's or month's of their role, [decision 0038](../decisions/0038-budgets-per-role-and-period.md)) is used up, the call is refused and the chat says why. Spend is read from the gateway's logs every few seconds, so a call already in flight can overshoot a budget slightly. See [admin](../features/admin.md).
+Budgets are a hard stop, enforced by the relay before each model call: when one of the prompter's budgets (the day's, week's or month's of their role, [decision 0038](../decisions/0038-budgets-per-role-and-period.md)) is used up, the call is refused and the chat says why. Spend is read from the gateway's logs every few seconds, so a call already in flight can overshoot a budget slightly.
 
 The relay also refuses, before the gateway, a call to a model of a provider the workspace's AI providers allow-list leaves out.
 
