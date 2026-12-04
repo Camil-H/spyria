@@ -11,7 +11,7 @@ export class UnknownSecretsKey extends Error {
 }
 
 const keyIdOf = (secretsKey: string) =>
-  createHash('sha256').update(`spyria-secrets-key-id.${secretsKey}`).digest('base64url').slice(0, keyIdLength)
+  createHash('sha512').update(`spyria-secrets-key-id.${secretsKey}`).digest('base64url').slice(0, keyIdLength)
 
 export const secretsKeyringOf = (currentKey: string, previousKeys: readonly string[] = []) => {
   for (const key of [currentKey, ...previousKeys])
@@ -27,10 +27,9 @@ export const secretsKeyringOf = (currentKey: string, previousKeys: readonly stri
   }
   return {
     currentKeyId: keyIdOf(currentKey),
-    keyIds: [...keyById.keys()],
     keyOf,
     derivedKeyOf: (keyId: string, purpose: string) =>
-      createHmac('sha256', keyOf(keyId)).update(purpose).digest('base64url'),
+      createHmac('sha512', keyOf(keyId)).update(purpose).digest('base64url'),
   }
 }
 
@@ -53,8 +52,16 @@ export const createSecretBox = (keyring: SecretsKeyring) => {
     const cipherKey =
       cipherKeys.get(keyId) ??
       crypto.subtle
-        .digest('SHA-256', encoder.encode(secretsKey))
-        .then((digest) => crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt']))
+        .importKey('raw', encoder.encode(secretsKey), 'HKDF', false, ['deriveKey'])
+        .then((keyMaterial) =>
+          crypto.subtle.deriveKey(
+            { name: 'HKDF', hash: 'SHA-512', salt: new Uint8Array(), info: encoder.encode('spyria-secret-box') },
+            keyMaterial,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['encrypt', 'decrypt'],
+          ),
+        )
     cipherKeys.set(keyId, cipherKey)
     return cipherKey
   }
@@ -68,23 +75,8 @@ export const createSecretBox = (keyring: SecretsKeyring) => {
     )
     return `${keyId}.${Buffer.from(iv).toString('base64url')}.${Buffer.from(sealed).toString('base64url')}`
   }
-  const openWithoutKeyId = async ([iv = '', data = '']: string[]) => {
-    for (const keyId of keyring.keyIds) {
-      const opened = await crypto.subtle
-        .decrypt(
-          { name: 'AES-GCM', iv: Buffer.from(iv, 'base64url') },
-          await cipherKeyOf(keyId),
-          Buffer.from(data, 'base64url'),
-        )
-        .catch(() => undefined)
-      if (opened) return new TextDecoder().decode(opened)
-    }
-    throw new UnknownSecretsKey('none')
-  }
   const open = async (sealed: string) => {
-    const parts = sealed.split('.')
-    if (parts.length === 2) return openWithoutKeyId(parts)
-    const [keyId = '', iv = '', data = ''] = parts
+    const [keyId = '', iv = '', data = ''] = sealed.split('.')
     const opened = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: Buffer.from(iv, 'base64url'), additionalData: encoder.encode(keyId) },
       await cipherKeyOf(keyId),
