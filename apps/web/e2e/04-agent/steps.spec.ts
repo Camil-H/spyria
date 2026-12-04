@@ -235,10 +235,9 @@ test.describe('Steps', () => {
       })
 
       await test.step('a search hit on the decision or on the lead-in opens the folds that hold it, the match found', async () => {
-        const chatUrl = new URL(page.url())
-        chatUrl.search = ''
         for (const words of ['dropped the tax line', 'check the totals:']) {
-          await page.goto(chatUrl.toString())
+          await page.goto('/')
+          await openChat(page, 'Research')
           await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'false')
           await sidebarOf(page).getByRole('button', { name: 'Search', exact: true }).click()
           const searchDialog = page.getByRole('dialog', { name: 'Search messages' })
