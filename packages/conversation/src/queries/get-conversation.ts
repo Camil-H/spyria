@@ -75,7 +75,14 @@ type RuntimeLink = Readonly<{ chatId: ChatId; startedByName: string; name: strin
 
 export type ConversationItem =
   | Readonly<{ type: 'message'; message: ConversationMessage }>
-  | Readonly<{ type: 'fold'; id: string; promptId: MessageId; label: string; items: readonly ConversationItem[] }>
+  | Readonly<{
+      type: 'fold'
+      id: string
+      promptId: MessageId
+      label: string
+      leadInId: MessageId | null
+      items: readonly ConversationItem[]
+    }>
 
 export type Conversation = Readonly<{
   title: string
@@ -263,7 +270,14 @@ const foldOf = (id: string, promptId: MessageId, { head, headThought, replies, e
   const label = leadIn
     ? `${leadIn.body.trim().replace(/[.:]$/, '')} · ${steps.length} steps`
     : workedLabelOf(firstStep.createdAt, endsAt, steps.length)
-  const fold = { type: 'fold', id, promptId, label, items: steps.map(messageItemOf) } as const
+  const fold = {
+    type: 'fold',
+    id,
+    promptId,
+    label,
+    leadInId: leadIn?.id ?? null,
+    items: steps.map(messageItemOf),
+  } as const
   return { fold, covered: leadIn ? [leadIn, ...steps] : steps }
 }
 
@@ -292,7 +306,12 @@ const workedFoldsOf = (promptId: MessageId, entries: readonly Entry[], answerInd
     const endsAt = next ? firstMessageOf(next.item).createdAt : turnEndsAt
     const label = workedLabelOf(firstMessageOf(first.item).createdAt, endsAt, stepCount)
     const items = span.map(({ item }) => item)
-    return [{ span, fold: { type: 'fold', id: `${promptId}:turn:${index}`, promptId, label, items } as const }]
+    return [
+      {
+        span,
+        fold: { type: 'fold', id: `${promptId}:turn:${index}`, promptId, label, leadInId: null, items } as const,
+      },
+    ]
   })
 }
 

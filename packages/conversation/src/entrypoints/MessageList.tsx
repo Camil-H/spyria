@@ -5,7 +5,7 @@ import { useLocation } from 'react-router'
 import type { Conversation, ConversationItem } from '../queries/get-conversation.ts'
 import type { ForkAction } from './ForkButton.tsx'
 import { MessageItem } from './MessageItem.tsx'
-import { isFoldOpened, rememberFoldOpening } from './opened-folds.ts'
+import { holdsMessage, isFoldOpened, rememberFoldOpening } from './opened-folds.ts'
 import { LinkedMessageContext } from './providers.tsx'
 
 const scrollIntoView = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'end' })
@@ -20,14 +20,26 @@ const FoldedSteps = ({
   fold: Extract<ConversationItem, { type: 'fold' }>
   ref?: Ref<HTMLLIElement>
 }) => {
+  const linkedMessageId = use(LinkedMessageContext)
+  const linkOpening = `${useLocation().key}/${linkedMessageId}`
   const [isExpanded, setIsExpanded] = useState(() => isFoldOpened(fold.id))
+  const [openedForLink, setOpenedForLink] = useState<string | null>(null)
+  if (linkedMessageId && openedForLink !== linkOpening && holdsMessage(fold, linkedMessageId)) {
+    setOpenedForLink(linkOpening)
+    setIsExpanded(true)
+  }
   const toggleExpanded = () => {
     setIsExpanded(!isExpanded)
     rememberFoldOpening(fold.id, !isExpanded)
   }
   return (
     <>
-      <li ref={ref} className="rounded-md px-3 py-1 hover:bg-hover">
+      <li
+        ref={ref}
+        data-message-id={fold.leadInId ?? undefined}
+        aria-current={(fold.leadInId !== null && fold.leadInId === linkedMessageId) || undefined}
+        className="rounded-md px-3 py-1 hover:bg-hover aria-current:bg-hover aria-current:ring-1 aria-current:ring-accent aria-current:ring-inset"
+      >
         <button
           type="button"
           aria-expanded={isExpanded}

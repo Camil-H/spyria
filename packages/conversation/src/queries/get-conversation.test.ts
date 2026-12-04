@@ -207,6 +207,8 @@ test('a short line the agent writes right before its steps labels their fold ins
     'fold Let me check the config · 2 steps: command, file',
     'step command',
   ])
+  const leadInFold = running?.items[1]
+  expect(leadInFold?.type === 'fold' && leadInFold.leadInId).toBe(messageId('message-2'))
   const single = conversationWith([...rows.slice(0, 2), replyRow(4, 'agent', { body: 'Done.' })])
   expect(itemSummaryOf(single)).toEqual(['member', 'agent', 'step command', 'agent'])
   const long = conversationWith(

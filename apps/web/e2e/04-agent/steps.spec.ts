@@ -179,7 +179,7 @@ test.describe('Steps', () => {
       await expect(mainOf(page)).not.toContainText('$ echo host')
     })
 
-    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in naming the steps it introduces, and the finished turn folds it all above the answer', {
+    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in naming the steps it introduces, the finished turn folding it all above the answer, and a link to that text opening the folds around it', {
       tag: ['@spec-10'],
     }, async ({ page, agentScript }) => {
       const leadIn = 'Let me check the totals'
@@ -210,6 +210,24 @@ test.describe('Steps', () => {
       await leadInFoldOf(page, leadIn, 2).click()
       await expect(messageContaining(page, '$ echo one')).toHaveCount(1)
       await expect(messageContaining(page, '$ echo two')).toHaveCount(1)
+
+      await test.step('a link to the decision or to the lead-in opens the folds that hold it, the message marked', async () => {
+        const decisionId = await messageContaining(page, decision).getAttribute('data-message-id')
+        const leadInId = await messageContaining(page, `${leadIn} · 2 steps`).getAttribute('data-message-id')
+        await foldOf(page, 4).click()
+        await expect(mainOf(page)).not.toContainText(decision)
+        const linkTo = (id: string | null) => {
+          const url = new URL(page.url())
+          url.search = new URLSearchParams({ message: id ?? '' }).toString()
+          return url.toString()
+        }
+        await page.goto(linkTo(decisionId))
+        await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
+        await expect(messageContaining(page, decision)).toHaveAttribute('aria-current', 'true')
+        await page.goto(linkTo(leadInId))
+        await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
+        await expect(messageContaining(page, `${leadIn} · 2 steps`)).toHaveAttribute('aria-current', 'true')
+      })
     })
 
     test('As a member, I watch a running turn fold its finished steps under "Working · N steps", the running step showing below the fold', {
