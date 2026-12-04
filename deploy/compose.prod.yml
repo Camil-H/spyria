@@ -137,7 +137,7 @@ services:
       gateway-database:
         condition: service_completed_successfully
     environment:
-      BIFROST_ENCRYPTION_KEY: ${SPYRIA_GATEWAY_ENCRYPTION_KEY:?the gateway encrypts the provider keys it stores only with this key}
+      BIFROST_ENCRYPTION_KEY: ${SPYRIA_GATEWAY_ENCRYPTION_KEY:?missing from .env, run spyria setup again}
       BIFROST_SETUP_TOKEN: ${SPYRIA_GATEWAY_SETUP_TOKEN}
       BIFROST_ADMIN_USER: ${SPYRIA_GATEWAY_ADMIN_USER}
       BIFROST_ADMIN_PASSWORD: ${SPYRIA_GATEWAY_ADMIN_PASSWORD}
