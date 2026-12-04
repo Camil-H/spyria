@@ -156,7 +156,7 @@ The relay also refuses, before the gateway, a call to a model of a provider the 
 
 In production the server refuses to start while `SPYRIA_SECRETS_KEY` or `SPYRIA_TOKEN_SECRET` is missing, shorter than 32 characters or still a development default ([manual install](../guides/self-hosting.md) lists every check).
 
-The database is encrypted at rest by the cloud (AES-256) on [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md). On a self-hosted install Spyria does not encrypt the Postgres volume: encrypt the host's disk.
+The database is encrypted at rest by the cloud (AES-256) on [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md), and every container checks its certificate and name before sending anything (`sslmode=verify-full`). On a self-hosted install Spyria does not encrypt the Postgres volume: encrypt the host's disk.
 
 ## What is logged, and what never is
 
