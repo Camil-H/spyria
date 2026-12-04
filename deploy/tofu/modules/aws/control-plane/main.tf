@@ -38,7 +38,7 @@ module "settings" {
     host              = aws_db_instance.postgres.address
     port              = aws_db_instance.postgres.port
     user              = "spyria"
-    requires_tls      = true
+    ca_certificates   = data.http.database_ca.response_body
     replication_grant = ""
     spyria_name       = "spyria"
     gateway_name      = "bifrost"

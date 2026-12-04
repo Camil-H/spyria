@@ -52,7 +52,7 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 - **Server:** Container Apps, one replica, migrations in an init container.
 - **HTTPS:** the app's ingress with a managed certificate.
 - **zero-cache and gateway:** apps with internal ingress.
-- **Postgres:** Flexible Server 18 in a delegated subnet, with a lock against deletion outside OpenTofu.
+- **Postgres:** Flexible Server 18 in a delegated subnet, with a lock against deletion outside OpenTofu. Every container checks the database's certificate and name against DigiCert Global Root G2 and Microsoft's 2017 roots, which the module carries. Azure's China regions, still on DigiCert Global Root CA, are not supported.
 - **Secrets:** Key Vault, read by a managed identity.
 - **Runtime host:** a Linux VM with no inbound rule. Its runtimes cannot reach the metadata endpoint, the WireServer (`168.63.129.16`) or private ranges.
 - **zero-cache replica:** ephemeral storage of 4 GiB at `small` and 8 GiB at `medium` and `large`; its first sync may take up to 30 minutes.

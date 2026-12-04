@@ -45,7 +45,7 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 - **Images:** pulled through an Artifact Registry mirror of ghcr.io, which Cloud Run cannot pull from.
 - **HTTPS:** a global HTTPS load balancer with a managed certificate.
 - **zero-cache and gateway:** containers beside the server in its Cloud Run service, reached on localhost only, since Cloud Run counts any VM of the project, runtime hosts included, as internal.
-- **Postgres:** Cloud SQL Postgres 18, private address only.
+- **Postgres:** Cloud SQL Postgres 18, private address only. It uses Google's shared CA, whose certificates carry the instance's DNS name, and a private DNS zone resolves that name in the network, so every container checks the database's certificate and name.
 - **Secrets:** Secret Manager.
 - **Runtime host:** a Compute Engine VM without a public address, reaching the internet through Cloud NAT. Its runtimes cannot reach the metadata endpoint or private ranges.
 - **zero-cache replica:** an in-memory volume of 2, 5 and 8 GiB by size; its first sync may take up to 10 minutes, Cloud Run's maximum.

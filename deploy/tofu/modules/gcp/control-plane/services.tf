@@ -41,10 +41,22 @@ resource "google_cloud_run_v2_service" "server" {
         size_limit = "256Mi"
       }
     }
+    volumes {
+      name = "database-ca"
+      empty_dir {
+        medium     = "MEMORY"
+        size_limit = "1Mi"
+      }
+    }
     containers {
-      name    = "server"
-      image   = local.server_image
-      command = module.settings.server_command
+      name       = "server"
+      image      = local.server_image
+      command    = module.settings.server_command
+      depends_on = ["configure"]
+      volume_mounts {
+        name       = "database-ca"
+        mount_path = module.settings.database_ca_directory
+      }
       ports {
         container_port = 3000
       }
@@ -101,6 +113,10 @@ resource "google_cloud_run_v2_service" "server" {
         name       = "replica"
         mount_path = "/data"
       }
+      volume_mounts {
+        name       = "database-ca"
+        mount_path = module.settings.database_ca_directory
+      }
       dynamic "env" {
         for_each = merge(module.settings.zero_environment, local.secrets_digest)
         content {
@@ -133,9 +149,17 @@ resource "google_cloud_run_v2_service" "server" {
         name       = "gateway-data"
         mount_path = "/app/data"
       }
+      volume_mounts {
+        name       = "database-ca"
+        mount_path = module.settings.database_ca_directory
+      }
       env {
         name  = "BIFROST_CONFIG"
         value = module.settings.gateway_environment.BIFROST_CONFIG
+      }
+      env {
+        name  = "SPYRIA_DATABASE_CA"
+        value = module.settings.database_ca_environment.SPYRIA_DATABASE_CA
       }
       env {
         name  = "SPYRIA_SECRETS_DIGEST"
@@ -180,9 +204,17 @@ resource "google_cloud_run_v2_service" "server" {
         name       = "gateway-data"
         mount_path = "/app/data"
       }
+      volume_mounts {
+        name       = "database-ca"
+        mount_path = module.settings.database_ca_directory
+      }
       env {
         name  = "SPYRIA_GATEWAY_OAUTH_BASE"
         value = module.settings.gateway_environment.SPYRIA_GATEWAY_OAUTH_BASE
+      }
+      env {
+        name  = "PGSSLROOTCERT"
+        value = module.settings.gateway_environment.PGSSLROOTCERT
       }
       env {
         name  = "SPYRIA_SECRETS_DIGEST"
@@ -207,5 +239,6 @@ resource "google_cloud_run_v2_service" "server" {
     google_secret_manager_secret_version.setting,
     google_sql_database.spyria,
     google_sql_user.spyria,
+    google_dns_record_set.database,
   ]
 }

@@ -9,7 +9,9 @@ locals {
     awslogs-region        = data.aws_region.current.region
     awslogs-stream-prefix = var.name
   }
-  secrets_digest = { SPYRIA_SECRETS_DIGEST = nonsensitive(sha256(jsonencode(local.secret_values))) }
+  secrets_digest          = { SPYRIA_SECRETS_DIGEST = nonsensitive(sha256(jsonencode(local.secret_values))) }
+  database_ca_mount       = { sourceVolume = "database-ca", containerPath = module.settings.database_ca_directory }
+  database_ca_environment = [for name, value in module.settings.database_ca_environment : { name = name, value = value }]
   environment_of = { for service, environment in {
     server  = module.settings.server_environment
     zero    = module.settings.zero_environment
@@ -102,13 +104,29 @@ resource "aws_ecs_task_definition" "server" {
   cpu                      = local.size.cpu
   memory                   = local.size.memory
   execution_role_arn       = aws_iam_role.execution.arn
+  volume {
+    name = "database-ca"
+  }
   container_definitions = jsonencode([
+    {
+      name             = "database-ca"
+      image            = module.settings.postgres_client_image
+      essential        = false
+      entryPoint       = []
+      command          = module.settings.database_ca_command
+      environment      = local.database_ca_environment
+      mountPoints      = [local.database_ca_mount]
+      logConfiguration = { logDriver = "awslogs", options = local.log_options }
+    },
     {
       name             = "migrate"
       image            = module.settings.server_image
       essential        = false
       command          = module.settings.migrate_command
+      environment      = [for name, value in module.settings.migrate_environment : { name = name, value = value }]
       secrets          = local.secrets_of.migrate
+      dependsOn        = [{ containerName = "database-ca", condition = "SUCCESS" }]
+      mountPoints      = [local.database_ca_mount]
       logConfiguration = { logDriver = "awslogs", options = local.log_options }
     },
     {
@@ -119,6 +137,7 @@ resource "aws_ecs_task_definition" "server" {
       environment      = local.environment_of.server
       secrets          = local.secrets_of.server
       dependsOn        = [{ containerName = "migrate", condition = "SUCCESS" }]
+      mountPoints      = [local.database_ca_mount]
       stopTimeout      = 30
       logConfiguration = { logDriver = "awslogs", options = local.log_options }
       healthCheck = {
@@ -144,6 +163,9 @@ resource "aws_ecs_task_definition" "zero" {
   volume {
     name = "replica"
   }
+  volume {
+    name = "database-ca"
+  }
   container_definitions = jsonencode([
     {
       name             = "wait-for-database"
@@ -151,7 +173,9 @@ resource "aws_ecs_task_definition" "zero" {
       essential        = false
       entryPoint       = []
       command          = module.settings.zero_wait_command
+      environment      = local.database_ca_environment
       secrets          = local.secrets_of.zero_wait
+      mountPoints      = [local.database_ca_mount]
       logConfiguration = { logDriver = "awslogs", options = local.log_options }
     },
     {
@@ -162,7 +186,7 @@ resource "aws_ecs_task_definition" "zero" {
       environment      = local.environment_of.zero
       secrets          = local.secrets_of.zero
       dependsOn        = [{ containerName = "wait-for-database", condition = "SUCCESS" }]
-      mountPoints      = [{ sourceVolume = "replica", containerPath = "/data" }]
+      mountPoints      = [{ sourceVolume = "replica", containerPath = "/data" }, local.database_ca_mount]
       logConfiguration = { logDriver = "awslogs", options = local.log_options }
     },
   ])
@@ -178,6 +202,9 @@ resource "aws_ecs_task_definition" "gateway" {
   volume {
     name = "gateway-data"
   }
+  volume {
+    name = "database-ca"
+  }
   container_definitions = jsonencode([
     {
       name             = "configure"
@@ -185,9 +212,9 @@ resource "aws_ecs_task_definition" "gateway" {
       essential        = false
       entryPoint       = []
       command          = module.settings.gateway_config_command
-      environment      = local.environment_of.gateway
+      environment      = concat(local.environment_of.gateway, local.database_ca_environment)
       secrets          = local.secrets_of.gateway_config
-      mountPoints      = [{ sourceVolume = "gateway-data", containerPath = "/app/data" }]
+      mountPoints      = [{ sourceVolume = "gateway-data", containerPath = "/app/data" }, local.database_ca_mount]
       logConfiguration = { logDriver = "awslogs", options = local.log_options }
     },
     {
@@ -198,7 +225,7 @@ resource "aws_ecs_task_definition" "gateway" {
       environment      = local.environment_of.gateway
       secrets          = local.secrets_of.gateway
       dependsOn        = [{ containerName = "configure", condition = "SUCCESS" }]
-      mountPoints      = [{ sourceVolume = "gateway-data", containerPath = "/app/data" }]
+      mountPoints      = [{ sourceVolume = "gateway-data", containerPath = "/app/data" }, local.database_ca_mount]
       logConfiguration = { logDriver = "awslogs", options = local.log_options }
     },
   ])

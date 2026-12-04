@@ -67,15 +67,48 @@ resource "azurerm_container_app" "server" {
     min_replicas                     = 1
     max_replicas                     = 1
     termination_grace_period_seconds = 30
+    volume {
+      name         = "database-ca"
+      storage_type = "EmptyDir"
+    }
+    init_container {
+      name    = "database-ca"
+      image   = module.settings.postgres_client_image
+      command = module.settings.database_ca_command
+      cpu     = 0.25
+      memory  = "0.5Gi"
+      dynamic "env" {
+        for_each = module.settings.database_ca_environment
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
+      }
+    }
     init_container {
       name    = "migrate"
       image   = module.settings.server_image
       command = module.settings.migrate_command
-      cpu     = 0.5
-      memory  = "1Gi"
+      cpu     = 0.25
+      memory  = "0.5Gi"
       env {
         name        = "DATABASE_URL"
         secret_name = local.vault_secret_of["DATABASE_URL"]
+      }
+      dynamic "env" {
+        for_each = module.settings.migrate_environment
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
       }
     }
     container {
@@ -101,6 +134,10 @@ resource "azurerm_container_app" "server" {
         transport = "HTTP"
         port      = 3000
         path      = "/health/live"
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
       }
     }
   }
@@ -146,6 +183,10 @@ resource "azurerm_container_app" "zero" {
       name         = "replica"
       storage_type = "EmptyDir"
     }
+    volume {
+      name         = "database-ca"
+      storage_type = "EmptyDir"
+    }
     init_container {
       name    = "wait-for-database"
       image   = module.settings.postgres_client_image
@@ -155,6 +196,17 @@ resource "azurerm_container_app" "zero" {
       env {
         name        = "ZERO_UPSTREAM_DB"
         secret_name = local.vault_secret_of["ZERO_UPSTREAM_DB"]
+      }
+      dynamic "env" {
+        for_each = module.settings.database_ca_environment
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
       }
     }
     container {
@@ -186,6 +238,10 @@ resource "azurerm_container_app" "zero" {
       volume_mounts {
         name = "replica"
         path = "/data"
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
       }
     }
   }
@@ -231,6 +287,10 @@ resource "azurerm_container_app" "gateway" {
       name         = "gateway-data"
       storage_type = "EmptyDir"
     }
+    volume {
+      name         = "database-ca"
+      storage_type = "EmptyDir"
+    }
     init_container {
       name    = "configure"
       image   = module.settings.postgres_client_image
@@ -251,9 +311,20 @@ resource "azurerm_container_app" "gateway" {
           secret_name = local.vault_secret_of[env.value]
         }
       }
+      dynamic "env" {
+        for_each = module.settings.database_ca_environment
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
       volume_mounts {
         name = "gateway-data"
         path = "/app/data"
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
       }
     }
     container {
@@ -278,6 +349,10 @@ resource "azurerm_container_app" "gateway" {
       volume_mounts {
         name = "gateway-data"
         path = "/app/data"
+      }
+      volume_mounts {
+        name = "database-ca"
+        path = module.settings.database_ca_directory
       }
     }
   }

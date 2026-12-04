@@ -6,7 +6,7 @@ mock_provider "google" {
     defaults = { id = "projects/project/regions/europe-west1/subnetworks/spyria" }
   }
   mock_resource "google_sql_database_instance" {
-    defaults = { private_ip_address = "10.50.0.3" }
+    defaults = { private_ip_address = "10.50.0.3", dns_name = "a1b2c3.europe-west1.sql.goog.", server_ca_cert = [{ cert = "-----BEGIN CERTIFICATE-----\nCAS\n-----END CERTIFICATE-----\n", common_name = "Google Cloud SQL Server CA", create_time = "2026-01-01T00:00:00Z", expiration_time = "2036-01-01T00:00:00Z", sha1_fingerprint = "00" }] }
   }
   mock_resource "google_compute_global_address" {
     defaults = { address = "203.0.113.10" }
@@ -80,6 +80,14 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
   assert {
     condition     = google_compute_router_nat.main.enable_dynamic_port_allocation && google_compute_router_nat.main.min_ports_per_vm >= 1024
     error_message = "Streamed model calls from the gateway, which leave through Cloud NAT, get enough ports for many at once"
+  }
+  assert {
+    condition     = google_sql_database_instance.postgres.settings[0].ip_configuration[0].server_ca_mode == "GOOGLE_MANAGED_CAS_CA" && google_dns_record_set.database.name == "a1b2c3.europe-west1.sql.goog." && google_dns_record_set.database.rrdatas == tolist(["10.50.0.3"]) && jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.host == "a1b2c3.europe-west1.sql.goog"
+    error_message = "Clients reach Cloud SQL by the DNS name its shared-CA certificate carries, resolved privately to its address, so they can check that name"
+  }
+  assert {
+    condition     = module.settings.database_ca_environment.SPYRIA_DATABASE_CA == google_sql_database_instance.postgres.server_ca_cert[0].cert && alltrue([for container in google_cloud_run_v2_service.server.template[0].containers : contains([for mount in container.volume_mounts : mount.mount_path], "/database-ca")]) && tolist(one([for container in google_cloud_run_v2_service.server.template[0].containers : container if container.name == "server"]).depends_on) == tolist(["configure"])
+    error_message = "configure writes the instance CA to a volume every container reads, and the server starts after it"
   }
 }
 
