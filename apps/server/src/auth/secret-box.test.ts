@@ -66,3 +66,11 @@ test('the keyring reads the current key and the comma-separated previous keys, a
   expect(() => secretsKeyringFrom({})).toThrow('SPYRIA_SECRETS_KEY is required')
   expect(() => secretsKeyringOf(currentKey, ['too-short'])).toThrow('at least 32 characters')
 })
+
+test('a value in the format sealed before values named their key is refused', async () => {
+  const keyring = secretsKeyringOf(currentKey)
+  const sealed = await createSecretBox(keyring).seal('client-secret')
+  const withoutKeyId = sealed.slice(sealed.indexOf('.') + 1)
+
+  expect(await errorOf(createSecretBox(keyring).open(withoutKeyId))).toBeInstanceOf(UnknownSecretsKey)
+})
