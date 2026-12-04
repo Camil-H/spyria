@@ -15,17 +15,19 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 const FoldedSteps = ({
   fold,
+  targetMessageId,
   ref,
 }: {
   fold: Extract<ConversationItem, { type: 'fold' }>
+  targetMessageId: string | null
   ref?: Ref<HTMLLIElement>
 }) => {
   const linkedMessageId = use(LinkedMessageContext)
-  const linkOpening = `${useLocation().key}/${linkedMessageId}`
+  const targetOpening = `${useLocation().key}/${targetMessageId}`
   const [isExpanded, setIsExpanded] = useState(() => isFoldOpened(fold.id))
-  const [openedForLink, setOpenedForLink] = useState<string | null>(null)
-  if (linkedMessageId && openedForLink !== linkOpening && holdsMessage(fold, linkedMessageId)) {
-    setOpenedForLink(linkOpening)
+  const [openedForTarget, setOpenedForTarget] = useState<string | null>(null)
+  if (targetMessageId && openedForTarget !== targetOpening && holdsMessage(fold, targetMessageId)) {
+    setOpenedForTarget(targetOpening)
     setIsExpanded(true)
   }
   const toggleExpanded = () => {
@@ -53,7 +55,7 @@ const FoldedSteps = ({
       {isExpanded &&
         fold.items.map((item) =>
           item.type === 'fold' ? (
-            <FoldedSteps key={`fold-${item.id}`} fold={item} />
+            <FoldedSteps key={`fold-${item.id}`} fold={item} targetMessageId={targetMessageId} />
           ) : (
             <MessageItem key={item.message.id} message={item.message} hasMenu={false} />
           ),
@@ -73,6 +75,7 @@ export const MessageList = ({
   onLoadEarlier,
   onStop,
   forkAction,
+  findTargetId = null,
 }: {
   conversation: Conversation
   items: readonly ConversationItem[]
@@ -80,6 +83,7 @@ export const MessageList = ({
   onLoadEarlier: (() => void) | undefined
   onStop: (() => void) | undefined
   forkAction: ForkAction | undefined
+  findTargetId?: string | null
 }) => {
   const previousScrollTop = useRef(0)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -147,7 +151,12 @@ export const MessageList = ({
               const ref =
                 index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollIntoView : followNewest
               return item.type === 'fold' ? (
-                <FoldedSteps key={`fold-${item.id}`} fold={item} ref={ref} />
+                <FoldedSteps
+                  key={`fold-${item.id}`}
+                  fold={item}
+                  targetMessageId={linkedMessageId ?? findTargetId}
+                  ref={ref}
+                />
               ) : (
                 <MessageItem
                   key={item.message.id}

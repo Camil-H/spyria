@@ -17,6 +17,7 @@ import {
   type Page,
   research,
   sendMessage,
+  sidebarOf,
   machineTest as test,
   workingFoldOf,
   workingIndicatorOf,
@@ -179,8 +180,8 @@ test.describe('Steps', () => {
       await expect(mainOf(page)).not.toContainText('$ echo host')
     })
 
-    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in naming the steps it introduces, the finished turn folding it all above the answer, and a link to that text opening the folds around it', {
-      tag: ['@spec-10'],
+    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in naming the steps it introduces, the finished turn folding it all above the answer, and a link or a search hit on that text opening the folds around it', {
+      tag: ['@spec-10', '@spec-52', '@spec-55'],
     }, async ({ page, agentScript }) => {
       const leadIn = 'Let me check the totals'
       const decision =
@@ -227,6 +228,27 @@ test.describe('Steps', () => {
         await page.goto(linkTo(leadInId))
         await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
         await expect(messageContaining(page, `${leadIn} · 2 steps`)).toHaveAttribute('aria-current', 'true')
+      })
+
+      await test.step('a search hit on the decision or on the lead-in opens the folds that hold it, the match found', async () => {
+        const chatUrl = new URL(page.url())
+        chatUrl.search = ''
+        for (const words of ['dropped the tax line', 'check the totals']) {
+          await page.goto(chatUrl.toString())
+          await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'false')
+          await expect(sidebarOf(page).getByRole('button', { name: 'Search', exact: true })).toBeVisible()
+          await page.keyboard.press('/')
+          await page.keyboard.type(words)
+          const results = page
+            .getByRole('dialog', { name: 'Search messages' })
+            .getByRole('list', { name: 'Search results' })
+          await expect(results.getByRole('button')).toHaveCount(1)
+          await page.keyboard.press('Enter')
+          await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
+          await expect(mainOf(page).getByRole('search', { name: 'Find in this chat' }).locator('output')).toHaveText(
+            '1 of 1',
+          )
+        }
       })
     })
 
