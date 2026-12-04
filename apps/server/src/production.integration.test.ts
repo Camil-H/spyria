@@ -43,7 +43,7 @@ const productionEnvironment = {
   DATABASE_URL: databaseUrlOf(throwawayDatabase.name),
   SPYRIA_ENV: 'production',
   SPYRIA_AUTH_MODE: 'sso',
-  SPYRIA_TOKEN_SECRET: 'production-test-token-secret-0123456789abcdef',
+  SPYRIA_TOKEN_SECRET: `production-test-token-secret-${'0123456789abcdef'.repeat(3)}`,
   SPYRIA_SETUP_TOKEN: 'd'.repeat(48),
   SPYRIA_SECRETS_KEY: 'production-test-secrets-key-0123456789abcdef',
   SPYRIA_APP_ORIGIN: 'https://spyria.example',
