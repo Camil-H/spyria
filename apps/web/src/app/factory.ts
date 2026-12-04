@@ -249,6 +249,7 @@ export const createApp = async (
     removeMember: mutateConfirmed(conversationMutators.conversation.removeMember),
     joinChat: mutateConfirmed(conversationMutators.conversation.joinChat),
     leaveChat: mutateConfirmed(conversationMutators.conversation.leaveChat),
+    stopAgent: mutateConfirmed(conversationMutators.conversation.stopAgent),
     retryAgent: mutateConfirmed(conversationMutators.conversation.retryAgent),
     restartSession: mutateConfirmed(conversationMutators.conversation.restartSession),
     stopRuntime: mutateConfirmed(conversationMutators.conversation.stopRuntime),
