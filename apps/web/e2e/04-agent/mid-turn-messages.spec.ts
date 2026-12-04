@@ -166,7 +166,7 @@ test.describe('Messages sent while the agent works', () => {
       await expect(messageContaining(page, 'Carry on')).toHaveCount(1)
 
       await handedToTheTurn(workerStack, chatId)
-      await mainOf(page).getByRole('button', { name: 'Stop' }).click()
+      await mainOf(page).getByRole('button', { name: 'Stop', exact: true }).click()
       await expect(messageContaining(page, 'Stopped by Alice')).toHaveCount(1)
       await expect(workingIndicatorOf(page)).toHaveCount(0)
       await expect(messageItemsOf(page).filter({ hasText: /Carry on|Stopped by Alice/ })).toHaveText([

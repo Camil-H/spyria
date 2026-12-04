@@ -203,7 +203,7 @@ test.describe('Conversation', () => {
         await sendMessage(page, 'Carry on')
         await expect(messageContaining(page, 'Carry on')).toHaveCount(1)
         await agentScript(research, { text: 'Carried on.' })
-        await mainOf(page).getByRole('button', { name: 'Stop' }).click()
+        await mainOf(page).getByRole('button', { name: 'Stop', exact: true }).click()
         await expect(messageContaining(page, 'Stopped by Alice')).toHaveCount(1)
 
         await expect(messageContaining(page, 'Carried on.')).toHaveCount(1)
@@ -221,7 +221,7 @@ test.describe('Conversation', () => {
       await expect(messageContaining(page, 'sleep 600').getByRole('img', { name: 'Running' })).toBeVisible()
       await sendMessage(page, 'Carry on')
       await expect(messageContaining(page, 'Carry on')).toHaveCount(1)
-      await mainOf(page).getByRole('button', { name: 'Stop' }).click()
+      await mainOf(page).getByRole('button', { name: 'Stop', exact: true }).click()
       await expect(messageContaining(page, 'Stopped by Alice')).toHaveCount(1)
 
       await expect(messageContaining(page, '[t2] Hello from the stub')).toHaveCount(1)

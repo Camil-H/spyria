@@ -156,8 +156,8 @@ test.describe('Chat permissions', () => {
       await sendMessage(page, 'Alice asks while Lee reads')
       await expect(messageContaining(leePage, 'Alice asks while Lee reads')).toHaveCount(1)
       await expect(workingIndicatorOf(leePage)).toBeVisible()
-      await expect(mainOf(page).getByRole('button', { name: 'Stop' })).toBeVisible()
-      await expect(mainOf(leePage).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+      await expect(mainOf(page).getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      await expect(mainOf(leePage).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
       await release('answer')
       await expect(messageContaining(leePage, agentReplyText)).toHaveCount(1)
 
@@ -196,8 +196,8 @@ test.describe('Chat permissions', () => {
       await agentScript(chatId, { hold: 'answer' })
       await sendMessage(bobPage, 'Bob asks')
       await expect(workingIndicatorOf(bobPage)).toBeVisible()
-      await expect(mainOf(page).getByRole('button', { name: 'Stop' })).toBeVisible()
-      await expect(mainOf(bobPage).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+      await expect(mainOf(page).getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      await expect(mainOf(bobPage).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
       await release('answer')
       await expect(repliesOf(bobPage)).toHaveCount(2)
       await expect

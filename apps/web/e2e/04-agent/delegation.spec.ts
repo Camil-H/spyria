@@ -127,7 +127,7 @@ test.describe('Delegation', () => {
     )
     await sendMessage(page, 'Delegate a very long listing')
     await expect(mainOf(page).getByRole('button', { name: /^Subagent · Mistral Small · working…/ })).toBeVisible()
-    await mainOf(page).getByRole('button', { name: 'Stop' }).click()
+    await mainOf(page).getByRole('button', { name: 'Stop', exact: true }).click()
     await expect(
       mainOf(page).getByRole('button', { name: /^Delegated to Mistral Small · stopped · 1 step/ }),
     ).toBeVisible()
