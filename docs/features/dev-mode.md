@@ -33,7 +33,7 @@ What it installs reaches the agent, the gate commands and git hooks: `~/.local/b
 
 ### Runtimes kept ready
 
-A repository can keep up to 5 runtimes ready (0 by default), cloned on the default branch with setup already run, so a new dev chat on that branch starts at once. After a successful setup, the host also keeps a snapshot every new runtime of the repository starts from. The snapshot is shared by every chat on the repository on that host: keep secrets out of what setup writes to disk.
+A repository can keep up to 5 runtimes ready (0 by default), cloned on the default branch with setup already run, so a new dev chat on that branch starts at once. After setup succeeds in a runtime kept ready, the host keeps a snapshot every new runtime of the repository starts from. The snapshot is shared by every chat on the repository on that host: keep secrets out of what setup writes to disk.
 
 ## Quality gates
 
@@ -44,10 +44,10 @@ With quality gates on, the agent checks its own work before the owner sees it: i
 | **Command** | a command run in the runtime, with setup's `PATH`, exits 0 within its timeout |
 | **Code review** | a fresh subagent reviewing the diff against the rules files finds nothing important; nits and pre-existing findings never block |
 | **Pull request** | the branch is pushed and the pull request opened or updated, with the owner's account and `finish_work`'s title and description |
-| **CI** | every check of the pushed commit passes; a conflict with the base is merged in the runtime first |
+| **CI** | every check of the pushed commit passes; if the pull request conflicts with its base, the base is merged in the runtime first and the agent resolves any conflict |
 
-Each gate but the pull request either sends the failure back to the agent, up to N times, or hands over to the owner. After a fix, the gates run again from the first. The default set is a code review, the pull request and CI.
+Each gate but the pull request either sends the failure back to the agent, up to a number of times set per gate, or hands over to the owner. After a fix, the gates run again from the first. The default set is a code review, the pull request and CI.
 
-The run hands over to the owner when every gate passed ("Ready for your review on pull request #N"), a gate keeps failing, the agent ends a turn without `finish_work`, the run hits its time or cost limit or an AI budget, or anyone writes in the chat or presses **Stop**. Only the owner's prompts start a run, and the gates' messages run on the owner's key.
+The run hands over to the owner when every gate passed ("Ready for your review on pull request #N"), a gate keeps failing, the agent ends a turn without `finish_work`, the run hits its time or cost limit or an AI budget, a member writes in the chat, the owner or an Editor presses **Stop**, or the gates are turned off. Only the owner's prompts start a run, and the gates' messages run on the owner's key.
 
 Admins with **Connect GitHub** set the gates in **Workspace settings > Quality gates**: default rules, and rules per repository, each with its switch (off by default), gates, a time limit (4 hours by default) and an optional cost limit. Every member can read them, so commands must hold no secret.
