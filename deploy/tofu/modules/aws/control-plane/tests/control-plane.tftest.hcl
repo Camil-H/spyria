@@ -111,6 +111,10 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
     condition     = aws_route53_record.hostname[0].name == "spyria.example.com" && length(output.dns_records) == 0
     error_message = "With a Route 53 zone the module points the hostname itself"
   }
+  assert {
+    condition     = aws_lb_listener.https.ssl_policy == "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"
+    error_message = "The HTTPS listener negotiates a hybrid ML-KEM key exchange, so traffic recorded today stays private against quantum attacks"
+  }
 }
 
 run "without_a_zone_it_takes_an_issued_certificate_and_names_the_record_to_create" {
