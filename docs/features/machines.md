@@ -24,7 +24,7 @@ Either badge shows the update command, which keeps the host's pairing and sign-i
 
 - Each runtime has its own Docker network; runtimes cannot reach each other where Docker isolates networks (Docker Engine on Linux, not every desktop Docker).
 - A runtime never holds a member's key or GitHub token. Its only GitHub credential is a short-lived read-only clone token the agent never sees.
-- Outbound traffic is not filtered. On a cloud VM you set up yourself, block the metadata endpoint (`169.254.169.254`) and private ranges in the provider's firewall; the cloud modules already do.
+- Outbound traffic is not filtered. On a cloud VM you set up yourself, block the metadata endpoint (`169.254.169.254`) and private ranges in the provider's firewall; the cloud modules block them on the host.
 
 ## Many runtimes on one host
 
