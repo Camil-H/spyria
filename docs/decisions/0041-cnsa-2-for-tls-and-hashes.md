@@ -13,7 +13,7 @@ Browsers offer X25519MLKEM768 as their post-quantum key exchange, not ML-KEM-102
   - Google Cloud uses an SSL policy with the `RESTRICTED` profile and a TLS 1.3 minimum.
   - Caddy, on a self-hosted install, offers P-384 only and gets P-384 certificates.
 - **Managed Postgres accepts TLS 1.3 connections only.**
-- **Hashes and MACs are SHA-512.** This covers session tokens (HS512), the key the secret box encrypts with (HKDF-SHA-512 to AES-256-GCM), key ids, derived keys, stored token hashes and signed state.
+- **Hashes and MACs are SHA-512.** This covers session tokens (HS512), the key the secret box encrypts with (HKDF-SHA-512 to AES-256-GCM), key ids, derived keys, stored token hashes, signed state and the sign-in cookies (login and account), which Spyria signs itself rather than with its web framework's HMAC-SHA-256 cookies.
 - The strict profile is kept even where browsers lose post-quantum key exchange, rather than offering X25519MLKEM768.
 
 ## Consequences
