@@ -62,7 +62,7 @@ Both are refused once a workspace exists.
 
 ## Account providers
 
-The Google, Microsoft and OIDC apps people sign in with are deployment settings ([who can join and sign-in](./who-can-join.md)). To add one or replace a client id or secret (for example when a secret expires):
+The Google, Microsoft and OIDC apps people sign in with are deployment settings. To add one or replace a client id or secret (for example when a secret expires):
 
 - **`spyria setup` install:** run `spyria setup` again. An empty answer keeps a saved app; `-` removes it.
 - **Install made by hand:** set them in `.env.prod` ([manual install](./self-hosting.md#account-providers)), or in the secret files when [read from files](./security.md#secrets-in-files).
@@ -104,7 +104,7 @@ Good to know:
 
 ## Deleting a workspace
 
-An Admin deletes a workspace from **Workspace settings** ([Administration](../features/admin.md#deleting-the-workspace)). Members lose access at once; seven days later a job erases it: it removes its runtimes through the hosts, its keys and tool servers from the gateway, then its rows.
+An Admin deletes a workspace from **Workspace settings**. Members lose access at once; seven days later a job erases it: it removes its runtimes through the hosts, its keys and tool servers from the gateway, then its rows.
 
 To restore it, or erase it now, during those seven days:
 

@@ -2,7 +2,7 @@
 
 Start with the architecture overview, then the page for what you are doing. The project rules for contributors are in [AGENTS.md](../AGENTS.md).
 
-The install guides (install, one page per cloud, manual install, who can join, operations, security, troubleshooting and administration) are also published at [spyria.dev/docs/install](https://spyria.dev/docs/install), and `deploy/install.sh` at `https://spyria.dev/install`. The site lives in its own repository, [spyria-landing](https://github.com/Camil-H/spyria-landing), which renders these pages from this folder at the commit in its `product.ref`; moving that commit to each stable release keeps the guides and `/install` matching the release the script downloads.
+The install guides (install, one page per cloud, manual install, operations, security and troubleshooting) are also published at [spyria.dev/docs/install](https://spyria.dev/docs/install), and `deploy/install.sh` at `https://spyria.dev/install`. The site lives in its own repository, [spyria-landing](https://github.com/Camil-H/spyria-landing), which renders these pages from this folder at the commit in its `product.ref`; moving that commit to each stable release keeps the guides and `/install` matching the release the script downloads.
 
 ## Architecture
 
@@ -24,13 +24,11 @@ The install guides (install, one page per cloud, manual install, who can join, o
 - Install on [AWS](guides/cloud-aws.md), [Azure](guides/cloud-azure.md) or [Google Cloud](guides/cloud-gcp.md): `spyria setup --cloud`, and the OpenTofu modules without the tool.
 - [Operations](guides/operations.md): health, logs, traces, jobs, deleting a workspace, connections, disk, backups.
 - [Security](guides/security.md): secrets read from files, rotation intervals, rotating the secrets key.
-- [Who can join and sign-in](guides/who-can-join.md): account providers and a workspace's own provider, the sign-in screen, invites.
 - [Troubleshooting](guides/troubleshooting.md): `spyria doctor` and the symptoms that cost the most time.
 
 ## Features
 
-- [Chats and sharing](features/chats-and-sharing.md): projects, channels, threads, unread state, chat roles, forks, runtimes from a thread.
-- [Agents](features/agents.md): harnesses, models and routing, effort, questions, opening pages, delegation, steps, Stop, budgets for a member.
-- [Machines](features/machines.md): workspace runtime hosts, a member's own machine, harness install, where a chat runs.
-- [Dev mode](features/dev-mode.md): repositories, dev chats, the setup script, the side panel, git actions, pull requests, quality gates, webhooks.
-- [Administration](features/admin.md): members and invites, roles, SSO, GitHub, shared tools, spend, budgets, the audit log.
+- [Chats and sharing](features/chats-and-sharing.md): prompts from someone other than the owner, runtimes from a channel thread.
+- [Agents](features/agents.md): harnesses, models and routing, tool management, budgets and keys.
+- [Machines](features/machines.md): runtime hosts and runtimes, updates, isolation, host limits, a member's own machine.
+- [Dev mode](features/dev-mode.md): how the pieces fit, repositories, clone and setup script, quality gates.

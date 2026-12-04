@@ -64,7 +64,7 @@ To run agents on this machine, take the code from the claim URL of **Workspace s
 
 ## Account providers
 
-Apps people sign in to their account with ([who can join and sign-in](./who-can-join.md)). Each is optional and uses the redirect URI `<origin>/auth/callback`.
+Apps people sign in to their account with. Each is optional and uses the redirect URI `<origin>/auth/callback`.
 
 - **Google**: an OAuth client of type *Web application* with an *External* consent screen and the scopes `openid`, `email` and `profile` (any Google account, Gmail included): `SPYRIA_GOOGLE_CLIENT_ID` and `SPYRIA_GOOGLE_CLIENT_SECRET`.
 - **Microsoft**: an app in Microsoft Entra for *Accounts in any organizational directory and personal Microsoft accounts*, with a web redirect URI and a client secret: `SPYRIA_MICROSOFT_CLIENT_ID` and `SPYRIA_MICROSOFT_CLIENT_SECRET`. A tenant that blocks user consent needs its Entra admin to consent on the first sign-in.
