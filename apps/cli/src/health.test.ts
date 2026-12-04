@@ -131,9 +131,11 @@ test('a missing, short or development default secret, or a default gateway admin
       SPYRIA_GATEWAY_ADMIN_PASSWORD: 'spyria-dev-gateway-with-a-long-enough-suffix',
       SPYRIA_ZERO_ADMIN_PASSWORD: 'short',
       SPYRIA_SECRETS_KEY: '',
+      SPYRIA_TOKEN_SECRET: 't'.repeat(63),
       SPYRIA_GATEWAY_ADMIN_USER: 'spyria',
     }),
   ).toEqual([
+    'SPYRIA_TOKEN_SECRET is a default or short value: replace it as the troubleshooting guide shows',
     'SPYRIA_SECRETS_KEY is missing from .env: run spyria setup again, which generates it',
     'SPYRIA_GATEWAY_ADMIN_PASSWORD is a default or short value: replace it as the troubleshooting guide shows',
     'SPYRIA_POSTGRES_PASSWORD is a default or short value: replace it as the troubleshooting guide shows',
