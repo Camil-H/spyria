@@ -8,7 +8,7 @@ Browsers offer X25519MLKEM768 as their post-quantum key exchange, not ML-KEM-102
 
 ## Decision
 
-- **Public HTTPS accepts TLS 1.3 only.**
+- **Public HTTPS accepts TLS 1.3 only where Spyria sets it.**
   - AWS uses the CNSA 2.0 listener policy `ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07`: AES-256, ML-KEM-1024, with P-384 as the only classical fallback, and the ACM certificate is P-384.
   - Google Cloud uses an SSL policy with the `RESTRICTED` profile and a TLS 1.3 minimum.
   - Caddy, on a self-hosted install, offers P-384 only and gets P-384 certificates.
@@ -23,12 +23,14 @@ Browsers offer X25519MLKEM768 as their post-quantum key exchange, not ML-KEM-102
 - What Spyria does not choose stays as the platform sets it. Each guide records it as a limit:
   - Azure Container Apps ingress keeps a TLS 1.2 minimum.
   - Google- and Azure-managed certificates use the key type their platform picks.
-  - Google's load balancer and Caddy pick their own TLS 1.3 cipher suites and groups, including AES-128.
+  - Google's load balancer picks its TLS 1.3 cipher suites and groups, and Caddy its cipher suites, AES-128 included.
+  - Behind a Cloudflare Tunnel, the edge's TLS is set in Cloudflare.
   - GitHub requires HMAC-SHA256 webhooks and RS256 App tokens.
   - The gateway hashes virtual keys with SHA-256.
 - Changing the hashes and the secret box key invalidates what was stored under the old ones:
   - sessions sign in again;
   - runtime hosts pair again;
+  - running and warm runtimes are made again, since their keys came from the previous derivation;
   - stored secrets (SSO client secrets, the GitHub App and members' GitHub tokens) are entered again.
   
   There is no deployment to carry over yet, so no code keeps the old forms.
