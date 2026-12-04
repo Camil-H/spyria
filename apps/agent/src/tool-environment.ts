@@ -8,7 +8,7 @@ const variableName = /^[A-Za-z_][A-Za-z0-9_]*$/
 const packageCacheDirectories = {
   BUN_INSTALL_CACHE_DIR: 'bun',
   npm_config_cache: 'npm',
-  npm_config_store_dir: 'pnpm',
+  PNPM_CONFIG_STORE_DIR: 'pnpm',
   YARN_CACHE_FOLDER: 'yarn',
   UV_CACHE_DIR: 'uv',
   PIP_CACHE_DIR: 'pip',
