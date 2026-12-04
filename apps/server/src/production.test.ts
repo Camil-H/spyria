@@ -33,12 +33,18 @@ test('the auth mode is sso', () => {
   expect(problemsWith({ SPYRIA_AUTH_MODE: undefined })).toEqual(['SPYRIA_AUTH_MODE must be sso.'])
 })
 
-test.each(['SPYRIA_TOKEN_SECRET', 'SPYRIA_SECRETS_KEY', 'SPYRIA_SETUP_TOKEN'])(
-  '%s is present, long enough and not a dev default',
-  (name) => {
+test.each([
+  ['SPYRIA_TOKEN_SECRET', 64],
+  ['SPYRIA_SECRETS_KEY', 32],
+  ['SPYRIA_SETUP_TOKEN', 32],
+])(
+  '%s is present, at least %d characters and not a dev default',
+  (name, minimumLength) => {
     expect(problemsWith({ [name]: undefined })).toEqual([`${name} is required.`])
-    expect(problemsWith({ [name]: 'x'.repeat(31) })).toEqual([`${name} must be at least 32 characters.`])
-    expect(problemsWith({ [name]: 'spyria-dev-gateway-encryption-key' })).toEqual([
+    expect(problemsWith({ [name]: 'x'.repeat(minimumLength - 1) })).toEqual([
+      `${name} must be at least ${minimumLength} characters.`,
+    ])
+    expect(problemsWith({ [name]: `spyria-dev-${'x'.repeat(minimumLength)}` })).toEqual([
       `${name} must not be a development default.`,
     ])
   },

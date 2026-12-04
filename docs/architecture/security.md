@@ -155,7 +155,7 @@ The relay also refuses, before the gateway, a call to a model of a provider the 
 - `SPYRIA_TOKEN_SECRET` signs session tokens (HS512); changing it signs everyone out.
 - Tokens Spyria stores to check later (runtime host and model tokens, claim codes, delegation tokens) are kept as SHA-512 hashes, never in clear.
 
-In production the server refuses to start while `SPYRIA_SECRETS_KEY` or `SPYRIA_TOKEN_SECRET` is missing, shorter than 32 characters or still a development default ([manual install](../guides/self-hosting.md) lists every check).
+In production the server refuses to start while `SPYRIA_SECRETS_KEY` or `SPYRIA_TOKEN_SECRET` is missing, shorter than 32 or 64 characters respectively, or still a development default ([manual install](../guides/self-hosting.md) lists every check).
 
 The database is encrypted at rest by the cloud (AES-256) on [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md). There, every container also checks the database's certificate and name before sending anything (`sslmode=verify-full`). On a self-hosted install Spyria does not encrypt the Postgres volume: encrypt the host's disk.
 

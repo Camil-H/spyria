@@ -21,7 +21,7 @@ locals {
 
 resource "random_password" "secret" {
   for_each = toset(local.secret_names)
-  length   = 48
+  length   = each.key == "token_secret" ? 64 : 48
   special  = false
 }
 
