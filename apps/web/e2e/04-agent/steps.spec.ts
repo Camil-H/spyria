@@ -84,9 +84,10 @@ test.describe('Steps', () => {
         await release('linger')
         await expect(leadInFoldOf(page, '[t1]', 2)).toBeVisible()
         await expect(workingIndicatorOf(page)).toHaveCount(0)
-        await test.step('text streamed right before the steps labels their fold, the answer comes after it', async () => {
+        await test.step('text streamed right before the steps heads their fold, the answer comes after it', async () => {
           await expect(messageItemsOf(page)).toHaveCount(3)
-          await expect(messageItemsOf(page).nth(1)).toContainText('[t1] · 2 steps')
+          await expect(messageItemsOf(page).nth(1)).toContainText('[t1]')
+          await expect(messageItemsOf(page).nth(1)).toContainText(/Worked for .+ · 2 steps/)
           await expect(messageItemsOf(page).nth(2)).toContainText('Hello from the stub')
           await expect(messageItemsOf(page).nth(2)).not.toContainText('[t1]')
         })
@@ -180,7 +181,7 @@ test.describe('Steps', () => {
       await expect(mainOf(page)).not.toContainText('$ echo host')
     })
 
-    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in naming the steps it introduces, the finished turn folding it all above the answer, and a link or a search hit on that text opening the folds around it', {
+    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in heading the steps it introduces, the finished turn folding it all above the answer, and a link or a search hit on that text opening the folds around it', {
       tag: ['@spec-10', '@spec-52', '@spec-55'],
     }, async ({ page, agentScript }) => {
       const leadIn = 'Let me check the totals'
@@ -204,7 +205,7 @@ test.describe('Steps', () => {
       await expect(mainOf(page)).not.toContainText(decision)
       await foldOf(page, 4).click()
       await expect(messageItemsOf(page)).toHaveCount(6)
-      await expect(messageItemsOf(page).nth(2)).toContainText(`${leadIn} · 2 steps`)
+      await expect(messageItemsOf(page).nth(2)).toContainText(`${leadIn}:`)
       await expect(messageItemsOf(page).nth(3)).toContainText(decision)
       await expect(messageItemsOf(page).nth(4)).toContainText(/^Worked for .+ · 2 steps$/)
       await expect(mainOf(page)).not.toContainText('$ echo one')
@@ -214,7 +215,7 @@ test.describe('Steps', () => {
 
       await test.step('a link to the decision or to the lead-in opens the folds that hold it, the message marked', async () => {
         const decisionId = await messageContaining(page, decision).getAttribute('data-message-id')
-        const leadInId = await messageContaining(page, `${leadIn} · 2 steps`).getAttribute('data-message-id')
+        const leadInId = await messageContaining(page, `${leadIn}:`).getAttribute('data-message-id')
         await foldOf(page, 4).click()
         await expect(mainOf(page)).not.toContainText(decision)
         const linkTo = (id: string | null) => {
@@ -227,13 +228,13 @@ test.describe('Steps', () => {
         await expect(messageContaining(page, decision)).toHaveAttribute('aria-current', 'true')
         await page.goto(linkTo(leadInId))
         await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
-        await expect(messageContaining(page, `${leadIn} · 2 steps`)).toHaveAttribute('aria-current', 'true')
+        await expect(messageContaining(page, `${leadIn}:`)).toHaveAttribute('aria-current', 'true')
       })
 
       await test.step('a search hit on the decision or on the lead-in opens the folds that hold it, the match found', async () => {
         const chatUrl = new URL(page.url())
         chatUrl.search = ''
-        for (const words of ['dropped the tax line', 'check the totals']) {
+        for (const words of ['dropped the tax line', 'check the totals:']) {
           await page.goto(chatUrl.toString())
           await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'false')
           await expect(sidebarOf(page).getByRole('button', { name: 'Search', exact: true })).toBeVisible()

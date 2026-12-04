@@ -1,7 +1,7 @@
 import { chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
 import { AgentAvatar, focusRing, formatClockTime, MemberAvatar } from '@spyria/ui'
 import { IterationCw, Reply } from 'lucide-react'
-import { type Ref, Suspense, use, useEffect, useState } from 'react'
+import { type ReactNode, type Ref, Suspense, use, useEffect, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router'
 import { isDevLoopPrompt } from '../domain/dev-loop.ts'
 import { isUnreachableSessionNotice } from '../domain/session-routing.ts'
@@ -134,6 +134,7 @@ export const MessageItem = ({
   threadRoot,
   forkAction,
   ref,
+  children,
 }: {
   message: ConversationMessage
   hasMenu: boolean
@@ -141,6 +142,7 @@ export const MessageItem = ({
   threadRoot?: ThreadRoot
   forkAction?: ForkAction | undefined
   ref?: Ref<HTMLLIElement>
+  children?: ReactNode
 }) => {
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
   const { thread } = message
@@ -205,6 +207,7 @@ export const MessageItem = ({
             )}
             {!message.isDeleted && mode !== 'edit' && <AttachmentList attachments={message.attachments} />}
             {message.runtimes.length > 0 && <RuntimeLinks runtimes={message.runtimes} />}
+            {children}
             {hasMenu && !message.isDeleted && mode !== 'edit' && (
               <MessageActions
                 messageId={message.id}

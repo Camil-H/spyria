@@ -16,13 +16,14 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 const FoldedSteps = ({
   fold,
   targetMessageId,
+  hasMenu,
   ref,
 }: {
   fold: Extract<ConversationItem, { type: 'fold' }>
   targetMessageId: string | null
+  hasMenu: boolean
   ref?: Ref<HTMLLIElement>
 }) => {
-  const linkedMessageId = use(LinkedMessageContext)
   const targetOpening = `${useLocation().key}/${targetMessageId}`
   const [isExpanded, setIsExpanded] = useState(() => isFoldOpened(fold.id))
   const [openedForTarget, setOpenedForTarget] = useState<string | null>(null)
@@ -34,28 +35,32 @@ const FoldedSteps = ({
     setIsExpanded(!isExpanded)
     rememberFoldOpening(fold.id, !isExpanded)
   }
+  const toggle = (
+    <button
+      type="button"
+      aria-expanded={isExpanded}
+      onClick={toggleExpanded}
+      className={`flex items-center gap-1.5 rounded-md text-sm text-muted hover:text-ink ${focusRing} aria-expanded:[&>svg]:rotate-90`}
+    >
+      <ChevronRight aria-hidden className="size-4 transition-transform" />
+      {fold.label}
+    </button>
+  )
   return (
     <>
-      <li
-        ref={ref}
-        data-message-id={fold.leadInId ?? undefined}
-        aria-current={(fold.leadInId !== null && fold.leadInId === linkedMessageId) || undefined}
-        className="rounded-md px-3 py-1 hover:bg-hover aria-current:bg-hover aria-current:ring-1 aria-current:ring-accent aria-current:ring-inset"
-      >
-        <button
-          type="button"
-          aria-expanded={isExpanded}
-          onClick={toggleExpanded}
-          className={`flex items-center gap-1.5 rounded-md text-sm text-muted hover:text-ink ${focusRing} aria-expanded:[&>svg]:rotate-90`}
-        >
-          <ChevronRight aria-hidden className="size-4 transition-transform" />
-          {fold.label}
-        </button>
-      </li>
+      {fold.leadIn ? (
+        <MessageItem message={fold.leadIn} hasMenu={hasMenu} ref={ref}>
+          {toggle}
+        </MessageItem>
+      ) : (
+        <li ref={ref} className="rounded-md px-3 py-1 hover:bg-hover">
+          {toggle}
+        </li>
+      )}
       {isExpanded &&
         fold.items.map((item) =>
           item.type === 'fold' ? (
-            <FoldedSteps key={`fold-${item.id}`} fold={item} targetMessageId={targetMessageId} />
+            <FoldedSteps key={`fold-${item.id}`} fold={item} targetMessageId={targetMessageId} hasMenu={false} />
           ) : (
             <MessageItem key={item.message.id} message={item.message} hasMenu={false} />
           ),
@@ -155,6 +160,7 @@ export const MessageList = ({
                   key={`fold-${item.id}`}
                   fold={item}
                   targetMessageId={linkedMessageId ?? findTargetId}
+                  hasMenu
                   ref={ref}
                 />
               ) : (

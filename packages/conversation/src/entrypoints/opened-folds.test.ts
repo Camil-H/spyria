@@ -20,7 +20,14 @@ test('only the 200 most recently opened folds are remembered', () => {
 test('a fold holds a message among its items, or the lead-in naming one of its inner folds, not its own lead-in', () => {
   const messageOf = (id: string) => ({ type: 'message', message: { id } }) as unknown as ConversationItem
   const foldOf = (id: string, leadInId: string | null, items: ConversationItem[]) =>
-    ({ type: 'fold', id, promptId: 'prompt', label: '', leadInId, items }) as unknown as Fold
+    ({
+      type: 'fold',
+      id,
+      promptId: 'prompt',
+      label: '',
+      leadIn: leadInId && { id: leadInId },
+      items,
+    }) as unknown as Fold
   const leadInFold = foldOf('prompt:1', 'lead-in', [messageOf('step-1'), messageOf('step-2')])
   const turn = foldOf('prompt:turn:0', null, [leadInFold, messageOf('decision')])
   expect(holdsMessage(turn, 'decision')).toBe(true)

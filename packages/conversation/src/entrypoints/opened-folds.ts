@@ -29,5 +29,7 @@ export const rememberFoldOpening = (foldId: string, isOpen: boolean) => {
 
 export const holdsMessage = (fold: Fold, messageId: string): boolean =>
   fold.items.some((item) =>
-    item.type === 'fold' ? item.leadInId === messageId || holdsMessage(item, messageId) : item.message.id === messageId,
+    item.type === 'fold'
+      ? item.leadIn?.id === messageId || holdsMessage(item, messageId)
+      : item.message.id === messageId,
   )

@@ -146,7 +146,7 @@ const messagesOf = (item: ConversationItem): ConversationMessage[] =>
   item.type === 'fold' ? item.items.flatMap(messagesOf) : [item.message]
 const summaryOf = (item: ConversationItem): string =>
   item.type === 'fold'
-    ? `fold ${item.label}: ${item.items.map((inner) => (inner.type === 'fold' ? `(${summaryOf(inner)})` : (inner.message.step?.type ?? inner.message.kind))).join(', ')}`
+    ? `fold ${item.leadIn ? `"${item.leadIn.body}" ` : ''}${item.label}: ${item.items.map((inner) => (inner.type === 'fold' ? `(${summaryOf(inner)})` : (inner.message.step?.type ?? inner.message.kind))).join(', ')}`
     : `${item.message.kind}${item.message.step ? ` ${item.message.step.type}` : ''}`
 const itemSummaryOf = (conversation: ReturnType<typeof conversationWith>) => conversation?.items.map(summaryOf)
 
@@ -192,7 +192,7 @@ test('text the agent wrote between steps splits their folds, and an ended turn f
   ])
 })
 
-test('a short line the agent writes right before its steps labels their fold instead of showing on its own', () => {
+test('a short line the agent writes right before its steps shows in full with their fold’s toggle, so it does not stand apart from them', () => {
   const rows = [
     replyRow(2, 'agent', { body: 'Let me check the config:' }),
     replyRow(3, 'step', { step: { ...command(0), thought: undefined } }),
@@ -204,11 +204,11 @@ test('a short line the agent writes right before its steps labels their fold ins
   )
   expect(itemSummaryOf(running)).toEqual([
     'member',
-    'fold Let me check the config · 2 steps: command, file',
+    'fold "Let me check the config:" Working · 2 steps: command, file',
     'step command',
   ])
   const leadInFold = running?.items[1]
-  expect(leadInFold?.type === 'fold' && leadInFold.leadInId).toBe(messageId('message-2'))
+  expect(leadInFold?.type === 'fold' && leadInFold.leadIn?.body).toBe('Let me check the config:')
   const single = conversationWith([...rows.slice(0, 2), replyRow(4, 'agent', { body: 'Done.' })])
   expect(itemSummaryOf(single)).toEqual(['member', 'agent', 'step command', 'agent'])
   const long = conversationWith(
@@ -222,7 +222,7 @@ test('a short line the agent writes right before its steps labels their fold ins
   expect(itemSummaryOf(long)).toEqual(['member', 'agent', 'fold Working · 2 steps: command, file', 'step command'])
 })
 
-test('the thought behind the agent’s text goes with that text, into the fold it labels or just before it, never into the fold above', () => {
+test('the thought behind the agent’s text goes with that text, into the fold it heads or just before it, never into the fold above', () => {
   const steps = [
     replyRow(2, 'step', { step: { ...command(0), thought: undefined } }),
     replyRow(3, 'step', { step: edit }),
@@ -239,7 +239,7 @@ test('the thought behind the agent’s text goes with that text, into the fold i
   expect(itemSummaryOf(leadIn)).toEqual([
     'member',
     'fold Worked for 2s · 2 steps: command, file',
-    'fold Now the tests · 3 steps: thought, command, file',
+    'fold "Now the tests." Working · 3 steps: thought, command, file',
     'step command',
   ])
   const long = conversationWith(

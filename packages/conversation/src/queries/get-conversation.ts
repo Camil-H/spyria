@@ -80,7 +80,7 @@ export type ConversationItem =
       id: string
       promptId: MessageId
       label: string
-      leadInId: MessageId | null
+      leadIn: ConversationMessage | null
       items: readonly ConversationItem[]
     }>
 
@@ -267,15 +267,13 @@ const foldOf = (id: string, promptId: MessageId, { head, headThought, replies, e
   if (!firstStep || finishedSteps.length < 2) return undefined
   const leadIn = head && replies[0] === firstStep && isShortLine(head.body) ? head : undefined
   const steps = leadIn && headThought ? [headThought, ...finishedSteps] : finishedSteps
-  const label = leadIn
-    ? `${leadIn.body.trim().replace(/[.:]$/, '')} · ${steps.length} steps`
-    : workedLabelOf(firstStep.createdAt, endsAt, steps.length)
+  const label = workedLabelOf((leadIn ?? firstStep).createdAt, endsAt, steps.length)
   const fold = {
     type: 'fold',
     id,
     promptId,
     label,
-    leadInId: leadIn?.id ?? null,
+    leadIn: leadIn ?? null,
     items: steps.map(messageItemOf),
   } as const
   return { fold, covered: leadIn ? [leadIn, ...steps] : steps }
@@ -289,7 +287,7 @@ const stepCountOf = (item: ConversationItem): number =>
     : Number(item.message.kind === 'step')
 
 const firstMessageOf = (item: ConversationItem): ConversationMessage =>
-  item.type === 'fold' ? firstMessageOf(item.items[0] as ConversationItem) : item.message
+  item.type === 'fold' ? (item.leadIn ?? firstMessageOf(item.items[0] as ConversationItem)) : item.message
 
 const workedFoldsOf = (promptId: MessageId, entries: readonly Entry[], answerIndex: number, turnEndsAt: Date) => {
   const spans: Entry[][] = [[]]
@@ -309,7 +307,7 @@ const workedFoldsOf = (promptId: MessageId, entries: readonly Entry[], answerInd
     return [
       {
         span,
-        fold: { type: 'fold', id: `${promptId}:turn:${index}`, promptId, label, leadInId: null, items } as const,
+        fold: { type: 'fold', id: `${promptId}:turn:${index}`, promptId, label, leadIn: null, items } as const,
       },
     ]
   })
