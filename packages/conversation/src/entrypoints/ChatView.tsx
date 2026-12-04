@@ -285,6 +285,7 @@ export const ChatView = ({
                             conversation.canConfigure ? () => commands.stopAgent({ workspaceId, chatId }) : undefined
                           }
                           forkAction={conversation.isOwner ? undefined : forkAction}
+                          findTargetId={findTargetId}
                         />
                       </div>
                     </ChatNameContext>

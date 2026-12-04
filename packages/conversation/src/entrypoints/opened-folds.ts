@@ -1,3 +1,7 @@
+import type { ConversationItem } from '../queries/get-conversation.ts'
+
+type Fold = Extract<ConversationItem, { type: 'fold' }>
+
 const openedFoldsKey = 'spyria.openedFolds'
 const rememberedFolds = 200
 
@@ -22,3 +26,10 @@ export const rememberFoldOpening = (foldId: string, isOpen: boolean) => {
     localStorage.setItem(openedFoldsKey, JSON.stringify(withFoldOpening(storedOpenedFolds(), foldId, isOpen)))
   } catch {}
 }
+
+export const holdsMessage = (fold: Fold, messageId: string): boolean =>
+  fold.items.some((item) =>
+    item.type === 'fold'
+      ? item.leadIn?.id === messageId || holdsMessage(item, messageId)
+      : item.message.id === messageId,
+  )

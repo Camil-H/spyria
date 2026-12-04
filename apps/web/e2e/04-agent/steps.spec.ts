@@ -5,6 +5,7 @@ import {
   expect,
   foldOf,
   forEachHarness,
+  leadInFoldOf,
   llmSectionOf,
   mainOf,
   messageContaining,
@@ -16,6 +17,7 @@ import {
   type Page,
   research,
   sendMessage,
+  sidebarOf,
   machineTest as test,
   workingFoldOf,
   workingIndicatorOf,
@@ -82,14 +84,14 @@ test.describe('Steps', () => {
         await release('linger')
         await expect(foldOf(page, 2)).toBeVisible()
         await expect(workingIndicatorOf(page)).toHaveCount(0)
-        await test.step('text streamed before the steps stays before them, the answer after them', async () => {
-          await expect(messageItemsOf(page)).toHaveCount(4)
-          await expect(messageItemsOf(page).nth(1)).toContainText('[t1]')
-          await expect(messageItemsOf(page).nth(2)).toContainText(/^Worked for .+ · 2 steps$/)
-          await expect(messageItemsOf(page).nth(3)).toContainText('Hello from the stub')
-          await expect(messageItemsOf(page).nth(3)).not.toContainText('[t1]')
+        await test.step('the finished turn folds the text and steps before the answer into one line', async () => {
+          await expect(messageItemsOf(page)).toHaveCount(3)
+          await expect(messageItemsOf(page).nth(1)).toContainText(/^Worked for .+ · 2 steps$/)
+          await expect(messageItemsOf(page).nth(2)).toContainText('Hello from the stub')
+          await expect(messageItemsOf(page).nth(2)).not.toContainText('[t1]')
         })
         await foldOf(page, 2).click()
+        await expect(messageItemsOf(page).nth(2)).toContainText('[t1]')
         const edit = messageContaining(page, 'Edited app.ts +1 −1')
         await expect(edit).toHaveCount(1)
         await edit.getByRole('button').click()
@@ -107,13 +109,16 @@ test.describe('Steps', () => {
         return
       }
       await sendMessage(page, 'stub:read stub:tools stub:linger')
-      await workingFoldOf(page, 3).click()
+      const permission = 'permission:allow-always'
+      await leadInFoldOf(page, permission, 2).click()
       await expect(messageContaining(page, '$ npm test').getByRole('img', { name: 'Failed' })).toBeVisible()
       await expect(messageContaining(page, 'Read notes.md')).toBeVisible()
       await expect(page.getByRole('status', { name: 'Agent is working' })).toBeVisible()
       await release('linger')
       await expect(page.getByRole('status', { name: 'Agent is working' })).toHaveCount(0)
-      await expect(foldOf(page, 3)).toHaveAttribute('aria-expanded', 'true')
+      await expect(foldOf(page, 3)).toHaveAttribute('aria-expanded', 'false')
+      await foldOf(page, 3).click()
+      await expect(leadInFoldOf(page, permission, 2)).toHaveAttribute('aria-expanded', 'true')
       await expect(messageContaining(page, 'Read notes.md')).toBeVisible()
       const command = messageContaining(page, '$ npm test')
       await expect(command.getByRole('img', { name: 'Failed' })).toBeVisible()
@@ -161,21 +166,91 @@ test.describe('Steps', () => {
       await expect(diff).toContainText('+ export const tax = 0.2')
     })
 
-    test('As a member, I see a turn that ended without a closing reply folded under "Worked for … · N steps", with the agent’s last note visible', {
+    test('As a member, I see a turn that ended without a closing reply folded under "Worked for … · N steps", with the agent’s last note and the step after it visible', {
       tag: ['@spec-10'],
     }, async ({ page, agentScript }) => {
       const note = 'Host side pushed. Now the server…'
       await agentScript(research, {
-        steps: [{ command: 'echo host' }, { command: 'echo pushed', say: note }],
+        steps: [{ command: 'echo host' }, { command: 'echo pushed' }, { command: 'echo server', say: note }],
         text: '',
       })
       await sendMessage(page, 'Push both sides')
 
       await expect(foldOf(page, 2)).toHaveAttribute('aria-expanded', 'false')
       await expect(workingIndicatorOf(page)).toHaveCount(0)
-      await expect(messageItemsOf(page)).toHaveCount(3)
+      await expect(messageItemsOf(page)).toHaveCount(4)
       await expect(messageItemsOf(page).nth(2)).toContainText(note)
+      await expect(messageItemsOf(page).nth(3)).toContainText('$ echo server')
       await expect(mainOf(page)).not.toContainText('$ echo host')
+    })
+
+    test('As a prompter, I read what the agent wrote between its steps in order, a short lead-in heading the steps it introduces, the finished turn folding it all above the answer, and a link or a search hit on that text opening the folds around it', {
+      tag: ['@spec-10', '@spec-52', '@spec-55'],
+    }, async ({ page, agentScript }) => {
+      const leadIn = 'Let me check the totals'
+      const decision =
+        'The totals were wrong because the parser dropped the tax line, so the parser is what I fix next.'
+      await agentScript(research, {
+        steps: [
+          { command: 'echo one', say: `${leadIn}:` },
+          { command: 'echo two' },
+          { command: 'echo three', say: decision },
+          { command: 'echo four' },
+        ],
+        text: fixedText,
+      })
+      await sendMessage(page, 'Fix the totals')
+
+      await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'false')
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
+      await expect(messageItemsOf(page)).toHaveCount(3)
+      await expect(messageItemsOf(page).nth(2)).toContainText(fixedText)
+      await expect(mainOf(page)).not.toContainText(decision)
+      await foldOf(page, 4).click()
+      await expect(messageItemsOf(page)).toHaveCount(6)
+      await expect(messageItemsOf(page).nth(2)).toContainText(`${leadIn}:`)
+      await expect(messageItemsOf(page).nth(3)).toContainText(decision)
+      await expect(messageItemsOf(page).nth(4)).toContainText(/^Worked for .+ · 2 steps$/)
+      await expect(mainOf(page)).not.toContainText('$ echo one')
+      await leadInFoldOf(page, leadIn, 2).click()
+      await expect(messageContaining(page, '$ echo one')).toHaveCount(1)
+      await expect(messageContaining(page, '$ echo two')).toHaveCount(1)
+
+      await test.step('a link to the decision or to the lead-in opens the folds that hold it, the message marked', async () => {
+        const decisionId = await messageContaining(page, decision).getAttribute('data-message-id')
+        const leadInId = await messageContaining(page, `${leadIn}:`).getAttribute('data-message-id')
+        await foldOf(page, 4).click()
+        await expect(mainOf(page)).not.toContainText(decision)
+        const linkTo = (id: string | null) => {
+          const url = new URL(page.url())
+          url.search = new URLSearchParams({ message: id ?? '' }).toString()
+          return url.toString()
+        }
+        await page.goto(linkTo(decisionId))
+        await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
+        await expect(messageContaining(page, decision)).toHaveAttribute('aria-current', 'true')
+        await page.goto(linkTo(leadInId))
+        await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
+        await expect(messageContaining(page, `${leadIn}:`)).toHaveAttribute('aria-current', 'true')
+      })
+
+      await test.step('a search hit on the decision or on the lead-in opens the folds that hold it, the match found', async () => {
+        for (const words of ['dropped the tax line', 'check the totals:']) {
+          await page.goto('/')
+          await openChat(page, 'Research')
+          await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'false')
+          await sidebarOf(page).getByRole('button', { name: 'Search', exact: true }).click()
+          const searchDialog = page.getByRole('dialog', { name: 'Search messages' })
+          await searchDialog.getByRole('searchbox', { name: 'Search messages' }).fill(words)
+          const results = searchDialog.getByRole('list', { name: 'Search results' })
+          await expect(results.getByRole('button')).toHaveCount(1)
+          await page.keyboard.press('Enter')
+          await expect(foldOf(page, 4)).toHaveAttribute('aria-expanded', 'true')
+          await expect(mainOf(page).getByRole('search', { name: 'Find in this chat' }).locator('output')).toHaveText(
+            '1 of 1',
+          )
+        }
+      })
     })
 
     test('As a member, I watch a running turn fold its finished steps under "Working · N steps", the running step showing below the fold', {

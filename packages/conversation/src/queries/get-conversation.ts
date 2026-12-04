@@ -75,7 +75,14 @@ type RuntimeLink = Readonly<{ chatId: ChatId; startedByName: string; name: strin
 
 export type ConversationItem =
   | Readonly<{ type: 'message'; message: ConversationMessage }>
-  | Readonly<{ type: 'fold'; id: string; promptId: MessageId; label: string; steps: readonly ConversationMessage[] }>
+  | Readonly<{
+      type: 'fold'
+      id: string
+      promptId: MessageId
+      label: string
+      leadIn: ConversationMessage | null
+      items: readonly ConversationItem[]
+    }>
 
 export type Conversation = Readonly<{
   title: string
@@ -214,39 +221,96 @@ const isStepInProgress = (message: ConversationMessage) =>
 const isFoldBoundary = (reply: ConversationMessage) =>
   (reply.kind !== 'step' && reply.kind !== 'agent') || reply.step?.type === 'question' || reply.step?.type === 'error'
 
-type Segment = { replies: ConversationMessage[]; endsAt: Date | null }
+const leadInMaxLength = 80
+const isShortLine = (body: string) => body.trim() !== '' && body.length <= leadInMaxLength && !body.includes('\n')
+
+type Segment = {
+  head?: ConversationMessage
+  headThought?: ConversationMessage
+  replies: ConversationMessage[]
+  endsAt: Date | null
+}
 
 const segmentsOf = (replies: readonly ConversationMessage[], turnEndsAt: Date | null) => {
   const segments: Segment[] = [{ replies: [], endsAt: turnEndsAt }]
   for (const reply of replies) {
     const current = segments.at(-1) as Segment
-    if (!isFoldBoundary(reply)) current.replies.push(reply)
+    if (reply.kind === 'step' && !isFoldBoundary(reply)) current.replies.push(reply)
     else {
+      const headThought =
+        reply.kind === 'agent' && current.replies.at(-1)?.id === `${reply.id}-thought`
+          ? current.replies.pop()
+          : undefined
       current.endsAt = reply.createdAt
-      segments.push({ replies: [], endsAt: turnEndsAt })
+      segments.push({
+        ...(reply.kind === 'agent' && { head: reply }),
+        ...(headThought && { headThought }),
+        replies: [],
+        endsAt: turnEndsAt,
+      })
     }
   }
   return segments
 }
 
-const foldOf = (id: string, promptId: MessageId, { replies, endsAt }: Segment, latestText?: ConversationMessage) => {
+const messageItemOf = (message: ConversationMessage) => ({ type: 'message', message }) as const
+
+const workedLabelOf = (startsAt: Date, endsAt: Date | null, stepCount: number) =>
+  endsAt
+    ? `Worked for ${durationLabelOf(endsAt.getTime() - startsAt.getTime())} · ${stepCount} steps`
+    : `Working · ${stepCount} steps`
+
+const foldOf = (id: string, promptId: MessageId, { head, headThought, replies, endsAt }: Segment) => {
   const thoughtsOfRunningSteps = new Set(replies.filter(isStepInProgress).map((reply) => `${reply.id}-thought`))
-  const finishedSteps = replies.filter(
-    (reply) => reply.kind === 'step' && !isStepInProgress(reply) && !thoughtsOfRunningSteps.has(reply.id),
-  )
+  const finishedSteps = replies.filter((reply) => !isStepInProgress(reply) && !thoughtsOfRunningSteps.has(reply.id))
   const firstStep = finishedSteps[0]
   if (!firstStep || finishedSteps.length < 2) return undefined
-  const firstStepIndex = replies.indexOf(firstStep)
-  const narration = replies.filter(
-    (reply, index) => reply.kind === 'agent' && reply !== latestText && index > firstStepIndex,
-  )
-  const foldedIds = new Set([...finishedSteps, ...narration].map((reply) => reply.id))
-  const stepCount = `${finishedSteps.length} steps`
-  const label = endsAt
-    ? `Worked for ${durationLabelOf(endsAt.getTime() - firstStep.createdAt.getTime())} · ${stepCount}`
-    : `Working · ${stepCount}`
-  const steps = replies.filter((reply) => foldedIds.has(reply.id))
-  return { type: 'fold', id, promptId, label, steps } as const
+  const leadIn = head && replies[0] === firstStep && isShortLine(head.body) ? head : undefined
+  const steps = leadIn && headThought ? [headThought, ...finishedSteps] : finishedSteps
+  const label = workedLabelOf((leadIn ?? firstStep).createdAt, endsAt, steps.length)
+  const fold = {
+    type: 'fold',
+    id,
+    promptId,
+    label,
+    leadIn: leadIn ?? null,
+    items: steps.map(messageItemOf),
+  } as const
+  return { fold, covered: leadIn ? [leadIn, ...steps] : steps }
+}
+
+type Entry = Readonly<{ anchorId: MessageId; item: ConversationItem }>
+
+const stepCountOf = (item: ConversationItem): number =>
+  item.type === 'fold'
+    ? item.items.reduce((count, inner) => count + stepCountOf(inner), 0)
+    : Number(item.message.kind === 'step')
+
+const firstMessageOf = (item: ConversationItem): ConversationMessage =>
+  item.type === 'fold' ? (item.leadIn ?? firstMessageOf(item.items[0] as ConversationItem)) : item.message
+
+const workedFoldsOf = (promptId: MessageId, entries: readonly Entry[], answerIndex: number, turnEndsAt: Date) => {
+  const spans: Entry[][] = [[]]
+  for (const entry of answerIndex === -1 ? entries : entries.slice(0, answerIndex)) {
+    if (entry.item.type === 'message' && isFoldBoundary(entry.item.message)) spans.push([])
+    else (spans.at(-1) as Entry[]).push(entry)
+  }
+  return spans.flatMap((span, index) => {
+    const stepCount = span.reduce((count, { item }) => count + stepCountOf(item), 0)
+    const first = span[0]
+    const last = span.at(-1)
+    if (!first || !last || span.length < 2 || stepCount < 2) return []
+    const next = entries[entries.indexOf(last) + 1]
+    const endsAt = next ? firstMessageOf(next.item).createdAt : turnEndsAt
+    const label = workedLabelOf(firstMessageOf(first.item).createdAt, endsAt, stepCount)
+    const items = span.map(({ item }) => item)
+    return [
+      {
+        span,
+        fold: { type: 'fold', id: `${promptId}:turn:${index}`, promptId, label, leadIn: null, items } as const,
+      },
+    ]
+  })
 }
 
 const turnItemsOf = (messages: readonly ConversationMessage[]): ConversationItem[] => {
@@ -260,18 +324,27 @@ const turnItemsOf = (messages: readonly ConversationMessage[]): ConversationItem
     const groupedReplies = withDelegationsGrouped(turnReplies, isStopped)
     const replies = groupedReplies.filter((reply) => !(isStopped && reply.step?.type === 'error'))
     for (const reply of turnReplies) if (reply.kind === 'step') itemsById.set(reply.id, [])
-    for (const reply of replies) itemsById.set(reply.id, [{ type: 'message', message: reply }])
-    const latestText = replies.findLast((reply) => reply.kind === 'agent')
+    for (const reply of replies) itemsById.set(reply.id, [messageItemOf(reply)])
     const isWorking = turnReplies.some((reply) => reply.isRunning)
     const turnEndsAt = isWorking ? null : (replies.at(-1)?.createdAt ?? null)
     segmentsOf(groupedReplies, turnEndsAt).forEach((segment, index) => {
-      const fold = foldOf(`${promptId}:${index}`, promptId, segment, latestText)
-      if (!fold) return
-      for (const step of fold.steps) itemsById.set(step.id, [])
-      itemsById.set(fold.steps[0]?.id as MessageId, [fold])
+      const folded = foldOf(`${promptId}:${index}`, promptId, segment)
+      if (!folded) return
+      for (const message of folded.covered) itemsById.set(message.id, [])
+      itemsById.set(folded.covered[0]?.id as MessageId, [folded.fold])
     })
+    if (!turnEndsAt) continue
+    const entries = groupedReplies.flatMap((reply) =>
+      (itemsById.get(reply.id) ?? []).map((item) => ({ anchorId: reply.id, item })),
+    )
+    const latestText = replies.findLast((reply) => reply.kind === 'agent')
+    const answerIndex = entries.findIndex((entry) => entry.anchorId === latestText?.id)
+    for (const { span, fold } of workedFoldsOf(promptId, entries, answerIndex, turnEndsAt)) {
+      for (const { anchorId } of span) itemsById.set(anchorId, [])
+      itemsById.set((span[0] as Entry).anchorId, [fold])
+    }
   }
-  return messages.flatMap((message) => itemsById.get(message.id) ?? [{ type: 'message', message }])
+  return messages.flatMap((message) => itemsById.get(message.id) ?? [messageItemOf(message)])
 }
 
 const isWorkOfTurn = (promptId: MessageId) => (item: ConversationItem) =>
