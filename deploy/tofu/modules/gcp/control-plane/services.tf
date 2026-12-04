@@ -239,5 +239,6 @@ resource "google_cloud_run_v2_service" "server" {
     google_secret_manager_secret_version.setting,
     google_sql_database.spyria,
     google_sql_user.spyria,
+    google_dns_record_set.database,
   ]
 }

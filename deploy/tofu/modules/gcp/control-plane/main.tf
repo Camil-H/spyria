@@ -164,6 +164,12 @@ resource "google_dns_managed_zone" "database" {
       network_url = google_compute_network.main.id
     }
   }
+  lifecycle {
+    precondition {
+      condition     = google_sql_database_instance.postgres.dns_name != ""
+      error_message = "Cloud SQL gave the instance no DNS name, which its shared-CA certificate needs to be checked"
+    }
+  }
 }
 
 resource "google_dns_record_set" "database" {
