@@ -215,6 +215,50 @@ test.describe('Chat permissions', () => {
       await expect(sessionOf(bobPage).getByRole('button', { name: 'Switch' })).toHaveCount(0)
       await bobPage.context().close()
     })
+
+    test('As an Editor, I see Stopping… until my stop is taken, and a stop refused because I lost that right meanwhile shows its error', {
+      tag: ['@spec-28'],
+    }, async ({ page, browser, workerStack, agentScript }) => {
+      const chatId = await newRuntimeChat(page, 'Bob stops')
+      await addParticipant(workerStack, chatId, 'member-bob', 'editor')
+      const setBobsRole = (roleId: string) => workerStack.database.$client`
+        update chat_participants set role_id = ${roleId} where chat_id = ${chatId} and user_id = 'member-bob'`
+      const bobPage = await openPageAs(browser, workerStack, 'member-bob')
+      const gate = await mutationGateOf(bobPage)
+      await openChat(bobPage, 'Bob stops')
+      const stopButton = mainOf(bobPage).getByRole('button', { name: 'Stop', exact: true })
+      const stoppingButton = mainOf(bobPage).getByRole('button', { name: 'Stopping…' })
+      const stoppingStatus = bobPage.getByRole('status', { name: 'Stopping the agent' })
+      const refusal = mainOf(bobPage).getByRole('alert')
+      const stopHeld = async () => {
+        gate.hold()
+        await stopButton.click()
+        await expect(stoppingButton).toBeDisabled()
+        await expect(stoppingStatus).toBeVisible()
+      }
+      await agentScript(chatId, { hold: 'answer' })
+      await sendMessage(page, 'Alice asks while Bob watches')
+      await expect(stopButton).toBeVisible()
+
+      await test.step('a refused stop shows its error and the agent keeps working', async () => {
+        await stopHeld()
+        await setBobsRole('prompter')
+        gate.release()
+        await expect(refusal).toHaveText('You need the session.configure permission on this chat')
+        await expect(bobPage.getByRole('status', { name: 'Agent is working' })).toBeVisible()
+        await expect(stoppingStatus).toHaveCount(0)
+      })
+
+      await test.step('a stop taken shows Stopping… until the agent stops', async () => {
+        await setBobsRole('editor')
+        await stopHeld()
+        await expect(refusal).toHaveCount(0)
+        gate.release()
+        await expect(messageContaining(bobPage, 'Stopped by Bob')).toHaveCount(1)
+        await expect(workingIndicatorOf(bobPage)).toHaveCount(0)
+      })
+      await bobPage.context().close()
+    })
   })
 
   test.describe(() => {
