@@ -109,7 +109,7 @@ export type Conversation = Readonly<{
   origin: Readonly<{ chatId: ChatId; name: string; type: 'channel' | 'runtime' }> | null
   isAgentWorking: boolean
   isSettingUp: boolean
-  hasActiveTurn: boolean
+  activeTurnId: MessageId | null
   isReadMarkerBehind: boolean
   messages: readonly ConversationMessage[]
   items: readonly ConversationItem[]
@@ -550,7 +550,7 @@ export const getConversation =
       isSettingUp:
         hasActiveTurn &&
         chatMessages.some((message) => message.replyToId === chat.agentTurnMessageId && isRunningSetupStep(message)),
-      hasActiveTurn,
+      activeTurnId: chat.agentTurnMessageId,
       isReadMarkerBehind: flowMessages.some((message) => message.seq > lastReadSeq),
       messages,
       items: withLoopCardsAfterTheirRound(

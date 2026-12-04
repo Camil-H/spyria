@@ -1,4 +1,5 @@
-import { focusRing, smallGhostButtonClass } from '@spyria/ui'
+import type { MessageId } from '@spyria/kernel'
+import { ErrorMessage, failureMessageOf, focusRing, Spinner, smallGhostButtonClass } from '@spyria/ui'
 import { ArrowDown, ChevronRight } from 'lucide-react'
 import { type Ref, use, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
@@ -72,6 +73,31 @@ const FoldedSteps = ({
 const earlierThresholdPixels = 400
 const bottomSlackPixels = 48
 const newItemsPaintedFirst = 10
+const stopGiveUpMilliseconds = 20_000
+
+const useTurnStop = (activeTurnId: MessageId | null) => {
+  const [attempt, setAttempt] = useState<{ turnId: MessageId; failure: string | null } | null>(null)
+  const attemptOnActiveTurn = activeTurnId !== null && attempt?.turnId === activeTurnId ? attempt : null
+  useEffect(() => {
+    if (attempt === null || attempt.failure !== null) return
+    const giveUp = setTimeout(() => setAttempt(null), stopGiveUpMilliseconds)
+    return () => clearTimeout(giveUp)
+  }, [attempt])
+  const stop = async (stopAgent: () => Promise<unknown>) => {
+    if (activeTurnId === null) return
+    setAttempt({ turnId: activeTurnId, failure: null })
+    try {
+      await stopAgent()
+    } catch (error) {
+      setAttempt({ turnId: activeTurnId, failure: failureMessageOf(error) })
+    }
+  }
+  return {
+    isStopping: attemptOnActiveTurn !== null && attemptOnActiveTurn.failure === null,
+    stopFailure: attemptOnActiveTurn?.failure ?? null,
+    stop,
+  }
+}
 
 export const MessageList = ({
   conversation,
@@ -86,7 +112,7 @@ export const MessageList = ({
   items: readonly ConversationItem[]
   isComplete: boolean
   onLoadEarlier: (() => void) | undefined
-  onStop: (() => void) | undefined
+  onStop: (() => Promise<unknown>) | undefined
   forkAction: ForkAction | undefined
   findTargetId?: string | null
 }) => {
@@ -94,6 +120,7 @@ export const MessageList = ({
   const scrollerRef = useRef<HTMLDivElement>(null)
   const isFollowingNewest = useRef(true)
   const [isAwayFromNewest, setIsAwayFromNewest] = useState(false)
+  const { isStopping, stopFailure, stop } = useTurnStop(conversation.activeTurnId)
   const linkedMessageId = use(LinkedMessageContext)
   const linkOpening = `${useLocation().key}/${linkedMessageId}`
   const scrolledForLinkOpening = useRef<string | null>(null)
@@ -180,17 +207,34 @@ export const MessageList = ({
           <div ref={followNewest} className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
             <span
               role="status"
-              aria-label={conversation.isSettingUp ? 'Setting up the repository' : 'Agent is working'}
+              aria-label={
+                isStopping
+                  ? 'Stopping the agent'
+                  : conversation.isSettingUp
+                    ? 'Setting up the repository'
+                    : 'Agent is working'
+              }
               className="flex items-center gap-2"
             >
               <span aria-hidden className="size-2 animate-pulse rounded-full bg-accent" />
-              {conversation.isSettingUp ? 'Setting up the repository…' : 'Agent is working…'}
+              {isStopping
+                ? 'Stopping the agent…'
+                : conversation.isSettingUp
+                  ? 'Setting up the repository…'
+                  : 'Agent is working…'}
             </span>
-            {conversation.hasActiveTurn && onStop && (
-              <button type="button" onClick={onStop} className={smallGhostButtonClass}>
-                Stop
+            {conversation.activeTurnId !== null && onStop && (
+              <button
+                type="button"
+                onClick={() => stop(onStop)}
+                disabled={isStopping}
+                className={`flex items-center gap-1.5 ${smallGhostButtonClass}`}
+              >
+                {isStopping && <Spinner />}
+                {isStopping ? 'Stopping…' : 'Stop'}
               </button>
             )}
+            <ErrorMessage message={stopFailure} />
           </div>
         )}
       </div>

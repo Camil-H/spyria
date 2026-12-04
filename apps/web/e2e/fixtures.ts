@@ -70,7 +70,8 @@ export const unreadIconOf = (page: Page, chatName: string) =>
   chatLinkOf(page, chatName).getByRole('img', { name: 'Unread messages' })
 
 export const messageContaining = (page: Page, text: string | RegExp) => messageItemsOf(page).filter({ hasText: text })
-export const workingIndicatorOf = (page: Page) => page.getByRole('status', { name: 'Agent is working' })
+export const workingIndicatorOf = (page: Page) =>
+  page.getByRole('status', { name: /^(Agent is working|Stopping the agent)$/ })
 export const foldOf = (page: Page, steps: number) =>
   messageItemsOf(page).getByRole('button', { name: new RegExp(`^Worked for .+ · ${steps} steps$`) })
 export const workingFoldOf = (page: Page, steps: number) =>

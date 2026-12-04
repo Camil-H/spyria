@@ -20,7 +20,7 @@ import {
 
 test.describe('Runtime lifecycle', () => {
   const heldScript = { hold: 'answer' }
-  const stopButtonOf = (page: Page) => mainOf(page).getByRole('button', { name: 'Stop' })
+  const stopButtonOf = (page: Page) => mainOf(page).getByRole('button', { name: 'Stop', exact: true })
   const runtimeMenuOf = (page: Page) => runtimeStatusOf(page).getByRole('button', { name: 'Runtime actions' })
   const retryButtonOf = (page: Page) => runtimeStatusOf(page).getByRole('button', { name: 'Could not start · Retry' })
 

@@ -166,7 +166,7 @@ test.describe('Questions', () => {
       await pickAnyChoice[harness.name](question)
       const releaseAnswer = await holdAnswers(page)
       await question.getByRole('button', { name: 'Submit' }).click()
-      await mainOf(page).getByRole('button', { name: 'Stop' }).click()
+      await mainOf(page).getByRole('button', { name: 'Stop', exact: true }).click()
       await expect(messageContaining(page, 'Stopped by Alice')).toHaveCount(1)
       await expect(question).toContainText('Stopped')
       await expect(question.getByRole('button')).toHaveCount(0)
