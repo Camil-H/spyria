@@ -43,9 +43,9 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 ## What it runs
 
 - **Server:** ECS Fargate, one task, migrations in an init container.
-- **HTTPS:** an Application Load Balancer with an ACM certificate, and a 1-hour idle timeout.
+- **HTTPS:** an Application Load Balancer with a P-384 ACM certificate, and a 1-hour idle timeout. It accepts TLS 1.3 only, with the CNSA 2.0 policy: AES-256, ML-KEM-1024, and P-384 for clients without ML-KEM-1024, which today includes browsers ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)). A certificate you bring with `certificate_arn` should be P-384 too.
 - **zero-cache and gateway:** Fargate tasks reached through Cloud Map, never public.
-- **Postgres:** RDS Postgres 18 in private subnets, with deletion protection. Every container checks the database's certificate and name against the RDS CA bundle of the region, which OpenTofu downloads from AWS at each plan.
+- **Postgres:** RDS Postgres 18 in private subnets, with deletion protection. Every container checks the database's certificate and name against the RDS CA bundle of the region, which OpenTofu downloads from AWS at each plan. It accepts TLS 1.3 only.
 - **Secrets:** Secrets Manager.
 - **Runtime host:** an EC2 (Graviton) VM, IMDSv2 with a hop limit of 1. Its runtimes cannot reach the metadata endpoint or private ranges.
 - **zero-cache replica:** 40 GiB at every size, with no limit on its first sync.

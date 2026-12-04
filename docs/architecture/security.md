@@ -88,7 +88,7 @@ The agent of a chat runs in the **owner**'s runtime, and its model and tool call
 | The token a runtime holds | Issued by Spyria per runtime, stored as a hash. | Valid only through Spyria's relay, during an active turn, for that turn's prompter. A runtime never sees a real provider key. |
 | The key the server uses to reach a runtime's agent | Not stored: derived from a secrets key and the runtime's id when the runtime is created and on each call. The runtime records only the id of that key, so it keeps answering after a rotation until it is recreated with the current key. | The server, to talk to that runtime only. |
 | Claude Code and Codex sign-ins | Docker volumes on the member's own machine. | The member's own sessions there. |
-| SSO client secrets, GitHub App credentials | Postgres, sealed with AES-GCM under `SPYRIA_SECRETS_KEY`. Shown only as "set". | The server. |
+| SSO client secrets, GitHub App credentials | Postgres, sealed with AES-256-GCM under `SPYRIA_SECRETS_KEY`. Shown only as "set". | The server. |
 | A member's GitHub token | Postgres, sealed. | The server, to push and open pull requests when that member prompts or clicks. |
 | A runtime host's pairing token | The host's state volume. | The host, to dial in. |
 
@@ -150,13 +150,18 @@ The relay also refuses, before the gateway, a call to a model of a provider the 
 
 ## Secrets at rest
 
-- `SPYRIA_SECRETS_KEY` seals, with AES-256-GCM, SSO client secrets, the GitHub App's credentials and members' GitHub tokens, and derives the key the server uses to reach each runtime. Each sealed value starts with the id of the key that sealed it (a hash prefix, never the key). It is [rotated](../guides/security.md#rotating-the-secrets-key) by keeping the previous key in `SPYRIA_PREVIOUS_SECRETS_KEYS`, which still opens and still reaches runtimes but seals nothing, sealing every stored secret again with the `secrets:reseal` operator command, and removing the previous key once no running runtime uses it. A runtime moves to the current key the next time it starts.
+- `SPYRIA_SECRETS_KEY` seals, with AES-256-GCM under a key derived by HKDF-SHA-512, SSO client secrets, the GitHub App's credentials and members' GitHub tokens, and derives the key the server uses to reach each runtime. Each sealed value starts with the id of the key that sealed it (a hash prefix, never the key). It is [rotated](../guides/security.md#rotating-the-secrets-key) by keeping the previous key in `SPYRIA_PREVIOUS_SECRETS_KEYS`, which still opens and still reaches runtimes but seals nothing, sealing every stored secret again with the `secrets:reseal` operator command, and removing the previous key once no running runtime uses it. A runtime moves to the current key the next time it starts.
 - The gateway's encryption key seals members' provider keys in the gateway's database with AES-256-GCM. It cannot change without wiping that database. Without it the gateway would keep them in plain text, so the production Compose file refuses to start when it is empty.
-- `SPYRIA_TOKEN_SECRET` signs session tokens; changing it signs everyone out.
+- `SPYRIA_TOKEN_SECRET` signs session tokens (HS512); changing it signs everyone out.
+- Tokens Spyria stores to check later (runtime host and model tokens, claim codes, delegation tokens) are kept as SHA-512 hashes, never in clear.
 
 In production the server refuses to start while `SPYRIA_SECRETS_KEY` or `SPYRIA_TOKEN_SECRET` is missing, shorter than 32 characters or still a development default ([manual install](../guides/self-hosting.md) lists every check).
 
 The database is encrypted at rest by the cloud (AES-256) on [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md). There, every container also checks the database's certificate and name before sending anything (`sslmode=verify-full`). On a self-hosted install Spyria does not encrypt the Postgres volume: encrypt the host's disk.
+
+## In transit
+
+Public HTTPS and the managed databases accept TLS 1.3 only, with the CNSA 2.0 algorithms wherever Spyria chooses them ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)); the guides for [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md) say what each platform sets instead.
 
 ## What is logged, and what never is
 

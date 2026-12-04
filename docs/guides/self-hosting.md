@@ -114,7 +114,7 @@ Compose reads only the keys of `.env.example` marked `[prod]`. It sets the gatew
 | `SPYRIA_APP_ORIGIN` | Public origin, `https://`. |
 | `SPYRIA_TOKEN_SECRET` | Signs session tokens. At least 32 characters. |
 | `SPYRIA_SETUP_TOKEN` | At least 32 characters. Only the setup link carrying it creates the first workspace; spent once one exists. |
-| `SPYRIA_SECRETS_KEY` | At least 32 characters. Encrypts stored secrets (SSO client secrets, GitHub App keys) with AES-GCM and derives the key that reaches each runtime. Never change it directly, or stored secrets must be re-entered: [rotate it](./security.md#rotating-the-secrets-key). |
+| `SPYRIA_SECRETS_KEY` | At least 32 characters. Encrypts stored secrets (SSO client secrets, GitHub App keys) with AES-256-GCM and derives the key that reaches each runtime. Never change it directly, or stored secrets must be re-entered: [rotate it](./security.md#rotating-the-secrets-key). |
 | `SPYRIA_PREVIOUS_SECRETS_KEYS` | Only while [rotating](./security.md#rotating-the-secrets-key): previous keys, comma-separated. Still open what they sealed and reach runtimes started with them; seal nothing new. |
 | `SPYRIA_TRUSTED_PROXY` | Leave unset, except `cloudflare` ([example](#example-cloudflare)) or `x-forwarded-for:<hops from the end>` behind a load balancer that appends the client and is the only way in (cloud modules set it). Otherwise rate limits on unauthenticated routes see every client as the proxy. |
 | `SPYRIA_GOOGLE_CLIENT_ID`, `SPYRIA_GOOGLE_CLIENT_SECRET`, `SPYRIA_MICROSOFT_CLIENT_ID`, `SPYRIA_MICROSOFT_CLIENT_SECRET` | Optional [account providers](#account-providers). |
@@ -142,7 +142,7 @@ Compose reads only the keys of `.env.example` marked `[prod]`. It sets the gatew
 |---|---|---|
 | `host` | `<deployment>-host`, a workspace runtime host on this machine's Docker: read-only, all capabilities dropped, `no-new-privileges` | `SPYRIA_HOST_CLAIM_URL`; `SPYRIA_DOCKER_GROUP` on Linux |
 | `cloudflare` | `<deployment>-cloudflared`, the Cloudflare Tunnel connector | `CLOUDFLARE_TUNNEL_TOKEN` |
-| `direct` | `<deployment>-caddy` on ports 80 and 443, with a Let's Encrypt certificate kept in `<deployment>-caddy-data` (not backed up: Caddy gets a new one) | The release's `deploy/Caddyfile` next to the Compose file; DNS pointing at the machine; `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` |
+| `direct` | `<deployment>-caddy` on ports 80 and 443, with a Let's Encrypt P-384 certificate kept in `<deployment>-caddy-data` (not backed up: Caddy gets a new one). It accepts TLS 1.3 only with a P-384 key exchange, so browsers connect without post-quantum key exchange until Caddy can offer ML-KEM-1024 ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)) | The release's `deploy/Caddyfile` next to the Compose file; DNS pointing at the machine; `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` |
 
 ### What the server checks at start
 
