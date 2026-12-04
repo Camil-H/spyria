@@ -70,7 +70,7 @@ test('the package caches point into the cache directory only when it is writable
   expect(packageCacheEnvironmentOf(cache)).toEqual({
     BUN_INSTALL_CACHE_DIR: join(cache, 'bun'),
     npm_config_cache: join(cache, 'npm'),
-    npm_config_store_dir: join(cache, 'pnpm'),
+    PNPM_CONFIG_STORE_DIR: join(cache, 'pnpm'),
     YARN_CACHE_FOLDER: join(cache, 'yarn'),
     UV_CACHE_DIR: join(cache, 'uv'),
     PIP_CACHE_DIR: join(cache, 'pip'),
