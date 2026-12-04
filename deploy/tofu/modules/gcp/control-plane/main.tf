@@ -144,6 +144,10 @@ resource "google_sql_database_instance" "postgres" {
       name  = "cloudsql.logical_decoding"
       value = "on"
     }
+    database_flags {
+      name  = "ssl_min_protocol_version"
+      value = "TLSv1.3"
+    }
     backup_configuration {
       enabled                        = true
       point_in_time_recovery_enabled = true

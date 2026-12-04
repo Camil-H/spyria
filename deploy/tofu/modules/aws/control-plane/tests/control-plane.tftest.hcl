@@ -85,6 +85,10 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
     error_message = "zero-cache needs logical replication"
   }
   assert {
+    condition     = one([for parameter in aws_db_parameter_group.postgres.parameter : parameter.value if parameter.name == "ssl_min_protocol_version"]) == "TLSv1.3"
+    error_message = "Postgres accepts TLS 1.3 connections only"
+  }
+  assert {
     condition     = aws_db_instance.postgres.engine_version == "18" && aws_db_instance.postgres.deletion_protection
     error_message = "Postgres 18, protected from deletion"
   }

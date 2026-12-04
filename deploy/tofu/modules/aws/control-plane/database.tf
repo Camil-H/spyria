@@ -34,6 +34,11 @@ resource "aws_db_parameter_group" "postgres" {
     value        = "10240"
     apply_method = "immediate"
   }
+  parameter {
+    name         = "ssl_min_protocol_version"
+    value        = "TLSv1.3"
+    apply_method = "immediate"
+  }
 }
 
 resource "aws_db_instance" "postgres" {
