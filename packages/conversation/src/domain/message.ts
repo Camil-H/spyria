@@ -1,7 +1,7 @@
 import type { Actor, ChatId, ChatVisibility, HarnessId, MemberId, MessageId, WorkspaceId } from '@spyria/kernel'
 import type { StoredStep } from './agent-steps.ts'
 import type { Attachment } from './attachments.ts'
-import { isDevLoopPrompt } from './dev-loop.ts'
+import { devLoopAuthorName, isDevLoopPrompt } from './dev-loop.ts'
 import {
   ChatArchived,
   ChatFrozen,
@@ -100,10 +100,12 @@ export const deletedMessage = (message: Message, deleterId: MemberId, at: Date):
   deletedAt: at,
 })
 
+export const isThreadRootOf = (chatId: ChatId, root: Message | undefined): root is LiveMessage =>
+  root !== undefined && root.chatId === chatId && root.threadRootId === null && root.status === 'live'
+
 export const threadRootOf = (chat: ConversationChat, chatId: ChatId, root: Message | undefined) => {
   if (chat.type !== 'channel') throw new NoThreadsInRuntimeChat()
-  if (!root || root.chatId !== chatId || root.threadRootId !== null || root.status === 'deleted')
-    throw new InvalidThreadRoot()
+  if (!isThreadRootOf(chatId, root)) throw new InvalidThreadRoot()
   return root.id
 }
 
@@ -131,3 +133,14 @@ export const newMessage = (
   pickedUpAt: null,
   status: 'live',
 })
+
+export const agentNameOf = (prompterName: string) => `Agent from ${prompterName}`
+
+export const authorNameOf = <Id extends string>(
+  message: Readonly<{ kind: string; authorId: Id | null; step?: Readonly<{ type: string }> | null }>,
+  memberName: (memberId: Id) => string,
+) => {
+  if (isDevLoopPrompt(message)) return devLoopAuthorName
+  if (!message.authorId) return 'Agent'
+  return message.kind === 'agent' ? agentNameOf(memberName(message.authorId)) : memberName(message.authorId)
+}

@@ -1,4 +1,4 @@
-import type { MemberId, MessageId } from '@spyria/kernel'
+import { agentActor, can, DomainError, type MemberId, type MessageId, messageId } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ToolCallDecision } from '../contracts/repositories.ts'
 import { isWebPage, openedPageOf, openPageTool, pageOpenedText } from '../domain/browser-pages.ts'
@@ -11,8 +11,20 @@ import {
   submitCheckOf,
   uncheckedSubmitOf,
 } from '../domain/browser-tools.ts'
+import {
+  channelPostOf,
+  closedChannelRefusal,
+  noChannelRefusal,
+  noThreadRefusal,
+  notAChannelRefusal,
+  postedTextOf,
+  postMessageTool,
+  readOnlyChannelRefusalOf,
+} from '../domain/channel-posts.ts'
 import { BrowserUnavailable } from '../domain/errors.ts'
 import { asleepRefusal } from '../domain/git-actions.ts'
+import { isThreadRootOf, newMessage } from '../domain/message.ts'
+import { MessageBody } from '../domain/message-body.ts'
 import {
   authorIdsOf,
   listPublicChatsTool,
@@ -44,6 +56,7 @@ type Input = {
   name: string
   input: unknown
   signal?: AbortSignal
+  limitMessage?: () => void
 }
 type Decision = { decision: ToolCallDecision; decidedBy: MemberId | null }
 type ToolAnswer = { isRefused: boolean; text: string; image?: string } & Partial<Decision>
@@ -117,6 +130,16 @@ const driveBrowser = async (dependencies: Dependencies, input: Input) => {
     approval && { decision: approval.decision, decidedBy: approval.decidedBy },
   )
 }
+const limitedBy = (limit: (() => void) | undefined) => {
+  try {
+    limit?.()
+    return undefined
+  } catch (error) {
+    if (error instanceof DomainError) return error.message
+    throw error
+  }
+}
+
 const notAMember = 'The member who prompted is no longer in this workspace'
 
 const openPage = async (dependencies: Dependencies, call: Input) => {
@@ -175,12 +198,48 @@ const readPublicChat = async ({ transactor }: Dependencies, { memberId, input }:
   })
 }
 
+const postMessage = async (
+  { transactor }: Dependencies,
+  { chat: runtimeChat, memberId, input, limitMessage }: Input,
+) => {
+  const post = channelPostOf(input)
+  if ('refusal' in post) return refused(post.refusal)
+  return transactor.run(async ({ members, chats, messages }) => {
+    if (!(await members.isMember(memberId))) return refused(notAMember)
+    const permissions = await chats.permissions(post.chatId, memberId)
+    if (!can(permissions, 'chat.read')) return refused(noChannelRefusal)
+    const channel = await chats.get(post.chatId)
+    if (channel.type !== 'channel') return refused(notAChannelRefusal)
+    const prompterName = await members.displayNameOf(memberId)
+    if (!can(permissions, 'chat.post')) return refused(readOnlyChannelRefusalOf(prompterName))
+    if (channel.archived) return refused(closedChannelRefusal)
+    if (post.threadRootId && !isThreadRootOf(post.chatId, await messages.find(post.threadRootId)))
+      return refused(noThreadRefusal)
+    const limited = limitedBy(limitMessage)
+    if (limited) return refused(limited)
+    const message = newMessage({
+      id: messageId(crypto.randomUUID()),
+      workspaceId: channel.workspaceId,
+      chatId: post.chatId,
+      kind: 'agent',
+      authorId: memberId,
+      body: MessageBody(post.text),
+      createdAt: new Date(),
+      replyToId: null,
+      threadRootId: post.threadRootId,
+    })
+    await messages.record({ type: 'message.posted', actor: agentActor(runtimeChat.chatId, memberId), message })
+    return answered(postedTextOf(prompterName, post, message.id))
+  })
+}
+
 const toolCalls: Record<string, (dependencies: Dependencies, input: Input) => Promise<ToolAnswer>> = {
   [openPageTool.name]: openPage,
   [takeScreenshotTool.name]: takeScreenshot,
   [listPublicChatsTool.name]: listPublicChats,
   [searchPublicChatsTool.name]: searchPublicChats,
   [readPublicChatTool.name]: readPublicChat,
+  [postMessageTool.name]: postMessage,
 }
 
 export const callSpyriaTool = async (dependencies: Dependencies, input: Input): Promise<ToolAnswer> => {

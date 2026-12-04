@@ -59,6 +59,7 @@ import {
 import type { ConnectedHost } from '@spyria/runtime/server'
 import { createBudgetGuard } from '@spyria/usage/server'
 import type { AgentBridge } from './agent-bridge/bridge.ts'
+import type { RateLimiter } from './rate-limits.ts'
 import { traceHeadersOf, withSpan } from './telemetry.ts'
 import { toolListChangesOf } from './tool-list-changes.ts'
 
@@ -151,11 +152,13 @@ export const createModelCallRelay = ({
   gatewayUrlOf = () => llmGateway.url,
   agentBridge,
   providerHeadersOf,
+  limit,
 }: {
   llmGateway: ReturnType<typeof createLlmGateway>
   gatewayUrlOf?: (database: Database) => string
   agentBridge: () => AgentBridge
   providerHeadersOf?: (database: Database, chat: AgentChat) => Record<string, string>
+  limit: RateLimiter
 }) => {
   const accessByDatabase = new Map<Database, ReturnType<typeof accessOf>>()
   const accessOf = (database: Database) => {
@@ -434,7 +437,15 @@ export const createModelCallRelay = ({
       const input = rpc.params?.arguments
       const { isRefused, text, image, status, decision, decidedBy } = await (isDevLoopCall
         ? handlers.callDevLoopTool({ chat, memberId: prompterId, name: toolName, input })
-        : handlers.callSpyriaTool({ chat, memberId: prompterId, promptId, name: toolName, input, signal })
+        : handlers.callSpyriaTool({
+            chat,
+            memberId: prompterId,
+            promptId,
+            name: toolName,
+            input,
+            signal,
+            limitMessage: () => limit('messages', { workspaceId: host.workspaceId, userId: prompterId }),
+          })
       )
         .then(
           (outcome) =>

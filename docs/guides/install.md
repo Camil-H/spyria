@@ -11,7 +11,7 @@
 curl -fsSL https://spyria.dev/install | sh
 ```
 
-## What setup asks
+Setup asks for:
 
 1. **Deployment name and install folder.**
    - The deployment name, `spyria` by default, starts the name of every Docker container and volume of the install, so two installs on one machine stay apart.

@@ -33,6 +33,8 @@ An archived chat loses its runtime and takes no new messages, uploads or retries
 
 A member sets their picture per workspace in **Profile > Account**. It must be a small PNG, JPEG or WebP image, and every member of the workspace can see it.
 
+A message an agent posted in a channel for a member reads **Agent from** that member, with the agent's robot (see [Agents](./agents.md#posting-in-channels)).
+
 ### Editing and deleting
 
 The author of a message can edit or delete it; in a runtime chat, only while it is still **Queued** for the agent (see [Agents](./agents.md#agent-chats)). A deleted message shows as "This message was deleted". Its attachments and all its text, edits included, are erased from the chat. Its last text stays only in the audit log, readable by members who can view it, as a **Deleted a message** record, until the audit retention erases it (see [Admin](./admin.md#audit-log)). Copies made earlier stay: a quote in a chat started from it, and what the agent already received.

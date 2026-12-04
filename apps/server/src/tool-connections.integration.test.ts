@@ -7,6 +7,7 @@ import { createAgentBridge } from './agent-bridge/bridge.ts'
 import { createApp } from './app.ts'
 import { startJobWorker } from './job-worker.ts'
 import { createModelCallRelay } from './llm-relay.ts'
+import { createRateLimiter } from './rate-limits.ts'
 import { createRuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import { fakeAgentLlm } from './testing/fake-llm.ts'
 import { sharedToolServer } from './testing/fake-mcp.ts'
@@ -316,6 +317,7 @@ test('/mcp runs on the prompter’s key with Spyria’s attribution, lists only 
     'list_public_chats',
     'search_public_chats',
     'read_public_chat',
+    'post_message',
   ])
   const spyriaInitialized = await mcpCall(
     host,
@@ -477,6 +479,7 @@ test('session headers pass through, the gateway’s list passes through whether 
   const listedNamesOf = async (host: FakeHost, token: string) =>
     (await mcpCall(host, token, rpcOf('tools/list'))).result?.tools?.map((tool: { name: string }) => tool.name)
   let gatewayUrl = stubGateway.url.origin
+  const rateLimiter = createRateLimiter(testAuthSettings.rateLimits)
   const runtimeHosts = createRuntimeHostGateway({
     secretsKeyring: testSecretsKeyring,
     databases: () => [database],
@@ -484,10 +487,11 @@ test('session headers pass through, the gateway’s list passes through whether 
       llmGateway,
       gatewayUrlOf: () => gatewayUrl,
       agentBridge: () => agentBridge,
+      limit: rateLimiter,
     }),
   })
   const agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, llm: fakeAgentLlm })
-  const stubbedApp = createApp({ database, ...testAuthSettings, llmGateway, runtimeHosts, agentBridge })
+  const stubbedApp = createApp({ database, ...testAuthSettings, rateLimiter, llmGateway, runtimeHosts, agentBridge })
   const server = Bun.serve({ port: 0, fetch: stubbedApp.fetch, websocket })
   const hosts = createFakeHosts({ port: Number(server.port), database })
   try {

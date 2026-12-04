@@ -10,6 +10,7 @@ import {
   NotMessageAuthor,
 } from './errors.ts'
 import {
+  authorNameOf,
   type ConversationChat,
   deletedMessage,
   editedMessage,
@@ -165,4 +166,15 @@ test.each<[string, Message | undefined, string]>([
   ['a notice', { ...messageByAlice, kind: 'notice', authorId: null }, 'chat'],
 ])('quotedMessageOf refuses %s', (_, quoted, chat) => {
   expect(() => quotedMessageOf(chatId(chat), quoted)).toThrow(InvalidQuotedMessage)
+})
+
+const memberName = (id: string) => ({ alice: 'Alice' })[id] ?? 'a member'
+
+test('an agent message with a member behind it is from their agent; one without is the agent, the dev-loop prompt the quality gates', () => {
+  expect(authorNameOf({ kind: 'member', authorId: 'alice' }, memberName)).toBe('Alice')
+  expect(authorNameOf({ kind: 'agent', authorId: 'alice' }, memberName)).toBe('Agent from Alice')
+  expect(authorNameOf({ kind: 'agent', authorId: null }, memberName)).toBe('Agent')
+  expect(authorNameOf({ kind: 'member', authorId: 'alice', step: { type: 'dev_loop_prompt' } }, memberName)).toBe(
+    'Quality gates',
+  )
 })

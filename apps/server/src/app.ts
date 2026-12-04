@@ -263,20 +263,20 @@ export const createApp = ({
   version = 'dev',
   setupToken,
   installHostToken,
+  rateLimits = rateBudgets,
+  rateLimiter: limit = createRateLimiter(rateLimits),
   runtimeHosts = createRuntimeHostGateway({
     awaitsFirstWorkspace: async (claimCode) =>
       isSameSecret(installHostToken, claimCode) && (await hasNoWorkspace(database.$client)),
     databases: () => [database],
     secretsKeyring: secretsKeyring ?? secretsKeyringOf(randomBytes(32).toString('hex')),
-    relayModelCall: llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge }),
+    relayModelCall: llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit }),
     hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin, image: hostImage }),
   }),
   agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, deployment }),
   spyriaAgentImage,
   github,
   resolveTxt = dnsResolveTxt,
-  rateLimits = rateBudgets,
-  rateLimiter: limit = createRateLimiter(rateLimits),
   trustedProxy,
   zeroUrl,
 }: {

@@ -24,7 +24,7 @@ import { createGitHubCheckouts } from '../github/github.ts'
 import { createGitHubApi } from '../github/github-api.ts'
 import { startJobWorker } from '../job-worker.ts'
 import { createModelCallRelay } from '../llm-relay.ts'
-import { createRateLimiter, RateLimited } from '../rate-limits.ts'
+import { createRateLimiter, RateLimited, type RateLimiter } from '../rate-limits.ts'
 import { createRuntimeHostGateway, serverWebSocket } from '../runtime-hosts/gateway.ts'
 import { readSpyriaAgentImage } from '../spyria-agent-image.ts'
 import { startTelemetry } from '../telemetry.ts'
@@ -62,6 +62,11 @@ const bootHoldByDatabase = new Map<string, string>()
 const holds = createHolds()
 const databasesRefusingNextMessage = new Set<string>()
 const testRateLimiter = createRateLimiter(testAuthSettings.rateLimits)
+const rateLimiter: RateLimiter = (name, requester) => {
+  if (name === 'messages' && databasesRefusingNextMessage.delete(requester.databaseName ?? ''))
+    throw new RateLimited(12)
+  testRateLimiter(name, requester)
+}
 const waitForRelease = (databaseName: string, name: string) => holds.wait(`${databaseName}/${name}`)
 const fakeHostByDatabase = new Map<
   string,
@@ -166,6 +171,7 @@ const runtimeHosts = createRuntimeHostGateway({
     llmGateway,
     agentBridge: () => agentBridge,
     providerHeadersOf: testHeadersOf,
+    limit: rateLimiter,
   }),
 })
 
@@ -198,11 +204,7 @@ const app = createApp({
   ...testAuthSettings,
   version: 'e2e',
   testDatabaseByName: databaseByName,
-  rateLimiter: (name, requester) => {
-    if (name === 'messages' && databasesRefusingNextMessage.delete(requester.databaseName ?? ''))
-      throw new RateLimited(12)
-    testRateLimiter(name, requester)
-  },
+  rateLimiter,
   llmGateway,
   runtimeHosts,
   agentBridge,

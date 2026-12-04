@@ -1,5 +1,5 @@
 import type { ChatId, MemberId, MessageId } from '@spyria/kernel'
-import { devLoopAuthorName, isDevLoopPrompt } from './dev-loop.ts'
+import { authorNameOf } from './message.ts'
 import { snippetOf } from './text-search.ts'
 
 type Refusal = { refusal: string }
@@ -124,9 +124,6 @@ export const publicChatReadingOf = (input: unknown): PublicChatReading | Refusal
     threadRootId: optionalIdOf<MessageId>(input, 'threadId'),
   }
 }
-
-const authorNameOf = (message: PublicChatMessage, memberName: (memberId: MemberId) => string) =>
-  isDevLoopPrompt(message) ? devLoopAuthorName : message.authorId ? memberName(message.authorId) : 'Agent'
 
 export const authorIdsOf = (messages: readonly PublicChatMessage[]) => [
   ...new Set(messages.flatMap(({ authorId }) => (authorId ? [authorId] : []))),
