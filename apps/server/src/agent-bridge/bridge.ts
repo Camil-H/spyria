@@ -385,6 +385,7 @@ export const createAgentBridge = ({
           const update = event.update as { sessionUpdate?: string; questionId?: string } | undefined
           if (update?.sessionUpdate === 'question') {
             chatSocket.questions.set(String(update.questionId), update)
+            flushSegment(event)
             const questionFrame = { promptId: shownPromptIdOf(), question: update }
             recording = recording.then(() => broadcast(chat, questionFrame))
             return

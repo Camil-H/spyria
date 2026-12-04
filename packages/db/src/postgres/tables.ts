@@ -746,6 +746,7 @@ export const runtimeHosts = table(
     ownerId: text(),
     createdAt: instant().notNull(),
     removedAt: instant(),
+    deleteRuntimesOnRemoval: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),

@@ -60,7 +60,7 @@ Members' API keys are stored in the gateway only; Spyria keeps a reference and t
 
 ## Tools (MCP servers) in development
 
-An admin adds tool servers to the workspace's catalogue in Workspace settings > Tools, and members connect those they sign in to in Profile > Connections (see [Admin](../features/admin.md#tools)). The agent of a runtime chat calls them through the runtime host's relay (`/mcp`, apart from Spyria's own tools on `/mcp/spyria`) and the gateway, as the member who prompted. A member's OAuth token stays in the gateway, against the member's virtual key in that workspace, which Spyria creates when the member first needs tools, with or without an LLM key; Spyria stores only which server they signed in to and a status, which it checks against the gateway when the member opens their profile. The dev data seeds no tool server, since none would have a gateway client behind it. To try one, add Notion (`https://mcp.notion.com/mcp`, each member signs in): the gateway registers itself with Notion's MCP server, and you sign in once with your own account so it can list the tools.
+An admin adds tool servers to the workspace's catalogue in Workspace settings > Tools, and members connect those they sign in to in Profile > Connections. The agent of a runtime chat calls them through the runtime host's relay (`/mcp`, apart from Spyria's own tools on `/mcp/spyria`) and the gateway, as the member who prompted. A member's OAuth token stays in the gateway, against the member's virtual key in that workspace, which Spyria creates when the member first needs tools, with or without an LLM key; Spyria stores only which server they signed in to and a status, which it checks against the gateway when the member opens their profile. The dev data seeds no tool server, since none would have a gateway client behind it. To try one, add Notion (`https://mcp.notion.com/mcp`, each member signs in): the gateway registers itself with Notion's MCP server, and you sign in once with your own account so it can list the tools.
 
 The OAuth redirect goes through Spyria's origin: the gateway's external client URL is `SPYRIA_GATEWAY_OAUTH_BASE` (default `http://localhost:5173/gateway-oauth`, which Vite proxies to the server). After changing it, recreate the gateway and add the servers members sign in to again:
 
@@ -150,17 +150,14 @@ To run the host as a process instead of a container, against the local Docker:
 SPYRIA_HOST_STATE_DIR=.spyria-host bun apps/host/src/main.ts http://localhost:5173/h/<code>
 ```
 
-When you are done, remove the host in Workspace settings, then remove what it leaves on Docker:
+When you are done, remove the host in Workspace settings with **Also delete its runtimes and the files in them** ticked, then remove the host itself:
 
 ```sh
 docker rm -f spyria-host
-docker rm -f $(docker ps -aq --filter label=spyria.managed=1 --filter name=^spyria-rt-)
-docker volume rm $(docker volume ls -q --filter name=^spyria-rt-)
-docker network rm $(docker network ls -q --filter label=spyria.managed=1 --filter name=^spyria-rt-)
 docker volume rm spyria-host
 ```
 
-A removed host stops for good: it turns off its container's restart policy on the refusal, so `--restart unless-stopped` does not restart it in a loop. See [Removing a host](../features/machines.md#removing-a-host).
+A removed host stops its runtimes, or deletes them when that box is ticked, then stops for good: it turns off its container's restart policy on the refusal, so `--restart unless-stopped` does not restart it in a loop. See [Removing a runtime host](./operations.md#removing-a-runtime-host).
 
 ### Deployment names
 

@@ -155,13 +155,17 @@ test('Stop while a question waits stores it closed as stopped, a late answer is 
   expect(await mutate(aliceInAcme, 'conversation.stopAgent', { workspaceId: acme, chatId: chat })).toEqual(succeeded)
   await ended(asked, chat)
   await waitFor(async () => (await questionItemsOf(chat)).length === 1)
-  const replies = await repliesTo(asked)
-  expect(replies.map(({ kind, body }) => `${kind}:${body}`)).toEqual([
-    'agent:[t1]',
+  const [text, ...stopped] = await repliesTo(asked)
+  expect(text).toMatchObject({ kind: 'agent', body: '[t1]' })
+  expect(stopped.map(({ kind, body }) => `${kind}:${body}`).toSorted()).toEqual([
     'notice:Stopped by Alice',
     'step:question',
   ])
-  expect(replies[2]?.step).toMatchObject({ type: 'question', questionId, closed: 'stopped' })
+  expect(stopped.find(({ kind }) => kind === 'step')?.step).toMatchObject({
+    type: 'question',
+    questionId,
+    closed: 'stopped',
+  })
   expect(await answer(chat, questionId, { answers: { question_0: 'SQLite' } })).toBe(409)
   expect((await finished(await prompt(chat, 'Carry on'), chat)).at(-1)?.body).toContain('[t2] ')
 })

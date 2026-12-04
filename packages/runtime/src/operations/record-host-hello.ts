@@ -1,7 +1,7 @@
 import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import { hashSecret } from '../domain/claim.ts'
-import { HostNotRegistered, HostOutOfDate, type HostRefused, HostRemoved } from '../domain/errors.ts'
+import { HostNotRegistered, HostOutOfDate, type HostRefused } from '../domain/errors.ts'
 import { isHostOutOfDate } from '../domain/host-version.ts'
 import { runtimeJobTypes } from '../domain/runtime.ts'
 import {
@@ -10,6 +10,7 @@ import {
   type HostDeclaration,
   type HostSystem,
   type RuntimeHost,
+  removalRefusalOf,
   signInsOf,
 } from '../domain/runtime-host.ts'
 
@@ -46,7 +47,7 @@ export const recordHostHello = async (
   return transactor.run(async ({ runtimeHosts, runtimes, jobs }): Promise<ConnectedHost | { refusal: HostRefused }> => {
     const host = (await runtimeHosts.findBySecretHash('token', tokenHash))?.host
     if (!host) throw new HostNotRegistered()
-    if (host.removedAt !== null) throw new HostRemoved()
+    if (host.removedAt !== null) throw removalRefusalOf(host)
     if (isHostOutOfDate(protocolVersion)) {
       await runtimeHosts.save({ ...host, hostVersion: hostVersion ?? null, protocolVersion })
       return { refusal: new HostOutOfDate(updateCommandOf(host)) }

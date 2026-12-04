@@ -1,4 +1,5 @@
-import { CodeAlreadyUsed, CodeExpired, HostRemoved } from './errors.ts'
+import { CodeAlreadyUsed, CodeExpired } from './errors.ts'
+import { type RuntimeHost, removalRefusalOf } from './runtime-host.ts'
 
 export const claimCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const claimLifetimeMilliseconds = 15 * 60_000
@@ -24,10 +25,10 @@ export const hashSecret = async (secret: string) =>
 export const isClaimExpired = (claimExpiresAt: number, now: number) => now >= claimExpiresAt
 
 export const claimRefusal = (
-  claim: { removedAt: number | null; claimed: boolean; claimExpiresAt: number | null },
+  claim: Pick<RuntimeHost, 'removedAt' | 'deleteRuntimesOnRemoval' | 'claimExpiresAt'> & { claimed: boolean },
   now: number,
 ) => {
-  if (claim.removedAt !== null) return new HostRemoved()
+  if (claim.removedAt !== null) return removalRefusalOf(claim)
   if (claim.claimed) return new CodeAlreadyUsed()
   if (claim.claimExpiresAt === null || isClaimExpired(claim.claimExpiresAt, now)) return new CodeExpired()
   return undefined

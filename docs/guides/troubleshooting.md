@@ -62,7 +62,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### "Your provider did not confirm this address"
 
 - Cause: the provider sent no `email_verified: true` for the address.
-- Fix: through a generic OIDC provider, add a claim mapping that sends it ([who can join](./who-can-join.md)). Through Google, the account is not a confirmed one.
+- Fix: through a generic OIDC provider, add a claim mapping that sends it ([decision 0028](../decisions/0028-generic-oidc-must-confirm-addresses.md)). Through Google, the account is not a confirmed one.
 
 ### Microsoft refuses personal accounts or accounts of other organizations
 

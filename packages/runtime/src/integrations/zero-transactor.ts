@@ -59,6 +59,7 @@ const hostOf = (row: RuntimeHostRow): RuntimeHost => ({
   protocolVersion: row.protocolVersion ?? 0,
   createdBy: memberId(row.createdBy),
   ownerId: row.ownerId ? memberId(row.ownerId) : null,
+  deleteRuntimesOnRemoval: row.deleteRuntimesOnRemoval ?? false,
 })
 
 const runtimeOf = (row: RuntimeRow): Runtime => ({

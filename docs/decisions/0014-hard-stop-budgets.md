@@ -17,4 +17,4 @@ Admins need to cap spend per member and per workspace. Alerts alone do not stop 
 - Because spend is synced after the fact, calls already in flight can overshoot a limit slightly.
 - Sessions on a member's own machine use their subscription and are not counted.
 
-See [admin](../features/admin.md#budgets).
+See [security](../architecture/security.md#budgets).

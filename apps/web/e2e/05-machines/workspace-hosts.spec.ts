@@ -142,6 +142,7 @@ test.describe('Workspace hosts', () => {
       await page.getByRole('menuitem', { name: 'Remove' }).click()
       const confirmation = page.getByRole('dialog', { name: 'Remove runtime host' })
       await expect(confirmation).toContainText('Home server')
+      await expect(confirmation.getByRole('checkbox', { name: /Also delete its runtimes/ })).not.toBeChecked()
       await confirmation.getByRole('button', { name: 'Remove' }).click()
       await expect(hostRowOf(page, 'Home server')).toHaveCount(0)
       await expect(hostsSectionOf(page).getByText('No runtime host yet')).toBeVisible()

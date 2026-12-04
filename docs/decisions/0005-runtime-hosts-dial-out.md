@@ -9,6 +9,7 @@ Agents need a sandbox with a shell, files and command-line tools, one per chat. 
 - A runtime host is any machine with Docker running `spyria-host`. An admin pairs it from the browser with one copied command.
 - The host dials out to the server over a WebSocket. It never opens an inbound port.
 - The server can ask for a fixed set of commands only (create, prepare, start, stop, remove, status, check and install a harness), each validated field by field. It never gets the Docker API.
+- A removed host is refused at its next hello. It then stops its runtimes, or deletes them with their files when whoever removed it asked for that, and exits for good.
 - Each runtime is a hardened container from Spyria's runtime image, identified by its local content ID (hosts never pull), with its own Docker network.
 - The host also relays the runtimes' model and tool calls to the server, so runtimes need no route to the gateway.
 

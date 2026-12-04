@@ -18,7 +18,7 @@ const hostArguments = z.extend(workspaceArguments, {
 
 export const runtimeMutators = defineMutators({
   runtime: {
-    removeHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
+    removeHost: defineMutator(z.extend(hostArguments, { deleteRuntimes: z.boolean() }), async ({ tx, ctx, args }) => {
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await removeRuntimeHost(
         { transactor: createZeroTransactor(tx) },
@@ -27,6 +27,7 @@ export const runtimeMutators = defineMutators({
           memberId: ctx.userId,
           permissions: await contextPermissionsOf(tx, ctx),
           hostId: args.hostId,
+          deleteRuntimes: args.deleteRuntimes,
           now: Date.now(),
         },
       )

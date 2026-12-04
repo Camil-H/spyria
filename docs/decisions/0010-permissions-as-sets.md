@@ -16,4 +16,4 @@ Organizations want different shapes of access: a reader who can follow a chat, a
 - A refusal names the missing permission, which makes it clear to the member and testable.
 - Public channels grant read and post to every member without a role row.
 
-See [security](../architecture/security.md#permissions-and-roles) and [admin](../features/admin.md).
+See [security](../architecture/security.md#permissions-and-roles).
