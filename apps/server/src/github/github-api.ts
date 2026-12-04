@@ -136,7 +136,7 @@ export const createGitHubApi = ({ apiUrl, webUrl }: GitHubUrls) => {
   }
   const read = (path: string, requested: Requested) => {
     const url = `${requested.baseUrl ?? apiUrl}${path}`
-    const tokenDigest = createHash('sha256')
+    const tokenDigest = createHash('sha512')
       .update(requested.token ?? '')
       .digest('base64url')
     return readsInFlight(`${tokenDigest} ${url}`, async () => {

@@ -80,7 +80,7 @@ test('a prompt starts the runtime, creates one Pi conversation with the runtime 
   const llmToken = String(launch?.secrets.SPYRIA_LLM_TOKEN?.value)
   expect(llmToken.length).toBeGreaterThanOrEqual(16)
   expect(llmToken).not.toBe(runtimeHosts.sandboxProvider.apiKeyOf({ workspaceId: acme, runtimeId: runtime.id }))
-  expect(runtime.llm_token_hash).toBe(createHash('sha256').update(llmToken).digest('hex'))
+  expect(runtime.llm_token_hash).toBe(createHash('sha512').update(llmToken).digest('hex'))
   expect(launch?.agent.acp_model).toBe('spyria/mistral/codestral-latest')
   expect(launch?.agent.acp_command.at(-1)).toEndWith('exec pi --mode rpc --no-themes')
   expect(relay.socketPaths).toEqual([`/sockets/events/${runtime.agent_conversation_id}?after=0`])

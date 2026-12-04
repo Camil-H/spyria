@@ -583,7 +583,7 @@ export const rootIn = async (chatId: string) => {
 
 export const delegationTokenOn = async (chatId: string) => {
   const subToken = `dl_${crypto.randomUUID().replaceAll('-', '')}`
-  const tokenHash = createHash('sha256').update(JSON.stringify(subToken)).digest('hex')
+  const tokenHash = createHash('sha512').update(JSON.stringify(subToken)).digest('hex')
   await (await openedTestApp()).database.$client`
     insert into delegations (workspace_id, chat_id, id, prompt_id, task, effort_hint, policy, model, reason, status, token_hash, created_at)
     select workspace_id, id, ${crypto.randomUUID()}, agent_turn_message_id, 'Look up', 'small', 'auto', 'mistral/mistral-small-latest', 'asked', 'running', ${tokenHash}, now()
@@ -610,7 +610,7 @@ export const runtimeTurn = async (host: { id: string }, prompterId: string | nul
       values (${acme}, ${turnChatId}, ${promptId}, 1, 'message.posted', ${prompterId ?? ownerId}, '{}', now())`
     await sql`
       insert into runtimes (workspace_id, id, chat_id, host_id, state, host_online, image, llm_token_hash, last_active_at, created_at, state_changed_at)
-      values (${acme}, ${crypto.randomUUID()}, ${turnChatId}, ${host.id}, 'running', true, ${testSpyriaAgentImage}, ${sha256(token)}, now(), now(), now())`
+      values (${acme}, ${crypto.randomUUID()}, ${turnChatId}, ${host.id}, 'running', true, ${testSpyriaAgentImage}, ${sha512(token)}, now(), now(), now())`
     if (prompterId)
       await sql`
         update chats set agent_turn_message_id = ${promptId}, agent_turn_prompter_id = ${prompterId} where id = ${turnChatId}`
@@ -974,7 +974,7 @@ export const textOf = (result: { content?: { text: string }[] }) =>
 export const promptedBy = async (chatId: string, prompterId: string) =>
   (await openedTestApp()).database.$client`update chats set agent_turn_prompter_id = ${prompterId} where id = ${chatId}`
 const gibibyte = 1024 ** 3
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+const sha512 = (value: string) => createHash('sha512').update(value).digest('hex')
 
 export const fakeHostVersion = 'test'
 export const fakeHostProtocolVersion = 5
@@ -1069,12 +1069,12 @@ export const createFakeHosts = ({ port, database }: { port: number; database: Da
     } = {},
   ) => {
     const id = crypto.randomUUID()
-    const token = sha256(id)
+    const token = sha512(id)
     let currentSignIns = signedIn
     const credentialsChangedAt = Object.fromEntries(signedIn.map((tool) => [tool, 1]))
     await database.$client`
       insert into runtime_hosts (workspace_id, id, name, token_hash, status, running_runtimes, created_by, owner_id, created_at)
-      values (${acme}, ${id}, ${name}, ${sha256(token)}, 'offline', 0, ${ownerId ?? alice}, ${ownerId ?? null}, now())`
+      values (${acme}, ${id}, ${name}, ${sha512(token)}, 'offline', 0, ${ownerId ?? alice}, ${ownerId ?? null}, now())`
     const containers = new Map<string, FakeContainer>()
     const commands: HostCommand[] = []
     const heldReplies = new Map<string, Promise<void>>()

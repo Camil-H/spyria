@@ -20,7 +20,7 @@ export const newSecretToken = () =>
   crypto.getRandomValues(new Uint8Array(32)).toBase64({ alphabet: 'base64url', omitPadding: true })
 
 export const hashSecret = async (secret: string) =>
-  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))).toHex()
+  new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode(secret))).toHex()
 
 export const isClaimExpired = (claimExpiresAt: number, now: number) => now >= claimExpiresAt
 
