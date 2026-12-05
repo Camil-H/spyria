@@ -1320,7 +1320,7 @@ test('the SSO settings suggest Microsoft Entra with the tenant of an Admin signe
   expect(await read.json()).toEqual({ settings: null })
 })
 
-test('before enforcing, an Admin reads the members and pending invites of the workspace at another domain than theirs, the first 20 with the count; a member who may not set up SSO and other workspaces see none of them', async () => {
+test('before enforcing, an Admin reads the members and pending invites of the workspace, all of them and those at another domain than theirs, the first 20 of each with the count; a member who may not set up SSO and other workspaces see none of them', async () => {
   await database.$client`insert into users (id, email) values ('member-pat', 'pat@globex.test'), ('member-quinn', 'quinn@wayne.test')`
   await addMember('stark', 'member-pat')
   await invite('stark', 'kim@initech.test')
@@ -1330,21 +1330,29 @@ test('before enforcing, an Admin reads the members and pending invites of the wo
   await addMember('wayne', 'member-quinn')
   await invite('wayne', 'robin@wayne.test')
   const readAs = async (workspaceId: string, userId: string) => {
-    const response = await app.request('/api/sso-settings/other-domains', {
+    const response = await app.request('/api/sso-settings/addresses', {
       headers: { authorization: await bearerOf(workspaceId, userId) },
     })
     return { status: response.status, body: await response.json() }
   }
   expect(await readAs('stark', alice)).toEqual({
     status: 200,
-    body: { addresses: ['kim@initech.test', 'pat@globex.test'], count: 2 },
+    body: {
+      atOtherDomains: { addresses: ['kim@initech.test', 'pat@globex.test'], count: 2 },
+      everyone: {
+        addresses: ['alice@example.com', 'bob@example.com', 'kim@initech.test', 'nina@example.com', 'pat@globex.test'],
+        count: 5,
+      },
+    },
   })
   expect((await readAs('stark', bob)).status).toBe(403)
 
   for (let index = 10; index < 32; index++) await invite('stark', `guest-${index}@umbrella.test`)
   const { body } = await readAs('stark', alice)
-  expect(body.count).toBe(24)
-  expect(body.addresses).toHaveLength(20)
-  expect(body.addresses.slice(0, 2)).toEqual(['guest-10@umbrella.test', 'guest-11@umbrella.test'])
-  expect(body.addresses.join(' ')).not.toContain('wayne.test')
+  expect(body.atOtherDomains.count).toBe(24)
+  expect(body.atOtherDomains.addresses).toHaveLength(20)
+  expect(body.atOtherDomains.addresses.slice(0, 2)).toEqual(['guest-10@umbrella.test', 'guest-11@umbrella.test'])
+  expect(body.everyone.count).toBe(27)
+  expect(body.everyone.addresses).toHaveLength(20)
+  expect(`${body.atOtherDomains.addresses} ${body.everyone.addresses}`).not.toContain('wayne.test')
 })

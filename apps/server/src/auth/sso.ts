@@ -253,21 +253,28 @@ export const readSsoSettings = (
 
 const shownAddressesAtRisk = 20
 
-export const addressesAtOtherDomains = (database: Database, member: Member) =>
+const workspaceAddressesOf = async (sql: Sql, workspaceId: string, exceptDomain: string | null) => {
+  const rows = await sql<{ email: string; count: number }[]>`
+    select email, (count(*) over ())::int as count from (
+      select users.email from memberships join users on users.id = memberships.user_id
+      where memberships.workspace_id = ${workspaceId} and memberships.removed_at is null
+      union
+      select email from invitations
+      where workspace_id = ${workspaceId} and revoked_at is null and accepted_at is null and expires_at > now()
+    ) addresses
+    where ${exceptDomain}::text is null or lower(split_part(email, '@', 2)) <> ${exceptDomain}::text
+    order by email limit ${shownAddressesAtRisk}`
+  return { addresses: rows.map(({ email }) => email), count: rows[0]?.count ?? 0 }
+}
+
+export const addressesToCheck = (database: Database, member: Member) =>
   database.$client.begin(async (sql) => {
     await requireMemberPermission(sql, member, 'sso.manage')
     const [user] = await sql<{ email: string }[]>`select email from users where id = ${member.userId}`
-    const rows = await sql<{ email: string; count: number }[]>`
-      select email, (count(*) over ())::int as count from (
-        select users.email from memberships join users on users.id = memberships.user_id
-        where memberships.workspace_id = ${member.workspaceId} and memberships.removed_at is null
-        union
-        select email from invitations
-        where workspace_id = ${member.workspaceId} and revoked_at is null and accepted_at is null and expires_at > now()
-      ) addresses
-      where lower(split_part(email, '@', 2)) <> ${domainOfEmail(user?.email ?? '')}
-      order by email limit ${shownAddressesAtRisk}`
-    return { addresses: rows.map(({ email }) => email), count: rows[0]?.count ?? 0 }
+    return {
+      atOtherDomains: await workspaceAddressesOf(sql, member.workspaceId, domainOfEmail(user?.email ?? '')),
+      everyone: await workspaceAddressesOf(sql, member.workspaceId, null),
+    }
   })
 
 export type PendingSso = { workspaceId: string; userId: string; email: string; provider: OwnProvider }

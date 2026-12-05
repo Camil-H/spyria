@@ -16,7 +16,7 @@ import type { DomainClaimView } from '../domain/domain-claim.ts'
 import type { GitHubRepository, GitHubSettingsInput, GitHubSettingsView } from '../domain/github.ts'
 import type { Name } from '../domain/name.ts'
 import type { ChatsPolicy } from '../domain/project.ts'
-import type { SsoSettingsView, SsoSuggestion } from '../domain/sso.ts'
+import type { SsoSettingsView, SsoSuggestion, WorkspaceAddresses } from '../domain/sso.ts'
 
 type Command<Input> = (input: Input & { workspaceId: WorkspaceId }) => Promise<string>
 
@@ -53,7 +53,9 @@ export type WorkspaceCommands = {
   readSsoSettings: (input: {
     workspaceId: WorkspaceId
   }) => Promise<{ settings: SsoSettingsView | null; suggestion?: SsoSuggestion }>
-  readAddressesAtOtherDomains: (input: { workspaceId: WorkspaceId }) => Promise<{ addresses: string[]; count: number }>
+  readAddressesToCheck: (input: {
+    workspaceId: WorkspaceId
+  }) => Promise<{ atOtherDomains: WorkspaceAddresses; everyone: WorkspaceAddresses }>
   confirmSsoSettings: (input: {
     workspaceId: WorkspaceId
     form: HTMLFormElement

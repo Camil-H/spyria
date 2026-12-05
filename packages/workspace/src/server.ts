@@ -98,7 +98,7 @@ export {
 } from './integrations/http-github.ts'
 export {
   createHttpSsoSettingsCommands,
-  ssoOtherDomainsPath,
+  ssoAddressesPath,
   ssoSettingsPath,
   ssoStopPath,
 } from './integrations/http-sso-settings.ts'

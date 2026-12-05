@@ -13,6 +13,7 @@ export type SsoSettingsInput = {
   usesInstanceApp?: boolean
 }
 export type SsoSettings = { preset: SsoPreset; issuer: string; clientId: string }
+export type WorkspaceAddresses = { addresses: string[]; count: number }
 export type SsoSettingsView = SsoSettings & { tenantId: string; hasSecret: boolean; usesInstanceApp: boolean }
 export type SsoEmail =
   | { email: string; refusal?: undefined }

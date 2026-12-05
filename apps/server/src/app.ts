@@ -107,7 +107,7 @@ import {
   githubSettingsPath,
   githubWebhooksPath,
   type InstanceApps,
-  ssoOtherDomainsPath,
+  ssoAddressesPath,
   ssoSettingsPath,
   ssoStopPath,
   workspaceCreationPath,
@@ -133,7 +133,7 @@ import { createSecretBox, type SecretsKeyring, secretsKeyringOf } from './auth/s
 import { sessionEndingsOf } from './auth/session-endings.ts'
 import { createSessionAuthenticator, errorByStatus } from './auth/session-tokens.ts'
 import { findMemberIn } from './auth/sessions.ts'
-import { addressesAtOtherDomains, hasNoWorkspace, readSsoSettings, stopWorkspaceSso } from './auth/sso.ts'
+import { addressesToCheck, hasNoWorkspace, readSsoSettings, stopWorkspaceSso } from './auth/sso.ts'
 import {
   disconnectGitHub,
   finishGitHubAppCreation,
@@ -798,9 +798,9 @@ export const createApp = ({
         readSsoSettings(context.get('database'), context.get('zeroContext'), sso),
       ),
     )
-    .get(ssoOtherDomainsPath, (context) =>
-      endpointResponse('Reading the addresses at other domains', 200, () =>
-        addressesAtOtherDomains(context.get('database'), context.get('zeroContext')),
+    .get(ssoAddressesPath, (context) =>
+      endpointResponse('Reading the addresses to check before enforcing SSO', 200, () =>
+        addressesToCheck(context.get('database'), context.get('zeroContext')),
       ),
     )
     .post(ssoStopPath, (context) =>
