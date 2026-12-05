@@ -1356,3 +1356,16 @@ test('before enforcing, an Admin reads the members and pending invites of the wo
   expect(body.everyone.addresses).toHaveLength(20)
   expect(`${body.atOtherDomains.addresses} ${body.everyone.addresses}`).not.toContain('wayne.test')
 })
+
+test('a member who may invite reads which provider their workspace signs in through, only that of their workspace; a member who may not invite reads nothing', async () => {
+  const readAs = async (workspaceId: string, userId: string) => {
+    const response = await app.request('/api/sso-settings/preset', {
+      headers: { authorization: await bearerOf(workspaceId, userId) },
+    })
+    return { status: response.status, body: await response.json() }
+  }
+  expect(await readAs('stark', alice)).toEqual({ status: 200, body: { preset: null } })
+  expect(await readAs('initech', alice)).toEqual({ status: 200, body: { preset: 'microsoft' } })
+  expect((await readAs('stark', bob)).status).toBe(403)
+  expect((await app.request('/api/sso-settings/preset')).status).toBe(401)
+})

@@ -277,6 +277,14 @@ export const addressesToCheck = (database: Database, member: Member) =>
     }
   })
 
+export const signInPresetOf = (database: Database, member: Member) =>
+  database.$client.begin(async (sql) => {
+    await requireMemberPermission(sql, member, 'members.invite')
+    const [stored] = await sql<{ preset: SsoPreset }[]>`
+      select preset from workspace_sso where workspace_id = ${member.workspaceId}`
+    return { preset: stored?.preset ?? null }
+  })
+
 export type PendingSso = { workspaceId: string; userId: string; email: string; provider: OwnProvider }
 
 export const prepareSsoSettings = async (
