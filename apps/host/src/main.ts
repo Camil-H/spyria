@@ -19,6 +19,7 @@ import { hostVersion, hostProtocolVersion as protocolVersion } from './protocol.
 import { proxyOf, takeProxySettings, webSocketThrough } from './proxy.ts'
 import { createRelay, type Frame, failureOf, frameTextOf, messageOf } from './relay.ts'
 import { readSecretFiles } from './secret-files.ts'
+import { canReplaceItself, type HostContainer, replaceArgument, replaceHost } from './self-update.ts'
 import { freeMemoryBytes, systemOf } from './system.ts'
 import { contextOf, log, startTelemetry, withSpan } from './telemetry.ts'
 
@@ -48,6 +49,25 @@ if (claimUrlArgument === 'health') {
   const relayUrl = `http://127.0.0.1:${process.env.SPYRIA_HOST_GATEWAY_PORT ?? 4000}/`
   const isRelayUp = await fetch(relayUrl).then(Boolean, () => false)
   process.exit(isRelayUp ? 0 : 1)
+}
+if (claimUrlArgument === replaceArgument) {
+  const [, containerId = '', image = ''] = givenArguments
+  const attributes = { 'container.image.name': image }
+  await replaceHost({
+    docker,
+    containerId,
+    image,
+    images: publishedImages,
+    hostContainer: `${prefix}host`,
+    updaterContainerId: hostname(),
+  }).then(
+    () => log.info({ event: 'host.updated', body: 'The host was replaced with its new image', attributes }),
+    (error) => {
+      log.error({ event: 'host.update_failed', body: 'Updating the host failed, the old one runs again', error })
+      process.exit(1)
+    },
+  )
+  process.exit(0)
 }
 if (claimUrlArgument === 'login' || claimUrlArgument === 'logout') {
   const action: CredentialsAction = claimUrlArgument
@@ -88,6 +108,7 @@ const runner = createCommandRunner({
   docker,
   prefix,
   selfContainerId: isInContainer ? hostname() : undefined,
+  dockerSocket,
   personal: isPersonal,
   freeMemoryBytes: () => freeMemoryBytes(memorySource),
 })
@@ -106,6 +127,11 @@ const credentialsRead = async () => {
   return lastReadCredentials
 }
 const secrets = () => lastReadCredentials?.secrets ?? []
+const updatesItself = async () => {
+  if (!isInContainer || !publishedImages) return false
+  const self = await docker<HostContainer>('GET', `/containers/${hostname()}/json`).catch(() => undefined)
+  return self !== undefined && canReplaceItself(self, dockerSocket)
+}
 const declaration = async () => {
   if (!isPersonal) return { personal: false }
   const credentials = await credentialsRead()
@@ -264,6 +290,7 @@ const connect = () => {
   const hello = async (token: string) => {
     const system = await systemOf(memorySource)
     const declared = await declaration()
+    const isSelfUpdating = await updatesItself()
     if (socket.readyState !== WebSocket.OPEN) return
     send({
       type: 'hello',
@@ -273,6 +300,7 @@ const connect = () => {
       hostVersion,
       protocolVersion,
       heartbeatMilliseconds,
+      updatesItself: isSelfUpdating,
       ...declared,
     })
     sendToSpyria = (frame) => socket.readyState === WebSocket.OPEN && send(frame)

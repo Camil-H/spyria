@@ -21,6 +21,7 @@ import {
   isHarnessInstalled,
 } from './harnesses.ts'
 import { credentialsMountsOf, ensureCredentialsReaders } from './personal.ts'
+import { hostImageRefusalOf, isAcceptedHostImage, startHostUpdate } from './self-update.ts'
 
 export class Refused extends Error {
   constructor(reason: string) {
@@ -74,6 +75,7 @@ const operations = [
   'prune_snapshots',
   'browser_start',
   'browser_stop',
+  'update_host',
 ] as const
 
 type Operation = (typeof operations)[number]
@@ -82,7 +84,14 @@ type CreateOperation = 'create' | 'recreate'
 type BrowserOperation = 'browser_start' | 'browser_stop'
 type RuntimeOperation = Exclude<
   Operation,
-  CreateOperation | 'prepare' | 'list' | HarnessOperation | 'snapshot' | 'prune_snapshots' | BrowserOperation
+  | CreateOperation
+  | 'prepare'
+  | 'list'
+  | HarnessOperation
+  | 'snapshot'
+  | 'prune_snapshots'
+  | BrowserOperation
+  | 'update_host'
 >
 type ContainerInfo = {
   Id?: string
@@ -108,6 +117,7 @@ export type Command =
   | { op: 'prune_snapshots'; keep: string[] }
   | { op: 'browser_start'; runtimeId: string; browserKey: string; signInHours?: number }
   | { op: 'browser_stop'; runtimeId: string; browserKey: string }
+  | { op: 'update_host'; image: string }
 
 const fieldOf = (fields: Record<string, unknown>, name: string, pattern: RegExp, reason: string) => {
   const value = fields[name]
@@ -129,6 +139,7 @@ export const parseCommand = (op: unknown, args: unknown, images?: string): Comma
     install: ['runtimeId', 'harness'],
     browser_start: ['runtimeId', 'browserKey', 'signInHours'],
     browser_stop: ['runtimeId', 'browserKey'],
+    update_host: ['image'],
   }[op as string] ?? ['runtimeId']
   const extraFields = Object.keys(fields).filter((field) => !allowedFields.includes(field))
   if (extraFields.length > 0) throw new Refused(`unexpected fields ${extraFields.join(', ')}`)
@@ -138,6 +149,11 @@ export const parseCommand = (op: unknown, args: unknown, images?: string): Comma
     return image
   }
   if (op === 'prepare') return { op, image: imageOf() }
+  if (op === 'update_host') {
+    const { image } = fields
+    if (typeof image !== 'string' || !isAcceptedHostImage(image, images)) throw new Refused(hostImageRefusalOf(images))
+    return { op, image }
+  }
   if (op === 'list') return { op }
   if (op === 'prune_snapshots') {
     const { keep } = fields
@@ -305,6 +321,7 @@ export const createCommandRunner = ({
   docker,
   prefix,
   selfContainerId,
+  dockerSocket = '/var/run/docker.sock',
   personal = false,
   freeMemoryBytes = async () => Number.POSITIVE_INFINITY,
   now = Date.now,
@@ -312,6 +329,7 @@ export const createCommandRunner = ({
   docker: Docker
   prefix: string
   selfContainerId?: string
+  dockerSocket?: string
   personal?: boolean
   freeMemoryBytes?: () => Promise<number>
   now?: () => number
@@ -375,7 +393,7 @@ export const createCommandRunner = ({
         }
       })
       .find((event) => event.error)
-    if (failure) throw new Error(`Pulling Spyria's runtime image failed: ${failure.error}`)
+    if (failure) throw new Error(`Pulling ${name} failed: ${failure.error}`)
   }
   const prepare = async (image: string) => {
     const isPresent = await docker('GET', `/images/${image}/json`).then(
@@ -622,6 +640,8 @@ export const createCommandRunner = ({
   }
   const run = async (command: Command) => {
     if (command.op === 'prepare') return void (await prepare(command.image))
+    if (command.op === 'update_host')
+      return startHostUpdate({ docker, selfContainerId, image: command.image, dockerSocket, pull })
     if (command.op === 'list') return runtimeIdsOf(true)
     if (command.op === 'prune_snapshots') {
       if (personal) throw new Refused('snapshots are taken only on a workspace host')

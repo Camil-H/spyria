@@ -1080,3 +1080,16 @@ test('a runtime the host fails to delete leaves the others, the snapshots and th
     ]),
   )
 })
+
+test('update_host takes only the published host image by digest, and nothing on a host without published images', () => {
+  const images = 'ghcr.io/camil-h'
+  const hostImage = `${images}/spyria-host@sha256:${'c'.repeat(64)}`
+  expect(parseCommand('update_host', { image: hostImage }, images)).toEqual({ op: 'update_host', image: hostImage })
+  expect(() => parseCommand('update_host', { image: hostImage })).toThrow('without published images')
+  expect(() => parseCommand('update_host', { image: `${images}/spyria-host:1.4.0` }, images)).toThrow(
+    `${images}/spyria-host@sha256`,
+  )
+  expect(() => parseCommand('update_host', { image: hostImage, runtimeId: 'runtime-1' }, images)).toThrow(
+    'unexpected fields runtimeId',
+  )
+})
