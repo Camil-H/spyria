@@ -30,5 +30,5 @@ The install guides (install, one page per cloud, manual install, operations, sec
 
 - [Chats and sharing](features/chats-and-sharing.md): prompts from someone other than the owner, runtimes from a channel thread.
 - [Agents](features/agents.md): harnesses, models and routing, tool management, budgets and keys.
-- [Machines](features/machines.md): runtime hosts and runtimes, updates, isolation, host limits, a member's own machine.
+- [Machines](features/machines.md): runtime hosts and runtimes, updates, isolation, a member's own machine.
 - [Dev mode](features/dev-mode.md): how the pieces fit, repositories, clone and setup script, quality gates.
