@@ -705,6 +705,42 @@ test("confirming Setup SSO needs the admin's own address at the new provider: an
   expect(await renewStatus('stark', aliceCookie)).toBe(200)
 })
 
+test('confirming Microsoft with a sign-in name other than the admin address names both and changes nothing', async () => {
+  const aliceCookie = await sessionCookieOf('stark', alice)
+  const microsoftForm = { preset: 'microsoft', tenantId: 'tenant-1', usesInstanceApp: 'true' }
+  const mismatch = await callbackAfter(microsoftIdp, await startSsoChange('stark', aliceCookie, microsoftForm), {
+    sub: 'alice-per-app',
+    oid: '00000000-0000-4000-8000-0000000000dd',
+    preferred_username: 'asmith@example.com',
+  })
+  expect(mismatch.status).toBe(403)
+  expect(mismatch.page).toContain(
+    'Microsoft signed you in as asmith@example.com, but your address here is alice@example.com: nothing was changed. An Admin whose address here is their Microsoft sign-in name can set up the provider.',
+  )
+  expect(mismatch.sessions).toEqual([])
+  expect(await database.$client`select 1 from workspace_sso where workspace_id = 'stark'`).toHaveLength(0)
+  expect(await identitiesOf('00000000-0000-4000-8000-0000000000dd')).toEqual([])
+  expect(await ssoEventsOf('stark')).toEqual([])
+})
+
+test('confirming Setup SSO with the provider account of another member is refused as such and changes nothing', async () => {
+  await database.$client`
+    insert into identities (workspace_id, issuer, subject, user_id) values ('stark', ${starkIdp.issuer}, 'bob-stark', ${bob})`
+  const aliceCookie = await sessionCookieOf('stark', alice)
+  const refused = await callbackAfter(starkIdp, await startSsoChange('stark', aliceCookie, starkForm), {
+    sub: 'bob-stark',
+    email: 'alice@example.com',
+  })
+  expect(refused.status).toBe(403)
+  expect(refused.page).toContain(
+    'This account at the provider already signs in as another member of this workspace. Sign in with your own to confirm the provider: nothing was changed',
+  )
+  expect(refused.sessions).toEqual([])
+  expect(await database.$client`select 1 from workspace_sso where workspace_id = 'stark'`).toHaveLength(0)
+  expect(await identitiesOf('bob-stark')).toEqual([{ workspace_id: 'stark', issuer: starkIdp.issuer, user_id: bob }])
+  expect(await ssoEventsOf('stark')).toEqual([])
+})
+
 test('once its admin confirms Setup SSO, the workspace signs in only through its provider: its account sessions stop and the admin has a session through it', async () => {
   const aliceCookie = await sessionCookieOf('stark', alice)
   const bobToken = await sessionTokenOf(database, 'stark', bob)
@@ -1284,7 +1320,7 @@ test('the SSO settings suggest Microsoft Entra with the tenant of an Admin signe
   expect(await read.json()).toEqual({ settings: null })
 })
 
-test('before enforcing, an Admin reads the members and pending invites of the workspace at another domain than theirs, the first 20 with the count; a member who may not set up SSO and other workspaces see none of them', async () => {
+test('before enforcing, an Admin reads the members and pending invites of the workspace, all of them and those at another domain than theirs, the first 20 of each with the count; a member who may not set up SSO and other workspaces see none of them', async () => {
   await database.$client`insert into users (id, email) values ('member-pat', 'pat@globex.test'), ('member-quinn', 'quinn@wayne.test')`
   await addMember('stark', 'member-pat')
   await invite('stark', 'kim@initech.test')
@@ -1294,21 +1330,42 @@ test('before enforcing, an Admin reads the members and pending invites of the wo
   await addMember('wayne', 'member-quinn')
   await invite('wayne', 'robin@wayne.test')
   const readAs = async (workspaceId: string, userId: string) => {
-    const response = await app.request('/api/sso-settings/other-domains', {
+    const response = await app.request('/api/sso-settings/addresses', {
       headers: { authorization: await bearerOf(workspaceId, userId) },
     })
     return { status: response.status, body: await response.json() }
   }
   expect(await readAs('stark', alice)).toEqual({
     status: 200,
-    body: { addresses: ['kim@initech.test', 'pat@globex.test'], count: 2 },
+    body: {
+      atOtherDomains: { addresses: ['kim@initech.test', 'pat@globex.test'], count: 2 },
+      everyone: {
+        addresses: ['alice@example.com', 'bob@example.com', 'kim@initech.test', 'nina@example.com', 'pat@globex.test'],
+        count: 5,
+      },
+    },
   })
   expect((await readAs('stark', bob)).status).toBe(403)
 
   for (let index = 10; index < 32; index++) await invite('stark', `guest-${index}@umbrella.test`)
   const { body } = await readAs('stark', alice)
-  expect(body.count).toBe(24)
-  expect(body.addresses).toHaveLength(20)
-  expect(body.addresses.slice(0, 2)).toEqual(['guest-10@umbrella.test', 'guest-11@umbrella.test'])
-  expect(body.addresses.join(' ')).not.toContain('wayne.test')
+  expect(body.atOtherDomains.count).toBe(24)
+  expect(body.atOtherDomains.addresses).toHaveLength(20)
+  expect(body.atOtherDomains.addresses.slice(0, 2)).toEqual(['guest-10@umbrella.test', 'guest-11@umbrella.test'])
+  expect(body.everyone.count).toBe(27)
+  expect(body.everyone.addresses).toHaveLength(20)
+  expect(`${body.atOtherDomains.addresses} ${body.everyone.addresses}`).not.toContain('wayne.test')
+})
+
+test('a member who may invite reads which provider their workspace signs in through, only that of their workspace; a member who may not invite reads nothing', async () => {
+  const readAs = async (workspaceId: string, userId: string) => {
+    const response = await app.request('/api/sso-settings/preset', {
+      headers: { authorization: await bearerOf(workspaceId, userId) },
+    })
+    return { status: response.status, body: await response.json() }
+  }
+  expect(await readAs('stark', alice)).toEqual({ status: 200, body: { preset: null } })
+  expect(await readAs('initech', alice)).toEqual({ status: 200, body: { preset: 'microsoft' } })
+  expect((await readAs('stark', bob)).status).toBe(403)
+  expect((await app.request('/api/sso-settings/preset')).status).toBe(401)
 })

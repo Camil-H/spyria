@@ -25,10 +25,12 @@ import {
   InstanceBeingSetUp,
   InvalidSsoSettings,
   instanceAppFor,
+  MicrosoftSignInNameMismatch,
   Name,
   NoAccountSignIn,
   normalizedEmail,
   normalizedIssuerOf,
+  SsoAccountOfAnotherMember,
   SsoAddressMismatch,
   SsoDiscoveryFailed,
   type SsoPreset,
@@ -251,21 +253,36 @@ export const readSsoSettings = (
 
 const shownAddressesAtRisk = 20
 
-export const addressesAtOtherDomains = (database: Database, member: Member) =>
+const workspaceAddressesOf = async (sql: Sql, workspaceId: string, exceptDomain: string | null) => {
+  const rows = await sql<{ email: string; count: number }[]>`
+    select email, (count(*) over ())::int as count from (
+      select users.email from memberships join users on users.id = memberships.user_id
+      where memberships.workspace_id = ${workspaceId} and memberships.removed_at is null
+      union
+      select email from invitations
+      where workspace_id = ${workspaceId} and revoked_at is null and accepted_at is null and expires_at > now()
+    ) addresses
+    where ${exceptDomain}::text is null or lower(split_part(email, '@', 2)) <> ${exceptDomain}::text
+    order by email limit ${shownAddressesAtRisk}`
+  return { addresses: rows.map(({ email }) => email), count: rows[0]?.count ?? 0 }
+}
+
+export const addressesToCheck = (database: Database, member: Member) =>
   database.$client.begin(async (sql) => {
     await requireMemberPermission(sql, member, 'sso.manage')
     const [user] = await sql<{ email: string }[]>`select email from users where id = ${member.userId}`
-    const rows = await sql<{ email: string; count: number }[]>`
-      select email, (count(*) over ())::int as count from (
-        select users.email from memberships join users on users.id = memberships.user_id
-        where memberships.workspace_id = ${member.workspaceId} and memberships.removed_at is null
-        union
-        select email from invitations
-        where workspace_id = ${member.workspaceId} and revoked_at is null and accepted_at is null and expires_at > now()
-      ) addresses
-      where lower(split_part(email, '@', 2)) <> ${domainOfEmail(user?.email ?? '')}
-      order by email limit ${shownAddressesAtRisk}`
-    return { addresses: rows.map(({ email }) => email), count: rows[0]?.count ?? 0 }
+    return {
+      atOtherDomains: await workspaceAddressesOf(sql, member.workspaceId, domainOfEmail(user?.email ?? '')),
+      everyone: await workspaceAddressesOf(sql, member.workspaceId, null),
+    }
+  })
+
+export const signInPresetOf = (database: Database, member: Member) =>
+  database.$client.begin(async (sql) => {
+    await requireMemberPermission(sql, member, 'members.invite')
+    const [stored] = await sql<{ preset: SsoPreset }[]>`
+      select preset from workspace_sso where workspace_id = ${member.workspaceId}`
+    return { preset: stored?.preset ?? null }
   })
 
 export type PendingSso = { workspaceId: string; userId: string; email: string; provider: OwnProvider }
@@ -288,12 +305,15 @@ export const confirmSsoSettings = (database: Database, pending: PendingSso, iden
   database.$client.begin(async (sql) => {
     const { workspaceId, userId, provider } = pending
     await requireMemberPermission(sql, pending, 'sso.manage')
-    if (confirmedEmailOf(identity) !== pending.email) throw new SsoAddressMismatch(pending.email)
+    const signedInAs = confirmedEmailOf(identity)
+    if (signedInAs !== pending.email && provider.preset === 'microsoft')
+      throw new MicrosoftSignInNameMismatch(pending.email, signedInAs)
+    if (signedInAs !== pending.email) throw new SsoAddressMismatch(pending.email)
     const [boundToSomeoneElse] = await sql`
       select 1 from identities
       where workspace_id = ${workspaceId} and issuer = ${provider.issuer} and subject = ${identity.subject}
         and user_id <> ${userId}`
-    if (boundToSomeoneElse) throw new SsoAddressMismatch(pending.email)
+    if (boundToSomeoneElse) throw new SsoAccountOfAnotherMember()
     await storeSsoSettings(sql, workspaceId, memberActor(memberId(userId)), provider)
     await sql`
       insert into identities (workspace_id, issuer, subject, user_id)

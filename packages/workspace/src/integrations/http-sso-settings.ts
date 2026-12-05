@@ -1,9 +1,10 @@
 import { refusalOf, type WorkspaceId } from '@spyria/kernel'
-import type { SsoSettingsView, SsoSuggestion } from '../domain/sso.ts'
+import type { SsoPreset, SsoSettingsView, SsoSuggestion, WorkspaceAddresses } from '../domain/sso.ts'
 
 export const ssoSettingsPath = '/api/sso-settings'
 export const ssoStopPath = `${ssoSettingsPath}/stop`
-export const ssoOtherDomainsPath = `${ssoSettingsPath}/other-domains`
+export const ssoAddressesPath = `${ssoSettingsPath}/addresses`
+export const ssoPresetPath = `${ssoSettingsPath}/preset`
 
 type PostAsMember = (workspaceId: WorkspaceId, path: string, body?: string) => Promise<Response>
 type GetAsMember = (workspaceId: WorkspaceId, path: string) => Promise<Response>
@@ -14,6 +15,8 @@ const bodyOf = async <Body extends object>(response: Response) => {
   return body
 }
 
+const noAddresses: WorkspaceAddresses = { addresses: [], count: 0 }
+
 export const createHttpSsoSettingsCommands = (postAsMember: PostAsMember, getAsMember: GetAsMember) => ({
   readSsoSettings: async ({ workspaceId }: { workspaceId: WorkspaceId }) => {
     const { settings = null, suggestion } = await bodyOf<{
@@ -22,11 +25,16 @@ export const createHttpSsoSettingsCommands = (postAsMember: PostAsMember, getAsM
     }>(await getAsMember(workspaceId, ssoSettingsPath))
     return { settings, suggestion }
   },
-  readAddressesAtOtherDomains: async ({ workspaceId }: { workspaceId: WorkspaceId }) => {
-    const { addresses = [], count = 0 } = await bodyOf<{ addresses?: string[]; count?: number }>(
-      await getAsMember(workspaceId, ssoOtherDomainsPath),
-    )
-    return { addresses, count }
+  readAddressesToCheck: async ({ workspaceId }: { workspaceId: WorkspaceId }) => {
+    const { atOtherDomains = noAddresses, everyone = noAddresses } = await bodyOf<{
+      atOtherDomains?: WorkspaceAddresses
+      everyone?: WorkspaceAddresses
+    }>(await getAsMember(workspaceId, ssoAddressesPath))
+    return { atOtherDomains, everyone }
+  },
+  readSignInPreset: async ({ workspaceId }: { workspaceId: WorkspaceId }) => {
+    const { preset = null } = await bodyOf<{ preset?: SsoPreset | null }>(await getAsMember(workspaceId, ssoPresetPath))
+    return preset
   },
   stopSso: async ({ workspaceId }: { workspaceId: WorkspaceId }) => {
     await bodyOf(await postAsMember(workspaceId, ssoStopPath))

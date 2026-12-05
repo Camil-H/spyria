@@ -39,6 +39,7 @@ test.describe('Single sign-on', () => {
     const form = providerFormOf(page)
     await expect(form).toContainText(`Enforce ${new URL(ssoProviderIssuer).host} for this workspace`)
     await expect(form.getByLabel('Client id')).toHaveCount(0)
+    await expect(form).not.toContainText('sign-in name')
 
     const popupOpened = page.waitForEvent('popup')
     await form.getByRole('button', { name: 'Enforce SSO' }).click()
@@ -88,6 +89,39 @@ test.describe('Single sign-on', () => {
     await warning.getByRole('button', { name: 'Cancel' }).click()
 
     await expect(warning).toHaveCount(0)
+    await expect(signInSectionOf(page)).toContainText(notEnforcedText)
+    expect(popups).toBe(0)
+    expect(
+      await workerStack.database.$client`select 1 from workspace_sso where workspace_id = 'workspace-acme'`,
+    ).toHaveLength(0)
+  })
+
+  test('As an Admin choosing Microsoft, I check that every address of the workspace is a Microsoft sign-in name before enforcing, and Cancel changes nothing', {
+    tag: ['@spec-37', '@spec-55'],
+  }, async ({ page, workerStack }) => {
+    await bindAliceAccountAtProvider(workerStack)
+    await inviteToAcme(workerStack, 'pat@globex.test')
+    await page.goto('/')
+    await openSettings(page, 'Single sign-on')
+    const form = providerFormOf(page)
+    await form.getByRole('button', { name: 'Use another provider' }).click()
+    await form.getByLabel('Provider').selectOption('microsoft')
+    await form.getByLabel('Tenant id').fill('acme-tenant')
+    await expect(form).toContainText(
+      'You confirm by signing in through the provider with your own address, which for Microsoft is your sign-in name.',
+    )
+
+    let popups = 0
+    page.on('popup', () => popups++)
+    await form.getByRole('button', { name: 'Enforce SSO' }).click()
+    const check = page.getByRole('dialog', { name: 'Microsoft sign-in names' })
+    await expect(check).toContainText('Microsoft signs people in with their sign-in name, not their email address')
+    const addresses = check.getByRole('list', { name: 'Microsoft sign-in names' })
+    for (const address of ['alice@example.com', 'bob@example.com', 'pat@globex.test'])
+      await expect(addresses.getByRole('listitem').filter({ hasText: address })).toHaveCount(1)
+    await check.getByRole('button', { name: 'Cancel' }).click()
+
+    await expect(check).toHaveCount(0)
     await expect(signInSectionOf(page)).toContainText(notEnforcedText)
     expect(popups).toBe(0)
     expect(
