@@ -17,7 +17,7 @@ import {
   ssoSubjectOf,
 } from '@spyria/workspace/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
-import { deleteCookie, getCookie, getSignedCookie, setCookie, setSignedCookie } from 'hono/cookie'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import type { RateLimitName } from '../rate-limits.ts'
 import { claimsDomainOf } from './domain-claims.ts'
@@ -38,6 +38,7 @@ import {
   signOutMemberEverywhere,
   type VerifiedIdentity,
 } from './sessions.ts'
+import { getSignedCookie, setSignedCookie } from './signed-cookies.ts'
 import {
   confirmSsoSettings,
   createFirstWorkspace,
@@ -204,7 +205,7 @@ export const createAuthRoutes = ({
   }
   const redirectToProvider = async (context: Context, client: Oidc, loginContext: LoginContext, loginHint?: string) => {
     const { url, login } = await client.authorizationUrl(loginHint || undefined)
-    await setSignedCookie(context, loginCookie, JSON.stringify({ ...login, ...loginContext }), tokenSecret, {
+    setSignedCookie(context, loginCookie, JSON.stringify({ ...login, ...loginContext }), tokenSecret, {
       ...sessionCookieOptions(appOrigin),
       path: '/auth/callback',
       maxAge: loginCookieSeconds,
@@ -245,7 +246,7 @@ export const createAuthRoutes = ({
       return refusedPopup(context, new ClaimedDomainNotInvited(domainOfEmail(email)))
     if (userId === undefined || providerWorkspaceId !== null || workspaceId !== undefined)
       return popup(context, { status: 'not_invited', email }, 403)
-    await setSignedCookie(
+    setSignedCookie(
       context,
       accountCookie,
       JSON.stringify({ userId, expiresAt: Date.now() + accountCookieSeconds * 1000 }),
@@ -447,7 +448,7 @@ export const createAuthRoutes = ({
     })
     .post('/workspaces', rateLimited('workspaceCreation'), async (context) => {
       const scope = scopeOf(context)
-      const signedAccount = await getSignedCookie(context, tokenSecret, accountCookie)
+      const signedAccount = getSignedCookie(context, tokenSecret, accountCookie)
       const account = signedAccount ? (JSON.parse(signedAccount) as { userId?: string; expiresAt?: number }) : {}
       const userId = (account.expiresAt ?? 0) > Date.now() ? account.userId : undefined
       if (!userId) return context.json({ error: 'unauthorized' }, 401)
@@ -493,7 +494,7 @@ export const createAuthRoutes = ({
       return redirected ?? popup(context, { status: 'failed' }, 404)
     })
     .get('/callback', rateLimited('signInCallback'), async (context) => {
-      const signedLogin = await getSignedCookie(context, tokenSecret, loginCookie)
+      const signedLogin = getSignedCookie(context, tokenSecret, loginCookie)
       deleteCookie(context, loginCookie, { path: '/auth/callback' })
       const { workspaceId, providerWorkspaceId, accountProvider, firstWorkspace, pendingSso, ...login } = signedLogin
         ? (JSON.parse(signedLogin) as LoginContext & { state: string; nonce: string; codeVerifier: string })

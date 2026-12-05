@@ -1,15 +1,16 @@
 import { isTrustedProxySetting } from './rate-limits.ts'
 
 const minimumSecretLength = 32
+const minimumTokenSecretLength = 64
 const installHostTokenPattern = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$/
 const accountOidcSettings = ['SPYRIA_OIDC_ISSUER', 'SPYRIA_OIDC_CLIENT_ID', 'SPYRIA_OIDC_CLIENT_SECRET']
 const requiredSettings = ['SPYRIA_GATEWAY_URL', 'SPYRIA_GATEWAY_ADMIN_USER', 'SPYRIA_GATEWAY_ADMIN_PASSWORD']
 const isDevelopmentDefault = (value: string) => value === 'spyria' || value.startsWith('spyria-dev-')
 const originOf = (url: string) => URL.parse(url)?.origin
 
-const secretProblemOf = (name: string, value: string) => {
+const secretProblemOf = (name: string, value: string, minimumLength = minimumSecretLength) => {
   if (!value) return `${name} is required.`
-  if (value.length < minimumSecretLength) return `${name} must be at least ${minimumSecretLength} characters.`
+  if (value.length < minimumLength) return `${name} must be at least ${minimumLength} characters.`
   if (isDevelopmentDefault(value)) return `${name} must not be a development default.`
 }
 
@@ -21,7 +22,7 @@ export const productionProblemsOf = (environment: Record<string, string | undefi
   const appOrigin = settingOf('SPYRIA_APP_ORIGIN')
   const problems = [
     settingOf('SPYRIA_AUTH_MODE') !== 'sso' && 'SPYRIA_AUTH_MODE must be sso.',
-    secretProblemOf('SPYRIA_TOKEN_SECRET', settingOf('SPYRIA_TOKEN_SECRET')),
+    secretProblemOf('SPYRIA_TOKEN_SECRET', settingOf('SPYRIA_TOKEN_SECRET'), minimumTokenSecretLength),
     secretProblemOf('SPYRIA_SECRETS_KEY', settingOf('SPYRIA_SECRETS_KEY')),
     secretProblemOf('SPYRIA_SETUP_TOKEN', settingOf('SPYRIA_SETUP_TOKEN')),
     settingOf('SPYRIA_INSTALL_HOST_TOKEN') !== '' &&

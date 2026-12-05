@@ -13,6 +13,7 @@ const caddyPublicPorts = [80, 443]
 const certificateWarningDays = 14
 const dayMilliseconds = 24 * 60 * 60 * 1000
 const minimumSecretLength = 32
+const minimumLengthOfSecret: Record<string, number> = { SPYRIA_TOKEN_SECRET: 64 }
 const isDevelopmentDefault = (value: string) => value === 'spyria' || value.startsWith('spyria-dev-')
 
 export const serviceStatesOf = (psOutput: string): ServiceState[] => {
@@ -61,7 +62,7 @@ export const credentialProblemsOf = (environment: Environment): Problem[] => [
   ...secretNames.flatMap((name) => {
     const value = environment[name] ?? ''
     if (value === '') return [`${name} is missing from .env: run spyria setup again, which generates it`]
-    if (value.length < minimumSecretLength || isDevelopmentDefault(value))
+    if (value.length < (minimumLengthOfSecret[name] ?? minimumSecretLength) || isDevelopmentDefault(value))
       return [`${name} is a default or short value: replace it as the troubleshooting guide shows`]
     return []
   }),

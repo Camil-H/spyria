@@ -127,7 +127,7 @@ A host reports its release and protocol versions when it connects, and `spyria-a
 | Background work | Postgres, `jobs` | The job queue; no other broker. |
 | The browser's view of the data | Each browser's Zero replica, and zero-cache's replica | Rebuilt from Postgres when lost. |
 | Provider API keys, tool OAuth tokens, usage logs | The gateway's own database | Spyria keeps a reference to each key and its last four characters. |
-| SSO client secrets, GitHub App credentials | Postgres, sealed | Encrypted with `SPYRIA_SECRETS_KEY` (AES-GCM). |
+| SSO client secrets, GitHub App credentials | Postgres, sealed | Encrypted with `SPYRIA_SECRETS_KEY` (AES-256-GCM). |
 | A chat's working files and agent session files | The runtime's volumes on its host | Kept when the runtime stops, so a resumed session continues. |
 | A runtime host's pairing token | The host's state volume | Written once at pairing. |
 | Claude Code and Codex sign-ins, installed harnesses | Volumes on the member's own machine | Never sent to the server. |

@@ -63,7 +63,7 @@ const hostSystem = {
   cgroupDriver: 'systemd',
   limitsEnforced: true,
 }
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+const sha512 = (value: string) => createHash('sha512').update(value).digest('hex')
 
 const postAs = async (member: Member, path: string, body?: object) => {
   const response = await app.request(path, {
@@ -171,7 +171,7 @@ test('an admin adds a host and receives a one-time code whose hash only is store
     workspace_id: acme,
     name: 'Home server',
     status: 'waiting',
-    claim_code_hash: sha256(body?.code ?? ''),
+    claim_code_hash: sha512(body?.code ?? ''),
     token_hash: null,
     created_by: alice,
     removed_at: null,
@@ -278,7 +278,7 @@ test('a valid code yields one token whose hash only is stored, a renewed code pa
   const { host: claimingHost, token } = await claim(code)
   claimingHost.socket.close()
   const claimed = await hostRow(id)
-  expect(claimed.token_hash).toBe(sha256(token ?? ''))
+  expect(claimed.token_hash).toBe(sha512(token ?? ''))
   expect(JSON.stringify(claimed)).not.toContain(token)
   const host = await connectFakeHost()
   host.send({ type: 'hello', token, system: hostSystem, ...hostVersions })
@@ -570,7 +570,7 @@ test('only the admins of the workspace read its hosts through Zero, never a hash
   expect(bobsAcme.read().runtimeHosts).toEqual([])
   expect(alicesGlobex.read().runtimeHosts).toEqual([])
   const replicated = JSON.stringify(alicesAcme.read().runtimeHosts)
-  for (const secret of [code, token, sha256(code), sha256(token)]) expect(replicated).not.toContain(secret)
+  for (const secret of [code, token, sha512(code), sha512(token)]) expect(replicated).not.toContain(secret)
 })
 
 test('neither a claim code nor a host token is ever logged', async () => {

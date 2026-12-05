@@ -4,7 +4,7 @@ import { answersOf, decisionRequestOf, type Questions } from '../domain/decision
 import type { AgentDependencies } from './agent-turn.ts'
 
 export const digestOf = async (value: unknown) =>
-  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value))))]
+  [...new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode(JSON.stringify(value))))]
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('')
 

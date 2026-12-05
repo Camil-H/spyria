@@ -2,7 +2,6 @@ import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { resetDatabase } from '@spyria/db/postgres'
 import { createTestDatabase, databaseDropTimeoutMilliseconds } from '@spyria/db/testing'
 import { microsoftPersonalAccountsTenantId } from '@spyria/workspace/server'
-import { serializeSigned } from 'hono/utils/cookie'
 import { createApp } from '../app.ts'
 import { rateBudgets } from '../rate-limits.ts'
 import { commonPath, startFakeIdp } from '../testing/fake-idp.ts'
@@ -26,6 +25,7 @@ import {
 import { createSecretBox, secretsKeyringOf } from './secret-box.ts'
 import { issueSessionToken } from './session-tokens.ts'
 import { openSessions } from './sessions.ts'
+import { signedCookieValueOf } from './signed-cookies.ts'
 import { assertInstanceAppsConfigured } from './sso.ts'
 
 const testDatabase = await createTestDatabase()
@@ -360,8 +360,8 @@ test('an account in no workspace hears so and creates one as its Admin, from thi
   expect((await createWorkspaceWith('', { name: 'Olive Co' })).status).toBe(401)
   expect((await createWorkspaceWith(`${signedIn.cookie}x`, { name: 'Olive Co' })).status).toBe(401)
   for (const account of [{ userId: oliveId, expiresAt: Date.now() - 1000 }, { userId: oliveId }]) {
-    const stale = await serializeSigned('spyria_account', JSON.stringify(account), testAuthSettings.tokenSecret)
-    expect((await createWorkspaceWith(stale.split(';')[0] ?? '', { name: 'Olive Co' })).status).toBe(401)
+    const stale = signedCookieValueOf(testAuthSettings.tokenSecret, 'spyria_account', JSON.stringify(account))
+    expect((await createWorkspaceWith(`spyria_account=${stale}`, { name: 'Olive Co' })).status).toBe(401)
   }
   const blank = await createWorkspaceWith(signedIn.cookie, { name: ' ' })
   expect(blank.status).toBe(400)

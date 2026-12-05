@@ -56,6 +56,7 @@ const http = require('node:http')
 const https = require('node:https')
 const fs = require('node:fs')
 const crypto = require('node:crypto')
+const tls = require('node:tls')
 const pebbleAuthority = fs.readFileSync('/certs/pebble.minica.pem')
 const read = (module, url, options) => new Promise((resolve, reject) =>
   module.get(url, options, (response) => {
@@ -70,6 +71,13 @@ const upgrade = (url, ca) => new Promise((resolve, reject) => {
   request.on('error', reject)
   request.end()
 })
+const handshake = (options) => new Promise((resolve) => {
+  const socket = tls.connect({ host: '${hostname}', port: 443, servername: '${hostname}', ...options }, () => {
+    resolve({ protocol: socket.getProtocol(), curve: socket.getPeerCertificate().asn1Curve ?? null })
+    socket.end()
+  })
+  socket.on('error', (error) => resolve({ refused: error.code ?? 'error' }))
+})
 const main = async () => {
   const issuingRoot = (await read(https, 'https://pebble:15000/roots/0', { ca: pebbleAuthority })).body
   let health
@@ -79,7 +87,10 @@ const main = async () => {
   const zero = await read(https, 'https://${hostname}/zero/keepalive', { ca: issuingRoot })
   const zeroSocket = await upgrade('https://${hostname}/zero/sync/v49/connect?clientID=a', issuingRoot)
   const plainHttp = await read(http, 'http://${hostname}/health', {})
-  console.log(JSON.stringify({ health, page, zero, zeroSocket, plainHttp }))
+  const tls13 = await handshake({ ca: issuingRoot })
+  const tls12 = await handshake({ ca: issuingRoot, maxVersion: 'TLSv1.2' })
+  const x25519 = await handshake({ ca: issuingRoot, ecdhCurve: 'X25519' })
+  console.log(JSON.stringify({ health, page, zero, zeroSocket, plainHttp, tls13, tls12, x25519 }))
 }
 main().catch((error) => { console.error(error); process.exit(1) })
 `
@@ -106,7 +117,7 @@ const waitForLog = async (container: string, line: string) => {
 }
 
 test.skipIf(!hasDocker)(
-  'the shipped Caddyfile gets a certificate from the ACME CA of SPYRIA_ACME_CA, serves every path, /zero/ and its WebSocket upgrade included, from the server over HTTPS, and redirects plain HTTP',
+  'the shipped Caddyfile gets a certificate from the ACME CA of SPYRIA_ACME_CA, serves every path, /zero/ and its WebSocket upgrade included, from the server over HTTPS with TLS 1.3, P-384 key exchange and a P-384 certificate only, and redirects plain HTTP',
   async () => {
     expect(caddyImage).toMatch(/^caddy:[\d.]+@sha256:[0-9a-f]{64}$/)
     writeFileSync(join(folder, 'pebble-config.json'), JSON.stringify(pebbleConfig))
@@ -179,7 +190,7 @@ test.skipIf(!hasDocker)(
     )
     if (visit.exitCode !== 0)
       throw new Error(`The visit failed: ${visit.stderr.toString()}\n${docker('logs', '--tail', '30', caddy)}`)
-    const { health, page, zero, zeroSocket, plainHttp } = JSON.parse(visit.stdout.toString())
+    const { health, page, zero, zeroSocket, plainHttp, tls13, tls12, x25519 } = JSON.parse(visit.stdout.toString())
     const answerOf = (visited: { body: string }) => JSON.parse(visited.body)
     expect(health.status).toBe(200)
     expect(answerOf(health)).toMatchObject({ path: '/health', host: hostname })
@@ -189,6 +200,9 @@ test.skipIf(!hasDocker)(
     expect(zeroSocket).toEqual({ status: 101, path: '/zero/sync/v49/connect?clientID=a' })
     expect(plainHttp.status).toBe(308)
     expect(plainHttp.location).toBe(`https://${hostname}/health`)
+    expect(tls13).toEqual({ protocol: 'TLSv1.3', curve: 'secp384r1' })
+    expect(tls12).toEqual({ refused: expect.any(String) })
+    expect(x25519).toEqual({ refused: expect.any(String) })
   },
   180_000,
 )

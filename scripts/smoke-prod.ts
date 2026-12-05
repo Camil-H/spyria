@@ -10,7 +10,7 @@ const composeFiles = ['compose.prod.yml', 'compose.build.yml'].flatMap((file) =>
   `${repositoryRoot}deploy/${file}`,
 ])
 const deployment = `spyria-smoke-${randomBytes(4).toString('hex')}`
-const secretOf = () => randomBytes(24).toString('hex')
+const secretOf = () => randomBytes(32).toString('hex')
 const freePort = () => {
   const probe = Bun.serve({ port: 0, fetch: () => new Response() })
   const { port } = probe

@@ -313,7 +313,7 @@ export const saveGitHubSettings = async (
 }
 
 const signatureOf = (tokenSecret: string, purpose: StatePurpose, payload: string) =>
-  createHmac('sha256', tokenSecret).update(`${purpose}.${payload}`).digest('base64url')
+  createHmac('sha512', tokenSecret).update(`${purpose}.${payload}`).digest('base64url')
 
 const signedStateOf = (tokenSecret: string, purpose: StatePurpose, state: SignedState) => {
   const payload = Buffer.from(JSON.stringify(state)).toString('base64url')

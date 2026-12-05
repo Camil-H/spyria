@@ -23,6 +23,7 @@ resource "aws_acm_certificate" "main" {
   count             = local.manages_dns ? 1 : 0
   domain_name       = var.hostname
   validation_method = "DNS"
+  key_algorithm     = "EC_secp384r1"
   lifecycle {
     create_before_destroy = true
   }
@@ -61,7 +62,7 @@ resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.main.arn
   port              = 443
   protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07"
   certificate_arn   = local.manages_dns ? aws_acm_certificate_validation.main[0].certificate_arn : var.certificate_arn
   default_action {
     type             = "forward"

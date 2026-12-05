@@ -79,6 +79,10 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
     error_message = "Postgres 18 with logical replication, reachable from the network alone"
   }
   assert {
+    condition     = azurerm_postgresql_flexible_server_configuration.setting["ssl_min_protocol_version"].value == "TLSv1.3"
+    error_message = "Postgres accepts TLS 1.3 connections only"
+  }
+  assert {
     condition     = azurerm_management_lock.postgres.lock_level == "CanNotDelete"
     error_message = "The database cannot be deleted by accident"
   }

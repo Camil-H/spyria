@@ -42,6 +42,10 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
     error_message = "Postgres 18 with logical decoding, on a private address alone"
   }
   assert {
+    condition     = one([for flag in google_sql_database_instance.postgres.settings[0].database_flags : flag.value if flag.name == "ssl_min_protocol_version"]) == "TLSv1.3"
+    error_message = "Postgres accepts TLS 1.3 connections only"
+  }
+  assert {
     condition     = tolist(one([for container in google_cloud_run_v2_service.server.template[0].containers : container if container.name == "gateway"]).depends_on) == tolist(["configure"]) && tolist(one([for container in google_cloud_run_v2_service.server.template[0].containers : container if container.name == "zero-cache"]).depends_on) == tolist(["server", "configure"])
     error_message = "The gateway starts once its configuration and database exist, and zero-cache once the server has migrated the database and configure has granted replication"
   }
@@ -88,6 +92,10 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
   assert {
     condition     = module.settings.database_ca_environment.SPYRIA_DATABASE_CA == google_sql_database_instance.postgres.server_ca_cert[0].cert && alltrue([for container in google_cloud_run_v2_service.server.template[0].containers : contains([for mount in container.volume_mounts : mount.mount_path], "/database-ca")]) && tolist(one([for container in google_cloud_run_v2_service.server.template[0].containers : container if container.name == "server"]).depends_on) == tolist(["configure"])
     error_message = "configure writes the instance CA to a volume every container reads, and the server starts after it"
+  }
+  assert {
+    condition     = google_compute_ssl_policy.tls13.min_tls_version == "TLS_1_3" && google_compute_ssl_policy.tls13.profile == "RESTRICTED" && google_compute_target_https_proxy.https.ssl_policy == google_compute_ssl_policy.tls13.id
+    error_message = "The load balancer accepts TLS 1.3 only"
   }
 }
 
