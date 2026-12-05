@@ -25,10 +25,12 @@ import {
   InstanceBeingSetUp,
   InvalidSsoSettings,
   instanceAppFor,
+  MicrosoftSignInNameMismatch,
   Name,
   NoAccountSignIn,
   normalizedEmail,
   normalizedIssuerOf,
+  SsoAccountOfAnotherMember,
   SsoAddressMismatch,
   SsoDiscoveryFailed,
   type SsoPreset,
@@ -288,12 +290,15 @@ export const confirmSsoSettings = (database: Database, pending: PendingSso, iden
   database.$client.begin(async (sql) => {
     const { workspaceId, userId, provider } = pending
     await requireMemberPermission(sql, pending, 'sso.manage')
-    if (confirmedEmailOf(identity) !== pending.email) throw new SsoAddressMismatch(pending.email)
+    const signedInAs = confirmedEmailOf(identity)
+    if (signedInAs !== pending.email && provider.preset === 'microsoft')
+      throw new MicrosoftSignInNameMismatch(pending.email, signedInAs)
+    if (signedInAs !== pending.email) throw new SsoAddressMismatch(pending.email)
     const [boundToSomeoneElse] = await sql`
       select 1 from identities
       where workspace_id = ${workspaceId} and issuer = ${provider.issuer} and subject = ${identity.subject}
         and user_id <> ${userId}`
-    if (boundToSomeoneElse) throw new SsoAddressMismatch(pending.email)
+    if (boundToSomeoneElse) throw new SsoAccountOfAnotherMember()
     await storeSsoSettings(sql, workspaceId, memberActor(memberId(userId)), provider)
     await sql`
       insert into identities (workspace_id, issuer, subject, user_id)

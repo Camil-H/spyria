@@ -705,6 +705,42 @@ test("confirming Setup SSO needs the admin's own address at the new provider: an
   expect(await renewStatus('stark', aliceCookie)).toBe(200)
 })
 
+test('confirming Microsoft with a sign-in name other than the admin address names both and changes nothing', async () => {
+  const aliceCookie = await sessionCookieOf('stark', alice)
+  const microsoftForm = { preset: 'microsoft', tenantId: 'tenant-1', usesInstanceApp: 'true' }
+  const mismatch = await callbackAfter(microsoftIdp, await startSsoChange('stark', aliceCookie, microsoftForm), {
+    sub: 'alice-per-app',
+    oid: '00000000-0000-4000-8000-0000000000dd',
+    preferred_username: 'asmith@example.com',
+  })
+  expect(mismatch.status).toBe(403)
+  expect(mismatch.page).toContain(
+    'Microsoft signed you in as asmith@example.com, but your address here is alice@example.com: nothing was changed. An Admin whose address here is their Microsoft sign-in name can set up the provider.',
+  )
+  expect(mismatch.sessions).toEqual([])
+  expect(await database.$client`select 1 from workspace_sso where workspace_id = 'stark'`).toHaveLength(0)
+  expect(await identitiesOf('00000000-0000-4000-8000-0000000000dd')).toEqual([])
+  expect(await ssoEventsOf('stark')).toEqual([])
+})
+
+test('confirming Setup SSO with the provider account of another member is refused as such and changes nothing', async () => {
+  await database.$client`
+    insert into identities (workspace_id, issuer, subject, user_id) values ('stark', ${starkIdp.issuer}, 'bob-stark', ${bob})`
+  const aliceCookie = await sessionCookieOf('stark', alice)
+  const refused = await callbackAfter(starkIdp, await startSsoChange('stark', aliceCookie, starkForm), {
+    sub: 'bob-stark',
+    email: 'alice@example.com',
+  })
+  expect(refused.status).toBe(403)
+  expect(refused.page).toContain(
+    'This account at the provider already signs in as another member of this workspace. Sign in with your own to confirm the provider: nothing was changed',
+  )
+  expect(refused.sessions).toEqual([])
+  expect(await database.$client`select 1 from workspace_sso where workspace_id = 'stark'`).toHaveLength(0)
+  expect(await identitiesOf('bob-stark')).toEqual([{ workspace_id: 'stark', issuer: starkIdp.issuer, user_id: bob }])
+  expect(await ssoEventsOf('stark')).toEqual([])
+})
+
 test('once its admin confirms Setup SSO, the workspace signs in only through its provider: its account sessions stop and the admin has a session through it', async () => {
   const aliceCookie = await sessionCookieOf('stark', alice)
   const bobToken = await sessionTokenOf(database, 'stark', bob)
