@@ -69,6 +69,11 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 - Cause: the deployment's Microsoft app is registered for one directory only.
 - Fix: in Microsoft Entra, set its supported account types to *Accounts in any organizational directory and personal Microsoft accounts*.
 
+### "Microsoft signed you in as …, but your address here is …"
+
+- Cause: Microsoft signs people in with their sign-in name (user principal name), never the mail attribute ([decision 0029](../decisions/0029-account-sign-in-and-workspace-sso.md)), and it differs from the address the person has in Spyria. The same mismatch keeps a member or an invitee out of a workspace that signs in through Microsoft.
+- Fix: an Admin whose address is their sign-in name sets up the provider. Invite people at their sign-in name; before Microsoft is enforced, Single sign-on lists the addresses of the workspace to check.
+
 ### The address "already signs in with another account"
 
 - Cause: another account was bound to that address first, at this provider or another.

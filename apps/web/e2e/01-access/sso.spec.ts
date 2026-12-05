@@ -7,6 +7,7 @@ import {
   type Locator,
   logInAtProvider,
   mainOf,
+  membersSectionOf,
   menuItemNamesOf,
   openMenu,
   openSettings,
@@ -311,6 +312,28 @@ test.describe('SSO', () => {
         await bobPage.context().close()
       })
       await throughOrganization.context().close()
+    })
+
+    test('As an Admin of a workspace signing in through Microsoft, inviting tells me to enter the Microsoft sign-in name', {
+      tag: ['@spec-37'],
+    }, async ({ page, workerStack }) => {
+      const inviteFormOf = () => membersSectionOf(page).getByRole('form', { name: 'Invite member' })
+      const ownProviderHint = 'No email is sent: they get in the next time they sign in with this address.'
+      await page.goto('/')
+      await openSettings(page, 'Members and roles')
+      await membersSectionOf(page).getByRole('button', { name: 'Invite member' }).click()
+      await expect(inviteFormOf()).toContainText(ownProviderHint)
+      await expect(inviteFormOf()).not.toContainText('Microsoft')
+      await page.keyboard.press('Escape')
+
+      await enforceAcmeSso(page)
+      await workerStack.database.$client`
+        update workspace_sso set preset = 'microsoft' where workspace_id = 'workspace-acme'`
+      await openSettings(page, 'Members and roles')
+      await membersSectionOf(page).getByRole('button', { name: 'Invite member' }).click()
+      await expect(inviteFormOf()).toContainText(
+        'No email is sent: they get in the next time they sign in with Microsoft. Enter their Microsoft sign-in name, which can differ from their email address.',
+      )
     })
 
     test("As an Admin, I claim my organization's domain with a DNS record: its addresses then sign in only through our provider, which opens each of their workspaces, and cannot create another", {
