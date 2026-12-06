@@ -1,0 +1,166 @@
+import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { createApp } from '../app.ts'
+import {
+  acme,
+  alice,
+  aliceInAcme,
+  bobInAcme,
+  openSharedTestApp,
+  sessionTokenOf,
+  testAuthSettings,
+} from '../testing/testing.ts'
+import { createComposeUpgrader } from './compose-upgrader.ts'
+import { createReleaseCheck } from './release-check.ts'
+
+const { database } = await openSharedTestApp()
+const updaterToken = 'u'.repeat(64)
+let latestTag = 'v1.4.0'
+let updaterRefusal: { status: number; body: object } | undefined
+let upgradeRequests: unknown[] = []
+const github = Bun.serve({
+  port: 0,
+  fetch: (request) =>
+    new URL(request.url).pathname === '/repos/Camil-H/spyria/releases/latest'
+      ? Response.json({ tag_name: latestTag })
+      : new Response('not found', { status: 404 }),
+})
+const updater = Bun.serve({
+  port: 0,
+  fetch: async (request) => {
+    if (request.headers.get('authorization') !== `Bearer ${updaterToken}`) return new Response(null, { status: 401 })
+    const { pathname } = new URL(request.url)
+    if (pathname === '/status')
+      return Response.json({
+        version: '1.3.0',
+        upgrade: { state: 'failed', from: '1.3.0', to: '1.3.5', message: 'Pulling failed', at: '2026-12-01T00:00:00Z' },
+      })
+    upgradeRequests.push(await request.json())
+    return updaterRefusal
+      ? Response.json(updaterRefusal.body, { status: updaterRefusal.status })
+      : new Response(null, { status: 202 })
+  },
+})
+const appWith = (options: Partial<Parameters<typeof createApp>[0]> = {}) =>
+  createApp({
+    database,
+    ...testAuthSettings,
+    version: '1.3.0',
+    releaseCheck: createReleaseCheck({ githubApi: github.url.origin }),
+    upgrader: createComposeUpgrader({ url: updater.url.origin, token: updaterToken }),
+    ...options,
+  })
+const app = appWith()
+afterAll(() => {
+  void github.stop(true)
+  void updater.stop(true)
+})
+beforeEach(() => {
+  latestTag = 'v1.4.0'
+  updaterRefusal = undefined
+  upgradeRequests = []
+})
+
+type Member = { workspaceId: string; userId: string }
+const asked = async (member: Member, method: 'GET' | 'POST', path: string, body?: object, on = app) => {
+  const response = await on.request(path, {
+    method,
+    headers: {
+      authorization: `Bearer ${await sessionTokenOf(database, member.workspaceId, member.userId)}`,
+      'content-type': 'application/json',
+    },
+    body: body && JSON.stringify(body),
+  })
+  return { status: response.status, body: await response.json().catch(() => null) }
+}
+const upgradeEvents = () =>
+  database.$client<{ actor_id: string; payload: object }[]>`
+    select actor_id, payload from workspace_events where workspace_id = ${acme} and type = 'spyria.upgrade_started'`
+
+test('an admin sees the version running, the newer release with what changed, and the last upgrade the updater reports', async () => {
+  expect(await asked(aliceInAcme, 'GET', '/api/spyria-version')).toEqual({
+    status: 200,
+    body: {
+      version: '1.3.0',
+      latest: { version: '1.4.0', notesUrl: 'https://github.com/Camil-H/spyria/releases/tag/v1.4.0' },
+      isUpgradeAvailable: true,
+      upgrader: 'compose',
+      upgrade: { state: 'failed', from: '1.3.0', to: '1.3.5', message: 'Pulling failed', at: '2026-12-01T00:00:00Z' },
+    },
+  })
+})
+
+test('a release that is not newer is not offered, and without an updater or a release check the page still answers', async () => {
+  latestTag = 'v1.3.0'
+  const sameRelease = await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, appWith())
+  expect(sameRelease.body).toMatchObject({ isUpgradeAvailable: false, latest: { version: '1.3.0' } })
+  const bare = await asked(
+    aliceInAcme,
+    'GET',
+    '/api/spyria-version',
+    undefined,
+    appWith({ releaseCheck: undefined, upgrader: undefined }),
+  )
+  expect(bare.body).toEqual({
+    version: '1.3.0',
+    latest: null,
+    isUpgradeAvailable: false,
+    upgrader: null,
+    upgrade: null,
+  })
+})
+
+test('a member who is not an admin neither sees the version page nor starts an upgrade', async () => {
+  expect(await asked(bobInAcme, 'GET', '/api/spyria-version')).toMatchObject({
+    status: 403,
+    body: { error: 'not_workspace_admin' },
+  })
+  expect(await asked(bobInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' })).toMatchObject({
+    status: 403,
+    body: { error: 'not_workspace_admin' },
+  })
+  expect(upgradeRequests).toEqual([])
+})
+
+test('As an admin, I start an upgrade to a newer release: the updater is asked and the audit log records who did it from which version to which', async () => {
+  const before = (await upgradeEvents()).length
+  expect(await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' })).toEqual({
+    status: 202,
+    body: null,
+  })
+  expect(upgradeRequests).toEqual([{ version: '1.4.0' }])
+  const events = await upgradeEvents()
+  expect(events).toHaveLength(before + 1)
+  expect(events.at(-1)).toEqual({ actor_id: alice, payload: { from: '1.3.0', to: '1.4.0' } })
+})
+
+test('an upgrade to the same, an older or a non-release version is refused before the updater is asked, and nothing is audited', async () => {
+  const before = (await upgradeEvents()).length
+  for (const version of ['1.3.0', '1.2.0', '1.4.0-rc.1', 'latest', undefined])
+    expect(await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version })).toMatchObject({
+      status: 409,
+      body: { error: 'upgrade_refused', message: 'Spyria runs 1.3.0: it upgrades only to a newer release' },
+    })
+  expect(upgradeRequests).toEqual([])
+  expect(await upgradeEvents()).toHaveLength(before)
+})
+
+test('the refusal of the updater, a missing updater and an updater that does not answer reach the admin, and nothing is audited', async () => {
+  const before = (await upgradeEvents()).length
+  updaterRefusal = { status: 409, body: { error: 'signature_not_verified', message: 'The image is not signed' } }
+  expect(await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' })).toMatchObject({
+    status: 409,
+    body: { error: 'upgrade_refused', message: 'The image is not signed' },
+  })
+  const withoutUpdater = appWith({ upgrader: undefined })
+  expect(
+    await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, withoutUpdater),
+  ).toMatchObject({ status: 409, body: { error: 'upgrades_unavailable' } })
+  const unreachable = appWith({ upgrader: createComposeUpgrader({ url: 'http://127.0.0.1:9', token: updaterToken }) })
+  expect(
+    await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, unreachable),
+  ).toMatchObject({
+    status: 502,
+    body: { error: 'upgrader_unreachable' },
+  })
+  expect(await upgradeEvents()).toHaveLength(before)
+})

@@ -3,6 +3,7 @@ import { memberId } from './ids.ts'
 import {
   builtInWorkspaceRoles,
   canGrantWorkspaceRole,
+  holdsEveryWorkspacePermission,
   MissingWorkspacePermission,
   requireWorkspacePermission,
   workspacePermissions,
@@ -30,4 +31,12 @@ test('requireWorkspacePermission returns the permissions or names the missing on
     code: 'missing_workspace_permission',
     message: 'Your workspace role does not allow this: Manage budgets',
   })
+})
+
+test('a workspace admin holds every workspace permission, so a role missing one is not an admin', () => {
+  expect(holdsEveryWorkspacePermission(workspacePermissions)).toBe(true)
+  expect(
+    holdsEveryWorkspacePermission(workspacePermissions.filter((permission) => permission !== 'audit.manage')),
+  ).toBe(false)
+  expect(holdsEveryWorkspacePermission([])).toBe(false)
 })

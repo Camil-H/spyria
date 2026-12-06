@@ -1,0 +1,46 @@
+import type { Database } from '@spyria/db/postgres'
+import { holdsEveryWorkspacePermission, memberActor, memberId, NotWorkspaceAdmin } from '@spyria/kernel'
+import { recordWorkspaceEvent } from '../auth/sso.ts'
+import { UpgradeRefused, UpgradesUnavailable } from './errors.ts'
+import type { ReleaseCheck } from './release-check.ts'
+import type { Upgrader } from './upgrader.ts'
+import { isNewerVersion, isStableVersion } from './versions.ts'
+
+type Member = { workspaceId: string; userId: string }
+type Upgrades = { database: Database; version: string; releaseCheck?: ReleaseCheck; upgrader?: Upgrader }
+
+const requireWorkspaceAdmin = async (database: Database, { workspaceId, userId }: Member) => {
+  const granted = await database.$client<{ permission: string }[]>`
+    select granted.permission from memberships member
+    join workspace_role_permissions granted on granted.workspace_id = member.workspace_id
+      and granted.role_id = member.role
+    where member.workspace_id = ${workspaceId} and member.user_id = ${userId} and member.removed_at is null`
+  if (!holdsEveryWorkspacePermission(granted.map(({ permission }) => permission))) throw new NotWorkspaceAdmin()
+}
+
+export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrader }: Upgrades, member: Member) => {
+  await requireWorkspaceAdmin(database, member)
+  const latest = (await releaseCheck?.()) ?? null
+  return {
+    version,
+    latest,
+    isUpgradeAvailable: latest !== null && isNewerVersion(latest.version, version),
+    upgrader: upgrader?.kind ?? null,
+    upgrade: upgrader ? await upgrader.status().catch(() => null) : null,
+  }
+}
+
+export const upgradeSpyria = async ({ database, version, upgrader }: Upgrades, member: Member, body: unknown) => {
+  await requireWorkspaceAdmin(database, member)
+  if (!upgrader) throw new UpgradesUnavailable()
+  const target = String((body as { version?: unknown } | null)?.version ?? '')
+  if (!isStableVersion(target) || !isNewerVersion(target, version))
+    throw new UpgradeRefused(`Spyria runs ${version}: it upgrades only to a newer release`)
+  await upgrader.start(target)
+  await database.$client.begin((sql) =>
+    recordWorkspaceEvent(sql, member.workspaceId, 'spyria.upgrade_started', memberActor(memberId(member.userId)), {
+      from: version,
+      to: target,
+    }),
+  )
+}

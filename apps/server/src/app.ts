@@ -109,6 +109,8 @@ import {
   githubSettingsPath,
   githubWebhooksPath,
   type InstanceApps,
+  spyriaUpgradePath,
+  spyriaVersionPath,
   ssoOtherDomainsPath,
   ssoSettingsPath,
   ssoStopPath,
@@ -166,6 +168,9 @@ import { createRuntimeHostGateway, type RuntimeHostGateway } from './runtime-hos
 import { securityTxtOf, securityTxtPath } from './security-txt.ts'
 import { contextOf, withSpan } from './telemetry.ts'
 import { toolListChangesOf } from './tool-list-changes.ts'
+import type { ReleaseCheck } from './upgrades/release-check.ts'
+import type { Upgrader } from './upgrades/upgrader.ts'
+import { spyriaVersionOf, upgradeSpyria } from './upgrades/upgrades.ts'
 import { webAppResponse } from './web-app.ts'
 import { createZeroForwarding, isWebSocketUpgrade, type WatchZeroSession, zeroPathPrefix } from './zero-forwarding.ts'
 
@@ -225,6 +230,10 @@ const statusByErrorCode: Record<string, number> = {
   host_not_reachable: 409,
   host_image_unknown: 409,
   host_update_failed: 409,
+  not_workspace_admin: 403,
+  upgrade_refused: 409,
+  upgrades_unavailable: 409,
+  upgrader_unreachable: 502,
   attachment_not_allowed: 415,
   attachment_too_large: 413,
   too_many_pending_uploads: 413,
@@ -267,6 +276,8 @@ export const createApp = ({
   llmGateway,
   hostImage,
   publishedHostImage,
+  releaseCheck,
+  upgrader,
   version = 'dev',
   setupToken,
   installHostToken,
@@ -310,6 +321,8 @@ export const createApp = ({
   zeroUrl?: string
   hostImage?: string
   publishedHostImage?: string
+  releaseCheck?: ReleaseCheck
+  upgrader?: Upgrader
   version?: string
   setupToken?: string
   installHostToken?: string
@@ -846,6 +859,20 @@ export const createApp = ({
     .get(workspaceCreationPath, (context) =>
       context.json({ isOpen: (context.get('zeroContext').signedInThrough ?? 'account') === 'account' }),
     )
+    .get(spyriaVersionPath, (context) =>
+      endpointResponse('Reading the version of Spyria', 200, () =>
+        spyriaVersionOf(
+          { database: context.get('database'), version, releaseCheck, upgrader },
+          context.get('zeroContext'),
+        ),
+      ),
+    )
+    .post(spyriaUpgradePath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Starting an upgrade of Spyria', 202, () =>
+        upgradeSpyria({ database: context.get('database'), version, upgrader }, context.get('zeroContext'), body),
+      )
+    })
     .get(githubSettingsPath, (context) =>
       endpointResponse('Reading the GitHub settings', 200, async () => ({
         settings: await readGitHubSettings(context.get('database'), githubDependencies, context.get('zeroContext')),
