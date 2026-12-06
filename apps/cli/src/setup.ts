@@ -17,7 +17,7 @@ import {
   writeEnvironment,
   writeReleaseFiles,
 } from './commands.ts'
-import { environmentFileOf, operatorCommandOf, readCompose } from './compose.ts'
+import { environmentFileOf, installMachineOf, operatorCommandOf, readCompose } from './compose.ts'
 import { assertServesDirectly, type DirectHttpsProbes, directHttpsProbesOfThisMachine } from './direct-https.ts'
 import { type AzRunner, isAzSignedIn, registerEntraApp, runAz } from './entra.ts'
 import {
@@ -55,11 +55,6 @@ const assertSetupFlags = (flags: Flags) => {
 }
 
 const hostnameOf = (origin = '') => URL.parse(origin)?.hostname ?? ''
-const dockerGroupOf = () => {
-  if (process.platform === 'darwin') return '0'
-  const stat = Bun.spawnSync(['stat', '-c', '%g', '/var/run/docker.sock'], { stdout: 'pipe', stderr: 'ignore' })
-  return stat.exitCode === 0 ? stat.stdout.toString().trim() : '0'
-}
 
 const runsHostOf = (flags: Flags, existingProfiles: string | undefined) =>
   flags.switches.has('host') ||
@@ -303,7 +298,7 @@ export const setup = async (
     tunnelToken: keepsTunnel ? existing.CLOUDFLARE_TUNNEL_TOKEN : undefined,
     runsHost,
     pairingCode,
-    dockerGroup: dockerGroupOf(),
+    ...installMachineOf(folder),
     instanceApps: { google, microsoft, oidc },
     localPort,
   }

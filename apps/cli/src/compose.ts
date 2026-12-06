@@ -62,3 +62,15 @@ export const operatorCommandOf = (operatorArguments: string[]) => [
   'apps/server/src/operator-cli.ts',
   ...operatorArguments,
 ]
+
+export const dockerGroupOf = () => {
+  if (process.platform === 'darwin') return '0'
+  const stat = Bun.spawnSync(['stat', '-c', '%g', '/var/run/docker.sock'], { stdout: 'pipe', stderr: 'ignore' })
+  return stat.exitCode === 0 ? stat.stdout.toString().trim() : '0'
+}
+
+export const installMachineOf = (installFolder: string) => ({
+  installFolder,
+  installUser: `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
+  dockerGroup: dockerGroupOf(),
+})

@@ -12,6 +12,7 @@ export const secretNames = [
   'SPYRIA_GATEWAY_DB_PASSWORD',
   'SPYRIA_POSTGRES_PASSWORD',
   'SPYRIA_ZERO_ADMIN_PASSWORD',
+  'SPYRIA_UPDATER_TOKEN',
 ] as const
 const claimCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const installHostTokenLength = 16
@@ -77,6 +78,18 @@ export const serializeEnvironment = (environment: Environment, previousText = ''
   return [...rewrittenLines, ...addedLines].map((line) => `${line}\n`).join('')
 }
 
+type InstallMachine = { installFolder: string; installUser: string; dockerGroup: string }
+
+export const updaterSettingsOf = (
+  existing: Environment,
+  { installFolder, installUser, dockerGroup }: InstallMachine,
+): Environment => ({
+  SPYRIA_UPDATER_TOKEN: existing.SPYRIA_UPDATER_TOKEN || newSecret(),
+  SPYRIA_INSTALL_FOLDER: installFolder,
+  SPYRIA_INSTALL_USER: existing.SPYRIA_INSTALL_USER || installUser,
+  SPYRIA_DOCKER_GROUP: existing.SPYRIA_DOCKER_GROUP || dockerGroup,
+})
+
 export const withSecrets = (existing: Environment): Environment => ({
   ...Object.fromEntries(secretNames.map((name) => [name, existing[name] || newSecret()])),
   SPYRIA_GATEWAY_ADMIN_USER: existing.SPYRIA_GATEWAY_ADMIN_USER || `admin-${randomBytes(4).toString('hex')}`,
@@ -85,7 +98,7 @@ export const withSecrets = (existing: Environment): Environment => ({
 export const httpsModes = ['tunnel', 'direct'] as const
 export type HttpsMode = (typeof httpsModes)[number]
 
-export type SetupAnswers = {
+export type SetupAnswers = InstallMachine & {
   deployment: string
   https: HttpsMode
   version: string
@@ -93,7 +106,6 @@ export type SetupAnswers = {
   origin: string
   tunnelToken?: string
   runsHost: boolean
-  dockerGroup: string
   instanceApps: {
     google?: { clientId: string; clientSecret: string }
     microsoft?: { clientId: string; clientSecret: string }
@@ -147,12 +159,12 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     SPYRIA_APP_ORIGIN: answers.origin,
     SPYRIA_LOCAL_PORT: String(answers.localPort),
     ...secrets,
+    ...updaterSettingsOf({ ...existing, SPYRIA_DOCKER_GROUP: '' }, answers),
     ...hostPairingOf(answers, existing),
     COMPOSE_PROFILES: profiles.join(','),
     SPYRIA_HTTPS: answers.https,
     SPYRIA_TRUSTED_PROXY: servesDirectly ? 'x-forwarded-for:1' : tunnelToken ? 'cloudflare' : '',
     CLOUDFLARE_TUNNEL_TOKEN: tunnelToken ?? '',
-    SPYRIA_DOCKER_GROUP: answers.runsHost ? answers.dockerGroup : '',
     SPYRIA_GOOGLE_CLIENT_ID: answers.instanceApps.google?.clientId ?? '',
     SPYRIA_GOOGLE_CLIENT_SECRET: answers.instanceApps.google?.clientSecret ?? '',
     SPYRIA_MICROSOFT_CLIENT_ID: answers.instanceApps.microsoft?.clientId ?? '',

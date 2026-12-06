@@ -14,3 +14,31 @@ export const latestVersion = async () => {
   const { tag_name: tag } = (await response.json()) as { tag_name: string }
   return tag.replace(/^v/, '')
 }
+
+const stableVersionPattern = /^(\d+)\.(\d+)\.(\d+)$/
+const partsOf = (version: string) => version.match(stableVersionPattern)?.slice(1).map(Number)
+
+export const isStableVersion = (version: string) => stableVersionPattern.test(version)
+
+export const isNewerVersion = (candidate: string, current: string) => {
+  const candidateParts = partsOf(candidate)
+  const currentParts = partsOf(current)
+  if (!candidateParts || !currentParts) return false
+  const firstDifference = candidateParts.findIndex((part, index) => part !== currentParts[index])
+  return firstDifference >= 0 && (candidateParts[firstDifference] ?? 0) > (currentParts[firstDifference] ?? 0)
+}
+
+export const isPublishedRelease = async (version: string, api = 'https://api.github.com') => {
+  const response = await fetch(`${api}/repos/${repository}/releases/tags/v${version}`, {
+    headers: { accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!response.ok) return false
+  const { draft, prerelease } = (await response.json()) as { draft?: boolean; prerelease?: boolean }
+  return draft !== true && prerelease !== true
+}
+
+export const releaseSigner = {
+  identity: `^https://github\\.com/${repository}/\\.github/workflows/publish(-manifest)?\\.yml@refs/tags/v`,
+  issuer: 'https://token.actions.githubusercontent.com',
+}
