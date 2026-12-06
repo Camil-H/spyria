@@ -59,9 +59,11 @@ if (claimUrlArgument === replaceArgument) {
     image,
     images: publishedImages,
     hostContainer: `${prefix}host`,
-    updaterContainerId: hostname(),
   }).then(
-    () => log.info({ event: 'host.updated', body: 'The host was replaced with its new image', attributes }),
+    async () => {
+      log.info({ event: 'host.updated', body: 'The host was replaced with its new image', attributes })
+      await docker('DELETE', `/containers/${hostname()}?force=true`).catch(() => {})
+    },
     (error) => {
       log.error({ event: 'host.update_failed', body: 'Updating the host failed, the old one runs again', error })
       process.exit(1)
@@ -130,7 +132,7 @@ const secrets = () => lastReadCredentials?.secrets ?? []
 const updatesItself = async () => {
   if (!isInContainer || !publishedImages) return false
   const self = await docker<HostContainer>('GET', `/containers/${hostname()}/json`).catch(() => undefined)
-  return self !== undefined && canReplaceItself(self, dockerSocket)
+  return self !== undefined && canReplaceItself(self, { dockerSocket, hostContainer: `${prefix}host` })
 }
 const declaration = async () => {
   if (!isPersonal) return { personal: false }

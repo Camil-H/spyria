@@ -1093,3 +1093,30 @@ test('update_host takes only the published host image by digest, and nothing on 
     'unexpected fields runtimeId',
   )
 })
+
+test('a second update_host while the first is still starting is refused', async () => {
+  const hostImage = `ghcr.io/camil-h/spyria-host@sha256:${'c'.repeat(64)}`
+  const pullRelease = Promise.withResolvers<void>()
+  const docker = (async (method: string, path: string) => {
+    if (path === '/containers/self/json')
+      return {
+        Id: 'self',
+        Name: '/spyria-host',
+        Config: {},
+        HostConfig: {},
+        Mounts: [{ Type: 'bind', Source: '/var/run/docker.sock', Destination: '/var/run/docker.sock' }],
+      }
+    if (path.startsWith('/images/create')) await pullRelease.promise
+    if (method === 'GET') throw new DockerError(404, 'missing')
+    return ''
+  }) as Docker
+  const runner = createCommandRunner({ docker, prefix: 'spyria-', selfContainerId: 'self' })
+  const first = runner.run({ op: 'update_host', image: hostImage })
+  const second = await runner.run({ op: 'update_host', image: hostImage }).then(
+    () => 'started',
+    (error: Error) => error.message,
+  )
+  pullRelease.resolve()
+  await first
+  expect(second).toBe('refused: an update of this host is already starting')
+})

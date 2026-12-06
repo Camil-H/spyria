@@ -638,10 +638,24 @@ export const createCommandRunner = ({
     const { name, container } = await browserOf(runtimeId, browserKey)
     if (container?.State?.Running) await docker('POST', `/containers/${name}/stop?t=5`)
   }
+  let isStartingUpdate = false
   const run = async (command: Command) => {
     if (command.op === 'prepare') return void (await prepare(command.image))
-    if (command.op === 'update_host')
-      return startHostUpdate({ docker, selfContainerId, image: command.image, dockerSocket, pull })
+    if (command.op === 'update_host') {
+      if (isStartingUpdate) throw new Refused('an update of this host is already starting')
+      isStartingUpdate = true
+      const hostContainer = `${prefix}host`
+      return startHostUpdate({
+        docker,
+        selfContainerId,
+        hostContainer,
+        image: command.image,
+        dockerSocket,
+        pull,
+      }).finally(() => {
+        isStartingUpdate = false
+      })
+    }
     if (command.op === 'list') return runtimeIdsOf(true)
     if (command.op === 'prune_snapshots') {
       if (personal) throw new Refused('snapshots are taken only on a workspace host')

@@ -64,7 +64,9 @@ const fakeDocker = (answers: Record<string, unknown> = {}, failures: Record<stri
     if (body !== undefined) bodies.set(call, body)
     const failure = Object.entries(failures).find(([prefix]) => call.startsWith(prefix))
     if (failure) throw new DockerError(failure[1], `${call} failed`)
-    return Object.entries(answers).find(([prefix]) => call.startsWith(prefix))?.[1] ?? {}
+    const answer = Object.entries(answers).find(([prefix]) => call.startsWith(prefix))
+    if (!answer && method === 'GET') throw new DockerError(404, `${call} found nothing`)
+    return answer?.[1] ?? {}
   }) as Docker
   return { docker, calls, bodies }
 }
@@ -81,16 +83,18 @@ test.each([
   expect(isAcceptedHostImage(image, undefined)).toBe(false)
 })
 
-test('a host started by the Compose file of an install, or without the Docker socket, does not replace itself', () => {
-  expect(canReplaceItself(hostContainer(), dockerSocket)).toBe(true)
+test('a host started by the Compose file of an install, under another name, or without the Docker socket, does not replace itself', () => {
+  const expected = { dockerSocket, hostContainer: 'spyria-host' }
+  expect(canReplaceItself(hostContainer(), expected)).toBe(true)
   const composed = hostContainer()
   expect(
     canReplaceItself(
       { ...composed, Config: { ...composed.Config, Labels: { 'com.docker.compose.project': 'spyria' } } },
-      dockerSocket,
+      expected,
     ),
   ).toBe(false)
-  expect(canReplaceItself(hostContainer({ Mounts: [] }), dockerSocket)).toBe(false)
+  expect(canReplaceItself(hostContainer({ Name: '/my-host' }), expected)).toBe(false)
+  expect(canReplaceItself(hostContainer({ Mounts: [] }), expected)).toBe(false)
 })
 
 test('the replacement keeps what was given to the old host and takes everything that came from its image from the new one', () => {
@@ -116,6 +120,26 @@ test('the replacement joins the runtime networks of the old host under the relay
   ])
 })
 
+test('the default network reported as default is the bridge network, and host or none are never joined again', () => {
+  const container = hostContainer()
+  const onDefault = {
+    ...container,
+    HostConfig: { ...container.HostConfig, NetworkMode: 'default' },
+    NetworkSettings: { Networks: { bridge: { Aliases: null }, host: { Aliases: null } } },
+  }
+  expect(extraNetworksOf(onDefault)).toEqual([])
+})
+
+test('a domain name given to the old host is kept', () => {
+  const container = hostContainer()
+  const body = replacementBodyOf(
+    { ...container, Config: { ...container.Config, Domainname: 'hosts.example.com' } },
+    oldImageConfig,
+    newImage,
+  )
+  expect(body).toMatchObject({ Domainname: 'hosts.example.com' })
+})
+
 test('the updater runs the new image with only the Docker socket, the socket group, no network and no capabilities', () => {
   expect(updaterBodyOf(hostContainer(), newImage, dockerSocket)).toEqual({
     Image: newImage,
@@ -135,23 +159,44 @@ test('the updater runs the new image with only the Docker socket, the socket gro
   })
 })
 
-test('starting an update pulls the new image, replaces any updater left by an earlier attempt and starts a new one', async () => {
-  const { docker, calls } = fakeDocker({ 'GET /containers/self/json': hostContainer() })
+const updateStartedWith = (answers: Record<string, unknown>) => {
+  const fake = fakeDocker({ 'GET /containers/self/json': hostContainer(), ...answers })
   const pulled: string[] = []
-  await startHostUpdate({
-    docker,
+  const started = startHostUpdate({
+    docker: fake.docker,
     selfContainerId: 'self',
+    hostContainer: 'spyria-host',
     image: newImage,
     dockerSocket,
     pull: async (image) => void pulled.push(image),
+  }).then(
+    () => 'started',
+    (error: Error) => error.message,
+  )
+  return { ...fake, pulled, started }
+}
+
+test('starting an update pulls the new image, removes an updater an earlier attempt left stopped and starts a new one', async () => {
+  const { calls, pulled, started } = updateStartedWith({
+    'GET /containers/spyria-host-update/json': { State: { Running: false } },
   })
+  expect(await started).toBe('started')
   expect(pulled).toEqual([newImage])
-  expect(calls).toEqual([
-    'GET /containers/self/json',
+  expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([
+    'DELETE /containers/spyria-host-update?force=true',
     'DELETE /containers/spyria-host-update?force=true',
     'POST /containers/create?name=spyria-host-update',
     'POST /containers/spyria-host-update/start',
   ])
+})
+
+test('an update asked while another one runs is refused and leaves the running updater alone', async () => {
+  const { calls, pulled, started } = updateStartedWith({
+    'GET /containers/spyria-host-update/json': { State: { Running: true } },
+  })
+  expect(await started).toContain('already running')
+  expect(pulled).toEqual([])
+  expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([])
 })
 
 test('a host outside a container, or started by the Compose file of an install, refuses to update itself before pulling', async () => {
@@ -165,11 +210,21 @@ test('a host outside a container, or started by the Compose file of an install, 
       () => 'updated',
       (error: Error) => error.message,
     )
-  expect(await messageOf(startHostUpdate({ docker, image: newImage, dockerSocket, pull }))).toContain(
-    'does not run in a container',
-  )
+  const hostContainerName = 'spyria-host'
   expect(
-    await messageOf(startHostUpdate({ docker, selfContainerId: 'self', image: newImage, dockerSocket, pull })),
+    await messageOf(startHostUpdate({ docker, hostContainer: hostContainerName, image: newImage, dockerSocket, pull })),
+  ).toContain('does not run in a container')
+  expect(
+    await messageOf(
+      startHostUpdate({
+        docker,
+        selfContainerId: 'self',
+        hostContainer: hostContainerName,
+        image: newImage,
+        dockerSocket,
+        pull,
+      }),
+    ),
   ).toContain('updated with its Spyria install')
   expect(pulled).toEqual([])
 })
@@ -190,13 +245,12 @@ const replacing = (answers: Record<string, unknown>, failures: Record<string, nu
     image: newImage,
     images,
     hostContainer: 'spyria-host',
-    updaterContainerId: 'updater-id',
     sleep: async () => {},
   })
   return { ...fake, replaced }
 }
 
-test('a replacement that keeps running takes the name of the old host, which is then deleted with the updater', async () => {
+test('a replacement that keeps running takes the name of the old host, which is then deleted', async () => {
   const { calls, replaced } = replacing({ 'GET /containers/new-id/json': { State: { Running: true } } })
   await replaced
   expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([
@@ -206,8 +260,54 @@ test('a replacement that keeps running takes the name of the old host, which is 
     'POST /networks/spyria-rt-runtime-1-net/connect',
     'POST /containers/new-id/start',
     'DELETE /containers/old-id?force=true',
-    'DELETE /containers/updater-id?force=true',
   ])
+})
+
+test('a previous host left stopped by an interrupted update is removed first; one still running stops the update before anything changes', async () => {
+  const stale = replacing({
+    'GET /containers/spyria-host-previous/json': { State: { Running: false } },
+    'GET /containers/new-id/json': { State: { Running: true } },
+  })
+  await stale.replaced
+  expect(stale.calls.filter((call) => !call.startsWith('GET'))[0]).toBe(
+    'DELETE /containers/spyria-host-previous?force=true',
+  )
+  const running = replacing({ 'GET /containers/spyria-host-previous/json': { State: { Running: true } } })
+  const error = await running.replaced.catch((rejection: Error) => rejection)
+  expect((error as Error).message).toContain('spyria-host-previous still runs')
+  expect(running.calls.every((call) => call.startsWith('GET'))).toBe(true)
+})
+
+test('a replacement Docker restarted in between counts as stopped, while a single failed check does not', async () => {
+  let checks = 0
+  const restarting = fakeDocker({
+    'GET /containers/old-id/json': hostContainer({ Id: 'old-id' }),
+    'GET /images/': { Config: oldImageConfig },
+    'POST /containers/create?name=spyria-host': { Id: 'new-id' },
+  })
+  const docker = (async (method: string, path: string, body?: unknown) => {
+    if (method === 'GET' && path === '/containers/new-id/json') {
+      checks++
+      if (checks === 2) throw new DockerError(500, 'Docker is busy')
+      return { State: { Running: true }, RestartCount: checks < 4 ? 0 : 1 }
+    }
+    return restarting.docker(method, path, body)
+  }) as Docker
+  const replaced = replaceHost({
+    docker,
+    containerId: 'old-id',
+    image: newImage,
+    images,
+    hostContainer: 'spyria-host',
+    sleep: async () => {},
+  })
+  expect(
+    await replaced.then(
+      () => 'replaced',
+      (error: Error) => error.message,
+    ),
+  ).toBe('The new host stopped with exit code unknown')
+  expect(restarting.calls.at(-1)).toBe('POST /containers/old-id/start')
 })
 
 test('a replacement that stops is deleted and the old host gets its name back and runs again', async () => {
@@ -216,7 +316,7 @@ test('a replacement that stops is deleted and the old host gets its name back an
   expect(error).toBeInstanceOf(Error)
   expect((error as Error).message).toBe('The new host stopped with exit code 1')
   expect(calls.filter((call) => !call.startsWith('GET')).slice(-3)).toEqual([
-    'DELETE /containers/spyria-host?force=true',
+    'DELETE /containers/new-id?force=true',
     'POST /containers/old-id/rename?name=spyria-host',
     'POST /containers/old-id/start',
   ])
