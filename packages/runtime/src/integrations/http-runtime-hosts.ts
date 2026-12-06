@@ -16,4 +16,8 @@ export const createHttpRuntimeHostCommands = (postAsMember: PostAsMember) => ({
     resultOf(await postAsMember(workspaceId, runtimeHostsPath, JSON.stringify({ personal: true }))),
   renewCode: async ({ workspaceId, hostId }: { workspaceId: WorkspaceId; hostId: RuntimeHostId }) =>
     (await resultOf(await postAsMember(workspaceId, `${runtimeHostsPath}/${hostId}/code`))).code,
+  updateHost: async ({ workspaceId, hostId }: { workspaceId: WorkspaceId; hostId: RuntimeHostId }) => {
+    const response = await postAsMember(workspaceId, `${runtimeHostsPath}/${hostId}/update`)
+    if (!response.ok) throw refusalOf(response.status, await response.json().catch(() => ({})))
+  },
 })
