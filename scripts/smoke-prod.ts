@@ -35,6 +35,9 @@ const smokeEnvironment = {
   SPYRIA_GATEWAY_DB_PASSWORD: secretOf(),
   SPYRIA_POSTGRES_PASSWORD: secretOf(),
   SPYRIA_ZERO_ADMIN_PASSWORD: secretOf(),
+  SPYRIA_UPDATER_TOKEN: secretOf(),
+  SPYRIA_INSTALL_FOLDER: environmentDirectory,
+  SPYRIA_INSTALL_USER: `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
   SPYRIA_LOCAL_PORT: String(localPort),
 }
 const isSettingOfThisFile = (name: string) => /^(SPYRIA_|COMPOSE_|OTEL_|CLOUDFLARE_)/.test(name)
@@ -129,6 +132,22 @@ const smoke = async () => {
   check(
     output(['docker', 'port', `${deployment}-gateway`]) === '',
     'the gateway publishes no port: its admin API answers on the Compose network only',
+  )
+  check(
+    output(['docker', 'port', `${deployment}-updater`]) === '',
+    'the updater publishes no port: it answers the server on the Compose network only',
+  )
+  const updaterStatus = output([
+    'docker',
+    'exec',
+    `${deployment}-server`,
+    'bun',
+    '-e',
+    "fetch('http://updater:8080/status', { headers: { authorization: 'Bearer ' + process.env.SPYRIA_UPDATER_TOKEN } }).then((response) => response.text()).then(console.log)",
+  ])
+  check(
+    updaterStatus === JSON.stringify({ version: 'dev', upgrade: null }),
+    `the updater answers the server with the version of the install (${updaterStatus})`,
   )
   const gatewayAdminThroughServer = await fetch(`${serverUrl}/gateway-oauth/api/governance/virtual-keys`)
   await gatewayAdminThroughServer.arrayBuffer()
