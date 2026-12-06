@@ -116,7 +116,7 @@ jobs:
       latest: ${{ needs.version.outputs.latest == 'true' }}
 
   server:
-    needs: [version, agent-manifest]
+    needs: [version, agent-manifest, host-manifest]
     strategy:
       matrix:
         include:
@@ -131,6 +131,7 @@ jobs:
     env:
       IMAGE: ${{ needs.version.outputs.images }}/spyria-server:${{ needs.version.outputs.version }}-${{ matrix.arch }}
       AGENT_IMAGE: ${{ needs.version.outputs.images }}/spyria-agent@${{ needs.agent-manifest.outputs.digest }}
+      HOST_IMAGE: ${{ needs.version.outputs.images }}/spyria-host@${{ needs.host-manifest.outputs.digest }}
       IMAGES: ${{ needs.version.outputs.images }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -141,7 +142,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - run: |
-          docker build --pull --build-arg "SPYRIA_AGENT_IMAGE=$AGENT_IMAGE" --build-arg "SPYRIA_VERSION=$VERSION" --build-arg "SPYRIA_IMAGES=$IMAGES" \
+          docker build --pull --build-arg "SPYRIA_AGENT_IMAGE=$AGENT_IMAGE" --build-arg "SPYRIA_HOST_IMAGE=$HOST_IMAGE" --build-arg "SPYRIA_VERSION=$VERSION" --build-arg "SPYRIA_IMAGES=$IMAGES" \
             -f apps/server/Dockerfile -t "$IMAGE" . && docker push "$IMAGE"
 
   server-manifest:
