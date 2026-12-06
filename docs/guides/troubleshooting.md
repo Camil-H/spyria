@@ -95,7 +95,12 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### A runtime host shows "Update needed" and stays offline
 
 - Cause: its protocol is older than the server's minimum.
-- Fix: run the command its badge shows on that machine.
+- Fix: click its badge, then **Update host**. A host from before this button shows the command to run on that machine instead.
+
+### "Update host" did not finish
+
+- Cause: the new host stopped within 30 seconds, so the old one runs again.
+- Fix: read `docker logs <deployment>-host-update` on that machine (`spyria-host-update` by default), or run the command the badge shows.
 
 ## After a key changed
 

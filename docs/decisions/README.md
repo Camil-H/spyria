@@ -45,3 +45,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0039](0039-known-identities-and-one-entry-per-sign-in-app.md) | A known identity signs in without a confirmed address, and workspaces sharing a sign-in app share one entry |
 | [0040](0040-the-browser-is-the-agents-browser.md) | The streamed browser is the agent's browser, not a browser to watch videos in |
 | [0041](0041-cnsa-2-for-tls-and-hashes.md) | TLS and hashes follow CNSA 2.0 wherever Spyria chooses them |
+| [0042](0042-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks |

@@ -37,7 +37,7 @@ The folder also holds the OpenTofu state, which contains the deployment's passwo
 
 ### Updating runtime host VMs
 
-Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, with the command that updates them in place. The hosts have no public address: open a shell with the `runtime_host_access_command` setup prints (`gcloud compute ssh --tunnel-through-iap`, with OS Login; your account needs IAP-secured Tunnel User and Compute OS Admin Login), run `sudo -i`, then paste the command.
+Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, and **Update host** has them replace themselves with no shell on the VM. A host from before this button needs its command once. The hosts have no public address: open a shell with the `runtime_host_access_command` setup prints (`gcloud compute ssh --tunnel-through-iap`, with OS Login; your account needs IAP-secured Tunnel User and Compute OS Admin Login), run `sudo -i`, then paste the command.
 
 ## What it runs
 

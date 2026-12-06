@@ -38,7 +38,7 @@ The folder also holds the OpenTofu state, which contains the deployment's passwo
 
 ### Updating runtime host VMs
 
-Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, with the command that updates them in place. The hosts accept no inbound traffic: save the command as `update.sh` in the current folder and run the `runtime_host_access_command` setup prints (`az vm run-command invoke … --scripts @update.sh`), which runs it as root.
+Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, and **Update host** has them replace themselves with no shell on the VM. A host from before this button needs its command once. The hosts accept no inbound traffic: save the command as `update.sh` in the current folder and run the `runtime_host_access_command` setup prints (`az vm run-command invoke … --scripts @update.sh`), which runs it as root.
 
 ### Who can apply
 
