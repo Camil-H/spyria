@@ -25,5 +25,5 @@ An upgrade needs rights the server does not have and should not get: the Docker 
 
 - Hosts from before protocol 6, and hosts started by an install's Compose file, still update with the command, or with the install.
 - When a host update does not finish, its reason is only in `docker logs <deployment>-host-update` on that machine. Spyria shows that the update did not finish.
-- An admin of any workspace on an instance can upgrade the instance. An instance that needs change control can hide the button with a setting.
+- An admin of any workspace on an instance can upgrade the instance, so the operator cannot hold back an upgrade an admin starts.
 - A cloud install keeps its OpenTofu state in a bucket of its own cloud, so the upgrade job and the operator's workstation apply the same state.
