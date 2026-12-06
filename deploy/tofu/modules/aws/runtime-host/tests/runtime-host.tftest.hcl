@@ -8,8 +8,8 @@ mock_provider "aws" {
   mock_data "aws_subnet" {
     defaults = { vpc_id = "vpc-1" }
   }
-  mock_data "aws_ami" {
-    defaults = { id = "ami-1" }
+  mock_data "aws_ssm_parameter" {
+    defaults = { insecure_value = "ami-1" }
   }
 }
 
@@ -21,6 +21,10 @@ variables {
 
 run "the_host_dials_out_with_its_claim_and_keeps_runtimes_off_the_metadata_endpoint" {
   command = apply
+  assert {
+    condition     = data.aws_ssm_parameter.ubuntu.name == "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id" && aws_instance.host.ami == "ami-1"
+    error_message = "The host boots Canonical's current Ubuntu 24.04 Arm image, which Canonical publishes under this parameter"
+  }
   assert {
     condition     = length(aws_security_group.host.ingress) == 0 && aws_security_group.host.name == "spyria-runtime-host"
     error_message = "Nothing reaches a runtime host"
