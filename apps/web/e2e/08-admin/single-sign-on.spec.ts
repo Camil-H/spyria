@@ -107,6 +107,8 @@ test.describe('Single sign-on', () => {
     await form.getByRole('button', { name: 'Use another provider' }).click()
     await form.getByLabel('Provider').selectOption('microsoft')
     await form.getByLabel('Tenant id').fill('acme-tenant')
+    await form.getByLabel('Client id').fill('00000000-0000-0000-0000-00000000acme')
+    await form.getByLabel('Client secret').fill('acme-secret')
     await expect(form).toContainText(
       'You confirm by signing in through the provider with your own address, which for Microsoft is your sign-in name.',
     )
