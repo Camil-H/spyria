@@ -3,9 +3,17 @@ import { join } from 'node:path'
 import awsExample from '../../../deploy/tofu/examples/aws/main.tf' with { type: 'text' }
 import azureExample from '../../../deploy/tofu/examples/azure/main.tf' with { type: 'text' }
 import gcpExample from '../../../deploy/tofu/examples/gcp/main.tf' with { type: 'text' }
+import {
+  type AccountProvider,
+  instanceAppOf,
+  instanceClientIdOf,
+  oidcAccountAppOf,
+  type SavedAccountApp,
+} from './account-apps.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
 import { cliVersion, latestVersion, repository } from './release.ts'
+import type { Asker } from './setup-steps.ts'
 import { removal } from './setup-steps.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
@@ -162,6 +170,42 @@ const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
 
+const oidcEnvironmentNames = {
+  oidc_issuer: 'SPYRIA_OIDC_ISSUER',
+  oidc_client_id: 'SPYRIA_OIDC_CLIENT_ID',
+  oidc_client_secret: 'SPYRIA_OIDC_CLIENT_SECRET',
+}
+
+const savedAppIn = (existing: TfVariables, provider: AccountProvider): SavedAccountApp => ({
+  clientId: stringOf(existing[`${provider}_client_id`]) || undefined,
+  clientSecret: stringOf(existing[`${provider}_client_secret`]) || undefined,
+})
+
+const accountAppOf = (asker: Asker, provider: AccountProvider, origin: string, existing: TfVariables) => {
+  const saved = savedAppIn(existing, provider)
+  return instanceAppOf(asker, provider, instanceClientIdOf(asker, provider, origin, saved, false), saved)
+}
+
+const accountAppVariablesOf = (asker: Asker, origin: string, existing: TfVariables): TfVariables => {
+  const google = accountAppOf(asker, 'google', origin, existing)
+  const microsoft = accountAppOf(asker, 'microsoft', origin, existing)
+  const savedOidcApp = Object.fromEntries(
+    Object.entries(oidcEnvironmentNames).flatMap(([variable, name]) =>
+      stringOf(existing[variable]) ? [[name, stringOf(existing[variable])]] : [],
+    ),
+  )
+  const oidc = oidcAccountAppOf(asker, origin, savedOidcApp)
+  return {
+    google_client_id: google?.clientId ?? '',
+    google_client_secret: google?.clientSecret ?? '',
+    microsoft_client_id: microsoft?.clientId ?? '',
+    microsoft_client_secret: microsoft?.clientSecret ?? '',
+    oidc_issuer: oidc?.issuer ?? '',
+    oidc_client_id: oidc?.clientId ?? '',
+    oidc_client_secret: oidc?.clientSecret ?? '',
+  }
+}
+
 const cloudVariablesOf = (cloud: Cloud, asker: ReturnType<typeof askerOf>, existing: TfVariables): TfVariables => {
   const was = (name: string) => stringOf(existing[name])
   const optional = optionalAnswerOf(asker, existing)
@@ -256,7 +300,7 @@ export const setupCloud = async (
   { environment = process.env }: { environment?: ProcessEnvironment } = {},
 ) => {
   const isUnattended = flags.switches.has('unattended')
-  const asker = askerOf(flags, isUnattended, environment)
+  const asker: Asker = { ...askerOf(flags, isUnattended, environment), isUnattended }
   const folder = installFolderOf({
     ...flags,
     values: {
@@ -277,14 +321,16 @@ export const setupCloud = async (
   if (Object.keys(existing).length > 0) console.log(`Setting up ${folder} again: its answers are the defaults.`)
   const version =
     flags.values.version || was('spyria_version') || (cliVersion === 'dev' ? await latestVersion() : cliVersion)
+  const hostname = asker
+    .require('hostname', 'Hostname of Spyria, for example spyria.example.com', was('hostname'))
+    .toLowerCase()
   const variables: TfVariables = {
     ...existing,
-    hostname: asker
-      .require('hostname', 'Hostname of Spyria, for example spyria.example.com', was('hostname'))
-      .toLowerCase(),
+    hostname,
     spyria_version: version,
     size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
     ...cloudVariablesOf(cloud, asker, existing),
+    ...accountAppVariablesOf(asker, `https://${hostname}`, existing),
   }
   writeFileSync(join(folder, markerFile), `${cloud}\n`)
   writeFileSync(join(folder, 'main.tf'), rootModuleOf(cloud, version))

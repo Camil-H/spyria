@@ -99,13 +99,19 @@ export const ProviderFields = ({
       {provider.preset === 'microsoft' && (
         <label className={labelClass}>
           Tenant id
-          <input name="tenantId" className={fieldClass} value={provider.tenantId} onChange={edit('tenantId')} />
+          <input
+            name="tenantId"
+            required
+            className={fieldClass}
+            value={provider.tenantId}
+            onChange={edit('tenantId')}
+          />
         </label>
       )}
       {provider.preset === 'oidc' && !isInstanceApp && (
         <label className={labelClass}>
           Issuer
-          <input name="issuer" className={fieldClass} value={provider.issuer} onChange={edit('issuer')} />
+          <input name="issuer" required className={fieldClass} value={provider.issuer} onChange={edit('issuer')} />
         </label>
       )}
       {isInstanceApp ? (
@@ -124,7 +130,13 @@ export const ProviderFields = ({
           <RedirectUri preset={provider.preset} callbackOrigin={callbackOrigin} />
           <label className={labelClass}>
             Client id
-            <input name="clientId" className={fieldClass} value={provider.clientId} onChange={edit('clientId')} />
+            <input
+              name="clientId"
+              required
+              className={fieldClass}
+              value={provider.clientId}
+              onChange={edit('clientId')}
+            />
           </label>
           <label className={labelClass}>
             Client secret
@@ -132,6 +144,7 @@ export const ProviderFields = ({
               name="clientSecret"
               type="password"
               autoComplete="off"
+              required={!hasSecret}
               className={fieldClass}
               placeholder={hasSecret ? 'Enter a new secret to replace it' : ''}
               value={clientSecret}

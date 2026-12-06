@@ -136,6 +136,20 @@ test.describe('Sign-in screens', () => {
     await form.getByRole('button', { name: 'Use your own app' }).click()
     await expect(form.getByLabel('Client id')).toBeVisible()
     await expect(form.getByLabel('Client secret')).toBeVisible()
-    await expect(form.getByRole('button', { name: 'Create and sign in' })).toBeVisible()
+
+    await test.step('without a client id or secret, Create and sign in opens no sign-in window and points at the empty field', async () => {
+      await form.getByLabel('Workspace name').fill('Umbrella')
+      const popups: unknown[] = []
+      page.on('popup', (popup) => popups.push(popup))
+      await form.getByRole('button', { name: 'Create and sign in' }).click()
+      await expect(form.getByLabel('Client id')).toBeFocused()
+      expect(
+        await form.getByLabel('Client id').evaluate((field: HTMLInputElement) => field.validity.valueMissing),
+      ).toBe(true)
+      await form.getByLabel('Client id').fill('spyria')
+      await form.getByRole('button', { name: 'Create and sign in' }).click()
+      await expect(form.getByLabel('Client secret')).toBeFocused()
+      expect(popups).toHaveLength(0)
+    })
   })
 })
