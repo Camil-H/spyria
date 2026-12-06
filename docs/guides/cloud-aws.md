@@ -19,11 +19,12 @@ Setup asks for:
 1. The hostname, such as `spyria.example.com`, and the size: `small`, `medium` or `large` (about 6, 14 or 30 runtimes at once).
 2. The AWS region (default `eu-west-1`).
 3. The Route 53 zone id of the hostname, or, without one, the ARN of an issued ACM certificate for it.
-4. The sign-in apps of the whole Spyria, each optional: a Google OAuth client, so anyone signs in with a Google account, Gmail included; a Microsoft app for work, school and personal accounts; any other OIDC provider. Each uses the redirect URI `https://<hostname>/auth/callback`, and setup prints where to create it. Without any, the first workspace must enforce its own provider. Secrets are asked without showing, or read from `SPYRIA_SETUP_GOOGLE_CLIENT_SECRET`, `SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET` and `SPYRIA_SETUP_OIDC_CLIENT_SECRET`.
 
 It writes `~/spyria-aws/main.tf` and `terraform.tfvars` (readable by you only), runs `tofu init` and `tofu apply`, then prints the DNS records to create, if any, and the setup link.
 
-Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--region`, `--route53-zone-id`, `--certificate-arn`, `--google-client-id`, `--microsoft-client-id`, `--oidc-issuer` with `--oidc-client-id`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
+Setup asks for no sign-in app of the whole Spyria, so the first workspace uses its own provider. To let anyone sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
+
+Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--region`, `--route53-zone-id`, `--certificate-arn`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
 
 The folder also holds the OpenTofu state, which contains the deployment's passwords and keys: keep it private and backed up. To keep the state elsewhere, such as in an encrypted S3 bucket, declare that backend in a file of its own like `backend.tf`, since setup rewrites `main.tf` on every run.
 

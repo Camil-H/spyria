@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -194,30 +194,30 @@ test('on AWS, setup asks for an ACM certificate only when no Route 53 zone is gi
 })
 
 test.each(['aws', 'azure', 'gcp'] as const)(
-  'on %s, setup asks for the sign-in apps of the whole Spyria, Gmail included, keeps them when run again and - removes one',
+  'on %s, sign-in apps of the whole Spyria added to terraform.tfvars by hand stay through setup and reach the control plane',
   async (cloud) => {
     const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
-    const answersByQuestion: [string, string][] = [['Google client id', 'spyria-qa.apps.googleusercontent.com']]
-    const originalPrompt = globalThis.prompt
-    globalThis.prompt = (question?: string) =>
-      answersByQuestion.find(([start]) => question?.startsWith(start))?.[1] ?? ''
     try {
-      const setupAgain = (environment: Record<string, string> = {}) =>
+      const setupAgain = () =>
         setupCloud(
           parseFlags([
-            ...['setup', '--cloud', cloud, '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+            ...['setup', '--cloud', cloud, '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
             ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--subscription', 'subscription-1'],
           ]),
           cloud,
-          { environment },
+          { environment: {} },
         )
-      const saved = () => tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8'))
-      await setupAgain({ SPYRIA_SETUP_GOOGLE_CLIENT_SECRET: 'google-secret' })
-      expect(saved()).toMatchObject({
+      await setupAgain()
+      const variablesFile = join(cloudFolder, 'terraform.tfvars')
+      writeFileSync(
+        variablesFile,
+        `${readFileSync(variablesFile, 'utf8')}google_client_id = "spyria-qa.apps.googleusercontent.com"\ngoogle_client_secret = "google-secret"\n`,
+      )
+      await setupAgain()
+      expect(tfVariablesFrom(readFileSync(variablesFile, 'utf8'))).toMatchObject({
         google_client_id: 'spyria-qa.apps.googleusercontent.com',
         google_client_secret: 'google-secret',
       })
-      expect(saved().microsoft_client_id).toBeUndefined()
       const rootModule = readFileSync(join(cloudFolder, 'main.tf'), 'utf8')
       for (const input of [
         'google_client_id',
@@ -226,18 +226,7 @@ test.each(['aws', 'azure', 'gcp'] as const)(
         'microsoft_client_secret',
       ])
         expect(rootModule).toMatch(new RegExp(`\\n\\s+${input}\\s+= var\\.${input}\\n`))
-
-      answersByQuestion.length = 0
-      await setupAgain()
-      expect(saved().google_client_secret).toBe('google-secret')
-
-      answersByQuestion.push(['Google client id', '-'])
-      await setupAgain()
-      expect(saved().google_client_id).toBeUndefined()
-      expect(saved().google_client_secret).toBeUndefined()
-      expect(saved().hostname).toBe('spyria.example.com')
     } finally {
-      globalThis.prompt = originalPrompt
       rmSync(cloudFolder, { recursive: true, force: true })
     }
   },
