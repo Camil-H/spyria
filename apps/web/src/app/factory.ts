@@ -31,6 +31,7 @@ import {
 import {
   createHttpDomainClaimCommands,
   createHttpGitHubCommands,
+  createHttpSpyriaVersionCommands,
   createHttpSsoSettingsCommands,
   type WorkspaceCommands,
   workspaceMutators,
@@ -223,6 +224,7 @@ export const createApp = async (
   const githubCommands = createHttpGitHubCommands(postAsMember, fetchAsMember)
   const activeSessions = createHttpActiveSessions(fetchAsMember)
   const ssoSettingsCommands = createHttpSsoSettingsCommands(postAsMember, fetchAsMember)
+  const spyriaVersionCommands = createHttpSpyriaVersionCommands(postAsMember, fetchAsMember)
   const whenChatSynced = (chatId: ChatId) =>
     new Promise<void>((resolve) => {
       const isSynced = () => store.read().chats.some(({ id }) => id === chatId)
@@ -313,6 +315,7 @@ export const createApp = async (
         return input.workspaceId
       },
       ...ssoSettingsCommands,
+      ...spyriaVersionCommands,
       ...createHttpDomainClaimCommands(postAsMember, fetchAsMember),
       confirmSsoSettings: async ({ workspaceId, form }) => {
         const outcome = await submitInPopup(form, '/auth/workspace-sso')

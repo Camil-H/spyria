@@ -95,6 +95,11 @@ export {
   githubSettingsPath,
 } from './integrations/http-github.ts'
 export {
+  createHttpSpyriaVersionCommands,
+  spyriaUpgradePath,
+  spyriaVersionPath,
+} from './integrations/http-spyria-version.ts'
+export {
   createHttpSsoSettingsCommands,
   ssoOtherDomainsPath,
   ssoSettingsPath,

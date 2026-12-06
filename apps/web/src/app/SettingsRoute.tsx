@@ -1,6 +1,6 @@
 import type { Snapshot } from '@spyria/db'
 import { useQuery, useScoped } from '@spyria/db/react'
-import { isAnyRuleOn, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
+import { holdsEveryWorkspacePermission, isAnyRuleOn, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import { ChecklistBlock } from '@spyria/onboarding'
 import { AiProvidersSection, WorkspaceConnectionsSection } from '@spyria/profile'
 import { hostStatusOf, MemberLocalRuntimesSection, RuntimeHostsSection } from '@spyria/runtime'
@@ -14,6 +14,7 @@ import {
   MembersAndRolesSection,
   SetupCommandsSection,
   SignInSection,
+  SpyriaVersionSection,
   useIsGitHubConfigured,
   useWorkspacePermissions,
 } from '@spyria/workspace'
@@ -24,6 +25,7 @@ import { CardGrid, CardPage, type CardStatus, countLabelOf, type PageCard, pageP
 
 type SettingsCard = PageCard & {
   permissions: readonly WorkspacePermission[]
+  isAdminOnly?: true
   Page: ComponentType<{
     workspaceId: WorkspaceId
     isDexSignIn: boolean
@@ -105,6 +107,19 @@ const cardSections: readonly { title: string; cards: readonly SettingsCard[] }[]
         description: "The gates an agent's work goes through before it reaches you",
         permissions: ['github.manage'],
         Page: DevLoopSection,
+      },
+    ],
+  },
+  {
+    title: 'Spyria',
+    cards: [
+      {
+        path: 'spyria-version',
+        title: 'Spyria version',
+        description: 'The version of Spyria every workspace here runs, and its upgrades',
+        permissions: [],
+        isAdminOnly: true,
+        Page: SpyriaVersionSection,
       },
     ],
   },
@@ -195,7 +210,9 @@ const SettingsRoute = () => {
   const isMonthUsageComplete = useScoped(workspaceId, 'monthUsage', { month })?.isComplete === true
   const budgetAlertCount = useQuery(countBudgetAlerts, workspaceId, new Date().toISOString().slice(0, 10))
   const isAllowed = (settingsCard: SettingsCard) =>
-    settingsCard.permissions.some((permission) => permissions.includes(permission))
+    settingsCard.isAdminOnly
+      ? holdsEveryWorkspacePermission(permissions)
+      : settingsCard.permissions.some((permission) => permissions.includes(permission))
   const allowedSections = cardSections
     .map((section) => ({ ...section, cards: section.cards.filter(isAllowed) }))
     .filter((section) => section.cards.length > 0)
