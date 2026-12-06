@@ -50,7 +50,11 @@ export const canReplaceItself = (container: Pick<HostContainer, 'Config' | 'Moun
 
 const isSame = (first: unknown, second: unknown) => JSON.stringify(first ?? null) === JSON.stringify(second ?? null)
 
-export const replacementBodyOf = (container: HostContainer, oldImage: ImageConfig, image: string) => {
+export const replacementBodyOf = (
+  container: HostContainer,
+  oldImage: ImageConfig,
+  image: string,
+): Record<string, unknown> => {
   const { Hostname, Domainname: _domainname, Image: _image, Env, Labels, ...config } = container.Config
   const imageEnv = new Set(oldImage.Env ?? [])
   const imageLabels = oldImage.Labels ?? {}
