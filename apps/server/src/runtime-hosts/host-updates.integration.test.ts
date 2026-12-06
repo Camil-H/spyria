@@ -67,7 +67,7 @@ const hostRow = async (hostId: string) => {
   return row
 }
 
-const connectFakeHost = async ({ server }: Served) => {
+const connectFakeHost = async ({ server }: Served, updateRefusal?: string) => {
   const socket = new WebSocket(`ws://localhost:${server.port}/host`)
   openedSockets.push(socket)
   const frames: Frame[] = []
@@ -78,6 +78,10 @@ const connectFakeHost = async ({ server }: Served) => {
   socket.onmessage = (message) => {
     const frame = JSON.parse(String(message.data)) as Frame
     if (frame.type === 'ping') socket.send(JSON.stringify({ type: 'pong' }))
+    if (frame.type === 'cmd' && frame.op === 'update_host')
+      socket.send(
+        JSON.stringify({ type: 'res', id: frame.id, ...(updateRefusal ? { error: updateRefusal } : { data: null }) }),
+      )
     frames.push(frame)
   }
   await new Promise((resolve) => {
@@ -92,12 +96,14 @@ const pairedHost = async ({
   personal = false,
   protocolVersion = selfUpdatingProtocol,
   updatesItself = true,
+  updateRefusal,
 }: {
   served?: Served
   member?: Member
   personal?: boolean
   protocolVersion?: number
   updatesItself?: boolean
+  updateRefusal?: string
 } = {}) => {
   const { body } = await postAs(served, member, '/api/runtime-hosts', personal ? { personal } : { name: 'Build box' })
   if (!body?.id || !body.code) throw new Error('Adding a host failed')
@@ -106,7 +112,7 @@ const pairedHost = async ({
   await waitFor(() => claiming.frames.some((frame) => frame.type === 'token'))
   const token = String(claiming.frames.find((frame) => frame.type === 'token')?.token)
   claiming.socket.close()
-  const host = await connectFakeHost(served)
+  const host = await connectFakeHost(served, updateRefusal)
   host.send({
     type: 'hello',
     token,
@@ -199,4 +205,15 @@ test('a host below the minimum protocol that cannot update itself is still refus
   expect(host.closure()).toEqual({ code: 4001 })
   expect(host.frames.find((frame) => frame.type === 'refused')).toMatchObject({ code: 'host_out_of_date' })
   expect((await hostRow(id)).status).not.toBe('online')
+})
+
+test('a host that refuses to start its update answers the admin with its reason', async () => {
+  const { id } = await pairedHost({ updateRefusal: 'refused: an update of this host is already running' })
+  expect(await requestUpdate(aliceInAcme, id)).toEqual({
+    status: 409,
+    body: {
+      error: 'host_update_failed',
+      message: 'The host could not start its update: an update of this host is already running',
+    },
+  })
 })

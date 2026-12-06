@@ -224,6 +224,7 @@ const statusByErrorCode: Record<string, number> = {
   host_does_not_update_itself: 409,
   host_not_reachable: 409,
   host_image_unknown: 409,
+  host_update_failed: 409,
   attachment_not_allowed: 415,
   attachment_too_large: 413,
   too_many_pending_uploads: 413,
@@ -938,7 +939,7 @@ export const createApp = ({
         const host = await context.get('transact')((tx) =>
           requestHostUpdateFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
         )
-        runtimeHosts.updateHost(host, publishedHostImage)
+        await runtimeHosts.updateHost(host, publishedHostImage)
       }),
     )
   return app

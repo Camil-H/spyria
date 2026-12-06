@@ -12,6 +12,7 @@ import {
   HostNotRegistered,
   HostRefused,
   type HostSessionFrame,
+  HostUpdateFailed,
   type PackageCacheScope,
   parseHostSessionFrame,
   type RuntimeHost,
@@ -61,6 +62,7 @@ const requestTimeoutMilliseconds = 180_000
 const installTimeoutMilliseconds = 240_000
 const snapshotTimeoutMilliseconds = 31 * 60_000
 const hostUpdateTimeoutMilliseconds = 11 * 60_000
+const updateAnswerWaitMilliseconds = 60_000
 const identifyTimeoutMilliseconds = 10_000
 const defaultGatewayRelayUrl = 'http://spyria-gateway-relay:4000/v1'
 export const maximumFrameBytes = 64 * 1024 * 1024
@@ -589,31 +591,36 @@ export const createRuntimeHostGateway = ({
     upgrade,
     sandboxProvider,
     prepare,
-    updateHost: (host: ConnectedHost, image: string) => {
+    updateHost: async (host: ConnectedHost, image: string) => {
       const connection = connectionByHost.get(keyOf(host))
       if (!connection) throw new HostNotReachable()
-      request(
+      const started = request(
         host,
         { type: 'cmd', op: 'update_host', args: { image } },
         hostUpdateTimeoutMilliseconds,
         undefined,
         connection,
-      )
-        .then(() =>
+      ).then(
+        () => {
           log.info({
             event: 'runtime_host.update_started',
             body: 'A runtime host started replacing itself with the new host image',
             attributes: hostAttributesOf(host),
-          }),
-        )
-        .catch((error) =>
+          })
+          return 'started' as const
+        },
+        (error: Error) => {
           log.error({
             event: 'runtime_host.update_failed',
             body: 'A runtime host could not start its update',
             attributes: hostAttributesOf(host),
             error,
-          }),
-        )
+          })
+          throw new HostUpdateFailed(error.message.replace(/^refused: /, ''))
+        },
+      )
+      started.catch(() => {})
+      return Promise.race([started, Bun.sleep(updateAnswerWaitMilliseconds).then(() => 'pulling' as const)])
     },
     disconnect: (workspaceId: WorkspaceId, hostId: RuntimeHostId) =>
       connectionByHost.get(keyOf({ workspaceId, hostId }))?.socket.close(1000, 'Removed'),

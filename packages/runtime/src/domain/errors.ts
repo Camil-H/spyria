@@ -126,3 +126,8 @@ export const HostImageUnknown = errorKind(
   () => 'This Spyria was not installed from a release, so its hosts update only with the command',
   RuntimeError,
 )
+export const HostUpdateFailed = errorKind(
+  'host_update_failed',
+  (reason: string) => `The host could not start its update: ${reason}`,
+  RuntimeError,
+)

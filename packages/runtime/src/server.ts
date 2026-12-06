@@ -7,6 +7,7 @@ export {
   HostNotReachable,
   HostNotRegistered,
   HostRefused,
+  HostUpdateFailed,
 } from './domain/errors.ts'
 export { hostUpdateCommandOf } from './domain/host-command.ts'
 export type { RuntimeHost } from './domain/runtime-host.ts'
