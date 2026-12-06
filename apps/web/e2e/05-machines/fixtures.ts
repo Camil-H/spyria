@@ -66,8 +66,14 @@ type Hosts = {
   fake: (url: string, system: Partial<HostSystem>) => FakeHost
 }
 
-type FakeMachine = { closed: Promise<string>; heartbeat: (signedIn: string[]) => void; disconnect: () => void }
-type PairingOptions = { personal?: boolean; signedIn?: string[]; outdated?: boolean }
+type FakeMachine = {
+  closed: Promise<string>
+  heartbeat: (signedIn: string[]) => void
+  disconnect: () => void
+  updateImages: () => string[]
+}
+type PairingOptions = { personal?: boolean; signedIn?: string[]; outdated?: boolean; selfUpdating?: boolean }
+export const selfUpdatingHostVersions = { hostVersion: '0.9.0', protocolVersion: 6, updatesItself: true }
 
 const connectFakeHostSocket = (
   url: string,
@@ -78,10 +84,12 @@ const connectFakeHostSocket = (
   const send = (frame: object) => socket.send(JSON.stringify(frame))
   socket.onopen = () => send({ type: 'claim', code: pathname.split('/').at(-1) })
   let refusedReason: string | undefined
+  const commands: { op: string; args: Record<string, unknown> }[] = []
   socket.onmessage = (message) => {
     const frame = JSON.parse(String(message.data))
     if (frame.type === 'ping') send({ type: 'pong' })
     if (frame.type === 'refused') refusedReason = String(frame.reason)
+    if (frame.type === 'cmd') commands.push({ op: String(frame.op), args: frame.args })
     if (answersCommands && frame.type === 'cmd')
       send({ type: 'res', id: frame.id, data: { status: 'missing', list: [] }[String(frame.op)] ?? null })
     if (frame.type === 'token') send({ type: 'hello', token: frame.token, ...hello })
@@ -89,7 +97,7 @@ const connectFakeHostSocket = (
   const closed = new Promise<string>((resolve) =>
     socket.addEventListener('close', (event) => resolve(refusedReason ?? event.reason)),
   )
-  return { socket, send, closed }
+  return { socket, send, closed, commands }
 }
 
 export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options: PairingOptions) => FakeMachine }>({
@@ -152,13 +160,13 @@ export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options:
   },
   pair: async ({ browserName: _ }, use) => {
     const sockets: WebSocket[] = []
-    await use((url, { personal, signedIn, outdated = false }) => {
-      const { socket, send, closed } = connectFakeHostSocket(url, {
+    await use((url, { personal, signedIn, outdated = false, selfUpdating = false }) => {
+      const { socket, send, closed, commands } = connectFakeHostSocket(url, {
         answersCommands: true,
         hello: {
           personal,
           signedIn,
-          ...(outdated ? {} : fakeHostVersions),
+          ...(outdated ? {} : selfUpdating ? selfUpdatingHostVersions : fakeHostVersions),
           system: {
             cpus: 8,
             memoryBytes: 16 * gibibyte,
@@ -175,6 +183,7 @@ export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options:
           send({ type: 'heartbeat', memoryFreeBytes: 8 * gibibyte, running: 0, signedIn: heartbeatSignedIn }),
         closed,
         disconnect: () => socket.close(),
+        updateImages: () => commands.filter(({ op }) => op === 'update_host').map(({ args }) => String(args.image)),
       }
     })
     for (const socket of sockets) socket.close()

@@ -199,10 +199,12 @@ const chatKeyOfPrompt = async (prompt = '') => {
 }
 
 startTelemetry()
+const e2eHostImage = `ghcr.io/camil-h/spyria-host@sha256:${'e'.repeat(64)}`
 const app = createApp({
   database: createDatabase(databaseUrlOf('postgres')),
   ...testAuthSettings,
   version: 'e2e',
+  publishedHostImage: e2eHostImage,
   testDatabaseByName: databaseByName,
   rateLimiter,
   llmGateway,
