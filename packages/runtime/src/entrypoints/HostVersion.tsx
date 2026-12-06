@@ -18,13 +18,16 @@ type VersionedHost = Pick<
   'workspaceId' | 'id' | 'status' | 'hostVersion' | 'protocolVersion' | 'ownerId' | 'capacity'
 >
 
-const useUpdateProgress = () => {
+const useUpdateProgress = (hostVersion: string | null) => {
   const [progress, setProgress] = useState<UpdateProgress>('idle')
   useEffect(() => {
     if (progress !== 'requested') return
     const timer = setTimeout(() => setProgress('unfinished'), updateWaitMilliseconds)
     return () => clearTimeout(timer)
   }, [progress])
+  useEffect(() => {
+    if (hostVersion !== null) setProgress('idle')
+  }, [hostVersion])
   return [progress, setProgress] as const
 }
 
@@ -53,7 +56,7 @@ const UpdateFromHere = ({
     <>
       {progress === 'unfinished' && (
         <p role="alert" className="text-sm text-muted">
-          The update did not finish and the host still runs {host.hostVersion}. The reason is in{' '}
+          The update did not finish and the host still runs {host.hostVersion}. If it started, the reason is in{' '}
           <code className="font-mono text-xs">docker logs {hostContainerOf(deployment)}-update</code> on that machine.
         </p>
       )}
@@ -78,7 +81,7 @@ const UpdateFromHere = ({
 export const HostVersion = ({ host }: { host: VersionedHost }) => {
   const { deployment, version, hostImage } = useSession()
   const [isDialogOpen, setDialogOpen] = useState(false)
-  const [progress, setProgress] = useUpdateProgress()
+  const [progress, setProgress] = useUpdateProgress(host.hostVersion)
   const update = hostUpdateOf(host, version)
   if (host.hostVersion === null && !update) return null
   const label = update && (progress === 'requested' ? 'Updating' : updateLabels[update])
