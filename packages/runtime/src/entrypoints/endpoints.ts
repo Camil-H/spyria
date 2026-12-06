@@ -19,6 +19,7 @@ import { recordHostHeartbeat } from '../operations/record-host-heartbeat.ts'
 import { recordHostHello } from '../operations/record-host-hello.ts'
 import { recordRuntimeMissing } from '../operations/record-runtime-missing.ts'
 import { renewClaimCode } from '../operations/renew-claim-code.ts'
+import { requestHostUpdate } from '../operations/request-host-update.ts'
 
 const dependenciesOf = (tx: Transaction) => ({ transactor: createZeroTransactor(tx) })
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -48,6 +49,14 @@ export const renewClaimCodeFromRequest = async (tx: Transaction, context: ZeroCo
     now: Date.now(),
   })
 
+export const requestHostUpdateFromRequest = async (tx: Transaction, context: ZeroContext, hostId: string) =>
+  requestHostUpdate(dependenciesOf(tx), {
+    workspaceId: context.workspaceId,
+    memberId: context.userId,
+    permissions: await contextPermissionsOf(tx, context),
+    hostId: runtimeHostId(hostId),
+  })
+
 const boundedText = (maximumLength: number) => z.string().check(z.minLength(1), z.maxLength(maximumLength))
 const count = z.number().check(z.nonnegative())
 const maximumHeartbeatMilliseconds = 24 * 60 * 60_000
@@ -73,6 +82,7 @@ const hostSessionFrame = z.discriminatedUnion('type', [
     hostVersion: z.optional(boundedText(64)),
     protocolVersion: z.optional(z.int().check(z.nonnegative())),
     heartbeatMilliseconds: z.optional(z.int().check(z.positive(), z.lte(maximumHeartbeatMilliseconds))),
+    updatesItself: z.optional(z.boolean()),
     signedIn,
     credentialsChangedAt,
   }),
@@ -92,7 +102,10 @@ export const parseHostSessionFrame = (frame: unknown) => hostSessionFrame.safePa
 
 export const createHostSessionHandlers = (
   transact: Transact,
-  { hostUpdateCommandOf }: { hostUpdateCommandOf?: (host: RuntimeHost) => string } = {},
+  {
+    hostUpdateCommandOf,
+    minimumHostProtocol,
+  }: { hostUpdateCommandOf?: (host: RuntimeHost) => string; minimumHostProtocol?: number } = {},
 ) => ({
   claim: async (code: string) => {
     const outcome = await transact((tx) => claimRuntimeHost(dependenciesOf(tx), { code, now: Date.now() }))
@@ -106,19 +119,22 @@ export const createHostSessionHandlers = (
       hostVersion?: string
       protocolVersion?: number
       heartbeatMilliseconds?: number
+      updatesItself?: boolean
     },
-    beforeOnline: (host: ConnectedHost) => void,
+    beforeConnected: (host: ConnectedHost, isOutdated: boolean) => void,
   ) => {
     const outcome = await transact((tx) =>
       recordHostHello(dependenciesOf(tx), {
         ...hello,
         now: Date.now(),
-        beforeOnline,
+        beforeConnected,
         updateCommandOf: hostUpdateCommandOf,
+        minimumProtocol: minimumHostProtocol,
       }),
     )
     if ('refusal' in outcome) throw outcome.refusal
-    return outcome
+    if ('outdated' in outcome) return { host: outcome.outdated, isOutdated: true }
+    return { host: outcome, isOutdated: false }
   },
   heartbeat: (
     host: ConnectedHost,
