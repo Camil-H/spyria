@@ -60,6 +60,7 @@ const appOrigin = requiredEnvironment('SPYRIA_APP_ORIGIN')
 const version = process.env.SPYRIA_VERSION || undefined
 const images = process.env.SPYRIA_IMAGES || undefined
 const hostImage = version && images ? `${images}/spyria-host:${version}` : undefined
+const publishedHostImage = process.env.SPYRIA_HOST_IMAGE || undefined
 const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
 const rateLimiter = createRateLimiter(rateBudgets)
 const runtimeHosts = createRuntimeHostGateway({
@@ -120,6 +121,7 @@ const app = createApp({
   zeroUrl: process.env.SPYRIA_ZERO_URL || undefined,
   version,
   hostImage,
+  publishedHostImage,
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
 })

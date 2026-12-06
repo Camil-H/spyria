@@ -8,6 +8,7 @@ import {
   createHostSessionHandlers,
   HostMarkedOffline,
   HostNotConnected,
+  HostNotReachable,
   HostNotRegistered,
   HostRefused,
   type HostSessionFrame,
@@ -37,6 +38,7 @@ type Connection = {
     handlers: HostSessionHandlers
     database?: Database
     gatewayUrl: string
+    isOutdated: boolean
   }
   missedPings: number
   isReleased: boolean
@@ -58,6 +60,7 @@ const tryAgainLaterCloseCode = 1013
 const requestTimeoutMilliseconds = 180_000
 const installTimeoutMilliseconds = 240_000
 const snapshotTimeoutMilliseconds = 31 * 60_000
+const hostUpdateTimeoutMilliseconds = 11 * 60_000
 const identifyTimeoutMilliseconds = 10_000
 const defaultGatewayRelayUrl = 'http://spyria-gateway-relay:4000/v1'
 export const maximumFrameBytes = 64 * 1024 * 1024
@@ -125,6 +128,7 @@ export const createRuntimeHostGateway = ({
   spyriaAgentImage,
   secretsKeyring,
   hostUpdateCommandOf,
+  minimumHostProtocol,
   awaitsFirstWorkspace = async () => false,
 }: {
   databases: () => Iterable<Database>
@@ -134,6 +138,7 @@ export const createRuntimeHostGateway = ({
   spyriaAgentImage?: string
   secretsKeyring: SecretsKeyring
   hostUpdateCommandOf?: (host: RuntimeHost) => string
+  minimumHostProtocol?: number
   awaitsFirstWorkspace?: (claimCode: string) => Promise<boolean>
 }) => {
   const connectionByHost = new Map<string, Connection>()
@@ -154,6 +159,7 @@ export const createRuntimeHostGateway = ({
     for (const database of databases()) {
       const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
         hostUpdateCommandOf,
+        minimumHostProtocol,
       })
       try {
         return { database, handlers, result: await attempt(handlers) }
@@ -206,16 +212,17 @@ export const createRuntimeHostGateway = ({
     const {
       database,
       handlers,
-      result: host,
+      result: { host, isOutdated },
     } = await firstAccepted((handlers) =>
       inOrder(frame.token, () =>
-        handlers.hello(frame, (identifiedHost) => {
+        handlers.hello(frame, (identifiedHost, isOutdatedHost) => {
           const replaced = connectionByHost.get(keyOf(identifiedHost))
           connection.identified = {
             host: identifiedHost,
             token: frame.token,
             handlers,
             gatewayUrl: frame.gatewayUrl ?? defaultGatewayRelayUrl,
+            isOutdated: isOutdatedHost,
           }
           connectionByHost.set(keyOf(identifiedHost), connection)
           if (replaced !== connection)
@@ -226,6 +233,12 @@ export const createRuntimeHostGateway = ({
     if (connection.identified) connection.identified.database = database
     if (connection.isReleased) return release(connection)
     connection.identifying.resolve()
+    if (isOutdated)
+      return log.info({
+        event: 'runtime_host.outdated',
+        body: 'An out-of-date runtime host stays connected only to be updated',
+        attributes: hostAttributesOf(host),
+      })
     const logFailure = (event: string, body: string) => (error: unknown) =>
       log.error({ event, body, attributes: hostAttributesOf(host), error })
     if (spyriaAgentImage)
@@ -246,7 +259,8 @@ export const createRuntimeHostGateway = ({
     const sid = Number(frame.sid)
     const { identified, modelCalls } = connection
     if (frame.type === 'gw_cancel') return modelCalls.get(sid)?.abort()
-    if (!identified?.database || !relayModelCall) return sendTo(connection, { type: 'gw_error', sid })
+    if (!identified?.database || identified.isOutdated || !relayModelCall)
+      return sendTo(connection, { type: 'gw_error', sid })
     const call = new AbortController()
     modelCalls.set(sid, call)
     relayModelCall(
@@ -361,6 +375,7 @@ export const createRuntimeHostGateway = ({
       if (!sessionFrame) throw new HostNotRegistered()
       return identify(connection, sessionFrame)
     }
+    if (sessionFrame?.type === 'heartbeat' && identified.isOutdated) return
     if (sessionFrame?.type === 'heartbeat')
       return inOrder(identified.token, () => identified.handlers.heartbeat(identified.host, sessionFrame))
     if (!isRelayFrame) return refuseFrame(connection, frame)
@@ -422,7 +437,7 @@ export const createRuntimeHostGateway = ({
 
   const connectionOf = (host: ConnectedHost) => {
     const connection = connectionByHost.get(keyOf(host))
-    if (!connection) throw new HostNotConnected(host.hostId)
+    if (!connection || connection.identified?.isOutdated) throw new HostNotConnected(host.hostId)
     return connection
   }
 
@@ -431,8 +446,8 @@ export const createRuntimeHostGateway = ({
     frame: object,
     timeoutMilliseconds = requestTimeoutMilliseconds,
     chunkedBody?: string,
+    connection = connectionOf(target),
   ) => {
-    const connection = connectionOf(target)
     const id = nextRequestId++
     const response = Promise.withResolvers<Frame>()
     const timer = setTimeout(
@@ -574,6 +589,32 @@ export const createRuntimeHostGateway = ({
     upgrade,
     sandboxProvider,
     prepare,
+    updateHost: (host: ConnectedHost, image: string) => {
+      const connection = connectionByHost.get(keyOf(host))
+      if (!connection) throw new HostNotReachable()
+      request(
+        host,
+        { type: 'cmd', op: 'update_host', args: { image } },
+        hostUpdateTimeoutMilliseconds,
+        undefined,
+        connection,
+      )
+        .then(() =>
+          log.info({
+            event: 'runtime_host.update_started',
+            body: 'A runtime host started replacing itself with the new host image',
+            attributes: hostAttributesOf(host),
+          }),
+        )
+        .catch((error) =>
+          log.error({
+            event: 'runtime_host.update_failed',
+            body: 'A runtime host could not start its update',
+            attributes: hostAttributesOf(host),
+            error,
+          }),
+        )
+    },
     disconnect: (workspaceId: WorkspaceId, hostId: RuntimeHostId) =>
       connectionByHost.get(keyOf({ workspaceId, hostId }))?.socket.close(1000, 'Removed'),
     close: async () => {

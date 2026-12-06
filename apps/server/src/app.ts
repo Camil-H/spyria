@@ -64,8 +64,10 @@ import {
 } from '@spyria/profile/server'
 import {
   addRuntimeHostFromRequest,
+  HostImageUnknown,
   hostUpdateCommandOf,
   renewClaimCodeFromRequest,
+  requestHostUpdateFromRequest,
   runtimeHostsPath,
   runtimeMutators,
 } from '@spyria/runtime/server'
@@ -219,6 +221,9 @@ const statusByErrorCode: Record<string, number> = {
   github_unreachable: 502,
   local_sessions_off: 403,
   host_not_found: 404,
+  host_does_not_update_itself: 409,
+  host_not_reachable: 409,
+  host_image_unknown: 409,
   attachment_not_allowed: 415,
   attachment_too_large: 413,
   too_many_pending_uploads: 413,
@@ -260,6 +265,7 @@ export const createApp = ({
   testDatabaseByName,
   llmGateway,
   hostImage,
+  publishedHostImage,
   version = 'dev',
   setupToken,
   installHostToken,
@@ -302,6 +308,7 @@ export const createApp = ({
   trustedProxy?: TrustedProxy
   zeroUrl?: string
   hostImage?: string
+  publishedHostImage?: string
   version?: string
   setupToken?: string
   installHostToken?: string
@@ -924,6 +931,15 @@ export const createApp = ({
           renewClaimCodeFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
         ),
       ),
+    )
+    .post(`${runtimeHostsPath}/:hostId/update`, (context) =>
+      endpointResponse('A runtime host update', 202, async () => {
+        if (!publishedHostImage) throw new HostImageUnknown()
+        const host = await context.get('transact')((tx) =>
+          requestHostUpdateFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
+        )
+        runtimeHosts.updateHost(host, publishedHostImage)
+      }),
     )
   return app
 }
