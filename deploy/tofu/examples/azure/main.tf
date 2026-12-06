@@ -24,6 +24,24 @@ variable "binds_hostname" {
   type    = bool
   default = true
 }
+variable "google_client_id" {
+  type    = string
+  default = ""
+}
+variable "google_client_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+variable "microsoft_client_id" {
+  type    = string
+  default = ""
+}
+variable "microsoft_client_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
 variable "oidc_issuer" {
   type    = string
   default = ""
@@ -59,6 +77,10 @@ module "control_plane" {
   dns_zone_name           = var.dns_zone_name
   dns_zone_resource_group = var.dns_zone_resource_group
   binds_hostname          = var.binds_hostname
+  google_client_id        = var.google_client_id
+  google_client_secret    = var.google_client_secret
+  microsoft_client_id     = var.microsoft_client_id
+  microsoft_client_secret = var.microsoft_client_secret
   oidc_issuer             = var.oidc_issuer
   oidc_client_id          = var.oidc_client_id
   oidc_client_secret      = var.oidc_client_secret

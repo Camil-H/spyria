@@ -193,6 +193,56 @@ test('on AWS, setup asks for an ACM certificate only when no Route 53 zone is gi
   }
 })
 
+test.each(['aws', 'azure', 'gcp'] as const)(
+  'on %s, setup asks for the sign-in apps of the whole Spyria, Gmail included, keeps them when run again and - removes one',
+  async (cloud) => {
+    const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+    const answersByQuestion: [string, string][] = [['Google client id', 'spyria-qa.apps.googleusercontent.com']]
+    const originalPrompt = globalThis.prompt
+    globalThis.prompt = (question?: string) =>
+      answersByQuestion.find(([start]) => question?.startsWith(start))?.[1] ?? ''
+    try {
+      const setupAgain = (environment: Record<string, string> = {}) =>
+        setupCloud(
+          parseFlags([
+            ...['setup', '--cloud', cloud, '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+            ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--subscription', 'subscription-1'],
+          ]),
+          cloud,
+          { environment },
+        )
+      const saved = () => tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8'))
+      await setupAgain({ SPYRIA_SETUP_GOOGLE_CLIENT_SECRET: 'google-secret' })
+      expect(saved()).toMatchObject({
+        google_client_id: 'spyria-qa.apps.googleusercontent.com',
+        google_client_secret: 'google-secret',
+      })
+      expect(saved().microsoft_client_id).toBeUndefined()
+      const rootModule = readFileSync(join(cloudFolder, 'main.tf'), 'utf8')
+      for (const input of [
+        'google_client_id',
+        'google_client_secret',
+        'microsoft_client_id',
+        'microsoft_client_secret',
+      ])
+        expect(rootModule).toMatch(new RegExp(`\\n\\s+${input}\\s+= var\\.${input}\\n`))
+
+      answersByQuestion.length = 0
+      await setupAgain()
+      expect(saved().google_client_secret).toBe('google-secret')
+
+      answersByQuestion.push(['Google client id', '-'])
+      await setupAgain()
+      expect(saved().google_client_id).toBeUndefined()
+      expect(saved().google_client_secret).toBeUndefined()
+      expect(saved().hostname).toBe('spyria.example.com')
+    } finally {
+      globalThis.prompt = originalPrompt
+      rmSync(cloudFolder, { recursive: true, force: true })
+    }
+  },
+)
+
 test('the variables file is read with Windows line endings and names with dashes', () => {
   expect(tfVariablesFrom('# saved on Windows\r\nhostname = "spyria.example.com"\r\nmy-own_name = "kept"\r\n')).toEqual({
     hostname: 'spyria.example.com',
