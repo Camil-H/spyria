@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ownSettingPattern = /^(SPYRIA_|COMPOSE_|OTEL_|CLOUDFLARE_)/
@@ -64,10 +65,15 @@ export const operatorCommandOf = (operatorArguments: string[]) => [
   ...operatorArguments,
 ]
 
+const dockerSocketPath = '/var/run/docker.sock'
+
 export const dockerGroupOf = () => {
   if (process.platform === 'darwin') return '0'
-  const stat = Bun.spawnSync(['stat', '-c', '%g', '/var/run/docker.sock'], { stdout: 'pipe', stderr: 'ignore' })
-  return stat.exitCode === 0 ? stat.stdout.toString().trim() : '0'
+  try {
+    return String(statSync(dockerSocketPath).gid)
+  } catch {
+    return '0'
+  }
 }
 
 export const installMachineOf = (installFolder: string) => ({
