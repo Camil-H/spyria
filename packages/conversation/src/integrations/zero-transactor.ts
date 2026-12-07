@@ -643,6 +643,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     },
     readMarkers: {
       markNewestRead: async (id, readerId) => {
+        await lockChat(tx, contextWorkspaceId, id)
         const stored = await tx.run(
           zql.readMarkers.where('workspaceId', contextWorkspaceId).where('userId', readerId).where('chatId', id).one(),
         )
