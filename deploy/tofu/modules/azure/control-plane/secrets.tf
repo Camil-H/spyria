@@ -36,7 +36,7 @@ resource "azurerm_role_assignment" "deployer_writes_secrets" {
   principal_id         = each.value
   lifecycle {
     precondition {
-      condition     = length(local.secret_admin_ids) == 0 || contains(local.secret_admin_ids, local.applying_object_id)
+      condition     = length(local.secret_admin_ids) == 0 || contains(local.secret_admin_ids, local.applying_object_id) || contains([for identity in azurerm_user_assigned_identity.upgrade : lower(identity.principal_id)], local.applying_object_id)
       error_message = "secret_admin_object_ids lists every account that applies, and the one applying now is not in it: add its object id, or it would lose access to the secrets."
     }
   }

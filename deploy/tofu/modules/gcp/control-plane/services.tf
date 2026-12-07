@@ -65,7 +65,11 @@ resource "google_cloud_run_v2_service" "server" {
         limits   = { cpu = local.size.cpu, memory = local.size.memory }
       }
       dynamic "env" {
-        for_each = merge(module.settings.server_environment, local.secrets_digest)
+        for_each = merge(
+          module.settings.server_environment,
+          local.secrets_digest,
+          local.upgrades ? { SPYRIA_UPGRADE_JOB = local.upgrade_job } : {},
+        )
         content {
           name  = env.key
           value = env.value

@@ -52,6 +52,11 @@ variable "size" {
   default = "small"
 }
 
+variable "state_backend" {
+  description = "Where spyria setup keeps the OpenTofu state, as JSON, so the upgrade job applies the same state; empty leaves the job out"
+  type        = string
+  default     = ""
+}
 provider "google" {
   project = var.project
   region  = var.region
@@ -72,6 +77,21 @@ module "control_plane" {
   oidc_client_id          = var.oidc_client_id
   oidc_client_secret      = var.oidc_client_secret
   size                    = var.size
+  upgrade = var.state_backend == "" ? null : {
+    backend = jsondecode(var.state_backend)
+    variables = {
+      project             = var.project
+      region              = var.region
+      hostname            = var.hostname
+      dns_zone_name       = var.dns_zone_name
+      google_client_id    = var.google_client_id
+      microsoft_client_id = var.microsoft_client_id
+      oidc_issuer         = var.oidc_issuer
+      oidc_client_id      = var.oidc_client_id
+      size                = var.size
+      state_backend       = var.state_backend
+    }
+  }
 }
 
 module "runtime_host" {
@@ -91,3 +111,4 @@ output "setup_link" {
   sensitive = true
 }
 output "runtime_host_access_command" { value = module.runtime_host.host_access_command }
+output "spyria_version" { value = var.spyria_version }

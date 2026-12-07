@@ -263,3 +263,5 @@ output "server_command" {
   description = "Runs the migrations, then the server, for the clouds without init containers"
   value       = ["sh", "-c", "bun run --cwd packages/db migrate && exec bun apps/server/src/index.ts"]
 }
+
+output "updater_image" { value = "${var.images}/spyria-updater:${var.spyria_version}" }
