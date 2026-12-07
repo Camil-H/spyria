@@ -63,7 +63,8 @@ services:
       SPYRIA_GATEWAY_ADMIN_PASSWORD: ${SPYRIA_GATEWAY_ADMIN_PASSWORD}
       SPYRIA_ZERO_URL: http://zero-cache:4848
       SPYRIA_UPDATER_URL: http://updater:8080
-      SPYRIA_UPDATER_TOKEN: ${SPYRIA_UPDATER_TOKEN:?run spyria upgrade or spyria setup, which add it}
+      SPYRIA_RELEASE_CHECK: ${SPYRIA_RELEASE_CHECK:-}
+      SPYRIA_UPDATER_TOKEN: ${SPYRIA_UPDATER_TOKEN:?install the spyria tool of this release with install.sh, then run spyria upgrade, which adds it}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
@@ -188,12 +189,12 @@ services:
   updater:
     image: ${SPYRIA_IMAGES:-ghcr.io/camil-h}/spyria-updater:${SPYRIA_VERSION}
     container_name: ${SPYRIA_DEPLOYMENT}-updater
-    user: ${SPYRIA_INSTALL_USER:?run spyria upgrade or spyria setup, which add it}
+    user: ${SPYRIA_INSTALL_USER:?install the spyria tool of this release with install.sh, then run spyria upgrade, which adds it}
     group_add: ['${SPYRIA_DOCKER_GROUP:-0}']
     environment:
       SPYRIA_DEPLOYMENT: ${SPYRIA_DEPLOYMENT}
       SPYRIA_IMAGES: ${SPYRIA_IMAGES:-ghcr.io/camil-h}
-      SPYRIA_INSTALL_FOLDER: ${SPYRIA_INSTALL_FOLDER:?run spyria upgrade or spyria setup, which add it}
+      SPYRIA_INSTALL_FOLDER: ${SPYRIA_INSTALL_FOLDER:?install the spyria tool of this release with install.sh, then run spyria upgrade, which adds it}
       SPYRIA_UPDATER_TOKEN: ${SPYRIA_UPDATER_TOKEN}
       SPYRIA_DOCKER_GROUP: ${SPYRIA_DOCKER_GROUP:-0}
     cap_drop: [ALL]
