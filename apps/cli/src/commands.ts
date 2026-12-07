@@ -233,20 +233,54 @@ const removeServicesOfInactiveProfiles = (folder: string, profiles: string[]) =>
     }
 }
 
-export const startStack = async (folder: string, environment: Environment) => {
+const startMilliseconds = 15 * 60_000
+
+const pullImages = (folder: string) => runCompose(folder, ['pull', '--quiet'])
+
+const bringUp = async (folder: string, environment: Environment) => {
   const profiles = profilesOf(environment)
   if (!profiles.includes('host')) removeHostOfThisMachine(folder, environment)
   removeServicesOfInactiveProfiles(folder, profiles)
-  step('Pulling the images')
-  mustSucceed(runCompose(folder, ['pull', '--quiet']), 'Pulling the images')
   step('Starting Spyria')
-  mustSucceed(runCompose(folder, ['up', '-d', '--remove-orphans']), 'Starting Spyria')
+  mustSucceed(runCompose(folder, ['up', '-d', '--remove-orphans'], undefined, startMilliseconds), 'Starting Spyria')
   await waitForHealth(environment)
-  if (profiles.includes('direct')) {
+}
+
+const awaitCertificate = async (folder: string, environment: Environment) => {
+  if (profilesOf(environment).includes('direct')) {
     step(`Waiting for the certificate of ${hostnameOf(environment)}`)
     await waitForCertificate(folder, environment)
   }
   step('Spyria answers')
+}
+
+export const startStack = async (folder: string, environment: Environment) => {
+  step('Pulling the images')
+  mustSucceed(pullImages(folder), 'Pulling the images')
+  await bringUp(folder, environment)
+  await awaitCertificate(folder, environment)
+}
+
+const stopEverythingButPostgres = (environment: Environment) => {
+  const deployment = environment.SPYRIA_DEPLOYMENT || 'spyria'
+  const listed = Bun.spawnSync(
+    [dockerOf(), 'ps', '--format', '{{.Names}}', '--filter', `label=com.docker.compose.project=${deployment}`],
+    { env: shellEnvironmentOf(process.env), stdout: 'pipe', stderr: 'inherit' },
+  )
+  mustSucceed(listed.exitCode, 'Listing the services of Spyria')
+  const services = listed.stdout
+    .toString()
+    .split('\n')
+    .filter((name) => name !== '' && name !== `${deployment}-postgres`)
+  if (services.length > 0)
+    mustSucceed(
+      Bun.spawnSync([dockerOf(), 'stop', ...services], {
+        env: shellEnvironmentOf(process.env),
+        stdout: 'ignore',
+        stderr: 'inherit',
+      }).exitCode,
+      'Stopping the services of Spyria',
+    )
 }
 
 const keptBackupsOf = (flags: Flags) => {
@@ -452,20 +486,42 @@ const statusReporterOf =
     writeFileSync(statusFile, JSON.stringify(status))
   }
 
-const rollBack = async (
-  folder: string,
-  { environment, files, backups }: { environment: Environment; files: ReleaseFiles; backups: string[] },
-) => {
-  step(`Going back to Spyria ${environment.SPYRIA_VERSION} and the databases as they were before the upgrade`)
+type Previous = { environment: Environment; files: ReleaseFiles }
+
+const putBack = (folder: string, { environment, files }: Previous) => {
   writeReleaseFiles(folder, files)
   writeEnvironment(folder, environment)
-  stopDatabaseUsers(folder, profilesOf(environment))
+}
+
+const rollBack = async (folder: string, previous: Previous, backups: string[]) => {
+  step(`Going back to Spyria ${previous.environment.SPYRIA_VERSION} and the databases as they were before the upgrade`)
+  stopEverythingButPostgres(previous.environment)
+  putBack(folder, previous)
   mustSucceed(runCompose(folder, ['up', '-d', 'postgres']), 'Starting Postgres')
   for (const [index, database] of backupDatabases.entries()) {
     const path = backups[index]
-    if (path) await replaceDatabase(folder, environment, database, path)
+    if (path) await replaceDatabase(folder, previous.environment, database, path)
   }
-  await startStack(folder, environment)
+  await bringUp(folder, previous.environment)
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const startUpgraded = async (folder: string, upgraded: Environment, previous: Previous, backups: string[]) => {
+  try {
+    await bringUp(folder, upgraded)
+  } catch (error) {
+    const reason = messageOf(error)
+    const from = previous.environment.SPYRIA_VERSION
+    await rollBack(folder, previous, backups).catch((rollBackError) => {
+      throw new Error(
+        `Spyria ${upgraded.SPYRIA_VERSION} did not start (${reason}), and going back to ${from} failed too (${messageOf(rollBackError)}): restore ${backups.join(' and ')} with spyria restore`,
+      )
+    })
+    throw new Error(
+      `Spyria ${upgraded.SPYRIA_VERSION} did not start (${reason}): Spyria ${from} runs again, with the databases as they were before the upgrade`,
+    )
+  }
 }
 
 export const upgrade = async (
@@ -484,18 +540,29 @@ export const upgrade = async (
   try {
     step(`Upgrading from ${environment.SPYRIA_VERSION} to ${version}`)
     const files = releaseFilesFolder ? readReleaseFilesIn(releaseFilesFolder) : await releaseFilesOf(version, fileUrlOf)
-    const previousFiles = readReleaseFilesIn(folder)
-    const backups = await backup(folder, flags)
     const settings = { ...environment, ...updaterSettingsOf(environment, installMachineOf(folder)) }
+    const previous = { environment: settings, files: readReleaseFilesIn(folder) }
     const upgraded = { ...settings, SPYRIA_VERSION: version }
     writeReleaseFiles(folder, files)
     writeEnvironment(folder, upgraded)
-    await startStack(folder, upgraded).catch(async (error: Error) => {
-      await rollBack(folder, { environment: settings, files: previousFiles, backups })
+    step(`Pulling the images of Spyria ${version}`)
+    if (pullImages(folder) !== 0) {
+      putBack(folder, previous)
       throw new Error(
-        `Spyria ${version} did not start (${error.message}): Spyria ${environment.SPYRIA_VERSION} runs again, with the databases as they were before the upgrade`,
+        `Pulling the images of Spyria ${version} failed: Spyria ${environment.SPYRIA_VERSION} keeps running`,
       )
-    })
+    }
+    step('Stopping Spyria, so the backup holds everything written before the upgrade')
+    const backups = await Promise.resolve()
+      .then(() => stopEverythingButPostgres(settings))
+      .then(() => backup(folder, flags))
+      .catch(async (error) => {
+        putBack(folder, previous)
+        await bringUp(folder, settings)
+        throw new Error(`${messageOf(error)}: Spyria ${environment.SPYRIA_VERSION} runs again, nothing changed`)
+      })
+    await startUpgraded(folder, upgraded, previous, backups)
+    await awaitCertificate(folder, upgraded)
   } catch (error) {
     report('failed', error instanceof Error ? error.message : String(error))
     throw error

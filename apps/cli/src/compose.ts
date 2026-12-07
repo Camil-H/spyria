@@ -22,13 +22,14 @@ export const shellEnvironmentOf = (environment: Record<string, string | undefine
     ),
   )
 
-export const runCompose = (folder: string, composeArguments: string[], input?: string) =>
+export const runCompose = (folder: string, composeArguments: string[], input?: string, timeoutMilliseconds?: number) =>
   Bun.spawnSync(composeCommandOf(folder, composeArguments), {
     cwd: folder,
     env: shellEnvironmentOf(process.env),
     stdin: input === undefined ? 'inherit' : new TextEncoder().encode(input),
     stdout: 'inherit',
     stderr: 'inherit',
+    timeout: timeoutMilliseconds,
   }).exitCode
 
 export const readCompose = (folder: string, composeArguments: string[]) => {

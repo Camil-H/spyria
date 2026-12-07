@@ -31,6 +31,7 @@ printf '%s\\n' "$*" >> "$FAKE_DOCKER/calls"
 case "$*" in
   *"up -d --remove-orphans"*)
     [ -f "$FAKE_DOCKER/up-fails" ] && { rm "$FAKE_DOCKER/up-fails"; exit 1; } ;;
+  *"pull --quiet"*) [ -f "$FAKE_DOCKER/pull-fails" ] && exit 1 ;;
   *"exec -T caddy"*) cat "$FAKE_DOCKER/certificate.pem" 2>/dev/null ;;
   *pg_dump*)
     cp "$FAKE_INSTALL/compose.yml" "$FAKE_DOCKER/compose-at-backup"
@@ -104,6 +105,7 @@ beforeEach(() => {
   rmSync(join(fakeDocker, 'volumes'), { force: true })
   rmSync(join(fakeDocker, 'daemon-down'), { force: true })
   rmSync(join(fakeDocker, 'up-fails'), { force: true })
+  rmSync(join(fakeDocker, 'pull-fails'), { force: true })
   writeFileSync(join(fakeDocker, 'has-workspace'), 'no\n')
   writeFileSync(join(fakeDocker, 'database-exists'), '1\n')
 })
@@ -112,10 +114,8 @@ const calls = () =>
 const indexOfCall = (part: string) => calls().findIndex((call) => call.includes(part))
 const environment = () => parseEnvironment(readFileSync(join(install, '.env'), 'utf8'))
 
-test('spyria upgrade backs up both databases while the old release is still in place, then writes the new release and starts it', async () => {
+test('spyria upgrade pulls the new release, stops Spyria, backs up both databases before the new release ever starts, then starts it', async () => {
   await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
-  expect(readFileSync(join(fakeDocker, 'compose-at-backup'), 'utf8')).toBe(oldCompose)
-  expect(parseEnvironment(readFileSync(join(fakeDocker, 'env-at-backup'), 'utf8')).SPYRIA_VERSION).toBe('1.2.0')
   expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe('new compose')
   expect(readFileSync(join(install, 'bifrost.json'), 'utf8')).toBe('{"release":"1.3.0"}')
   const upgraded = environment()
@@ -129,8 +129,20 @@ test('spyria upgrade backs up both databases while the old release is still in p
   })
   const dumps = calls().filter((call) => call.includes('pg_dump'))
   expect(dumps.map((call) => call.split(' -d ')[1]?.split(' ')[0])).toEqual(['spyria', 'bifrost'])
-  expect(indexOfCall('pg_dump')).toBeLessThan(indexOfCall('pull --quiet'))
-  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
+  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall(`label=com.docker.compose.project=${deployment}`))
+  expect(indexOfCall(`label=com.docker.compose.project=${deployment}`)).toBeLessThan(indexOfCall('pg_dump'))
+  expect(indexOfCall('pg_dump')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
+})
+
+test('an upgrade whose images cannot be pulled puts back the release files and the version, and stops and backs up nothing', async () => {
+  writeFileSync(join(fakeDocker, 'pull-fails'), '')
+  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf }).catch(
+    (error: Error) => error.message,
+  )
+  expect(refusal).toBe('Pulling the images of Spyria 1.3.0 failed: Spyria 1.2.0 keeps running')
+  expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe(oldCompose)
+  expect(environment().SPYRIA_VERSION).toBe('1.2.0')
+  expect(calls().filter((call) => /pg_dump|com.docker.compose.project|up -d/.test(call))).toEqual([])
 })
 
 test('spyria upgrade to a version without release files changes nothing and backs nothing up', async () => {
