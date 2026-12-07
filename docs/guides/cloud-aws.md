@@ -24,8 +24,6 @@ Every question is also a flag (`spyria --help`); `--unattended` asks nothing.
 
 It writes `~/spyria-aws` (`main.tf`, the release's checked modules and `terraform.tfvars`, readable by you only), runs `tofu apply`, then prints any DNS records to create and the setup link.
 
-Setup asks for no sign-in app of the whole Spyria, so the first workspace uses its own provider. To let anyone sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
-
 The OpenTofu state, which holds the deployment's secrets, is kept in a private S3 bucket of the account (`spyria-state-<account>-<region>`), so any machine running setup, and the upgrade job, use the same one.
 
 ## After setup
@@ -35,8 +33,7 @@ The OpenTofu state, which holds the deployment's secrets, is kept in a private S
 
 ## Upgrades
 
-- From **Workspace settings › Spyria version**, or `spyria setup --cloud aws --version <new version>`.
-- Spyria is unavailable a few minutes; a failed upgrade leaves the old release running, with its log in CloudWatch under the stream prefix `upgrade`.
+From **Workspace settings › Spyria version**, or `spyria setup --cloud aws --version <new version>`.
 
 ## What it runs
 
