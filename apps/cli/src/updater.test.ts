@@ -80,6 +80,7 @@ test('an upgrade to a newer published release is accepted at once, then runs the
   expect(storedStatus()).toEqual({ state: 'running', from: '1.3.0', to: '1.4.0', at: '2026-12-06T10:00:00.000Z' })
   await waitUntil(() => hasRun('docker run'))
   expect(commands.map((command) => command.slice(0, 3).join(' '))).toEqual([
+    'docker inspect -f',
     'docker pull --quiet',
     'docker image inspect',
     'cosign verify --certificate-identity-regexp',
@@ -164,4 +165,12 @@ test('a folder that is not an install made by spyria setup says the updater cann
   rmSync(join(folder, '.env'))
   expect(await (await asked('GET', '/status')).json()).toEqual({ version: '', isAvailable: false, upgrade: null })
   expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'not_an_install' } })
+})
+
+test('an upgrade asked while the container of the last one still runs, after it reported success, is refused', async () => {
+  writeFileSync(statusFile, JSON.stringify({ state: 'succeeded', from: '1.2.0', to: '1.3.0', at: 'then' }))
+  answers['docker inspect -f {{.State.Running}}'] = { output: 'true\n' }
+  expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'upgrade_running' } })
+  expect(hasRun('docker pull')).toBe(false)
+  expect(storedStatus().state).toBe('succeeded')
 })

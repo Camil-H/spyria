@@ -186,7 +186,7 @@ export const createUpdater = (
   }
 
   const refusalBeforeStart = async (version: string) => {
-    if (storedStatusOf(settings)?.state === 'running' && (await isRunning(run, container)))
+    if (await isRunning(run, container))
       return new UpgradeRefused('upgrade_running', 'An upgrade of Spyria is already running')
     if (!(await isPublished(version).catch(() => false)))
       return new UpgradeRefused('version_not_released', `${version} is not a published release of Spyria`)
