@@ -83,7 +83,7 @@ test("a real spyria-host --personal runs Spyria's image with the credentials vol
   expect(claude.sessionUpdate).toBe('session_started')
   expect(() => JSON.parse(dockerText('exec', containerName, 'cat', '/home/spyria/.claude.json'))).not.toThrow()
   const models = claude.configOptions?.find((option) => option.id === 'model')?.options ?? []
-  expect(models.map((model) => model.name)).toContain('Fable 5.1')
+  expect(models.map((model) => model.name)).toContain('Fable 5.2')
   expect(await startSession(['codex-acp'])).toMatchObject({
     sessionUpdate: 'error',
     message: 'Authentication required',

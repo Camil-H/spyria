@@ -18,6 +18,7 @@ import {
   switchWorkspace,
   test,
   unreadIconOf,
+  workingIndicatorOf,
 } from './fixtures'
 
 const agentStoppedWithError = (workerStack: WorkerStack, chatId: string) =>
@@ -92,6 +93,7 @@ test.describe('Unread', () => {
       await openChat(page, 'Setup helper')
       await sendMessage(page, 'Another question')
       await expect(messageContaining(page, agentReplyText)).toHaveCount(1)
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
       await expect(unreadIconOf(page, 'Setup helper')).toHaveCount(0)
       await openChat(page, 'Welcome')
       await expect(unreadIconOf(page, 'Setup helper')).toHaveCount(0)
