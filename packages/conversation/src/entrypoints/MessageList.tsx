@@ -12,11 +12,6 @@ import { LinkedMessageContext } from './providers.tsx'
 const isSentByViewer = (item: ConversationItem | undefined) =>
   item?.type === 'message' && item.message.kind === 'member' && item.message.canEdit
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const distanceToNewestOf = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) =>
-  scrollHeight - scrollTop - clientHeight
-const pinToNewest = (scroller: HTMLElement) => {
-  scroller.scrollTop = scroller.scrollHeight
-}
 
 const FoldedSteps = ({
   fold,
@@ -76,7 +71,6 @@ const FoldedSteps = ({
 
 const earlierThresholdPixels = 400
 const bottomSlackPixels = 48
-const clampedPixels = 1
 const newItemsPaintedFirst = 10
 const stopGiveUpMilliseconds = 20_000
 
@@ -121,10 +115,9 @@ export const MessageList = ({
   forkAction: ForkAction | undefined
   findTargetId?: string | null
 }) => {
+  const previousScrollTop = useRef(0)
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
   const isFollowingNewest = useRef(true)
-  const knownScrollTop = useRef(0)
   const [isAwayFromNewest, setIsAwayFromNewest] = useState(false)
   const { isStopping, stopFailure, stop } = useTurnStop(conversation.activeTurnId)
   const linkedMessageId = use(LinkedMessageContext)
@@ -140,15 +133,11 @@ export const MessageList = ({
   })
   useEffect(() => {
     const scroller = scrollerRef.current
-    const content = contentRef.current
-    if (!scroller || !content) return
+    if (!scroller) return
     const observer = new ResizeObserver(() => {
-      if (isFollowingNewest.current) pinToNewest(scroller)
-      knownScrollTop.current = scroller.scrollTop
-      setIsAwayFromNewest(!isFollowingNewest.current && distanceToNewestOf(scroller) > bottomSlackPixels)
+      if (isFollowingNewest.current) scroller.scrollTop = scroller.scrollHeight
     })
     observer.observe(scroller)
-    observer.observe(content)
     return () => observer.disconnect()
   }, [])
   const renderedItems = useDeferredValue(items)
@@ -156,11 +145,12 @@ export const MessageList = ({
     renderedItems === items || renderedItems.length === 0
       ? items
       : items.slice(-(renderedItems.length + newItemsPaintedFirst))
-  const showSentMessage = (element: HTMLElement | null) => {
+  const scrollToNewest = (element: HTMLElement | null) => {
     const scroller = scrollerRef.current
-    if (!element || !scroller) return
-    isFollowingNewest.current = true
-    pinToNewest(scroller)
+    if (element && scroller) scroller.scrollTop = scroller.scrollHeight
+  }
+  const followNewest = (element: HTMLElement | null) => {
+    if (isFollowingNewest.current) scrollToNewest(element)
   }
   const goToNewest = () =>
     scrollerRef.current?.scrollTo({
@@ -172,57 +162,53 @@ export const MessageList = ({
       <div
         ref={scrollerRef}
         className="min-h-0 flex-1 overflow-y-auto pr-3 scrollbar-thin"
-        onScroll={({ currentTarget: scroller }) => {
-          const { scrollTop } = scroller
-          const isScrolledUp = scrollTop < knownScrollTop.current
-          if (isScrolledUp && scrollTop < earlierThresholdPixels) onLoadEarlier?.()
-          const distanceToNewest = distanceToNewestOf(scroller)
-          if (isScrolledUp && distanceToNewest > clampedPixels) isFollowingNewest.current = false
-          else if (distanceToNewest <= bottomSlackPixels) isFollowingNewest.current = true
-          if (isFollowingNewest.current) pinToNewest(scroller)
-          knownScrollTop.current = scroller.scrollTop
-          setIsAwayFromNewest(!isFollowingNewest.current && distanceToNewest > bottomSlackPixels)
+        onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
+          if (scrollTop < previousScrollTop.current && scrollTop < earlierThresholdPixels) onLoadEarlier?.()
+          previousScrollTop.current = scrollTop
+          isFollowingNewest.current = scrollHeight - scrollTop - clientHeight <= bottomSlackPixels
+          setIsAwayFromNewest(!isFollowingNewest.current)
         }}
       >
-        <div ref={contentRef}>
-          {onLoadEarlier && (
-            <button
-              type="button"
-              onClick={onLoadEarlier}
-              className={`mx-auto mb-2 block rounded-full px-3 py-1 text-xs text-muted hover:bg-hover hover:text-ink ${focusRing}`}
-            >
-              Show earlier messages
-            </button>
-          )}
-          {shownItems.length === 0 ? (
-            isComplete && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
-          ) : (
-            <ol aria-label="Messages" className="flex flex-col gap-1">
-              {shownItems.map((item, index) => {
-                const ref = index === shownItems.length - 1 && isSentByViewer(item) ? showSentMessage : undefined
-                return item.type === 'fold' ? (
-                  <FoldedSteps
-                    key={`fold-${item.id}`}
-                    fold={item}
-                    targetMessageId={linkedMessageId ?? findTargetId}
-                    hasMenu
-                    ref={ref}
-                  />
-                ) : (
-                  <MessageItem
-                    key={item.message.id}
-                    message={item.message}
-                    hasMenu={!item.message.isStreamed}
-                    isChannel={conversation.type === 'channel'}
-                    forkAction={forkAction}
-                    ref={ref}
-                  />
-                )
-              })}
-            </ol>
-          )}
+        {onLoadEarlier && (
+          <button
+            type="button"
+            onClick={onLoadEarlier}
+            className={`mx-auto mb-2 block rounded-full px-3 py-1 text-xs text-muted hover:bg-hover hover:text-ink ${focusRing}`}
+          >
+            Show earlier messages
+          </button>
+        )}
+        {shownItems.length === 0 ? (
+          isComplete && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
+        ) : (
+          <ol aria-label="Messages" className="flex flex-col gap-1">
+            {shownItems.map((item, index) => {
+              const ref =
+                index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollToNewest : followNewest
+              return item.type === 'fold' ? (
+                <FoldedSteps
+                  key={`fold-${item.id}`}
+                  fold={item}
+                  targetMessageId={linkedMessageId ?? findTargetId}
+                  hasMenu
+                  ref={ref}
+                />
+              ) : (
+                <MessageItem
+                  key={item.message.id}
+                  message={item.message}
+                  hasMenu={!item.message.isStreamed}
+                  isChannel={conversation.type === 'channel'}
+                  forkAction={forkAction}
+                  ref={ref}
+                />
+              )
+            })}
+          </ol>
+        )}
+        <div className="flex min-h-10 items-center gap-2 px-3 py-2 text-sm text-muted">
           {conversation.isAgentWorking && (
-            <div className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
+            <>
               <span
                 role="status"
                 aria-label={
@@ -253,7 +239,7 @@ export const MessageList = ({
                 </button>
               )}
               <ErrorMessage message={stopFailure} />
-            </div>
+            </>
           )}
         </div>
       </div>
