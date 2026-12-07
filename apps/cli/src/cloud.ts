@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import awsExample from '../../../deploy/tofu/examples/aws/main.tf' with { type: 'text' }
 import azureExample from '../../../deploy/tofu/examples/azure/main.tf' with { type: 'text' }
 import gcpExample from '../../../deploy/tofu/examples/gcp/main.tf' with { type: 'text' }
+import { backendFileOf, hasOwnBackend, signedInObjectIdOf, stateBackendOf, stateFileName } from './cloud-state.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
-import { cliVersion, latestVersion, repository } from './release.ts'
+import { cliVersion, isNewerVersion, latestVersion, repository } from './release.ts'
 import { removal } from './setup-steps.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
@@ -36,6 +37,7 @@ export type CommandRunner = {
   isInstalled: (tool: string) => boolean
   succeeds: (command: string[]) => boolean
   runInTerminal: (command: string[]) => boolean
+  read: (command: string[]) => string | undefined
 }
 
 const commandRunner: CommandRunner = {
@@ -43,6 +45,10 @@ const commandRunner: CommandRunner = {
   succeeds: (command) => Bun.spawnSync(command, { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0,
   runInTerminal: (command) =>
     Bun.spawnSync(command, { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode === 0,
+  read: (command) => {
+    const result = Bun.spawnSync(command, { stdout: 'pipe', stderr: 'inherit' })
+    return result.exitCode === 0 ? result.stdout.toString().trim() || undefined : undefined
+  },
 }
 
 const signInCommandOf = (cloud: Cloud, runner: CommandRunner) => {
@@ -68,11 +74,16 @@ export const signInTo = (cloud: Cloud, isUnattended: boolean, runner: CommandRun
     throw new Error(`The sign-in did not complete: run ${signIn.join(' ')}, then run this again`)
 }
 
-export const rootModuleOf = (cloud: Cloud, version: string) =>
-  examples[cloud].replace(
+export const withModuleSources = (example: string, sourceOf: (module: string) => string) =>
+  example.replace(
     /source(\s*)= "\.\.\/\.\.\/modules\/([^"]+)"/g,
-    (_, spacing, module) =>
-      `source${spacing}= "github.com/${repository}//deploy/tofu/modules/${module}?ref=v${version}"`,
+    (_, spacing, module) => `source${spacing}= "${sourceOf(module)}"`,
+  )
+
+export const rootModuleOf = (cloud: Cloud, version: string) =>
+  withModuleSources(
+    examples[cloud],
+    (module) => `github.com/${repository}//deploy/tofu/modules/${module}?ref=v${version}`,
   )
 
 const hclStringOf = (value: string) =>
@@ -250,10 +261,43 @@ export const hostUpdateStepsOf = (cloud: Cloud, accessCommand: string) =>
 const run = (folder: string, command: string[]) =>
   Bun.spawnSync(command, { cwd: folder, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode
 
+const deployedVersionIn = (folder: string) => {
+  const output = Bun.spawnSync(['tofu', 'output', '-raw', 'spyria_version'], {
+    cwd: folder,
+    stdout: 'pipe',
+    stderr: 'ignore',
+  })
+  return output.exitCode === 0 ? output.stdout.toString().trim() : ''
+}
+
+const keepStateInTheCloud = (
+  folder: string,
+  cloud: Cloud,
+  variables: TfVariables,
+  runner: CommandRunner,
+): TfVariables => {
+  if (hasOwnBackend(folder)) {
+    console.log('This folder names its own OpenTofu backend, so Spyria upgrades from spyria setup only.')
+    return variables
+  }
+  const backend = stateBackendOf(cloud, variables, runner.read, runner.runInTerminal)
+  writeFileSync(join(folder, stateFileName), backendFileOf(cloud, backend))
+  const admins = variables.secret_admin_object_ids
+  const keepsSecretAdmins = cloud !== 'azure' || (Array.isArray(admins) && admins.length > 0)
+  return {
+    ...variables,
+    state_backend: JSON.stringify(backend),
+    ...(!keepsSecretAdmins && { secret_admin_object_ids: [signedInObjectIdOf(runner.read)] }),
+  }
+}
+
 export const setupCloud = async (
   flags: Flags,
   cloud: Cloud,
-  { environment = process.env }: { environment?: ProcessEnvironment } = {},
+  {
+    environment = process.env,
+    runner = commandRunner,
+  }: { environment?: ProcessEnvironment; runner?: CommandRunner } = {},
 ) => {
   const isUnattended = flags.switches.has('unattended')
   const asker = askerOf(flags, isUnattended, environment)
@@ -277,7 +321,7 @@ export const setupCloud = async (
   if (Object.keys(existing).length > 0) console.log(`Setting up ${folder} again: its answers are the defaults.`)
   const version =
     flags.values.version || was('spyria_version') || (cliVersion === 'dev' ? await latestVersion() : cliVersion)
-  const variables: TfVariables = {
+  let variables: TfVariables = {
     ...existing,
     hostname: asker
       .require('hostname', 'Hostname of Spyria, for example spyria.example.com', was('hostname'))
@@ -296,8 +340,19 @@ export const setupCloud = async (
   if (flags.switches.has('no-start')) return
   if (Bun.which('tofu') === null)
     throw new Error('OpenTofu is missing: install it (https://opentofu.org/docs/intro/install/), then run this again')
-  signInTo(cloud, isUnattended)
-  if (run(folder, ['tofu', 'init', '-input=false']) !== 0) throw new Error('tofu init failed')
+  signInTo(cloud, isUnattended, runner)
+  variables = keepStateInTheCloud(folder, cloud, variables, runner)
+  writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
+  if (run(folder, ['tofu', 'init', '-input=false', '-migrate-state', '-force-copy']) !== 0)
+    throw new Error('tofu init failed')
+  const deployedVersion = deployedVersionIn(folder)
+  if (!flags.values.version && isNewerVersion(deployedVersion, version)) {
+    console.log(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
+    variables = { ...variables, spyria_version: deployedVersion }
+    writeFileSync(join(folder, 'main.tf'), rootModuleOf(cloud, deployedVersion))
+    writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
+    if (run(folder, ['tofu', 'init', '-input=false']) !== 0) throw new Error('tofu init failed')
+  }
   if (run(folder, ['tofu', 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
     throw new Error(
       'tofu apply failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
@@ -309,7 +364,7 @@ export const setupCloud = async (
   console.log(
     [
       '',
-      `Spyria ${version} runs at ${outputs.origin_url?.value}.`,
+      `Spyria ${variables.spyria_version} runs at ${outputs.origin_url?.value}.`,
       ...(records.length > 0
         ? [
             'Create these DNS records first:',

@@ -442,6 +442,7 @@ const commandLineOf = ({
       isSignedIn = signsIn
       return signsIn
     },
+    read: () => undefined,
   }
   return { runner, ranInTerminal }
 }
