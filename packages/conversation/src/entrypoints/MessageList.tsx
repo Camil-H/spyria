@@ -206,7 +206,7 @@ export const MessageList = ({
             })}
           </ol>
         )}
-        <div className="flex min-h-10 items-center gap-2 px-3 py-2 text-sm text-muted">
+        <div className="flex h-10.5 items-center gap-2 px-3 text-sm text-muted">
           {conversation.isAgentWorking && (
             <>
               <span
@@ -218,7 +218,7 @@ export const MessageList = ({
                       ? 'Setting up the repository'
                       : 'Agent is working'
                 }
-                className="flex items-center gap-2"
+                className="flex shrink-0 items-center gap-2 whitespace-nowrap"
               >
                 <span aria-hidden className="size-2 animate-pulse rounded-full bg-accent" />
                 {isStopping
@@ -232,13 +232,15 @@ export const MessageList = ({
                   type="button"
                   onClick={() => stop(onStop)}
                   disabled={isStopping}
-                  className={`flex items-center gap-1.5 ${smallGhostButtonClass}`}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap ${smallGhostButtonClass}`}
                 >
                   {isStopping && <Spinner />}
                   {isStopping ? 'Stopping…' : 'Stop'}
                 </button>
               )}
-              <ErrorMessage message={stopFailure} />
+              <div title={stopFailure ?? undefined} className="min-w-0 [&>p]:truncate">
+                <ErrorMessage message={stopFailure} />
+              </div>
             </>
           )}
         </div>

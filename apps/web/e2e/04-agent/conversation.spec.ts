@@ -2,6 +2,7 @@ import { openPageAs } from '../stack'
 import {
   addParticipant,
   agentReplyText,
+  boundingBoxOf,
   composerOf,
   expect,
   forEachHarness,
@@ -120,11 +121,18 @@ test.describe('Conversation', () => {
       page,
       release,
     }) => {
+      const workingRow = page.getByRole('list', { name: 'Messages' }).locator('xpath=following-sibling::div[1]')
+      const { height: idleHeight } = await boundingBoxOf(workingRow)
+
       await sendMessage(page, 'Second question')
       await expect(messageContaining(page, 'Second question')).toBeVisible()
       await expect(workingIndicatorOf(page)).toBeInViewport()
+      await expect(mainOf(page).getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      expect((await boundingBoxOf(workingRow)).height).toBe(idleHeight)
+
       await release('second')
       await expect(workingIndicatorOf(page)).toHaveCount(0)
+      expect((await boundingBoxOf(workingRow)).height).toBe(idleHeight)
       await expect(messageContaining(page, 'Last line.')).toBeInViewport()
       await expect(goToLastMessageOf(page)).toHaveCount(0)
     })
