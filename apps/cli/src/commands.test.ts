@@ -32,7 +32,7 @@ case "$*" in
   *"up -d --remove-orphans"*)
     [ -f "$FAKE_DOCKER/up-fails" ] && { rm "$FAKE_DOCKER/up-fails"; exit 1; } ;;
   *"pull --quiet"*) [ -f "$FAKE_DOCKER/pull-fails" ] && exit 1 ;;
-  "ps --format"*) cat "$FAKE_DOCKER/services" 2>/dev/null ;;
+  *"ps --services --status running"*) cat "$FAKE_DOCKER/services" 2>/dev/null ;;
   *"exec -T caddy"*) cat "$FAKE_DOCKER/certificate.pem" 2>/dev/null ;;
   *pg_dump*)
     cp "$FAKE_INSTALL/compose.yml" "$FAKE_DOCKER/compose-at-backup"
@@ -131,8 +131,8 @@ test('spyria upgrade pulls the new release, stops Spyria, backs up both database
   })
   const dumps = calls().filter((call) => call.includes('pg_dump'))
   expect(dumps.map((call) => call.split(' -d ')[1]?.split(' ')[0])).toEqual(['spyria', 'bifrost'])
-  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall(`label=com.docker.compose.project=${deployment}`))
-  expect(indexOfCall(`label=com.docker.compose.project=${deployment}`)).toBeLessThan(indexOfCall('pg_dump'))
+  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall('ps --services --status running'))
+  expect(indexOfCall('ps --services --status running')).toBeLessThan(indexOfCall('pg_dump'))
   expect(indexOfCall('pg_dump')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
 })
 
@@ -607,15 +607,10 @@ test('an upgrade whose new release answers but whose HTTPS address does not yet 
   )
 })
 
-test('before the backup an upgrade stops every service of the deployment but Postgres, whatever its container is named', async () => {
-  writeFileSync(
-    join(fakeDocker, 'services'),
-    [`${deployment}-server server`, `${deployment}-postgres-1 postgres`, `${deployment}-updater updater`, ''].join(
-      '\n',
-    ),
-  )
+test('before the backup an upgrade stops every running service of the install but Postgres', async () => {
+  writeFileSync(join(fakeDocker, 'services'), ['server', 'postgres', 'updater', ''].join('\n'))
   await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
-  const stop = calls().find((call) => call.startsWith('stop '))
-  expect(stop).toBe(`stop ${deployment}-server ${deployment}-updater`)
-  expect(indexOfCall('stop ')).toBeLessThan(indexOfCall('pg_dump'))
+  const stop = calls().find((call) => / stop /.test(call))
+  expect(stop).toEndWith(' stop server updater')
+  expect(calls().indexOf(stop ?? '')).toBeLessThan(indexOfCall('pg_dump'))
 })

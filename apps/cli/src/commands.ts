@@ -270,35 +270,11 @@ export const startStack = async (folder: string, environment: Environment) => {
   await awaitCertificate(folder, environment)
 }
 
-const stopEverythingButPostgres = (environment: Environment) => {
-  const deployment = environment.SPYRIA_DEPLOYMENT || 'spyria'
-  const listed = Bun.spawnSync(
-    [
-      dockerOf(),
-      'ps',
-      '--format',
-      '{{.Names}} {{.Label "com.docker.compose.service"}}',
-      '--filter',
-      `label=com.docker.compose.project=${deployment}`,
-    ],
-    { env: shellEnvironmentOf(process.env), stdout: 'pipe', stderr: 'inherit' },
-  )
+const stopEverythingButPostgres = (folder: string) => {
+  const listed = readCompose(folder, ['ps', '--services', '--status', 'running'])
   mustSucceed(listed.exitCode, 'Listing the services of Spyria')
-  const services = listed.stdout
-    .toString()
-    .split('\n')
-    .map((line) => line.split(' '))
-    .filter(([name, service]) => name && service !== 'postgres')
-    .map(([name = '']) => name)
-  if (services.length > 0)
-    mustSucceed(
-      Bun.spawnSync([dockerOf(), 'stop', ...services], {
-        env: shellEnvironmentOf(process.env),
-        stdout: 'ignore',
-        stderr: 'inherit',
-      }).exitCode,
-      'Stopping the services of Spyria',
-    )
+  const services = listed.output.split('\n').filter((service) => service !== '' && service !== 'postgres')
+  if (services.length > 0) mustSucceed(runCompose(folder, ['stop', ...services]), 'Stopping the services of Spyria')
 }
 
 const keptBackupsOf = (flags: Flags) => {
@@ -510,7 +486,7 @@ const composeMachineOf = (folder: string, flags: Flags): UpgradeMachine => ({
     writeEnvironment(folder, environment)
   },
   pull: () => mustSucceed(pullImages(folder), 'docker compose pull'),
-  stopAllButPostgres: stopEverythingButPostgres,
+  stopAllButPostgres: () => stopEverythingButPostgres(folder),
   backup: () => backup(folder, flags),
   restore: async (environment, backups) => {
     step(`Restoring the databases of Spyria ${environment.SPYRIA_VERSION} as they were before the upgrade`)
