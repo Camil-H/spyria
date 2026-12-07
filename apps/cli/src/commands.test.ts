@@ -32,6 +32,7 @@ case "$*" in
   *"up -d --remove-orphans"*)
     [ -f "$FAKE_DOCKER/up-fails" ] && { rm "$FAKE_DOCKER/up-fails"; exit 1; } ;;
   *"pull --quiet"*) [ -f "$FAKE_DOCKER/pull-fails" ] && exit 1 ;;
+  "ps --format"*) cat "$FAKE_DOCKER/services" 2>/dev/null ;;
   *"exec -T caddy"*) cat "$FAKE_DOCKER/certificate.pem" 2>/dev/null ;;
   *pg_dump*)
     cp "$FAKE_INSTALL/compose.yml" "$FAKE_DOCKER/compose-at-backup"
@@ -106,6 +107,7 @@ beforeEach(() => {
   rmSync(join(fakeDocker, 'daemon-down'), { force: true })
   rmSync(join(fakeDocker, 'up-fails'), { force: true })
   rmSync(join(fakeDocker, 'pull-fails'), { force: true })
+  rmSync(join(fakeDocker, 'services'), { force: true })
   writeFileSync(join(fakeDocker, 'has-workspace'), 'no\n')
   writeFileSync(join(fakeDocker, 'database-exists'), '1\n')
 })
@@ -601,4 +603,17 @@ test('an upgrade whose new release answers but whose HTTPS address does not yet 
   expect(quiet.mock.calls.flat().join('\n')).toContain(
     'Spyria 1.3.0 runs, but its address does not answer over HTTPS yet',
   )
+})
+
+test('before the backup an upgrade stops every service of the deployment but Postgres, whatever its container is named', async () => {
+  writeFileSync(
+    join(fakeDocker, 'services'),
+    [`${deployment}-server server`, `${deployment}-postgres-1 postgres`, `${deployment}-updater updater`, ''].join(
+      '\n',
+    ),
+  )
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
+  const stop = calls().find((call) => call.startsWith('stop '))
+  expect(stop).toBe(`stop ${deployment}-server ${deployment}-updater`)
+  expect(indexOfCall('stop ')).toBeLessThan(indexOfCall('pg_dump'))
 })

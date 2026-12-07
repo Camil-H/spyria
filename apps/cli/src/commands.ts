@@ -272,14 +272,23 @@ export const startStack = async (folder: string, environment: Environment) => {
 const stopEverythingButPostgres = (environment: Environment) => {
   const deployment = environment.SPYRIA_DEPLOYMENT || 'spyria'
   const listed = Bun.spawnSync(
-    [dockerOf(), 'ps', '--format', '{{.Names}}', '--filter', `label=com.docker.compose.project=${deployment}`],
+    [
+      dockerOf(),
+      'ps',
+      '--format',
+      '{{.Names}} {{.Label "com.docker.compose.service"}}',
+      '--filter',
+      `label=com.docker.compose.project=${deployment}`,
+    ],
     { env: shellEnvironmentOf(process.env), stdout: 'pipe', stderr: 'inherit' },
   )
   mustSucceed(listed.exitCode, 'Listing the services of Spyria')
   const services = listed.stdout
     .toString()
     .split('\n')
-    .filter((name) => name !== '' && name !== `${deployment}-postgres`)
+    .map((line) => line.split(' '))
+    .filter(([name, service]) => name && service !== 'postgres')
+    .map(([name = '']) => name)
   if (services.length > 0)
     mustSucceed(
       Bun.spawnSync([dockerOf(), 'stop', ...services], {
@@ -572,8 +581,12 @@ export const upgrade = async (
       .then(() => backup(folder, flags))
       .catch(async (error) => {
         putBack(folder, previous)
-        await bringUp(folder, settings)
-        throw new Error(`${messageOf(error)}: Spyria ${environment.SPYRIA_VERSION} runs again, nothing changed`)
+        const restarted = await bringUp(folder, settings).then(
+          () => `Spyria ${environment.SPYRIA_VERSION} runs again, nothing changed`,
+          (restartError) =>
+            `starting Spyria ${environment.SPYRIA_VERSION} again failed too (${messageOf(restartError)})`,
+        )
+        throw new Error(`${messageOf(error)}: ${restarted}`)
       })
     await startUpgraded(folder, upgraded, previous, backups)
   } catch (error) {
