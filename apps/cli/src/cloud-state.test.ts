@@ -2,6 +2,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { rootModuleOf } from './cloud.ts'
 import { azureStateAccountOf, backendFileOf, hasOwnBackend, stateBackendOf } from './cloud-state.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'spyria-cloud-state-'))
@@ -31,6 +32,13 @@ test('the backend file names the backend of the cloud and writes its switches as
     terraform: { backend: { s3: { bucket: 'b', key: 'k', region: 'eu-west-1', use_lockfile: true } } },
   })
   expect(Object.keys(JSON.parse(backendFileOf('gcp', { bucket: 'b', prefix: 'p' })).terraform.backend)).toEqual(['gcs'])
+})
+
+test('the root module of every cloud, with its state_backend variable, names no backend of its own', () => {
+  for (const cloud of ['aws', 'azure', 'gcp'] as const) {
+    writeFileSync(join(folder, 'main.tf'), rootModuleOf(cloud, '1.4.0'))
+    expect(hasOwnBackend(folder)).toBe(false)
+  }
 })
 
 test('a folder whose own files name a backend keeps it', () => {

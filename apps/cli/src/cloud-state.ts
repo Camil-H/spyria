@@ -38,7 +38,7 @@ export const backendFileOf = (cloud: CloudName, backend: StateBackend) =>
 export const hasOwnBackend = (folder: string) =>
   readdirSync(folder)
     .filter((file) => (file.endsWith('.tf') || file.endsWith('.tf.json')) && file !== stateFileName)
-    .some((file) => /backend\s*"|"backend"\s*:/.test(readFileSync(join(folder, file), 'utf8')))
+    .some((file) => /^\s*backend\s+"|"backend"\s*:/m.test(readFileSync(join(folder, file), 'utf8')))
 
 const required = (value: string | undefined, what: string) => {
   if (!value) throw new Error(`${what} did not answer: sign in to the cloud's command line, then run this again`)
