@@ -38,7 +38,7 @@ export const isPublishedRelease = async (version: string, api = 'https://api.git
   return draft !== true && prerelease !== true
 }
 
-export const releaseSigner = {
-  identity: `^https://github\\.com/${repository}/\\.github/workflows/publish(-manifest)?\\.yml@refs/tags/v`,
+export const releaseSignerOf = (version: string) => ({
+  identity: `^https://github\\.com/${repository}/\\.github/workflows/publish(-manifest)?\\.yml@refs/tags/v${version.replaceAll('.', '\\.')}$`,
   issuer: 'https://token.actions.githubusercontent.com',
-}
+})

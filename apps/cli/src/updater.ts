@@ -1,11 +1,11 @@
 import { timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readEnvironment, type UpgradeStatus } from './commands.ts'
-import { isNewerVersion, isPublishedRelease, isStableVersion, releaseSigner } from './release.ts'
+import { isNewerVersion, isPublishedRelease, isStableVersion, releaseSignerOf } from './release.ts'
 
 export type CommandResult = { exitCode: number; output: string; errors: string }
-export type RunCommand = (command: string[]) => CommandResult
+export type RunCommand = (command: string[]) => Promise<CommandResult>
 export type UpdaterSettings = {
   folder: string
   token: string
@@ -30,9 +30,14 @@ const log = (severity: 'INFO' | 'WARN', event: string, body: string, attributes:
     `${JSON.stringify({ timestamp: new Date().toISOString(), severity, body, 'event.name': event, ...attributes })}\n`,
   )
 
-const runCommand: RunCommand = (command) => {
-  const result = Bun.spawnSync(command, { stdout: 'pipe', stderr: 'pipe' })
-  return { exitCode: result.exitCode, output: result.stdout.toString(), errors: result.stderr.toString() }
+const runCommand: RunCommand = async (command) => {
+  const spawned = Bun.spawn(command, { stdout: 'pipe', stderr: 'pipe' })
+  const [output, errors, exitCode] = await Promise.all([
+    new Response(spawned.stdout).text(),
+    new Response(spawned.stderr).text(),
+    spawned.exited,
+  ])
+  return { exitCode, output, errors }
 }
 const dockerSocket = '/var/run/docker.sock'
 const upgradeContainerOf = (deployment: string) => `${deployment}-upgrade`
@@ -43,44 +48,31 @@ const mustSucceed = (result: CommandResult, what: string) => {
   return result.output
 }
 
-export const readUpgradeStatus = (settings: UpdaterSettings, run: RunCommand = runCommand): UpgradeStatus | null => {
+const writeStatus = (settings: UpdaterSettings, status: UpgradeStatus) => {
   const statusFile = statusFileOf(settings.stateFolder)
-  if (!existsSync(statusFile)) return null
-  const status = JSON.parse(readFileSync(statusFile, 'utf8')) as UpgradeStatus
-  if (status.state !== 'running') return status
-  const container = upgradeContainerOf(settings.deployment)
-  const running = run(['docker', 'inspect', '-f', '{{.State.Running}}', container])
-  if (running.exitCode === 0 && running.output.trim() === 'true') return status
-  return {
-    ...status,
-    state: 'failed',
-    message: `The upgrade stopped before it finished: docker logs ${container} on this machine shows why`,
+  writeFileSync(`${statusFile}.new`, JSON.stringify(status))
+  renameSync(`${statusFile}.new`, statusFile)
+}
+
+const storedStatusOf = (settings: UpdaterSettings) => {
+  try {
+    return JSON.parse(readFileSync(statusFileOf(settings.stateFolder), 'utf8')) as UpgradeStatus
+  } catch {
+    return null
   }
 }
 
-const signedDigestOf = (settings: UpdaterSettings, version: string, run: RunCommand) => {
-  const repository = `${settings.images}/spyria-updater`
-  mustSucceed(run(['docker', 'pull', '--quiet', `${repository}:${version}`]), `Pulling ${repository}:${version}`)
-  const digests = mustSucceed(
-    run(['docker', 'image', 'inspect', '-f', '{{range .RepoDigests}}{{println .}}{{end}}', `${repository}:${version}`]),
-    `Reading the digest of ${repository}:${version}`,
-  )
-  const pinned = digests
-    .split('\n')
-    .find((line) => /^.+@sha256:[a-f0-9]{64}$/.test(line) && line.startsWith(`${repository}@`))
-  if (!pinned) throw new UpgradeRefused('image_not_pinned', `${repository}:${version} has no digest from its registry`)
-  const verified = run([
-    'cosign',
-    'verify',
-    '--certificate-identity-regexp',
-    releaseSigner.identity,
-    '--certificate-oidc-issuer',
-    releaseSigner.issuer,
-    pinned,
-  ])
-  if (verified.exitCode !== 0)
-    throw new UpgradeRefused('signature_not_verified', `${pinned} is not signed by the Publish workflow of Spyria`)
-  return pinned
+const isRunning = async (run: RunCommand, container: string) => {
+  const running = await run(['docker', 'inspect', '-f', '{{.State.Running}}', container])
+  return running.exitCode === 0 && running.output.trim() === 'true'
+}
+
+const installedVersionOf = (settings: UpdaterSettings) => {
+  try {
+    return readEnvironment(settings.folder).SPYRIA_VERSION ?? ''
+  } catch {
+    return undefined
+  }
 }
 
 export const upgradeCommandOf = (settings: UpdaterSettings, image: string, version: string) => [
@@ -121,35 +113,109 @@ export const upgradeCommandOf = (settings: UpdaterSettings, image: string, versi
   settings.folder,
 ]
 
-export const startUpgrade = async (
+type Dependencies = {
+  run?: RunCommand
+  isPublished?: (version: string) => Promise<boolean>
+  now?: () => Date
+}
+
+export const createUpdater = (
   settings: UpdaterSettings,
-  version: string,
-  {
-    run = runCommand,
-    isPublished = isPublishedRelease,
-    now = () => new Date(),
-  }: { run?: RunCommand; isPublished?: (version: string) => Promise<boolean>; now?: () => Date } = {},
+  { run = runCommand, isPublished = isPublishedRelease, now = () => new Date() }: Dependencies = {},
 ) => {
-  const current = readEnvironment(settings.folder).SPYRIA_VERSION ?? ''
-  if (!isStableVersion(version)) throw new UpgradeRefused('version_not_stable', `${version} is not a release version`)
-  if (!isNewerVersion(version, current))
-    throw new UpgradeRefused('version_not_newer', `Spyria runs ${current}, which is not older than ${version}`)
-  if (readUpgradeStatus(settings, run)?.state === 'running')
-    throw new UpgradeRefused('upgrade_running', 'An upgrade of Spyria is already running')
-  if (!(await isPublished(version)))
-    throw new UpgradeRefused('version_not_released', `${version} is not a published release of Spyria`)
-  const image = signedDigestOf(settings, version, run)
-  const running: UpgradeStatus = { state: 'running', from: current, to: version, at: now().toISOString() }
-  writeFileSync(statusFileOf(settings.stateFolder), JSON.stringify(running))
-  run(['docker', 'rm', '-f', upgradeContainerOf(settings.deployment)])
-  const started = run(upgradeCommandOf(settings, image, version))
-  if (started.exitCode !== 0) {
-    writeFileSync(
-      statusFileOf(settings.stateFolder),
-      JSON.stringify({ ...running, state: 'failed', message: 'The upgrade could not start' }),
-    )
-    mustSucceed(started, 'Starting the upgrade')
+  const container = upgradeContainerOf(settings.deployment)
+  let startingVersion: string | null = null
+
+  const status = async (): Promise<UpgradeStatus | null> => {
+    const stored = storedStatusOf(settings)
+    if (stored?.state !== 'running' || stored.to === startingVersion || (await isRunning(run, container))) return stored
+    return {
+      ...stored,
+      state: 'failed',
+      message: `The upgrade stopped before it finished: docker logs ${container} on this machine shows why`,
+    }
   }
+
+  const signedDigestOf = async (version: string) => {
+    const repository = `${settings.images}/spyria-updater`
+    mustSucceed(
+      await run(['docker', 'pull', '--quiet', `${repository}:${version}`]),
+      `Pulling ${repository}:${version}`,
+    )
+    const digests = mustSucceed(
+      await run([
+        'docker',
+        'image',
+        'inspect',
+        '-f',
+        '{{range .RepoDigests}}{{println .}}{{end}}',
+        `${repository}:${version}`,
+      ]),
+      `Reading the digest of ${repository}:${version}`,
+    )
+    const pinned = digests.split('\n').find((line) => line.startsWith(`${repository}@sha256:`))
+    if (!pinned) throw new Error(`${repository}:${version} has no digest from its registry`)
+    const signer = releaseSignerOf(version)
+    const verified = await run([
+      'cosign',
+      'verify',
+      '--certificate-identity-regexp',
+      signer.identity,
+      '--certificate-oidc-issuer',
+      signer.issuer,
+      pinned,
+    ])
+    if (verified.exitCode !== 0) throw new Error(`${pinned} is not signed by the Publish workflow of Spyria ${version}`)
+    return pinned
+  }
+
+  const runUpgrade = async (running: UpgradeStatus) => {
+    try {
+      const image = await signedDigestOf(running.to)
+      if (await isRunning(run, container)) throw new Error(`${container} still runs an earlier upgrade`)
+      await run(['docker', 'rm', '-f', container])
+      mustSucceed(await run(upgradeCommandOf(settings, image, running.to)), 'Starting the upgrade')
+      log('INFO', 'updater.upgrade_started', 'An upgrade of Spyria started', { 'spyria.version': running.to })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The upgrade did not start'
+      writeStatus(settings, { ...running, state: 'failed', message, at: now().toISOString() })
+      log('WARN', 'updater.upgrade_not_started', 'An upgrade of Spyria did not start', { 'spyria.version': running.to })
+    } finally {
+      startingVersion = null
+    }
+  }
+
+  const refusalBeforeStart = async (version: string) => {
+    if (storedStatusOf(settings)?.state === 'running' && (await isRunning(run, container)))
+      return new UpgradeRefused('upgrade_running', 'An upgrade of Spyria is already running')
+    if (!(await isPublished(version).catch(() => false)))
+      return new UpgradeRefused('version_not_released', `${version} is not a published release of Spyria`)
+    return undefined
+  }
+
+  const start = async (version: string) => {
+    const current = installedVersionOf(settings)
+    if (current === undefined)
+      throw new UpgradeRefused(
+        'not_an_install',
+        `${settings.folder} holds no .env and compose.yml made by spyria setup`,
+      )
+    if (!isStableVersion(version)) throw new UpgradeRefused('version_not_stable', `${version} is not a release version`)
+    if (!isNewerVersion(version, current))
+      throw new UpgradeRefused('version_not_newer', `Spyria runs ${current}, which is not older than ${version}`)
+    if (startingVersion !== null) throw new UpgradeRefused('upgrade_running', 'An upgrade of Spyria is already running')
+    startingVersion = version
+    const refusal = await refusalBeforeStart(version)
+    if (refusal) {
+      startingVersion = null
+      throw refusal
+    }
+    const running: UpgradeStatus = { state: 'running', from: current, to: version, at: now().toISOString() }
+    writeStatus(settings, running)
+    return { started: runUpgrade(running) }
+  }
+
+  return { status, start, installedVersion: () => installedVersionOf(settings) }
 }
 
 const isAuthorized = (request: Request, token: string) => {
@@ -159,34 +225,32 @@ const isAuthorized = (request: Request, token: string) => {
 }
 
 export const updaterFetch =
-  (settings: UpdaterSettings, dependencies: Parameters<typeof startUpgrade>[2] = {}) =>
+  (settings: UpdaterSettings, updater = createUpdater(settings)) =>
   async (request: Request) => {
     if (!isAuthorized(request, settings.token)) return Response.json({ error: 'unauthorized' }, { status: 401 })
     const { pathname } = new URL(request.url)
-    if (request.method === 'GET' && pathname === '/status')
+    if (request.method === 'GET' && pathname === '/status') {
+      const version = updater.installedVersion()
       return Response.json({
-        version: readEnvironment(settings.folder).SPYRIA_VERSION ?? '',
-        upgrade: readUpgradeStatus(settings, dependencies.run),
+        version: version ?? '',
+        isAvailable: version !== undefined,
+        upgrade: await updater.status(),
       })
+    }
     if (request.method !== 'POST' || pathname !== '/upgrade')
       return Response.json({ error: 'not_found' }, { status: 404 })
     const body = (await request.json().catch(() => null)) as { version?: unknown } | null
     const version = typeof body?.version === 'string' ? body.version : ''
     try {
-      await startUpgrade(settings, version, dependencies)
-      log('INFO', 'updater.upgrade_started', 'An upgrade of Spyria started', { 'spyria.version': version })
+      await updater.start(version)
       return new Response(null, { status: 202 })
     } catch (error) {
-      log('WARN', 'updater.upgrade_refused', 'An upgrade of Spyria did not start', {
+      if (!(error instanceof UpgradeRefused)) throw error
+      log('WARN', 'updater.upgrade_refused', 'An upgrade of Spyria was refused', {
         'spyria.version': version,
-        'error.type': error instanceof UpgradeRefused ? error.code : 'upgrade_not_started',
+        'error.type': error.code,
       })
-      if (error instanceof UpgradeRefused)
-        return Response.json({ error: error.code, message: error.message }, { status: 409 })
-      return Response.json(
-        { error: 'upgrade_not_started', message: error instanceof Error ? error.message : 'The upgrade did not start' },
-        { status: 502 },
-      )
+      return Response.json({ error: error.code, message: error.message }, { status: 409 })
     }
   }
 
@@ -209,6 +273,7 @@ export const serveUpdater = () => {
   const server = Bun.serve({
     port: Number(process.env.PORT ?? 8080),
     hostname: '0.0.0.0',
+    idleTimeout: 60,
     fetch: updaterFetch(settings),
   })
   log('INFO', 'updater.listening', `The updater of ${settings.deployment} listens`, { 'server.port': server.port })

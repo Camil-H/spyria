@@ -1,7 +1,7 @@
 import { chmodSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { releaseSigner, repository } from './release.ts'
+import { releaseSignerOf, repository } from './release.ts'
 
 const releaseAssetUrlOf = (version: string, name: string) =>
   `https://github.com/${repository}/releases/download/v${version}/${name}`
@@ -23,7 +23,8 @@ const downloaded = async (url: string) => {
   return new Uint8Array(await response.arrayBuffer())
 }
 
-const verifiesSignature = async (checksums: Uint8Array, bundle: Uint8Array) => {
+const verifiesSignature = (version: string) => async (checksums: Uint8Array, bundle: Uint8Array) => {
+  const signer = releaseSignerOf(version)
   const work = join(tmpdir(), `spyria-${crypto.randomUUID()}`)
   const checksumsPath = `${work}-checksums.txt`
   const bundlePath = `${work}-checksums.sigstore.json`
@@ -39,9 +40,9 @@ const verifiesSignature = async (checksums: Uint8Array, bundle: Uint8Array) => {
           '--bundle',
           bundlePath,
           '--certificate-identity-regexp',
-          releaseSigner.identity,
+          signer.identity,
           '--certificate-oidc-issuer',
-          releaseSigner.issuer,
+          signer.issuer,
         ],
         { stdout: 'ignore', stderr: 'ignore' },
       ).exitCode === 0
@@ -58,7 +59,7 @@ export const replaceOwnBinary = async (
     executable = process.execPath,
     download = (name: string) => downloaded(releaseAssetUrlOf(version, name)),
     hasCosign = () => Bun.which('cosign', { PATH: process.env.PATH ?? '' }) !== null,
-    verify = verifiesSignature,
+    verify = verifiesSignature(version),
   }: {
     executable?: string
     download?: (name: string) => Promise<Uint8Array>

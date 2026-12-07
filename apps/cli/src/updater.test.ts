@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { serializeEnvironment } from './environment.ts'
-import { type CommandResult, type UpdaterSettings, updaterFetch, upgradeCommandOf } from './updater.ts'
+import { type CommandResult, createUpdater, type UpdaterSettings, updaterFetch, upgradeCommandOf } from './updater.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'spyria-updater-'))
 const folder = join(root, 'install')
@@ -25,17 +25,13 @@ const settings: UpdaterSettings = {
 }
 let commands: string[][] = []
 let answers: Record<string, Partial<CommandResult>> = {}
-const run = (command: string[]): CommandResult => {
+let releasePublished = Promise.withResolvers<boolean>()
+const run = async (command: string[]): Promise<CommandResult> => {
   commands.push(command)
   const answer = Object.entries(answers).find(([prefix]) => command.join(' ').startsWith(prefix))?.[1]
   return { exitCode: 0, output: '', errors: '', ...answer }
 }
-let published = true
-const fetchUpdater = updaterFetch(settings, {
-  run,
-  isPublished: async () => published,
-  now: () => new Date('2026-12-06T10:00:00Z'),
-})
+let fetchUpdater = updaterFetch(settings)
 const asked = (method: string, path: string, body?: object, token = settings.token) =>
   fetchUpdater(
     new Request(`http://updater:8080${path}`, {
@@ -49,13 +45,28 @@ const upgradeTo = async (version: string) => {
   return { status: response.status, body: await response.json().catch(() => null) }
 }
 const statusFile = join(stateFolder, 'status.json')
+const storedStatus = () => JSON.parse(readFileSync(statusFile, 'utf8'))
+const waitUntil = async (condition: () => boolean) => {
+  for (const deadline = Date.now() + 5000; !condition(); await Bun.sleep(5))
+    if (Date.now() > deadline) throw new Error('The condition was not met in time')
+}
+const hasRun = (prefix: string) => commands.some((command) => command.join(' ').startsWith(prefix))
 
 beforeEach(() => {
   writeFileSync(join(folder, '.env'), serializeEnvironment({ SPYRIA_DEPLOYMENT: 'spyria', SPYRIA_VERSION: '1.3.0' }))
   rmSync(statusFile, { force: true })
   commands = []
-  published = true
+  releasePublished = Promise.withResolvers<boolean>()
+  releasePublished.resolve(true)
   answers = { 'docker image inspect': { output: `other.io/spyria-updater@sha256:${'e'.repeat(64)}\n${digest}\n` } }
+  fetchUpdater = updaterFetch(
+    settings,
+    createUpdater(settings, {
+      run,
+      isPublished: () => releasePublished.promise,
+      now: () => new Date('2026-12-06T10:00:00Z'),
+    }),
+  )
 })
 
 test('the updater answers only with its token', async () => {
@@ -64,23 +75,22 @@ test('the updater answers only with its token', async () => {
   expect(commands).toEqual([])
 })
 
-test('an upgrade to a newer published release runs the signed updater image of that release by digest', async () => {
+test('an upgrade to a newer published release is accepted at once, then runs the signed updater image of that release by digest', async () => {
   expect(await upgradeTo('1.4.0')).toEqual({ status: 202, body: null })
+  expect(storedStatus()).toEqual({ state: 'running', from: '1.3.0', to: '1.4.0', at: '2026-12-06T10:00:00.000Z' })
+  await waitUntil(() => hasRun('docker run'))
   expect(commands.map((command) => command.slice(0, 3).join(' '))).toEqual([
     'docker pull --quiet',
     'docker image inspect',
     'cosign verify --certificate-identity-regexp',
+    'docker inspect -f',
     'docker rm -f',
     'docker run -d',
   ])
-  expect(commands[2]?.at(-1)).toBe(digest)
+  const verify = commands.find((command) => command[0] === 'cosign') ?? []
+  expect(verify[3]).toContain('refs/tags/v1\\.4\\.0$')
+  expect(verify.at(-1)).toBe(digest)
   expect(commands.at(-1)).toEqual(upgradeCommandOf(settings, digest, '1.4.0'))
-  expect(JSON.parse(readFileSync(statusFile, 'utf8'))).toEqual({
-    state: 'running',
-    from: '1.3.0',
-    to: '1.4.0',
-    at: '2026-12-06T10:00:00.000Z',
-  })
 })
 
 test('the upgrade container gets the socket, the install folder at its own path, the state volume and the Compose network, nothing more', () => {
@@ -105,37 +115,53 @@ test.each([
   expect(commands).toEqual([])
 })
 
-test('an unpublished version, an image without a signature of the Publish workflow and a running upgrade are refused', async () => {
-  published = false
+test('an unpublished version is refused, and an image without the signature of the Publish workflow ends the upgrade as failed before it runs', async () => {
+  releasePublished = Promise.withResolvers<boolean>()
+  releasePublished.resolve(false)
   expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'version_not_released' } })
-  expect(commands).toEqual([])
+  expect(hasRun('docker pull')).toBe(false)
 
-  published = true
+  releasePublished = Promise.withResolvers<boolean>()
+  releasePublished.resolve(true)
   answers.cosign = { exitCode: 1, errors: 'no matching signatures' }
-  expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'signature_not_verified' } })
-  expect(commands.some((command) => command.join(' ').startsWith('docker run'))).toBe(false)
-
-  delete answers.cosign
-  answers['docker inspect -f {{.State.Running}}'] = { output: 'true\n' }
-  writeFileSync(statusFile, JSON.stringify({ state: 'running', from: '1.3.0', to: '1.4.0', at: '' }))
-  commands = []
-  expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'upgrade_running' } })
-  expect(commands.some((command) => command.join(' ').startsWith('docker run'))).toBe(false)
+  expect(await upgradeTo('1.4.0')).toEqual({ status: 202, body: null })
+  await waitUntil(() => storedStatus().state === 'failed')
+  expect(storedStatus().message).toBe(`${digest} is not signed by the Publish workflow of Spyria 1.4.0`)
+  expect(hasRun('docker run')).toBe(false)
 })
 
-test('the status reports the version running and the last upgrade, and an upgrade whose container stopped without a result as failed', async () => {
+test('a second upgrade is refused while the first is still being checked, and while its container runs', async () => {
+  releasePublished = Promise.withResolvers<boolean>()
+  const first = upgradeTo('1.4.0')
+  expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'upgrade_running' } })
+  releasePublished.resolve(true)
+  expect(await first).toEqual({ status: 202, body: null })
+  await waitUntil(() => hasRun('docker run'))
+
+  answers['docker inspect -f {{.State.Running}}'] = { output: 'true\n' }
+  commands = []
+  expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'upgrade_running' } })
+  expect(hasRun('docker rm')).toBe(false)
+})
+
+test('the status reports the version running and the last upgrade, an upgrade whose container stopped without a result as failed, and an unreadable status as none', async () => {
   const status = async () => (await asked('GET', '/status')).json()
-  expect(await status()).toEqual({ version: '1.3.0', upgrade: null })
+  expect(await status()).toEqual({ version: '1.3.0', isAvailable: true, upgrade: null })
   writeFileSync(statusFile, JSON.stringify({ state: 'running', from: '1.3.0', to: '1.4.0', at: 'then' }))
   answers['docker inspect -f {{.State.Running}}'] = { output: 'false\n' }
-  expect(await status()).toEqual({
-    version: '1.3.0',
-    upgrade: {
-      state: 'failed',
-      from: '1.3.0',
-      to: '1.4.0',
-      at: 'then',
-      message: 'The upgrade stopped before it finished: docker logs spyria-upgrade on this machine shows why',
-    },
+  expect((await status()).upgrade).toEqual({
+    state: 'failed',
+    from: '1.3.0',
+    to: '1.4.0',
+    at: 'then',
+    message: 'The upgrade stopped before it finished: docker logs spyria-upgrade on this machine shows why',
   })
+  writeFileSync(statusFile, '{"state":"runn')
+  expect((await status()).upgrade).toBeNull()
+})
+
+test('a folder that is not an install made by spyria setup says the updater cannot upgrade it', async () => {
+  rmSync(join(folder, '.env'))
+  expect(await (await asked('GET', '/status')).json()).toEqual({ version: '', isAvailable: false, upgrade: null })
+  expect(await upgradeTo('1.4.0')).toMatchObject({ status: 409, body: { error: 'not_an_install' } })
 })
