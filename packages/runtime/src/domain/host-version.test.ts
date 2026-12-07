@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { hostUpdateOf, isHostOutOfDate, minimumHostProtocol } from './host-version.ts'
+import {
+  canUpdateFromSpyria,
+  hostUpdateOf,
+  isHostOutOfDate,
+  minimumHostProtocol,
+  selfUpdateProtocol,
+} from './host-version.ts'
 
 test('a host below the minimum protocol is out of date, one at or above it is not, and no version counts as protocol 0', () => {
   expect(isHostOutOfDate(0)).toBe(true)
@@ -19,4 +25,13 @@ test('a host that never paired shows no update; a paired one below the minimum n
   expect(
     hostUpdateOf({ status: 'online', hostVersion: '1.2.0', protocolVersion: minimumHostProtocol }, '1.2.0'),
   ).toBeUndefined()
+})
+
+test('only an online host on the self-update protocol or later updates from Spyria', () => {
+  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol })).toBe(true)
+  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol + 1 })).toBe(true)
+  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol - 1 })).toBe(false)
+  expect(canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol })).toBe(false)
+  expect(canUpdateFromSpyria({ status: 'waiting', protocolVersion: selfUpdateProtocol })).toBe(false)
+  expect(canUpdateFromSpyria({ status: 'expired', protocolVersion: selfUpdateProtocol })).toBe(false)
 })

@@ -10,6 +10,18 @@ export class DockerError extends Error {
 export const hostMachineMapping = 'host.docker.internal:host-gateway'
 const progressStreamPaths = ['/images/create']
 
+export const pullFailureOf = (progress: string) =>
+  progress
+    .split('\n')
+    .flatMap((line): { error?: string }[] => {
+      try {
+        return [JSON.parse(line)]
+      } catch {
+        return []
+      }
+    })
+    .find((event) => event.error)?.error
+
 export type Mount = { Type: 'volume'; Source: string; Target: string; ReadOnly?: boolean }
 
 export type Docker = <Result = unknown>(

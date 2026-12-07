@@ -39,7 +39,7 @@ The folder also holds the OpenTofu state, which contains the deployment's passwo
 
 ### Updating runtime host VMs
 
-Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, with the command that updates them in place. The hosts have no public address: open a shell with the `runtime_host_access_command` setup prints (`gcloud compute ssh --tunnel-through-iap`, with OS Login; your account needs IAP-secured Tunnel User and Compute OS Admin Login), run `sudo -i`, then paste the command.
+Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, where **Update now** updates them from Spyria. A host older than the release that brought **Update now** updates once with the command shown under it; so does a host that refuses with a reason. The hosts have no public address: to run the command, open a shell with the `runtime_host_access_command` setup prints (`gcloud compute ssh --tunnel-through-iap`, with OS Login; your account needs IAP-secured Tunnel User and Compute OS Admin Login), run `sudo -i`, then paste the command.
 
 ## What it runs
 

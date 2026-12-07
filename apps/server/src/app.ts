@@ -68,6 +68,7 @@ import {
   renewClaimCodeFromRequest,
   runtimeHostsPath,
   runtimeMutators,
+  updateRuntimeHostFromRequest,
 } from '@spyria/runtime/server'
 import {
   auditCsvFromRequest,
@@ -930,6 +931,14 @@ export const createApp = ({
           renewClaimCodeFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
         ),
       ),
+    )
+    .post(`${runtimeHostsPath}/:hostId/update`, (context) =>
+      endpointResponse('A runtime host update', 200, async () => {
+        const host = await context.get('transact')((tx) =>
+          updateRuntimeHostFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
+        )
+        await runtimeHosts.updateHost(host, version)
+      }),
     )
   return app
 }

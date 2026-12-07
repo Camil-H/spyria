@@ -9,8 +9,10 @@ import {
   HostMarkedOffline,
   HostNotConnected,
   HostNotRegistered,
+  HostOffline,
   HostRefused,
   type HostSessionFrame,
+  HostUpdateRefused,
   type PackageCacheScope,
   parseHostSessionFrame,
   type RuntimeHost,
@@ -58,6 +60,7 @@ const tryAgainLaterCloseCode = 1013
 const requestTimeoutMilliseconds = 180_000
 const installTimeoutMilliseconds = 240_000
 const snapshotTimeoutMilliseconds = 31 * 60_000
+const hostUpdateTimeoutMilliseconds = 10 * 60_000
 const identifyTimeoutMilliseconds = 10_000
 const defaultGatewayRelayUrl = 'http://spyria-gateway-relay:4000/v1'
 export const maximumFrameBytes = 64 * 1024 * 1024
@@ -456,6 +459,15 @@ export const createRuntimeHostGateway = ({
     await command(host, 'prepare', { image })
   }
 
+  const updateHost = async (host: ConnectedHost, version: string) => {
+    try {
+      await command(host, 'update_host', { version }, hostUpdateTimeoutMilliseconds)
+    } catch (error) {
+      if (error instanceof HostNotConnected) throw new HostOffline()
+      throw new HostUpdateRefused((error as Error).message)
+    }
+  }
+
   const commandWithoutResult = (op: string) => async (sandbox: SandboxLocation) => {
     await command(sandbox, op, { runtimeId: sandbox.runtimeId })
   }
@@ -574,6 +586,7 @@ export const createRuntimeHostGateway = ({
     upgrade,
     sandboxProvider,
     prepare,
+    updateHost,
     disconnect: (workspaceId: WorkspaceId, hostId: RuntimeHostId) =>
       connectionByHost.get(keyOf({ workspaceId, hostId }))?.socket.close(1000, 'Removed'),
     close: async () => {

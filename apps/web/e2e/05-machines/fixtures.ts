@@ -59,11 +59,12 @@ export const fakeHostVersions = { hostVersion: 'e2e', protocolVersion: 5 }
 
 type HostSystem = { cpus: number; memoryBytes: number; rootless: boolean; limitsEnforced: boolean }
 type HostProcess = { output: () => string; exited: Promise<number | null>; stop: () => Promise<void> }
-type FakeHost = { closed: Promise<string> }
+type FakeHost = { closed: Promise<string>; updateRequests: string[]; finishUpdate: () => void }
+type FakeHostOptions = { hostVersion?: string; protocolVersion?: number; updateRefusal?: string }
 type Hosts = {
   start: (url: string, stateDirectory?: string) => HostProcess
   newStateDirectory: () => string
-  fake: (url: string, system: Partial<HostSystem>) => FakeHost
+  fake: (url: string, system: Partial<HostSystem>, options?: FakeHostOptions) => FakeHost
 }
 
 type FakeMachine = { closed: Promise<string>; heartbeat: (signedIn: string[]) => void; disconnect: () => void }
@@ -71,31 +72,61 @@ type PairingOptions = { personal?: boolean; signedIn?: string[]; outdated?: bool
 
 const connectFakeHostSocket = (
   url: string,
-  { hello, answersCommands = false }: { hello: object; answersCommands?: boolean },
+  {
+    hello,
+    answersCommands = false,
+    updateRefusal,
+  }: { hello: object; answersCommands?: boolean; updateRefusal?: string },
 ) => {
   const { origin, pathname } = new URL(url)
-  const socket = new WebSocket(`${origin.replace(/^http/, 'ws')}/host`)
-  const send = (frame: object) => socket.send(JSON.stringify(frame))
-  socket.onopen = () => send({ type: 'claim', code: pathname.split('/').at(-1) })
+  const hostUrl = `${origin.replace(/^http/, 'ws')}/host`
+  const sockets: WebSocket[] = []
+  const updateRequests: string[] = []
+  const updateFinished = Promise.withResolvers<void>()
+  let token = ''
   let refusedReason: string | undefined
-  socket.onmessage = (message) => {
-    const frame = JSON.parse(String(message.data))
-    if (frame.type === 'ping') send({ type: 'pong' })
-    if (frame.type === 'refused') refusedReason = String(frame.reason)
-    if (answersCommands && frame.type === 'cmd')
-      send({ type: 'res', id: frame.id, data: { status: 'missing', list: [] }[String(frame.op)] ?? null })
-    if (frame.type === 'token') send({ type: 'hello', token: frame.token, ...hello })
+  const open = (onOpen: (send: (frame: object) => void) => void) => {
+    const socket = new WebSocket(hostUrl)
+    sockets.push(socket)
+    const send = (frame: object) => socket.send(JSON.stringify(frame))
+    socket.onopen = () => onOpen(send)
+    socket.onmessage = (message) => {
+      const frame = JSON.parse(String(message.data))
+      if (frame.type === 'ping') send({ type: 'pong' })
+      if (frame.type === 'refused') refusedReason = String(frame.reason)
+      if (frame.type === 'cmd' && frame.op === 'update_host') return answerUpdate(send, frame)
+      if (answersCommands && frame.type === 'cmd')
+        send({ type: 'res', id: frame.id, data: { status: 'missing', list: [] }[String(frame.op)] ?? null })
+      if (frame.type === 'token') {
+        token = frame.token
+        send({ type: 'hello', token, ...hello })
+      }
+    }
+    return { socket, send }
   }
+  const answerUpdate = async (send: (frame: object) => void, frame: { id: number; args: { version: string } }) => {
+    updateRequests.push(frame.args.version)
+    await updateFinished.promise
+    if (updateRefusal) return send({ type: 'res', id: frame.id, error: updateRefusal })
+    send({ type: 'res', id: frame.id, data: null })
+    open((sendFromUpdatedHost) =>
+      sendFromUpdatedHost({ type: 'hello', token, ...hello, hostVersion: frame.args.version }),
+    )
+  }
+  const { socket, send } = open((sendClaim) => sendClaim({ type: 'claim', code: pathname.split('/').at(-1) }))
   const closed = new Promise<string>((resolve) =>
     socket.addEventListener('close', (event) => resolve(refusedReason ?? event.reason)),
   )
-  return { socket, send, closed }
+  const close = () => {
+    for (const openedSocket of sockets) openedSocket.close()
+  }
+  return { close, send, closed, updateRequests, finishUpdate: updateFinished.resolve }
 }
 
 export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options: PairingOptions) => FakeMachine }>({
   hosts: async ({ browserName: _ }, use) => {
     const processes: ChildProcess[] = []
-    const sockets: WebSocket[] = []
+    const closers: (() => void)[] = []
     const stateDirectories: string[] = []
     const newStateDirectory = () => {
       const directory = mkdtempSync(join(tmpdir(), 'spyria-test-host-'))
@@ -127,10 +158,12 @@ export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options:
           },
         }
       },
-      fake: (url, system) => {
-        const { socket, closed } = connectFakeHostSocket(url, {
+      fake: (url, system, { updateRefusal, ...versions } = {}) => {
+        const { close, closed, updateRequests, finishUpdate } = connectFakeHostSocket(url, {
+          updateRefusal,
           hello: {
             ...fakeHostVersions,
+            ...versions,
             system: {
               cpus: 4,
               memoryBytes: 8 * gibibyte,
@@ -142,18 +175,18 @@ export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options:
             },
           },
         })
-        sockets.push(socket)
-        return { closed }
+        closers.push(close)
+        return { closed, updateRequests, finishUpdate }
       },
     })
-    for (const socket of sockets) socket.close()
+    for (const close of closers) close()
     for (const child of processes) if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
     for (const directory of stateDirectories) rmSync(directory, { recursive: true, force: true })
   },
   pair: async ({ browserName: _ }, use) => {
-    const sockets: WebSocket[] = []
+    const closers: (() => void)[] = []
     await use((url, { personal, signedIn, outdated = false }) => {
-      const { socket, send, closed } = connectFakeHostSocket(url, {
+      const { close, send, closed } = connectFakeHostSocket(url, {
         answersCommands: true,
         hello: {
           personal,
@@ -169,14 +202,14 @@ export const hostTest = base.extend<{ hosts: Hosts; pair: (url: string, options:
           },
         },
       })
-      sockets.push(socket)
+      closers.push(close)
       return {
         heartbeat: (heartbeatSignedIn) =>
           send({ type: 'heartbeat', memoryFreeBytes: 8 * gibibyte, running: 0, signedIn: heartbeatSignedIn }),
         closed,
-        disconnect: () => socket.close(),
+        disconnect: close,
       }
     })
-    for (const socket of sockets) socket.close()
+    for (const close of closers) close()
   },
 })

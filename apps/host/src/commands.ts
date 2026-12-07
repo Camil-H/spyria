@@ -11,7 +11,7 @@ import {
   profileVolumeOf,
   signInHoursLabel,
 } from './browsers.ts'
-import { type Docker, DockerError, hostMachineMapping, type Mount } from './docker.ts'
+import { type Docker, DockerError, hostMachineMapping, type Mount, pullFailureOf } from './docker.ts'
 import {
   type HarnessId,
   harnessEnvironment,
@@ -48,6 +48,7 @@ const imageRefusalOf = (images?: string) =>
   `image other than a local content ID (sha256:<64 hex>)${images ? ` or ${publishedAgentImageOf(images)}@sha256:<digest>` : ''}`
 const isPublishedImage = (image: string) => image.includes('@')
 const pullTimeoutMilliseconds = 10 * 60_000
+const releaseVersionPattern = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/
 const runtimeIdPattern = /^[a-z0-9][a-z0-9-]{0,62}$/
 const apiKeyPattern = /^[A-Za-z0-9_-]{16,128}$/
 const volumeKeyPattern = /^[a-f0-9]{32}$/
@@ -74,6 +75,7 @@ const operations = [
   'prune_snapshots',
   'browser_start',
   'browser_stop',
+  'update_host',
 ] as const
 
 type Operation = (typeof operations)[number]
@@ -82,7 +84,14 @@ type CreateOperation = 'create' | 'recreate'
 type BrowserOperation = 'browser_start' | 'browser_stop'
 type RuntimeOperation = Exclude<
   Operation,
-  CreateOperation | 'prepare' | 'list' | HarnessOperation | 'snapshot' | 'prune_snapshots' | BrowserOperation
+  | CreateOperation
+  | 'prepare'
+  | 'list'
+  | HarnessOperation
+  | 'snapshot'
+  | 'prune_snapshots'
+  | BrowserOperation
+  | 'update_host'
 >
 type ContainerInfo = {
   Id?: string
@@ -98,7 +107,7 @@ type CreateRequest = {
   packageCacheKey?: string
   snapshotKey?: string
 }
-export type Command =
+export type RuntimeCommand =
   | ({ op: CreateOperation } & CreateRequest)
   | { op: 'prepare'; image: string }
   | { op: 'list' }
@@ -108,6 +117,7 @@ export type Command =
   | { op: 'prune_snapshots'; keep: string[] }
   | { op: 'browser_start'; runtimeId: string; browserKey: string; signInHours?: number }
   | { op: 'browser_stop'; runtimeId: string; browserKey: string }
+export type Command = RuntimeCommand | { op: 'update_host'; version: string }
 
 const fieldOf = (fields: Record<string, unknown>, name: string, pattern: RegExp, reason: string) => {
   const value = fields[name]
@@ -129,6 +139,7 @@ export const parseCommand = (op: unknown, args: unknown, images?: string): Comma
     install: ['runtimeId', 'harness'],
     browser_start: ['runtimeId', 'browserKey', 'signInHours'],
     browser_stop: ['runtimeId', 'browserKey'],
+    update_host: ['version'],
   }[op as string] ?? ['runtimeId']
   const extraFields = Object.keys(fields).filter((field) => !allowedFields.includes(field))
   if (extraFields.length > 0) throw new Refused(`unexpected fields ${extraFields.join(', ')}`)
@@ -139,6 +150,7 @@ export const parseCommand = (op: unknown, args: unknown, images?: string): Comma
   }
   if (op === 'prepare') return { op, image: imageOf() }
   if (op === 'list') return { op }
+  if (op === 'update_host') return { op, version: fieldOf(fields, 'version', releaseVersionPattern, 'invalid version') }
   if (op === 'prune_snapshots') {
     const { keep } = fields
     const isKeepList =
@@ -365,17 +377,8 @@ export const createCommandRunner = ({
       undefined,
       pullTimeoutMilliseconds,
     )
-    const failure = progress
-      .split('\n')
-      .flatMap((line): { error?: string }[] => {
-        try {
-          return [JSON.parse(line)]
-        } catch {
-          return []
-        }
-      })
-      .find((event) => event.error)
-    if (failure) throw new Error(`Pulling Spyria's runtime image failed: ${failure.error}`)
+    const failure = pullFailureOf(progress)
+    if (failure) throw new Error(`Pulling Spyria's runtime image failed: ${failure}`)
   }
   const prepare = async (image: string) => {
     const isPresent = await docker('GET', `/images/${image}/json`).then(
@@ -620,7 +623,7 @@ export const createCommandRunner = ({
     const { name, container } = await browserOf(runtimeId, browserKey)
     if (container?.State?.Running) await docker('POST', `/containers/${name}/stop?t=5`)
   }
-  const run = async (command: Command) => {
+  const run = async (command: RuntimeCommand) => {
     if (command.op === 'prepare') return void (await prepare(command.image))
     if (command.op === 'list') return runtimeIdsOf(true)
     if (command.op === 'prune_snapshots') {

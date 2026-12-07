@@ -19,6 +19,7 @@ import { recordHostHeartbeat } from '../operations/record-host-heartbeat.ts'
 import { recordHostHello } from '../operations/record-host-hello.ts'
 import { recordRuntimeMissing } from '../operations/record-runtime-missing.ts'
 import { renewClaimCode } from '../operations/renew-claim-code.ts'
+import { updateRuntimeHost } from '../operations/update-runtime-host.ts'
 
 const dependenciesOf = (tx: Transaction) => ({ transactor: createZeroTransactor(tx) })
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -46,6 +47,18 @@ export const renewClaimCodeFromRequest = async (tx: Transaction, context: ZeroCo
     permissions: await contextPermissionsOf(tx, context),
     hostId: runtimeHostId(hostId),
     now: Date.now(),
+  })
+
+export const updateRuntimeHostFromRequest = async (
+  tx: Transaction,
+  context: ZeroContext,
+  hostId: string,
+): Promise<ConnectedHost> =>
+  updateRuntimeHost(dependenciesOf(tx), {
+    workspaceId: context.workspaceId,
+    memberId: context.userId,
+    permissions: await contextPermissionsOf(tx, context),
+    hostId: runtimeHostId(hostId),
   })
 
 const boundedText = (maximumLength: number) => z.string().check(z.minLength(1), z.maxLength(maximumLength))

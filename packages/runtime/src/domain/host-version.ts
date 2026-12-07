@@ -1,4 +1,5 @@
 export const minimumHostProtocol = 5
+export const selfUpdateProtocol = 6
 
 type Versioned = {
   status: 'waiting' | 'online' | 'offline' | 'expired'
@@ -13,3 +14,6 @@ export const hostUpdateOf = (host: Versioned, serverVersion: string) => {
   if (isHostOutOfDate(host.protocolVersion)) return 'needed'
   return host.hostVersion === null || host.hostVersion === serverVersion ? undefined : 'available'
 }
+
+export const canUpdateFromSpyria = (host: Pick<Versioned, 'status' | 'protocolVersion'>) =>
+  host.status === 'online' && host.protocolVersion >= selfUpdateProtocol

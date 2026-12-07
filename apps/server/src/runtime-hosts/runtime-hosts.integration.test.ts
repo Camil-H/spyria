@@ -40,7 +40,8 @@ const gateway = createRuntimeHostGateway({
     image: 'ghcr.io/camil-h/spyria-host:1.2.0',
   }),
 })
-const app = createApp({ database, ...testAuthSettings, runtimeHosts: gateway })
+const serverVersion = '1.2.0'
+const app = createApp({ database, ...testAuthSettings, runtimeHosts: gateway, version: serverVersion })
 const server = Bun.serve({ port: 0, fetch: app.fetch, websocket: serverWebSocket })
 const openedSockets: WebSocket[] = []
 afterEach(() => {
@@ -78,6 +79,7 @@ const postAs = async (member: Member, path: string, body?: object) => {
 }
 const addHost = (member: Member = aliceInAcme, name = 'Home server') => postAs(member, '/api/runtime-hosts', { name })
 const renewCode = (member: Member, hostId: string) => postAs(member, `/api/runtime-hosts/${hostId}/code`)
+const updateHost = (member: Member, hostId: string) => postAs(member, `/api/runtime-hosts/${hostId}/update`)
 const addedHost = async (name = 'Home server') => {
   const { body } = await addHost(aliceInAcme, name)
   if (!body?.id || !body.code) throw new Error('Adding a host failed')
@@ -147,8 +149,9 @@ const pairedHost = async (
   {
     heartbeatMilliseconds,
     machineOf,
+    protocolVersion = hostVersions.protocolVersion,
     ...options
-  }: { answersPings?: boolean; heartbeatMilliseconds?: number; machineOf?: Member } = {},
+  }: { answersPings?: boolean; heartbeatMilliseconds?: number; machineOf?: Member; protocolVersion?: number } = {},
 ) => {
   const { id, code } = machineOf ? await addedMachine(machineOf) : await addedHost(name)
   const { host: claimingHost, token } = await claim(code)
@@ -156,7 +159,15 @@ const pairedHost = async (
   claimingHost.socket.close()
   const host = await connectFakeHost(options)
   const machineHello = machineOf && { personal: true, signedIn: [] }
-  host.send({ type: 'hello', token, system: hostSystem, ...hostVersions, heartbeatMilliseconds, ...machineHello })
+  host.send({
+    type: 'hello',
+    token,
+    system: hostSystem,
+    ...hostVersions,
+    protocolVersion,
+    heartbeatMilliseconds,
+    ...machineHello,
+  })
   await waitFor(async () => (await hostRow(id)).status === 'online')
   return { id, code, token, host }
 }
@@ -736,4 +747,65 @@ test('a member promoted to admin reads and manages workspace hosts at once witho
   expect(
     await requestMutation(app, database, aliceInAcme, 'runtime.setLocalSessions', { workspaceId: acme, isOn: true }),
   ).toEqual(succeeded)
+})
+
+const selfUpdatingHost = (name: string, options: { machineOf?: Member } = {}) =>
+  pairedHost(name, { protocolVersion: 6, ...options })
+const updateCommandsOf = (host: Awaited<ReturnType<typeof connectFakeHost>>) =>
+  host.frames.filter((frame) => frame.type === 'cmd' && frame.op === 'update_host')
+const answerUpdate = async (host: Awaited<ReturnType<typeof connectFakeHost>>, answer: object) => {
+  await waitFor(() => updateCommandsOf(host).length > 0)
+  const [command] = host.frames.splice(host.frames.indexOf(updateCommandsOf(host)[0] as Frame), 1)
+  host.send({ type: 'res', id: command?.id, ...answer })
+  return command
+}
+
+test('an admin’s update reaches the connected host as update_host with the server’s version, and the host’s refusal comes back as the reason', async () => {
+  const { id, host } = await selfUpdatingHost('Self-updating box')
+  const updated = updateHost(aliceInAcme, id)
+  expect(await answerUpdate(host, { data: null })).toMatchObject({
+    op: 'update_host',
+    args: { version: serverVersion },
+  })
+  expect(await updated).toEqual({ status: 200, body: null })
+
+  const refused = updateHost(aliceInAcme, id)
+  const reason = 'This host runs a local image: update it with the command in Spyria'
+  await answerUpdate(host, { error: reason })
+  expect(await refused).toEqual({ status: 400, body: { error: 'host_update_refused', message: reason } })
+})
+
+test('an update is refused to a member, the admin of another workspace and an admin for a member’s machine, and for a removed, offline or protocol 5 host, none of which gets the command', async () => {
+  const { id, host } = await selfUpdatingHost('Refusing box')
+  expect(await updateHost(leeInAcme, id)).toMatchObject({
+    status: 403,
+    body: { error: 'missing_workspace_permission' },
+  })
+  expect(await updateHost(aliceInGlobex, id)).toMatchObject({ status: 404, body: { error: 'host_not_found' } })
+
+  const oldHost = await pairedHost('Protocol 5 box')
+  expect(await updateHost(aliceInAcme, oldHost.id)).toEqual({
+    status: 400,
+    body: {
+      error: 'host_too_old_to_update',
+      message: 'This host updates with the command: it is too old to update itself',
+    },
+  })
+
+  const offlineHost = await selfUpdatingHost('Offline self-updating box')
+  offlineHost.host.socket.close()
+  await waitFor(async () => (await hostRow(offlineHost.id)).status === 'offline')
+  expect(await updateHost(aliceInAcme, offlineHost.id)).toEqual({
+    status: 400,
+    body: { error: 'host_offline', message: 'This host is offline' },
+  })
+
+  await database.$client`update runtime_hosts set removed_at = now() where owner_id is not null`
+  const machine = await selfUpdatingHost('My machine', { machineOf: leeInAcme })
+  expect(await updateHost(aliceInAcme, machine.id)).toMatchObject({ status: 404, body: { error: 'host_not_found' } })
+  await database.$client`update runtime_hosts set removed_at = now() where id = ${machine.id}`
+  expect(await updateHost(leeInAcme, machine.id)).toMatchObject({ status: 404, body: { error: 'host_not_found' } })
+
+  await Bun.sleep(100)
+  for (const refusedHost of [host, oldHost.host, machine.host]) expect(updateCommandsOf(refusedHost)).toEqual([])
 })

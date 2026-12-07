@@ -1,6 +1,13 @@
 export type { RepositoryAccess } from './contracts/repositories.ts'
 export type * from './contracts/sandbox-provider.ts'
-export { HostMarkedOffline, HostNotConnected, HostNotRegistered, HostRefused } from './domain/errors.ts'
+export {
+  HostMarkedOffline,
+  HostNotConnected,
+  HostNotRegistered,
+  HostOffline,
+  HostRefused,
+  HostUpdateRefused,
+} from './domain/errors.ts'
 export { hostUpdateCommandOf } from './domain/host-command.ts'
 export type { RuntimeHost } from './domain/runtime-host.ts'
 export type { RuntimeCommands } from './entrypoints/commands.ts'
@@ -12,6 +19,7 @@ export {
   type HostSessionFrame,
   parseHostSessionFrame,
   renewClaimCodeFromRequest,
+  updateRuntimeHostFromRequest,
 } from './entrypoints/endpoints.ts'
 export { createRuntimeJobs } from './entrypoints/jobs.ts'
 export { runtimeMutators } from './entrypoints/mutators.ts'
