@@ -18,6 +18,7 @@ An upgrade needs rights the server does not have and should not get: the Docker 
 - **Who can click.**
   - Workspace hosts: whoever may manage runtimes (`runtimes.manage`). A member's machine: its owner.
   - Spyria itself: any workspace admin. A new permission would not narrow this, since an admin holds every permission of their workspace. A list of operators would be a new concept. The release rules limit what an admin of any workspace can do: start an official upgrade sooner than planned, once per release.
+- **A host too old for the server stays connected if it can update itself.** It is offline and takes no work; the only command it gets is `update_host`, so **Update now** still reaches it. A host older than the release that brought **Update now** is refused with the update command, as before.
 - **Backups.** A Compose upgrade backs up both databases first and restores them if migrations or the health check fail, because migrations only go forward. Cloud upgrades rely on the managed database's point-in-time recovery.
 
 ## Consequences

@@ -110,7 +110,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### A runtime host shows "Update needed" and stays offline
 
 - Cause: its protocol is older than the server's minimum.
-- Fix: run the command its badge shows on that machine.
+- Fix: click its badge, then **Update now**. A host older than the release that brought **Update now** is refused instead: run the command the badge shows on that machine.
 
 ## After a key changed
 

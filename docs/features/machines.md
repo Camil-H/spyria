@@ -15,7 +15,7 @@ Agents run either on the workspace's runtime hosts (Pi) or on a member's own mac
 
 ## Versions and updates
 
-- **Update needed**: the host is too old and Spyria refuses it until it is updated.
+- **Update needed**: the host is too old and takes no work until it is updated. A host from the release that brought **Update now** or later stays connected, so **Update now** still updates it; an older one is refused.
 - **Update available**: the host still works, but a newer version exists.
 
 Both badges open the update command, to run on the host's machine. Runtimes switch to the new version at their next start and keep their files.
