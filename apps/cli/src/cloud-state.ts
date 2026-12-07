@@ -5,6 +5,12 @@ import { join } from 'node:path'
 export type StateBackend = Record<string, string>
 export type ReadCommand = (command: string[]) => string | undefined
 export type RunCommand = (command: string[]) => boolean
+export type CommandLine = {
+  read: ReadCommand
+  run: RunCommand
+  check: RunCommand
+  wait: (milliseconds: number) => void
+}
 type CloudName = 'aws' | 'azure' | 'gcp'
 
 export const stateFileName = 'state.tf.json'
@@ -43,14 +49,17 @@ const mustRun = (run: RunCommand, command: string[], what: string) => {
   if (!run(command)) throw new Error(`${what} failed: the command above says why`)
 }
 
-const awsBackendOf = (settings: Record<string, unknown>, read: ReadCommand, run: RunCommand): StateBackend => {
+const roleWaitMilliseconds = 5 * 60_000
+const roleRetryMilliseconds = 15_000
+
+const awsBackendOf = (settings: Record<string, unknown>, { read, run, check }: CommandLine): StateBackend => {
   const region = String(settings.region)
   const account = required(
     read(['aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text']),
     'aws sts get-caller-identity',
   )
   const bucket = `spyria-state-${account}-${region}`
-  if (!run(['aws', 's3api', 'head-bucket', '--bucket', bucket])) {
+  if (!check(['aws', 's3api', 'head-bucket', '--bucket', bucket])) {
     mustRun(
       run,
       [
@@ -90,7 +99,7 @@ const awsBackendOf = (settings: Record<string, unknown>, read: ReadCommand, run:
 export const azureStateAccountOf = (subscription: string) =>
   `spyriastate${createHash('sha256').update(subscription).digest('hex').slice(0, 12)}`
 
-const azureBackendOf = (settings: Record<string, unknown>, read: ReadCommand, run: RunCommand): StateBackend => {
+const azureBackendOf = (settings: Record<string, unknown>, { read, run, check, wait }: CommandLine): StateBackend => {
   const subscription = String(settings.subscription_id)
   const location = String(settings.location)
   const group = 'spyria-state'
@@ -103,7 +112,20 @@ const azureBackendOf = (settings: Record<string, unknown>, read: ReadCommand, ru
     `Creating the resource group ${group}`,
   )
   if (
-    !run(['az', 'storage', 'account', 'show', '--subscription', subscription, '-n', account, '-g', group, '-o', 'none'])
+    !check([
+      'az',
+      'storage',
+      'account',
+      'show',
+      '--subscription',
+      subscription,
+      '-n',
+      account,
+      '-g',
+      group,
+      '-o',
+      'none',
+    ])
   )
     mustRun(
       run,
@@ -133,32 +155,19 @@ const azureBackendOf = (settings: Record<string, unknown>, read: ReadCommand, ru
     ]),
     'az storage account show',
   )
-  const me = required(
-    read(['az', 'ad', 'signed-in-user', 'show', '--query', 'id', '-o', 'tsv']),
-    'az ad signed-in-user show',
-  )
-  run([
-    ...['az', 'role', 'assignment', 'create', '--assignee-object-id', me, '--assignee-principal-type', 'User'],
+  const me = signedInPrincipalOf(read)
+  check([
+    ...['az', 'role', 'assignment', 'create', '--assignee-object-id', me.id, '--assignee-principal-type', me.type],
     ...['--role', 'Storage Blob Data Contributor', '--scope', scope, '-o', 'none'],
   ])
-  mustRun(
-    run,
-    [
-      'az',
-      'storage',
-      'container',
-      'create',
-      '--name',
-      container,
-      '--account-name',
-      account,
-      '--auth-mode',
-      'login',
-      '-o',
-      'none',
-    ],
-    `Creating the state container ${container}`,
-  )
+  const createContainer = [
+    ...['az', 'storage', 'container', 'create', '--name', container, '--account-name', account],
+    ...['--auth-mode', 'login', '-o', 'none'],
+  ]
+  for (let waited = 0; !check(createContainer); waited += roleRetryMilliseconds) {
+    if (waited >= roleWaitMilliseconds) mustRun(run, createContainer, `Creating the state container ${container}`)
+    wait(roleRetryMilliseconds)
+  }
   return {
     resource_group_name: group,
     storage_account_name: account,
@@ -170,10 +179,10 @@ const azureBackendOf = (settings: Record<string, unknown>, read: ReadCommand, ru
   }
 }
 
-const gcpBackendOf = (settings: Record<string, unknown>, _read: ReadCommand, run: RunCommand): StateBackend => {
+const gcpBackendOf = (settings: Record<string, unknown>, { run, check }: CommandLine): StateBackend => {
   const project = String(settings.project)
   const bucket = `${project}-spyria-state`
-  if (!run(['gcloud', 'storage', 'buckets', 'describe', `gs://${bucket}`, '--project', project])) {
+  if (!check(['gcloud', 'storage', 'buckets', 'describe', `gs://${bucket}`, '--project', project])) {
     mustRun(
       run,
       [
@@ -194,9 +203,21 @@ const gcpBackendOf = (settings: Record<string, unknown>, _read: ReadCommand, run
 export const stateBackendOf = (
   cloud: CloudName,
   settings: Record<string, unknown>,
-  read: ReadCommand,
-  run: RunCommand,
-): StateBackend => ({ aws: awsBackendOf, azure: azureBackendOf, gcp: gcpBackendOf })[cloud](settings, read, run)
+  commandLine: CommandLine,
+): StateBackend => ({ aws: awsBackendOf, azure: azureBackendOf, gcp: gcpBackendOf })[cloud](settings, commandLine)
 
-export const signedInObjectIdOf = (read: ReadCommand) =>
-  required(read(['az', 'ad', 'signed-in-user', 'show', '--query', 'id', '-o', 'tsv']), 'az ad signed-in-user show')
+export const signedInPrincipalOf = (read: ReadCommand) => {
+  if (read(['az', 'account', 'show', '--query', 'user.type', '-o', 'tsv']) !== 'servicePrincipal')
+    return {
+      id: required(
+        read(['az', 'ad', 'signed-in-user', 'show', '--query', 'id', '-o', 'tsv']),
+        'az ad signed-in-user show',
+      ),
+      type: 'User',
+    }
+  const appId = required(read(['az', 'account', 'show', '--query', 'user.name', '-o', 'tsv']), 'az account show')
+  return {
+    id: required(read(['az', 'ad', 'sp', 'show', '--id', appId, '--query', 'id', '-o', 'tsv']), 'az ad sp show'),
+    type: 'ServicePrincipal',
+  }
+}

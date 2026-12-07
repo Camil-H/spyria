@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   type CommandRunner,
   hostUpdateStepsOf,
+  isAtLeastTofu110,
   rootModuleOf,
   setupCloud,
   signInTo,
@@ -480,4 +481,12 @@ test('unattended, setup --cloud never opens a sign-in and says which command to 
     "OpenTofu uses the AWS CLI's sign-in: run aws login, then run this again",
   )
   expect(unattended.ranInTerminal).toEqual([])
+})
+
+test('setup needs OpenTofu 1.10 or later, which locks the S3 state without a table', () => {
+  expect(isAtLeastTofu110('1.10.6')).toBe(true)
+  expect(isAtLeastTofu110('1.11.0')).toBe(true)
+  expect(isAtLeastTofu110('2.0.0')).toBe(true)
+  expect(isAtLeastTofu110('1.9.1')).toBe(false)
+  expect(isAtLeastTofu110('')).toBe(false)
 })

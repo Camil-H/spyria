@@ -3,10 +3,10 @@ import { join } from 'node:path'
 import awsExample from '../../../deploy/tofu/examples/aws/main.tf' with { type: 'text' }
 import azureExample from '../../../deploy/tofu/examples/azure/main.tf' with { type: 'text' }
 import gcpExample from '../../../deploy/tofu/examples/gcp/main.tf' with { type: 'text' }
-import { backendFileOf, hasOwnBackend, signedInObjectIdOf, stateBackendOf, stateFileName } from './cloud-state.ts'
+import { backendFileOf, hasOwnBackend, signedInPrincipalOf, stateBackendOf, stateFileName } from './cloud-state.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
-import { cliVersion, isNewerVersion, latestVersion, repository } from './release.ts'
+import { cliVersion, isNewerVersion, latestVersion, releaseFileUrlOf, repository } from './release.ts'
 import { removal } from './setup-steps.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
@@ -261,6 +261,20 @@ export const hostUpdateStepsOf = (cloud: Cloud, accessCommand: string) =>
 const run = (folder: string, command: string[]) =>
   Bun.spawnSync(command, { cwd: folder, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode
 
+export const isAtLeastTofu110 = (version: string) => {
+  const [major = 0, minor = 0] = version.split('.').map(Number)
+  return major > 1 || (major === 1 && minor >= 10)
+}
+
+const releasedRootModuleOf = async (cloud: Cloud, version: string) => {
+  const response = await fetch(releaseFileUrlOf(version, `deploy/tofu/examples/${cloud}/main.tf`))
+  if (!response.ok) throw new Error(`Spyria ${version} has no root module for ${cloud} (${response.status})`)
+  return withModuleSources(
+    await response.text(),
+    (module) => `github.com/${repository}//deploy/tofu/modules/${module}?ref=v${version}`,
+  )
+}
+
 const deployedVersionIn = (folder: string) => {
   const output = Bun.spawnSync(['tofu', 'output', '-raw', 'spyria_version'], {
     cwd: folder,
@@ -280,14 +294,19 @@ const keepStateInTheCloud = (
     console.log('This folder names its own OpenTofu backend, so Spyria upgrades from spyria setup only.')
     return variables
   }
-  const backend = stateBackendOf(cloud, variables, runner.read, runner.runInTerminal)
+  const backend = stateBackendOf(cloud, variables, {
+    read: runner.read,
+    run: runner.runInTerminal,
+    check: runner.succeeds,
+    wait: (milliseconds) => Bun.sleepSync(milliseconds),
+  })
   writeFileSync(join(folder, stateFileName), backendFileOf(cloud, backend))
   const admins = variables.secret_admin_object_ids
   const keepsSecretAdmins = cloud !== 'azure' || (Array.isArray(admins) && admins.length > 0)
   return {
     ...variables,
     state_backend: JSON.stringify(backend),
-    ...(!keepsSecretAdmins && { secret_admin_object_ids: [signedInObjectIdOf(runner.read)] }),
+    ...(!keepsSecretAdmins && { secret_admin_object_ids: [signedInPrincipalOf(runner.read).id] }),
   }
 }
 
@@ -340,6 +359,12 @@ export const setupCloud = async (
   if (flags.switches.has('no-start')) return
   if (Bun.which('tofu') === null)
     throw new Error('OpenTofu is missing: install it (https://opentofu.org/docs/intro/install/), then run this again')
+  const tofuVersion = (JSON.parse(runner.read(['tofu', 'version', '-json']) ?? '{}') as { terraform_version?: string })
+    .terraform_version
+  if (!isAtLeastTofu110(tofuVersion ?? ''))
+    throw new Error(
+      `OpenTofu ${tofuVersion ?? 'of unknown version'} is too old: install 1.10 or later, then run this again`,
+    )
   signInTo(cloud, isUnattended, runner)
   variables = keepStateInTheCloud(folder, cloud, variables, runner)
   writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
@@ -349,9 +374,9 @@ export const setupCloud = async (
   if (!flags.values.version && isNewerVersion(deployedVersion, version)) {
     console.log(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
     variables = { ...variables, spyria_version: deployedVersion }
-    writeFileSync(join(folder, 'main.tf'), rootModuleOf(cloud, deployedVersion))
+    writeFileSync(join(folder, 'main.tf'), await releasedRootModuleOf(cloud, deployedVersion))
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
-    if (run(folder, ['tofu', 'init', '-input=false']) !== 0) throw new Error('tofu init failed')
+    if (run(folder, ['tofu', 'init', '-input=false', '-upgrade']) !== 0) throw new Error('tofu init failed')
   }
   if (run(folder, ['tofu', 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
     throw new Error(
