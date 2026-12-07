@@ -38,8 +38,6 @@ const maximumMessageCharacters = 1500
 const maximumNameFilterLength = 100
 const kindNames: Record<ChatKind, string> = { channel: 'channel', runtime: 'AI chat' }
 const kindFilters: Record<string, ChatKind> = { channel: 'channel', ai_chat: 'runtime' }
-export const externalGuestRefusal =
-  'The member who prompted is an external guest, who reaches only the chats they are in, not the public ones'
 export const noPublicChatRefusal = 'No public chat of this workspace has this id; list them with list_public_chats'
 
 const readOnly = { readOnlyHint: true }

@@ -48,6 +48,7 @@ import {
   chatPermissionsOf,
   isOwnerRemoved,
   likeEscaped,
+  readableBy,
   type Transact,
   transactingTransactor,
   transactorOver,
@@ -67,9 +68,11 @@ import {
   isAllowedModel,
   type MemberId,
   type MessageId,
+  mayRoleUseRepository,
   memberActor,
   memberId,
   messageId,
+  repositoryRestrictionsFrom,
   setupCommandOf,
   setupCommandsFrom,
   type WorkspaceId,
@@ -228,8 +231,11 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     tx.run(
       zql.memberships.where('workspaceId', contextWorkspaceId).where('userId', id).where('removedAt', 'IS', null).one(),
     )
-  const publicChatsQuery = () =>
-    zql.chats.where('workspaceId', contextWorkspaceId).where('visibility', 'public').where('archived', false)
+  const publicChatsReadableBy = (readerId: MemberId) => (chats: Query<'chats', Schema>) =>
+    readableBy(readerId)(chats.where('workspaceId', contextWorkspaceId).where('visibility', 'public')).where(
+      'archived',
+      false,
+    )
   const messageRow = (id: string) => tx.run(zql.messages.where('workspaceId', contextWorkspaceId).where('id', id).one())
   const enqueue = (type: string, payload: object, delayMilliseconds = 0, serialKey?: string) =>
     enqueueJob(tx, {
@@ -400,6 +406,20 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         undefined,
       isMember: async (id) => (await activeMembershipOf(id)) !== undefined,
       activeRoleOf: async (id) => (await activeMembershipOf(id))?.role,
+      mayUseRepository: async (id, repository) => {
+        const [membership, workspace] = await Promise.all([
+          activeMembershipOf(id),
+          tx.run(zql.workspaces.where('workspaceId', contextWorkspaceId).one()),
+        ])
+        return (
+          membership !== undefined &&
+          mayRoleUseRepository(
+            repositoryRestrictionsFrom(workspace?.repositoryRestrictions),
+            membership.role,
+            repository,
+          )
+        )
+      },
     },
     agentTurns: {
       lock: async (id) => {
@@ -515,10 +535,10 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       },
     },
     publicChats: {
-      chats: async () => {
+      chats: async (readerId) => {
         const [rows, projects] = await Promise.all([
           tx.run(
-            publicChatsQuery().related('messages', (messages) =>
+            publicChatsReadableBy(readerId)(zql.chats).related('messages', (messages) =>
               conversationMessages(messages).orderBy('seq', 'desc').limit(1),
             ),
           ),
@@ -532,12 +552,12 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           lastMessageAt: dateOrNull(row.messages[0]?.createdAt ?? null),
         }))
       },
-      search: async ({ needle, chatId: searchedChatId }, limit) => {
+      search: async (readerId, { needle, chatId: searchedChatId }, limit) => {
         const matching = conversationMessages(zql.messages.where('workspaceId', contextWorkspaceId))
           .where(({ or, cmp }) =>
             or(...caseVariantsOf(needle).map((variant) => cmp('body', 'ILIKE', `%${likeEscaped(variant)}%`))),
           )
-          .whereExists('chat', (chat) => chat.where('visibility', 'public').where('archived', false))
+          .whereExists('chat', publicChatsReadableBy(readerId))
         const rows = await tx.run(
           (searchedChatId ? matching.where('chatId', searchedChatId) : matching)
             .orderBy('createdAt', 'desc')

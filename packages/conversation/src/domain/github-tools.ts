@@ -324,3 +324,6 @@ export const checkRunsTextOf = (number: number, { headSha, isConflicting, runs, 
     maximumReplyCharacters,
   )
 }
+
+export const repositoryNotAllowedRefusalOf = (repository: string) =>
+  `The role of the member who prompted may not use ${repository}`

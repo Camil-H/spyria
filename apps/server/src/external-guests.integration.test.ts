@@ -118,14 +118,15 @@ test('a role change never turns a member into an external guest or back, while a
   ).toEqual([{ role: externalGuestRoleId }] as never)
 })
 
-test("the public chat tools refuse an external guest's prompt", async () => {
+test('the public chat tools answer an external guest with the public chats they are in, and nothing of the others', async () => {
+  const word = `wombat${crypto.randomUUID().slice(0, 8)}`
+  const guestsChannel = await newChat({ type: 'channel', participants: [{ memberId: lee, roleId: 'prompter' }] })
+  const othersChannel = await newChat({ type: 'channel' })
+  for (const channel of [guestsChannel, othersChannel])
+    expect(await sendTo(aliceInAcme, channel, `message-${crypto.randomUUID()}`, `The ${word} plan`)).toEqual(succeeded)
   const host = await fakeHost('External guest host')
   const { token } = await runtimeTurn(host, lee)
-  for (const [name, input] of [
-    ['list_public_chats', {}],
-    ['search_public_chats', { query: 'standup' }],
-    ['read_public_chat', { chatId: 'chat-standup' }],
-  ] as const) {
+  const call = async (name: string, input: object) => {
     const { result } = await mcpCall(
       host,
       token,
@@ -134,11 +135,24 @@ test("the public chat tools refuse an external guest's prompt", async () => {
       undefined,
       '/mcp/spyria',
     )
-    expect({ text: textOf(result), isError: result.isError }).toEqual({
-      text: 'The member who prompted is an external guest, who reaches only the chats they are in, not the public ones',
-      isError: true,
-    })
+    return { text: textOf(result), isError: result.isError }
   }
+
+  const list = await call('list_public_chats', {})
+  expect(list.isError).toBe(false)
+  expect(list.text).toContain(`id ${guestsChannel}`)
+  for (const hidden of [othersChannel, 'chat-standup']) expect(list.text).not.toContain(`id ${hidden}`)
+
+  const search = await call('search_public_chats', { query: word })
+  expect(search.isError).toBe(false)
+  expect(search.text).toContain(guestsChannel)
+  expect(search.text).not.toContain(othersChannel)
+
+  expect(await call('read_public_chat', { chatId: othersChannel })).toEqual({
+    text: 'No public chat of this workspace has this id; list them with list_public_chats',
+    isError: true,
+  })
+  expect((await call('read_public_chat', { chatId: guestsChannel })).text).toContain(`The ${word} plan`)
 })
 
 test("a member who manages members changes when an external guest's access ends, and once it has ended the guest's sessions stop", async () => {

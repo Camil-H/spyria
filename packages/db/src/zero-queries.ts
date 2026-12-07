@@ -71,7 +71,7 @@ const activeMember = (userId: MemberId) => (membership: Query<'memberships', Sch
 const activeInsider = (userId: MemberId) => (membership: Query<'memberships', Schema>) =>
   activeMember(userId)(membership).where('role', '!=', externalGuestRoleId)
 
-const readableBy = (userId: MemberId) => (chat: Query<'chats', Schema>) =>
+export const readableBy = (userId: MemberId) => (chat: Query<'chats', Schema>) =>
   chat.where(({ or, and, cmp, exists }) =>
     or(
       exists('participants', (participant) => participant.where('userId', userId)),

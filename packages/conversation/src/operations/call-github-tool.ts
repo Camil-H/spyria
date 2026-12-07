@@ -7,6 +7,7 @@ import {
   githubToolCallOf,
   issuesTextOf,
   issueTextOf,
+  repositoryNotAllowedRefusalOf,
   reviewThreadsTextOf,
 } from '../domain/github-tools.ts'
 import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.ts'
@@ -98,13 +99,17 @@ export const callGitHubTool = async (dependencies: Dependencies, { chat, memberI
     return updatePullRequest(dependencies, { chat, actor: agentActor(chat.chatId, memberId), change: call.change })
   const { transactor, checkouts } = dependencies
   const { baseBranch, pullRequestNumber, refusal } = await transactor.run(async (unitOfWork) => {
-    const { chats, messages } = unitOfWork
+    const { chats, messages, members } = unitOfWork
     await requireChatPermission(chats, chat.chatId, memberId, 'chat.read')
     const card = await messages.pullRequestCard(chat.chatId)
     return {
       baseBranch: (await chats.get(chat.chatId)).baseBranch,
       pullRequestNumber: card?.step?.type === 'pull_request' ? card.step.number : null,
-      refusal: await githubRefusalOf(unitOfWork, chat.chatId, memberId, name),
+      refusal:
+        (await githubRefusalOf(unitOfWork, chat.chatId, memberId, name)) ??
+        (call.tool === 'read_repository' && !(await members.mayUseRepository(memberId, call.repository))
+          ? repositoryNotAllowedRefusalOf(call.repository)
+          : undefined),
     }
   })
   if (!baseBranch || !checkouts) return refused('This chat has no repository')
