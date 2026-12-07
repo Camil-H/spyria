@@ -1,7 +1,10 @@
 import { defineConfig } from '@playwright/test'
 import { viteUrl } from './e2e/stack-ports.ts'
 
-const signInFiles = ['sso.spec.ts', 'team.spec.ts', 'sessions.spec.ts', 'workspaces.spec.ts']
+const oneAtATimeFiles = [
+  ...['sso.spec.ts', 'team.spec.ts', 'sessions.spec.ts', 'workspaces.spec.ts'].map((file) => `01-access/${file}`),
+  '08-admin/spyria-version.spec.ts',
+]
 
 export default defineConfig({
   fullyParallel: true,
@@ -26,9 +29,9 @@ export default defineConfig({
   projects: [
     { name: 'platform', testDir: 'e2e/00-platform' },
     {
-      name: 'sign-in',
-      testDir: 'e2e/01-access',
-      testMatch: signInFiles,
+      name: 'one-at-a-time',
+      testDir: 'e2e',
+      testMatch: oneAtATimeFiles,
       fullyParallel: false,
       workers: 1,
       dependencies: ['platform'],
@@ -36,7 +39,7 @@ export default defineConfig({
     {
       name: 'e2e',
       testDir: 'e2e',
-      testIgnore: ['00-platform/**', ...signInFiles.map((file) => `01-access/${file}`)],
+      testIgnore: ['00-platform/**', ...oneAtATimeFiles],
       dependencies: ['platform'],
     },
   ],
