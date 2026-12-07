@@ -263,3 +263,21 @@ test('the daily session sweep deletes the sessions of a guest whose access ended
   await database.$client`update memberships set access_expires_at = null where workspace_id = ${acme} and user_id = ${lee}`
   expect(await findLiveSessions(database, [[acme, guestSession.sessionId]])).toEqual([])
 })
+
+test("a chat an external guest forks starts outside the source's project, a member's fork stays in it", async () => {
+  const forkAs = async (member: { workspaceId: string; userId: string }) => {
+    const forked = `chat-${crypto.randomUUID()}`
+    expect(
+      await resultOf(member, 'conversation.forkChat', {
+        workspaceId: acme,
+        id: `message-${crypto.randomUUID()}`,
+        chatId: forked,
+        sourceChatId: 'chat-invoice-bug',
+        keepsBranch: false,
+      }),
+    ).toEqual(succeeded)
+    return (await database.$client`select project_id from chats where id = ${forked}`)[0]
+  }
+  expect(await forkAs(leeAsGuest)).toEqual({ project_id: null })
+  expect(await forkAs({ workspaceId: acme, userId: bob })).toEqual({ project_id: 'project-billing' })
+})

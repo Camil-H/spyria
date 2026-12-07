@@ -11,6 +11,7 @@ import {
 import {
   isActive,
   type Member,
+  organizesProjects,
   requireActiveMember,
   requireAdmin,
   requireAnotherAdmin,
@@ -72,6 +73,9 @@ test('only an external guest has an end to their access', () => {
 
 test('an active member organizes projects, an external guest does not', () => {
   expect(requireProjectOrganizer(bob, bob.id)).toBe(bob)
+  expect(
+    [bob, { ...bob, role: externalGuestRoleId }, { ...bob, removedAt: 1 }, undefined].map(organizesProjects),
+  ).toEqual([true, false, false, false])
   expect(() => requireProjectOrganizer({ ...bob, role: externalGuestRoleId }, bob.id)).toThrow(ExternalGuestProjects)
   expect(() => requireProjectOrganizer({ ...bob, removedAt: 1 }, bob.id)).toThrow(MemberNotFound)
 })

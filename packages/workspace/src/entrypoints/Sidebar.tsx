@@ -73,6 +73,7 @@ export const Sidebar = ({
   const chatAction = useGuardedAction()
   const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id) }
   const looseChatDrop = useChatDrop({ workspaceId, group: looseGroup, chatAction })
+  const placeableProjects = sidebar.canOrganizeProjects ? sidebar.projects : []
   const [openDialog, setOpenDialog] = useState<'project' | 'chat' | 'chats' | 'search' | null>(null)
   const closeDialog = () => setOpenDialog(null)
   const { isCollapsed, toggleCollapsed } = useCollapsed()
@@ -82,7 +83,6 @@ export const Sidebar = ({
   useShortcut('/', 'Search the workspace', () => setOpenDialog('search'), searchDialog !== undefined)
   useShortcut('c', 'New chat', () => setOpenDialog('chat'))
   useShortcut('p', 'New project', () => setOpenDialog('project'), sidebar.canOrganizeProjects)
-  const placeableProjects = sidebar.canOrganizeProjects ? sidebar.projects : []
   useShortcut('b', 'Browse public chats', () => setOpenDialog('chats'))
   useShortcut('s', 'Workspace settings', () => navigate(`/w/${workspaceId}/settings`), hasWorkspaceSettings)
   useShortcut('i', 'Profile', () => navigate(`/w/${workspaceId}/profile`))

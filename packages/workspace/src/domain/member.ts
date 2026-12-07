@@ -47,9 +47,11 @@ export const requireExternalGuest = (member: Member) => {
   return member
 }
 
+export const organizesProjects = (member: Member | undefined) => isActive(member) && !isExternalGuestRole(member.role)
+
 export const requireProjectOrganizer = (member: Member | undefined, memberId: MemberId) => {
   const active = requireActiveMember(member, memberId)
-  if (isExternalGuestRole(active.role)) throw new ExternalGuestProjects()
+  if (!organizesProjects(active)) throw new ExternalGuestProjects()
   return active
 }
 
