@@ -562,12 +562,14 @@ export const upgrade = async (
         throw new Error(`${messageOf(error)}: Spyria ${environment.SPYRIA_VERSION} runs again, nothing changed`)
       })
     await startUpgraded(folder, upgraded, previous, backups)
-    await awaitCertificate(folder, upgraded)
   } catch (error) {
     report('failed', error instanceof Error ? error.message : String(error))
     throw error
   }
   report('succeeded')
+  await awaitCertificate(folder, readEnvironment(folder)).catch((error: Error) =>
+    console.log(`Spyria ${version} runs, but its address does not answer over HTTPS yet: ${error.message}`),
+  )
   console.log(`Spyria ${version} runs. What changed: ${releaseNotesUrlOf(version)}`)
   return version
 }
