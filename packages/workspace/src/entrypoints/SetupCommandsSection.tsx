@@ -154,24 +154,24 @@ export const SetupCommandsSection = ({ workspaceId }: { workspaceId: WorkspaceId
                 </p>
               </div>
             )}
-            {row.repository !== null && (
-              <button
-                type="button"
-                className={`self-start ${ghostButtonClass}`}
-                onClick={() => {
-                  edit(rows.filter((known) => known !== row))
-                  setSelected(null)
-                }}
-              >
-                Delete the setup command of {row.repository}
-              </button>
-            )}
           </div>
         )}
         <div className="flex items-center gap-3">
           <button type="submit" className={buttonClass} disabled={isPending}>
             Save
           </button>
+          {selected !== newRepositoryTab && row && row.repository !== null && (
+            <button
+              type="button"
+              className={ghostButtonClass}
+              onClick={() => {
+                edit(rows.filter((known) => known !== row))
+                setSelected(null)
+              }}
+            >
+              Delete the setup command of {row.repository}
+            </button>
+          )}
           {isSaved && <span className="text-sm text-muted">Saved</span>}
         </div>
         {blankRepository && <ErrorMessage message={`Give ${blankRepository} a setup command, or delete it`} />}
