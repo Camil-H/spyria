@@ -17,6 +17,7 @@ const updaterToken = 'u'.repeat(64)
 let latestTag = 'v1.4.0'
 let updaterRefusal: { status: number; body: object } | undefined
 let upgradeRequests: unknown[] = []
+let isAvailable = true
 const github = Bun.serve({
   port: 0,
   fetch: (request) =>
@@ -32,6 +33,7 @@ const updater = Bun.serve({
     if (pathname === '/status')
       return Response.json({
         version: '1.3.0',
+        isAvailable,
         upgrade: { state: 'failed', from: '1.3.0', to: '1.3.5', message: 'Pulling failed', at: '2026-12-01T00:00:00Z' },
       })
     upgradeRequests.push(await request.json())
@@ -58,6 +60,7 @@ beforeEach(() => {
   latestTag = 'v1.4.0'
   updaterRefusal = undefined
   upgradeRequests = []
+  isAvailable = true
 })
 
 type Member = { workspaceId: string; userId: string }
@@ -163,4 +166,17 @@ test('the refusal of the updater, a missing updater and an updater that does not
     body: { error: 'upgrader_unreachable' },
   })
   expect(await upgradeEvents()).toHaveLength(before)
+})
+
+test('an updater that cannot upgrade this install, like a manual install, or that does not answer offers no upgrade button', async () => {
+  isAvailable = false
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version')).body).toMatchObject({
+    upgrader: null,
+    isUpgradeAvailable: true,
+  })
+  const unreachable = appWith({ upgrader: createComposeUpgrader({ url: 'http://127.0.0.1:9', token: updaterToken }) })
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, unreachable)).body).toMatchObject({
+    upgrader: null,
+    upgrade: null,
+  })
 })

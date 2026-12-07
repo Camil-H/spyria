@@ -21,12 +21,13 @@ const requireWorkspaceAdmin = async (database: Database, { workspaceId, userId }
 export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrader }: Upgrades, member: Member) => {
   await requireWorkspaceAdmin(database, member)
   const latest = (await releaseCheck?.()) ?? null
+  const upgrades = upgrader && (await upgrader.status().catch(() => undefined))
   return {
     version,
     latest,
     isUpgradeAvailable: latest !== null && isNewerVersion(latest.version, version),
-    upgrader: upgrader?.kind ?? null,
-    upgrade: upgrader ? await upgrader.status().catch(() => null) : null,
+    upgrader: upgrades?.isAvailable ? (upgrader?.kind ?? null) : null,
+    upgrade: upgrades?.upgrade ?? null,
   }
 }
 

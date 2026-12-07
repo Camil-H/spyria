@@ -1,7 +1,7 @@
 import { UpgradeRefused, UpgraderUnreachable } from './errors.ts'
 import type { Upgrader, UpgradeStatus } from './upgrader.ts'
 
-const startTimeoutMilliseconds = 180_000
+const startTimeoutMilliseconds = 60_000
 const statusTimeoutMilliseconds = 5000
 
 export const createComposeUpgrader = ({ url, token }: { url: string; token: string }): Upgrader => {
@@ -18,7 +18,11 @@ export const createComposeUpgrader = ({ url, token }: { url: string; token: stri
     status: async () => {
       const response = await asked('/status', {}, statusTimeoutMilliseconds)
       if (!response.ok) throw new UpgraderUnreachable()
-      return ((await response.json()) as { upgrade: UpgradeStatus | null }).upgrade
+      const { isAvailable, upgrade } = (await response.json()) as {
+        isAvailable?: boolean
+        upgrade: UpgradeStatus | null
+      }
+      return { isAvailable: isAvailable === true, upgrade }
     },
     start: async (version) => {
       const response = await asked(

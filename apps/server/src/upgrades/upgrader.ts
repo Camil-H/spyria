@@ -8,6 +8,6 @@ export type UpgradeStatus = {
 
 export type Upgrader = {
   kind: 'compose' | 'cloud'
-  status: () => Promise<UpgradeStatus | null>
+  status: () => Promise<{ isAvailable: boolean; upgrade: UpgradeStatus | null }>
   start: (version: string) => Promise<void>
 }
