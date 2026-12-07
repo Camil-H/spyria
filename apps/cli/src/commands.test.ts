@@ -581,3 +581,24 @@ test('an upgrade run by the updater takes the release files of its own image and
   expect(failed).toMatchObject({ state: 'failed', from: '1.2.0', to: '1.3.0' })
   expect(failed.message).toContain('Spyria 1.2.0 runs again')
 })
+
+test('an upgrade whose new release answers but whose HTTPS address does not yet is reported as succeeded, without going back', async () => {
+  const directInstall = {
+    ...installed,
+    COMPOSE_PROFILES: 'direct',
+    SPYRIA_APP_ORIGIN: 'https://127.0.0.1:9',
+  }
+  writeFileSync(join(install, '.env'), serializeEnvironment(directInstall), { mode: 0o600 })
+  const statusFile = join(root, 'certificate-status.json')
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), {
+    fileUrlOf,
+    statusFile,
+    certificateWaitMilliseconds: 0,
+  })
+  expect(JSON.parse(readFileSync(statusFile, 'utf8'))).toMatchObject({ state: 'succeeded', from: '1.2.0', to: '1.3.0' })
+  expect(environment().SPYRIA_VERSION).toBe('1.3.0')
+  expect(calls().filter((call) => call.includes('pg_restore'))).toEqual([])
+  expect(quiet.mock.calls.flat().join('\n')).toContain(
+    'Spyria 1.3.0 runs, but its address does not answer over HTTPS yet',
+  )
+})

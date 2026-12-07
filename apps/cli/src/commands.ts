@@ -120,9 +120,13 @@ const certificateFailureOf = (environment: Environment, certificateError: string
     'Caddy keeps trying: once fixed, run spyria setup again, and see spyria compose logs caddy for more.',
   ].join(' ')
 
-const waitForCertificate = async (folder: string, environment: Environment) => {
+const waitForCertificate = async (
+  folder: string,
+  environment: Environment,
+  waitMilliseconds = healthWaitMilliseconds,
+) => {
   const url = `${environment.SPYRIA_APP_ORIGIN}/health`
-  for (const deadline = Date.now() + healthWaitMilliseconds; ; await Bun.sleep(2000)) {
+  for (const deadline = Date.now() + waitMilliseconds; ; await Bun.sleep(2000)) {
     if (await answersHealthy(url)) return
     if (Date.now() > deadline)
       throw new Error(
@@ -246,10 +250,14 @@ const bringUp = async (folder: string, environment: Environment) => {
   await waitForHealth(environment)
 }
 
-const awaitCertificate = async (folder: string, environment: Environment) => {
+const awaitCertificate = async (
+  folder: string,
+  environment: Environment,
+  waitMilliseconds = healthWaitMilliseconds,
+) => {
   if (profilesOf(environment).includes('direct')) {
     step(`Waiting for the certificate of ${hostnameOf(environment)}`)
-    await waitForCertificate(folder, environment)
+    await waitForCertificate(folder, environment, waitMilliseconds)
   }
   step('Spyria answers')
 }
@@ -531,7 +539,13 @@ export const upgrade = async (
     fileUrlOf = releaseFileUrlOf,
     releaseFilesFolder = process.env.SPYRIA_RELEASE_FILES,
     statusFile = process.env.SPYRIA_UPGRADE_STATUS,
-  }: { fileUrlOf?: typeof releaseFileUrlOf; releaseFilesFolder?: string; statusFile?: string } = {},
+    certificateWaitMilliseconds = healthWaitMilliseconds,
+  }: {
+    fileUrlOf?: typeof releaseFileUrlOf
+    releaseFilesFolder?: string
+    statusFile?: string
+    certificateWaitMilliseconds?: number
+  } = {},
 ) => {
   const environment = readEnvironment(folder)
   const version = flags.positionals[1] ?? (await latestVersion())
@@ -567,7 +581,7 @@ export const upgrade = async (
     throw error
   }
   report('succeeded')
-  await awaitCertificate(folder, readEnvironment(folder)).catch((error: Error) =>
+  await awaitCertificate(folder, readEnvironment(folder), certificateWaitMilliseconds).catch((error: Error) =>
     console.log(`Spyria ${version} runs, but its address does not answer over HTTPS yet: ${error.message}`),
   )
   console.log(`Spyria ${version} runs. What changed: ${releaseNotesUrlOf(version)}`)
