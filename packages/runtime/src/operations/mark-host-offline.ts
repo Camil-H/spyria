@@ -14,13 +14,6 @@ export const markHostOffline = (
   { transactor }: Dependencies,
   { workspaceId, hostId }: { workspaceId: WorkspaceId; hostId: RuntimeHostId },
 ) =>
-  transactor.run(async (unitOfWork) => {
-    const host = await unitOfWork.runtimeHosts.get(workspaceId, hostId)
-    await takeHostOffline(unitOfWork, host)
-    if (host.capacity?.awaitsUpdate)
-      await unitOfWork.runtimeHosts.save({
-        ...host,
-        status: 'offline',
-        capacity: { ...host.capacity, awaitsUpdate: false },
-      })
-  })
+  transactor.run(async (unitOfWork) =>
+    takeHostOffline(unitOfWork, await unitOfWork.runtimeHosts.get(workspaceId, hostId)),
+  )

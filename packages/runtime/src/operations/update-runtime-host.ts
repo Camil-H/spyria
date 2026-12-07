@@ -1,7 +1,7 @@
 import type { MemberId, RuntimeHostId, WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import { HostOffline, HostTooOldToUpdate } from '../domain/errors.ts'
-import { canUpdateFromSpyria, isReachableForUpdate } from '../domain/host-version.ts'
+import { canUpdateFromSpyria } from '../domain/host-version.ts'
 import { assertCanManage, assertNotRemoved } from '../domain/runtime-host.ts'
 
 type Dependencies = { transactor: RuntimeTransactor }
@@ -18,7 +18,7 @@ export const updateRuntimeHost = (
 ) =>
   transactor.run(async ({ runtimeHosts }) => {
     const host = assertCanManage(assertNotRemoved(await runtimeHosts.get(workspaceId, hostId)), memberId, permissions)
-    if (!isReachableForUpdate(host)) throw new HostOffline()
+    if (host.status !== 'online') throw new HostOffline()
     if (!canUpdateFromSpyria(host)) throw new HostTooOldToUpdate()
     return { workspaceId, hostId: host.id }
   })
