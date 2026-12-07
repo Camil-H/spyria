@@ -73,7 +73,7 @@ locals {
     max_idle_conns = 2
   }
   zero_publication = "spyria_zero"
-  zero_ready_query = "select 1 from pg_publication where pubname = '${local.zero_publication}' and exists (select 1 from pg_roles member_role where member_role.rolname = current_user and (member_role.rolreplication or exists (select 1 from pg_auth_members membership join pg_roles granted_role on granted_role.oid = membership.roleid where membership.member = member_role.oid and granted_role.rolname = 'rds_replication')))"
+  zero_ready_query = "select 1 from pg_publication where pubname = '${local.zero_publication}' and ((select rolreplication from pg_roles where rolname = current_user) or exists (select 1 from pg_roles where rolname = 'rds_replication' and pg_has_role(current_user, oid, 'member')))"
 }
 
 output "origin_url" { value = local.origin }
@@ -252,6 +252,7 @@ output "zero_wait_command" {
       "  psql \"$ZERO_UPSTREAM_DB\" -tAc \"${local.zero_ready_query}\" 2>/dev/null | grep -q 1 && exit 0",
       "  sleep 2",
       "done",
+      "psql \"$ZERO_UPSTREAM_DB\" -tAc \"${local.zero_ready_query}\" >&2 || true",
       "echo 'zero-cache waited 10 minutes for the publication ${local.zero_publication} and the replication right' >&2",
       "exit 1",
     ]),
