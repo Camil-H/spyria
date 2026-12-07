@@ -1,6 +1,6 @@
 # 0039. A known identity signs in without a confirmed address, and one sign-in app is one entry
 
-Amends [decision 0028](0028-generic-oidc-must-confirm-addresses.md) and [decision 0029](0029-account-sign-in-and-workspace-sso.md).
+Amends [decision 0028](0028-generic-oidc-must-confirm-addresses.md) and [decision 0029](0029-account-sign-in-and-workspace-sso.md). Its known-identity rule is replaced by [decision 0042](0042-generic-oidc-trusts-an-unstated-confirmation.md): a missing claim is trusted for everyone, and an address the provider denies is refused even for a known identity; one entry per sign-in app stands.
 
 ## Context
 

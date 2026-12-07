@@ -19,7 +19,7 @@ import {
   useGuardedAction,
 } from '@spyria/ui'
 import { type SubmitEvent, useEffect, useState } from 'react'
-import type { SsoPreset, SsoSettingsView, SsoSuggestion } from '../domain/sso.ts'
+import type { SsoPreset, SsoSettingsView, SsoSuggestion, WorkspaceAddresses } from '../domain/sso.ts'
 import { DomainClaimsSection } from './DomainClaimsSection.tsx'
 import { useWorkspaceCommands } from './providers.tsx'
 
@@ -37,7 +37,7 @@ const ownAppGuides: Record<SsoPreset, string> = {
   google: 'Create an OAuth client of type Web application in Google Cloud › Credentials, with this redirect URI.',
   microsoft:
     'Create an app registration for accounts in this organizational directory only, with a client secret and this redirect URI.',
-  oidc: 'Create a web client (authorization code) that sends email_verified, with this redirect URI.',
+  oidc: 'Create a web client (authorization code) with the scopes openid, email and profile, and this redirect URI.',
 }
 export const emptyProvider = { preset: 'google' as SsoPreset, issuer: '', tenantId: '', clientId: '' }
 type ProviderField = keyof typeof emptyProvider
@@ -99,13 +99,19 @@ export const ProviderFields = ({
       {provider.preset === 'microsoft' && (
         <label className={labelClass}>
           Tenant id
-          <input name="tenantId" className={fieldClass} value={provider.tenantId} onChange={edit('tenantId')} />
+          <input
+            name="tenantId"
+            required
+            className={fieldClass}
+            value={provider.tenantId}
+            onChange={edit('tenantId')}
+          />
         </label>
       )}
       {provider.preset === 'oidc' && !isInstanceApp && (
         <label className={labelClass}>
           Issuer
-          <input name="issuer" className={fieldClass} value={provider.issuer} onChange={edit('issuer')} />
+          <input name="issuer" required className={fieldClass} value={provider.issuer} onChange={edit('issuer')} />
         </label>
       )}
       {isInstanceApp ? (
@@ -124,7 +130,13 @@ export const ProviderFields = ({
           <RedirectUri preset={provider.preset} callbackOrigin={callbackOrigin} />
           <label className={labelClass}>
             Client id
-            <input name="clientId" className={fieldClass} value={provider.clientId} onChange={edit('clientId')} />
+            <input
+              name="clientId"
+              required
+              className={fieldClass}
+              value={provider.clientId}
+              onChange={edit('clientId')}
+            />
           </label>
           <label className={labelClass}>
             Client secret
@@ -132,6 +144,7 @@ export const ProviderFields = ({
               name="clientSecret"
               type="password"
               autoComplete="off"
+              required={!hasSecret}
               className={fieldClass}
               placeholder={hasSecret ? 'Enter a new secret to replace it' : ''}
               value={clientSecret}
@@ -191,33 +204,53 @@ const issuerKeyOf = (
   return preset
 }
 
-type AddressesAtOtherDomains = { addresses: string[]; count: number }
+type AddressesToCheck = { atOtherDomains: WorkspaceAddresses; everyone: WorkspaceAddresses }
 
-const AddressesAtOtherDomainsDialog = ({
+const addressChecks = {
+  atOtherDomains: {
+    label: 'Addresses at other domains',
+    explanation:
+      'These addresses are at another domain than yours. Once the provider is enforced, they sign in only if it has an account with that exact address:',
+    moreOf: (count: number) => `and ${count} more`,
+  },
+  everyone: {
+    label: 'Microsoft sign-in names',
+    explanation:
+      "Microsoft signs people in with their sign-in name, not their email address, and the two can differ (names ending in .onmicrosoft.com never match a company address). Check that each address below is that person's sign-in name: anyone whose sign-in name is different cannot open this workspace once the provider is enforced, until you invite them again under it.",
+    moreOf: (count: number) => `and ${count} more, listed in Members and roles`,
+  },
+}
+
+const AddressesToCheckDialog = ({
+  check,
   addresses,
   count,
   onEnforce,
   onClose,
-}: AddressesAtOtherDomains & { onEnforce: () => void; onClose: () => void }) => (
-  <Dialog label="Addresses at other domains" isWide onClose={onClose}>
-    <p className="text-sm text-muted">
-      These addresses are at another domain than yours. Once the provider is enforced, they sign in only if it has an
-      account with that exact address:
-    </p>
-    <ul aria-label="Addresses at other domains" className="flex flex-col gap-1 text-sm">
+}: WorkspaceAddresses & { check: keyof AddressesToCheck; onEnforce: () => void; onClose: () => void }) => (
+  <Dialog label={addressChecks[check].label} isWide onClose={onClose}>
+    <p className="text-sm text-muted">{addressChecks[check].explanation}</p>
+    <ul aria-label={addressChecks[check].label} className="flex flex-col gap-1 text-sm">
       {addresses.map((address) => (
         <li key={address}>{address}</li>
       ))}
     </ul>
-    {count > addresses.length && <p className="text-sm text-muted">and {count - addresses.length} more</p>}
+    {count > addresses.length && (
+      <p className="text-sm text-muted">{addressChecks[check].moreOf(count - addresses.length)}</p>
+    )}
     <button type="button" className={buttonClass} onClick={onEnforce}>
       Enforce anyway
     </button>
   </Dialog>
 )
 
-const confirmationNotice =
-  'You confirm by signing in through the provider with your own address. A new provider signs everyone out of this workspace: members sign in again through it, matched by the address they were invited at.'
+const confirmationNoticeOf = (preset: SsoPreset) =>
+  `You confirm by signing in through the provider with your own address${preset === 'microsoft' ? ', which for Microsoft is your sign-in name' : ''}. A new provider signs everyone out of this workspace: members sign in again through it, matched by the address they were invited at.`
+
+const addressCheckOf = (preset: SsoPreset, addressesToCheck: AddressesToCheck) => {
+  if (preset === 'microsoft') return 'everyone'
+  if (addressesToCheck.atOtherDomains.count > 0) return 'atOtherDomains'
+}
 
 const SsoSettingsForm = ({
   workspaceId,
@@ -232,8 +265,11 @@ const SsoSettingsForm = ({
   const [stored, setStored] = useState<SsoSettingsView | null>()
   const [suggestion, setSuggestion] = useState<SsoSuggestion>()
   const [usesAnotherProvider, setUsesAnotherProvider] = useState(false)
-  const [atOtherDomains, setAtOtherDomains] = useState<AddressesAtOtherDomains>({ addresses: [], count: 0 })
-  const [formAwaitingWarning, setFormAwaitingWarning] = useState<HTMLFormElement>()
+  const [addressesToCheck, setAddressesToCheck] = useState<AddressesToCheck>({
+    atOtherDomains: { addresses: [], count: 0 },
+    everyone: { addresses: [], count: 0 },
+  })
+  const [awaitingCheck, setAwaitingCheck] = useState<{ form: HTMLFormElement; check: keyof AddressesToCheck }>()
   const [form, setForm] = useState(emptyProvider)
   const [usesInstanceApp, setUsesInstanceApp] = useState(true)
   const [clientSecret, setClientSecret] = useState('')
@@ -243,14 +279,11 @@ const SsoSettingsForm = ({
   const [loadError, setLoadError] = useState<string | null>(null)
   const { errorMessage, isPending, run } = useGuardedAction()
   useEffect(() => {
-    Promise.all([
-      commands.readSsoSettings({ workspaceId }),
-      commands.readAddressesAtOtherDomains({ workspaceId }),
-    ]).then(
+    Promise.all([commands.readSsoSettings({ workspaceId }), commands.readAddressesToCheck({ workspaceId })]).then(
       ([{ settings, suggestion }, addresses]) => {
         setStored(settings)
         setSuggestion(suggestion)
-        setAtOtherDomains(addresses)
+        setAddressesToCheck(addresses)
         if (!settings) return
         setForm({ ...emptyProvider, ...settings })
         setUsesInstanceApp(settings.usesInstanceApp)
@@ -269,7 +302,7 @@ const SsoSettingsForm = ({
   const stop = () => run(() => commands.stopSso({ workspaceId }))
   const isOwnApp = !isInstanceAppIn(instanceApps, form.preset, usesInstanceApp)
   const confirm = async (providerForm: HTMLFormElement) => {
-    setFormAwaitingWarning(undefined)
+    setAwaitingCheck(undefined)
     setIsConfirming(true)
     const outcome = await commands.confirmSsoSettings({ workspaceId, form: providerForm })
     setIsConfirming(false)
@@ -282,9 +315,10 @@ const SsoSettingsForm = ({
     setForm({ ...emptyProvider, ...settings })
     setUsesInstanceApp(settings.usesInstanceApp)
   }
-  const submit = (event: SubmitEvent<HTMLFormElement>, changesIssuer: boolean) => {
+  const submit = (event: SubmitEvent<HTMLFormElement>, changesIssuer: boolean, preset: SsoPreset) => {
     event.preventDefault()
-    if (changesIssuer && atOtherDomains.count > 0) setFormAwaitingWarning(event.currentTarget)
+    const check = changesIssuer ? addressCheckOf(preset, addressesToCheck) : undefined
+    if (check) setAwaitingCheck({ form: event.currentTarget, check })
     else confirm(event.currentTarget)
   }
   const changesIssuer = !stored || issuerKeyOf(stored, stored.usesInstanceApp) !== issuerKeyOf(form, !isOwnApp)
@@ -307,7 +341,7 @@ const SsoSettingsForm = ({
         {isSuggested ? (
           <form
             aria-label="SSO provider"
-            onSubmit={(event) => submit(event, true)}
+            onSubmit={(event) => submit(event, true, suggestion.preset)}
             className={`${cardClass} flex flex-col gap-3 p-4`}
           >
             <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -317,7 +351,7 @@ const SsoSettingsForm = ({
             <p className="text-sm">
               Enforce <strong className="font-medium">{suggestionLabelOf(suggestion)}</strong> for this workspace
             </p>
-            <p className={calloutClass}>{confirmationNotice}</p>
+            <p className={calloutClass}>{confirmationNoticeOf(suggestion.preset)}</p>
             <button type="submit" className={`self-start ${buttonClass}`} disabled={isConfirming}>
               Enforce SSO
             </button>
@@ -329,7 +363,7 @@ const SsoSettingsForm = ({
         ) : (
           <form
             aria-label="SSO provider"
-            onSubmit={(event) => submit(event, changesIssuer)}
+            onSubmit={(event) => submit(event, changesIssuer, form.preset)}
             className={`${cardClass} flex flex-col gap-3 p-4`}
           >
             <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -347,7 +381,7 @@ const SsoSettingsForm = ({
             {stored && isOwnApp && (
               <p className="-mt-1 text-xs text-muted">{stored.hasSecret ? 'Secret: set' : 'Secret: not set'}</p>
             )}
-            <p className={calloutClass}>{confirmationNotice}</p>
+            <p className={calloutClass}>{confirmationNoticeOf(form.preset)}</p>
             <button type="submit" className={`self-start ${buttonClass}`} disabled={isConfirming}>
               {stored ? 'Save and sign in again' : 'Enforce SSO'}
             </button>
@@ -355,11 +389,12 @@ const SsoSettingsForm = ({
           </form>
         )}
       </LabelledSection>
-      {formAwaitingWarning && (
-        <AddressesAtOtherDomainsDialog
-          {...atOtherDomains}
-          onEnforce={() => confirm(formAwaitingWarning)}
-          onClose={() => setFormAwaitingWarning(undefined)}
+      {awaitingCheck && (
+        <AddressesToCheckDialog
+          check={awaitingCheck.check}
+          {...addressesToCheck[awaitingCheck.check]}
+          onEnforce={() => confirm(awaitingCheck.form)}
+          onClose={() => setAwaitingCheck(undefined)}
         />
       )}
       {stored && <DomainClaimsSection workspaceId={workspaceId} />}

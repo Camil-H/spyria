@@ -1,4 +1,4 @@
-# 0042. Upgrades start from the app, and the server only asks
+# 0043. Upgrades start from the app, and the server only asks
 
 ## Context
 
@@ -9,21 +9,19 @@ An upgrade needs rights the server does not have and should not get: the Docker 
 ## Decision
 
 - **The server asks; what already holds the rights does the work.**
-  - A **runtime host** replaces itself. It already holds the Docker socket. On `update_host`, it pulls the new host image and starts a short-lived updater from it. The updater stops the old container, creates the new one with the same settings, networks and volume, and keeps it if it runs for 30 seconds. Otherwise it deletes it and starts the old one again.
+  - A **runtime host** replaces itself with **Update now**: it already holds the Docker socket, pulls this Spyria's version of its own image and hands its connection to the replacement, or takes over again if the replacement does not connect.
   - On a **Compose install**, an `updater` service holds the Docker socket and listens only to the server on the internal network.
   - On a **cloud install**, an upgrade job in the cloud holds the deployment rights and runs `spyria setup --cloud`. The server may only start it.
 - **Only official, newer releases.**
-  - A host accepts only `<registry>/spyria-host@sha256:<digest>` of the namespace its own image came from. The digest is the one the server image carries (`SPYRIA_HOST_IMAGE`), like the runtime image ([0026](0026-published-images-one-entry-point.md)).
+  - A host updates only to the version of the Spyria it is connected to, from the namespace its own image came from.
   - The control plane upgrades only to a stable release newer than the one running, never down. The images and release files it runs are signed by the Publish workflow and checked before use.
 - **Who can click.**
   - Workspace hosts: whoever may manage runtimes (`runtimes.manage`). A member's machine: its owner.
   - Spyria itself: any workspace admin. A new permission would not narrow this, since an admin holds every permission of their workspace. A list of operators would be a new concept. The release rules limit what an admin of any workspace can do: start an official upgrade sooner than planned, once per release.
-- **A host too old for the server stays connected if it can update itself.** It is offline and takes no work; the only command it gets is `update_host`. A host that cannot update itself is refused with the update command, as before.
 - **Backups.** A Compose upgrade backs up both databases first and restores them if migrations or the health check fail, because migrations only go forward. Cloud upgrades rely on the managed database's point-in-time recovery.
 
 ## Consequences
 
-- Hosts from before protocol 6, and hosts started by an install's Compose file, still update with the command, or with the install.
-- When a host update does not finish, its reason is only in `docker logs <deployment>-host-update` on that machine. Spyria shows that the update did not finish.
+- Offline hosts, hosts from before **Update now** and hosts started by an install's Compose file still update with the command, or with the install.
 - An admin of any workspace on an instance can upgrade the instance, so the operator cannot hold back an upgrade an admin starts.
 - A cloud install keeps its OpenTofu state in a bucket of its own cloud, so the upgrade job and the operator's workstation apply the same state.

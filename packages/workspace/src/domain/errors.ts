@@ -228,6 +228,18 @@ export const SsoAddressMismatch = errorKind(
   (email: string) => `Sign in as ${email} to confirm the provider: nothing was changed`,
   WorkspaceError,
 )
+export const MicrosoftSignInNameMismatch = errorKind(
+  'microsoft_sign_in_name_mismatch',
+  (email: string, signInName: string) =>
+    `Microsoft signed you in as ${signInName}, but your address here is ${email}: nothing was changed. An Admin whose address here is their Microsoft sign-in name can set up the provider.`,
+  WorkspaceError,
+)
+export const SsoAccountOfAnotherMember = errorKind(
+  'sso_account_of_another_member',
+  () =>
+    'This account at the provider already signs in as another member of this workspace. Sign in with your own to confirm the provider: nothing was changed',
+  WorkspaceError,
+)
 export const AccountBoundElsewhere = errorKind(
   'account_bound_elsewhere',
   (email: string) => `${email} already signs in with another account: sign in with that one`,

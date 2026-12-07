@@ -22,6 +22,8 @@ Setup asks for:
 
 It writes `~/spyria-aws/main.tf` and `terraform.tfvars` (readable by you only), runs `tofu init` and `tofu apply`, then prints the DNS records to create, if any, and the setup link.
 
+Setup asks for no sign-in app of the whole Spyria, so the first workspace uses its own provider. To let anyone sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
+
 Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--region`, `--route53-zone-id`, `--certificate-arn`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
 
 The folder also holds the OpenTofu state, which contains the deployment's passwords and keys: keep it private and backed up. To keep the state elsewhere, such as in an encrypted S3 bucket, declare that backend in a file of its own like `backend.tf`, since setup rewrites `main.tf` on every run.
@@ -38,17 +40,18 @@ The folder also holds the OpenTofu state, which contains the deployment's passwo
 
 ### Updating runtime host VMs
 
-Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, and **Update host** has them replace themselves with no shell on the VM. A host from before this button needs its command once. The hosts accept no inbound traffic: open a shell with the `runtime_host_access_command` setup prints (`aws ssm start-session`, which needs the AWS CLI's Session Manager plugin), run `sudo -i`, then paste the command.
+Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, where **Update now** updates them from Spyria. A host older than the release that brought **Update now** updates once with the command shown under it; so does a host that refuses with a reason. The hosts accept no inbound traffic: to run the command, open a shell with the `runtime_host_access_command` setup prints (`aws ssm start-session`, which needs the AWS CLI's Session Manager plugin), run `sudo -i`, then paste the command.
 
 ## What it runs
 
-- **Server:** ECS Fargate, one task, migrations in an init container.
-- **HTTPS:** an Application Load Balancer with a P-384 ACM certificate, and a 1-hour idle timeout. It accepts TLS 1.3 only, with the CNSA 2.0 policy: AES-256, ML-KEM-1024, and P-384 for clients without ML-KEM-1024, which today includes browsers ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)). A certificate you bring with `certificate_arn` should be P-384 too.
-- **zero-cache and gateway:** Fargate tasks reached through Cloud Map, never public.
-- **Postgres:** RDS Postgres 18 in private subnets, with deletion protection. Every container checks the database's certificate and name against the RDS CA bundle of the region, which OpenTofu downloads from AWS at each plan. It accepts TLS 1.3 only.
+- **Server:** ECS Fargate on Graviton (ARM), one task, migrations in an init container.
+- **HTTPS:** an Application Load Balancer with a P-384 ACM certificate, and a 1-hour idle timeout. It drops header fields that are not valid HTTP. It accepts TLS 1.3 only, with the CNSA 2.0 policy: AES-256, ML-KEM-1024, and P-384 for clients without ML-KEM-1024, which today includes browsers ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)). A certificate you bring with `certificate_arn` should be P-384 too.
+- **zero-cache and gateway:** Fargate tasks on Graviton reached through Cloud Map, never public.
+- **Postgres:** RDS Postgres 18 on gp3 storage in private subnets, with deletion protection; snapshots keep its tags. It serves a certificate from the P-384 authority `rds-ca-ecc384-g1`. Every container checks the database's certificate and name against the RDS CA bundle of the region, which OpenTofu downloads from AWS at each plan. It accepts TLS 1.3 only.
 - **Secrets:** Secrets Manager.
 - **Runtime host:** an EC2 (Graviton) VM, IMDSv2 with a hop limit of 1. Its runtimes cannot reach the metadata endpoint or private ranges.
 - **zero-cache replica:** 40 GiB at every size, with no limit on its first sync.
+- **Tags:** every resource carries `spyria:deployment = spyria`, for cost reports and cleanup.
 
 ## Good to know
 
@@ -66,7 +69,7 @@ The configuration uses two modules in [`deploy/tofu/modules/aws`](../../deploy/t
 
 1. Copy [`deploy/tofu/examples/aws`](../../deploy/tofu/examples/aws).
 2. Replace each `source = "../../modules/…"` with `github.com/Camil-H/spyria//deploy/tofu/modules/…?ref=v<version>`.
-3. Set the variables. The example declares every input below except `images` and the Google and Microsoft account providers, which you add to the `control_plane` module block. Apply this configuration with `tofu` from then on: `spyria setup --cloud` rewrites `main.tf` and would drop them.
+3. Set the variables. The example declares every input below except `images`, which you add to the `control_plane` module block. Apply this configuration with `tofu` from then on: `spyria setup --cloud` rewrites `main.tf` and would drop it.
 4. Run `tofu init` and `tofu apply`; `tofu output -raw setup_link` prints the setup link.
 
 Each service carries a digest of its secrets, so applying a changed secret restarts the services in the same apply.

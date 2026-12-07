@@ -23,10 +23,12 @@ export {
   InstanceBeingSetUp,
   InvalidGitHubSettings,
   InvalidSsoSettings,
+  MicrosoftSignInNameMismatch,
   NoAccountSignIn,
   OutsideClaimedDomains,
   RepositoryNotGranted,
   SignInThroughClaimingProvider,
+  SsoAccountOfAnotherMember,
   SsoAddressMismatch,
   SsoDiscoveryFailed,
   VerificationRecordNotFound,
@@ -101,7 +103,8 @@ export {
 } from './integrations/http-spyria-version.ts'
 export {
   createHttpSsoSettingsCommands,
-  ssoOtherDomainsPath,
+  ssoAddressesPath,
+  ssoPresetPath,
   ssoSettingsPath,
   ssoStopPath,
 } from './integrations/http-sso-settings.ts'

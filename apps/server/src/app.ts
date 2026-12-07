@@ -64,12 +64,11 @@ import {
 } from '@spyria/profile/server'
 import {
   addRuntimeHostFromRequest,
-  HostImageUnknown,
   hostUpdateCommandOf,
   renewClaimCodeFromRequest,
-  requestHostUpdateFromRequest,
   runtimeHostsPath,
   runtimeMutators,
+  updateRuntimeHostFromRequest,
 } from '@spyria/runtime/server'
 import {
   auditCsvFromRequest,
@@ -111,7 +110,8 @@ import {
   type InstanceApps,
   spyriaUpgradePath,
   spyriaVersionPath,
-  ssoOtherDomainsPath,
+  ssoAddressesPath,
+  ssoPresetPath,
   ssoSettingsPath,
   ssoStopPath,
   workspaceCreationPath,
@@ -137,7 +137,7 @@ import { createSecretBox, type SecretsKeyring, secretsKeyringOf } from './auth/s
 import { sessionEndingsOf } from './auth/session-endings.ts'
 import { createSessionAuthenticator, errorByStatus } from './auth/session-tokens.ts'
 import { findMemberIn } from './auth/sessions.ts'
-import { addressesAtOtherDomains, hasNoWorkspace, readSsoSettings, stopWorkspaceSso } from './auth/sso.ts'
+import { addressesToCheck, hasNoWorkspace, readSsoSettings, signInPresetOf, stopWorkspaceSso } from './auth/sso.ts'
 import {
   disconnectGitHub,
   finishGitHubAppCreation,
@@ -226,10 +226,6 @@ const statusByErrorCode: Record<string, number> = {
   github_unreachable: 502,
   local_sessions_off: 403,
   host_not_found: 404,
-  host_does_not_update_itself: 409,
-  host_not_reachable: 409,
-  host_image_unknown: 409,
-  host_update_failed: 409,
   not_workspace_admin: 403,
   upgrade_refused: 409,
   upgrades_unavailable: 409,
@@ -275,7 +271,6 @@ export const createApp = ({
   testDatabaseByName,
   llmGateway,
   hostImage,
-  publishedHostImage,
   releaseCheck,
   upgrader,
   version = 'dev',
@@ -320,7 +315,6 @@ export const createApp = ({
   trustedProxy?: TrustedProxy
   zeroUrl?: string
   hostImage?: string
-  publishedHostImage?: string
   releaseCheck?: ReleaseCheck
   upgrader?: Upgrader
   version?: string
@@ -819,9 +813,14 @@ export const createApp = ({
         readSsoSettings(context.get('database'), context.get('zeroContext'), sso),
       ),
     )
-    .get(ssoOtherDomainsPath, (context) =>
-      endpointResponse('Reading the addresses at other domains', 200, () =>
-        addressesAtOtherDomains(context.get('database'), context.get('zeroContext')),
+    .get(ssoAddressesPath, (context) =>
+      endpointResponse('Reading the addresses to check before enforcing SSO', 200, () =>
+        addressesToCheck(context.get('database'), context.get('zeroContext')),
+      ),
+    )
+    .get(ssoPresetPath, (context) =>
+      endpointResponse('Reading the sign-in provider of a workspace', 200, () =>
+        signInPresetOf(context.get('database'), context.get('zeroContext')),
       ),
     )
     .post(ssoStopPath, (context) =>
@@ -961,12 +960,11 @@ export const createApp = ({
       ),
     )
     .post(`${runtimeHostsPath}/:hostId/update`, (context) =>
-      endpointResponse('A runtime host update', 202, async () => {
-        if (!publishedHostImage) throw new HostImageUnknown()
+      endpointResponse('A runtime host update', 200, async () => {
         const host = await context.get('transact')((tx) =>
-          requestHostUpdateFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
+          updateRuntimeHostFromRequest(tx, context.get('zeroContext'), context.req.param('hostId')),
         )
-        await runtimeHosts.updateHost(host, publishedHostImage)
+        await runtimeHosts.updateHost(host, version)
       }),
     )
   return app

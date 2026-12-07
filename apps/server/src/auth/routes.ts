@@ -1,5 +1,5 @@
 import type { Database } from '@spyria/db/postgres'
-import { createBoundedCache, DomainError } from '@spyria/kernel'
+import { createBoundedCache, DomainError, log } from '@spyria/kernel'
 import {
   type AccountProvider,
   accountIssuerOf,
@@ -21,7 +21,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import type { RateLimitName } from '../rate-limits.ts'
 import { claimsDomainOf } from './domain-claims.ts'
-import { createOidc, type Oidc } from './oidc.ts'
+import { createOidc, EmailRefused, type Oidc } from './oidc.ts'
 import { isSameSecret } from './same-secret.ts'
 import { type Authentication, errorByStatus, issueSessionToken, type SessionClaims } from './session-tokens.ts'
 import {
@@ -98,6 +98,7 @@ const accountProviderCookieSeconds = 365 * 24 * 60 * 60
 const popupSelfCloseMilliseconds = 10_000
 const workspaceProviderPrefix = 'workspace-'
 const setupLinkNeededNotice = new InstanceBeingSetUp().message
+const untrustedEmailNotice = 'Your provider gave no email address that Spyria can trust for this sign-in'
 export const testCookie = 'spyria_test'
 const loginCookieSeconds = 5 * 60
 const userAgentMaxLength = 512
@@ -508,7 +509,17 @@ export const createAuthRoutes = ({
             .verifiedIdentityOf(new URL(context.req.url), login)
             .catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))))
         : undefined
-      if (identity === undefined || identity instanceof Error) return popup(context, { status: 'failed' }, 400)
+      if (identity === undefined || identity instanceof Error) {
+        log.warn({
+          event: 'auth.callback_failed',
+          body: 'Sign-in through the provider did not complete',
+          attributes: { 'spyria.auth.provider': provider?.issuer ?? accountProvider ?? 'none' },
+          error: identity ?? new Error('No sign-in started in this browser is waiting for this answer'),
+        })
+        return identity instanceof EmailRefused
+          ? popup(context, { status: 'refused', message: untrustedEmailNotice }, 400)
+          : popup(context, { status: 'failed' }, 400)
+      }
       const signedIn = await (firstWorkspace
         ? createFirstWorkspace(scope.database, firstWorkspace, identity, sso).then((created) => ({
             ...created,

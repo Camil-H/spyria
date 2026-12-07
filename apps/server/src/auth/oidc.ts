@@ -5,7 +5,7 @@ import * as oauth from 'oauth4webapi'
 export type OidcSettings = { issuer: string; clientId: string; redirectUri: string }
 type EmailRefusal = 'unconfirmed' | 'untrusted'
 type EmailClaim = { email: string; refusal?: undefined } | { email?: undefined; refusal: EmailRefusal }
-class EmailRefused extends DomainError {
+export class EmailRefused extends DomainError {
   constructor(readonly refusal: EmailRefusal) {
     super('email_refused', `The ID token carries no trusted email for this login: ${refusal}`)
   }
@@ -78,9 +78,9 @@ const tenantIssuerOf = async (server: oauth.AuthorizationServer, tokenResponse: 
   return server.issuer.replace(tenantPlaceholder, tid)
 }
 
-const verifiedEmailOf = (claims: JWTPayload): EmailClaim => {
+const notDeniedEmailOf = (claims: JWTPayload): EmailClaim => {
   if (typeof claims.email !== 'string') return { refusal: 'untrusted' }
-  return claims.email_verified === true ? { email: claims.email } : { refusal: 'unconfirmed' }
+  return claims.email_verified === false ? { refusal: 'unconfirmed' } : { email: claims.email }
 }
 
 export const createOidc = ({
@@ -88,7 +88,7 @@ export const createOidc = ({
   clientId,
   redirectUri,
   clientSecret,
-  emailOf = verifiedEmailOf,
+  emailOf = notDeniedEmailOf,
   subjectOf = (claims) => claims.sub,
   canBindByEmailOf = () => true,
   isIssuerPerTenant = false,

@@ -83,7 +83,7 @@ It backs up both databases into `backups/`, fetches the release's Compose file a
 
 - Migrations run before the server starts. A failed one leaves the old server down; the reason is in `spyria compose logs migrate`.
 - Runtimes move to the new runtime image the next time they start; running ones keep theirs until they stop.
-- Runtime hosts on other machines show **Update available** in Workspace settings (or on the member's profile), or **Update needed** when the host takes no work until updated. Either badge opens **Update host**, which has the host replace itself; a host from before this button shows the command to run on that machine once.
+- Runtime hosts on other machines show **Update available** in Workspace settings (or on the member's profile), or **Update needed** when the host is refused until updated. Either badge opens **Update now**, which updates an online host from Spyria, and the command that updates it in place: run the command when the host is offline, refuses with a reason, or is older than the release that brought **Update now** (once).
 
 ## Good to know
 

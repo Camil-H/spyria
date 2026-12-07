@@ -1,6 +1,6 @@
 # 0028. A generic OIDC provider must confirm the address it returns
 
-Amended by [decision 0039](0039-known-identities-and-one-entry-per-sign-in-app.md): an identity already bound to a member or an account signs in without a confirmed address, under the address Spyria keeps.
+Amended by [decision 0042](0042-generic-oidc-trusts-an-unstated-confirmation.md): a missing claim is trusted; only `email_verified: false` is refused, for known identities too (which replaces the exception of [decision 0039](0039-known-identities-and-one-entry-per-sign-in-app.md)).
 
 ## Context
 

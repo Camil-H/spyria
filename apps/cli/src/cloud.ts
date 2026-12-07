@@ -165,22 +165,27 @@ const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]]
 const cloudVariablesOf = (cloud: Cloud, asker: ReturnType<typeof askerOf>, existing: TfVariables): TfVariables => {
   const was = (name: string) => stringOf(existing[name])
   const optional = optionalAnswerOf(asker, existing)
-  if (cloud === 'aws')
+  if (cloud === 'aws') {
+    const region = asker.ask('region', 'AWS region', was('region') || 'eu-west-1')
+    const route53ZoneId = optional(
+      'route53-zone-id',
+      'route53_zone_id',
+      'Route 53 zone id of the hostname',
+      'empty to give a certificate',
+    )
     return {
-      region: asker.ask('region', 'AWS region', was('region') || 'eu-west-1'),
-      route53_zone_id: optional(
-        'route53-zone-id',
-        'route53_zone_id',
-        'Route 53 zone id of the hostname',
-        'empty to give a certificate',
-      ),
-      certificate_arn: optional(
-        'certificate-arn',
-        'certificate_arn',
-        'ARN of an issued ACM certificate for the hostname',
-        'when no Route 53 zone',
-      ),
+      region,
+      route53_zone_id: route53ZoneId,
+      certificate_arn: route53ZoneId
+        ? ''
+        : optional(
+            'certificate-arn',
+            'certificate_arn',
+            'ARN of an issued ACM certificate for the hostname',
+            'when no Route 53 zone',
+          ),
     }
+  }
   if (cloud === 'azure') {
     const dnsZone = optional(
       'dns-zone',

@@ -15,12 +15,16 @@ Agents run either on the workspace's runtime hosts (Pi) or on a member's own mac
 
 ## Versions and updates
 
-- **Update needed**: the host is too old and takes no work until it is updated; a host from before the **Update host** button is refused.
+- **Update needed**: the host is too old and Spyria refuses it until it is updated.
 - **Update available**: the host still works, but a newer version exists.
 
-Both badges open **Update host**: the host replaces itself with the version of Spyria and keeps its sign-ins, token and runtimes. Admins update workspace hosts; members update their own machine. If the update does not finish, the host keeps running its old version; the reason is in `docker logs spyria-host-update` on that machine.
+Both badges open the update command, to run on the host's machine. Runtimes switch to the new version at their next start and keep their files.
 
-Hosts from before this button, and the host started by an install's Compose file (updated with the install), show the update command to run on that machine instead. Runtimes switch to the new version at their next start and keep their files.
+**Update now**, above the command, updates an online host from Spyria: the host pulls this Spyria's version of its own image, starts its replacement with the same settings, and hands over its connection; if the new host does not connect within five minutes, the old one takes over again. Whoever may manage the host sees it: an admin for a workspace host, the owner for their machine. Only the command shows when:
+
+- the host is offline;
+- the host is older than the release that brought **Update now**: run the command once, and the next updates can use the button;
+- the host refuses, and the dialog says why: it runs a locally built image, it is the install's own host (managed by Docker Compose, updated with `spyria upgrade`), or Spyria does not run a release version.
 
 ## Removing a host
 

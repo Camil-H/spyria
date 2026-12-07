@@ -4,6 +4,7 @@ import { createTestDatabase, databaseDropTimeoutMilliseconds } from '@spyria/db/
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { createApp } from '../app.ts'
 import { cookieHeaderOf } from '../testing/sign-in.ts'
+import { startTestTelemetry } from '../testing/telemetry.ts'
 import {
   acme,
   alice,
@@ -247,22 +248,43 @@ test('the callback refuses an address the provider did not confirm, saying so', 
   expect(signIn.cookie).not.toContain('spyria_s_')
 })
 
-test('the callback refuses a wrong state, a missing login cookie, a tampered login cookie and an authorization response that names another issuer', async () => {
-  const login = await startLogin()
-  nextIdToken = await signIdToken({ nonce: login.nonce, email: 'alice@example.com', email_verified: true })
-  const tamperedCookie = login.cookie.replace(/spyria_login=([^;]*)/, (_, value) => `spyria_login=x${value}`)
-  for (const response of [
-    await callback('wrong-state', login.cookie),
-    await callback(login.state, ''),
-    await callback(login.state, tamperedCookie),
-    await app.request(
-      `/auth/callback?${new URLSearchParams({ code: 'code-1', state: login.state, iss: 'http://localhost:1/evil' })}`,
-      { headers: { cookie: login.cookie } },
-    ),
-  ]) {
-    expect(response.status).toBe(400)
-    expect(cookieHeaderOf(response)).not.toContain('spyria_s_')
+test('the callback refuses a wrong state, a missing login cookie, a tampered login cookie and an authorization response that names another issuer, logging each cause without the token', async () => {
+  const telemetry = startTestTelemetry({})
+  try {
+    const login = await startLogin()
+    nextIdToken = await signIdToken({ nonce: login.nonce, email: 'alice@example.com', email_verified: true })
+    const tamperedCookie = login.cookie.replace(/spyria_login=([^;]*)/, (_, value) => `spyria_login=x${value}`)
+    for (const response of [
+      await callback('wrong-state', login.cookie),
+      await callback(login.state, ''),
+      await callback(login.state, tamperedCookie),
+      await app.request(
+        `/auth/callback?${new URLSearchParams({ code: 'code-1', state: login.state, iss: 'http://localhost:1/evil' })}`,
+        { headers: { cookie: login.cookie } },
+      ),
+    ]) {
+      expect(response.status).toBe(400)
+      expect(cookieHeaderOf(response)).not.toContain('spyria_s_')
+    }
+    const failures = telemetry.lines().filter((line) => line.event === 'auth.callback_failed')
+    expect(failures).toHaveLength(4)
+    expect(failures.map((failure) => failure['exception.message'])).toEqual([
+      expect.stringMatching(/state/i),
+      'No sign-in started in this browser is waiting for this answer',
+      'No sign-in started in this browser is waiting for this answer',
+      expect.stringMatching(/iss/i),
+    ])
+    expect(telemetry.text()).not.toContain(nextIdToken)
+  } finally {
+    await telemetry.stop()
   }
+})
+
+test('the callback refuses an ID token whose address the provider does not vouch for, saying so', async () => {
+  const signIn = await signInWith((nonce) => signIdToken({ nonce, email_verified: true }))
+  expect(signIn.status).toBe(400)
+  expect(signIn.page).toContain('Your provider gave no email address that Spyria can trust for this sign-in')
+  expect(signIn.cookie).not.toContain('spyria_s_')
 })
 
 test("the callback sends its login's PKCE verifier, so a code issued to another login is refused by the provider", async () => {

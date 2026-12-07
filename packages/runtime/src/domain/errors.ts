@@ -111,23 +111,10 @@ export const RepositoryAccessMissing = errorKind(
   () => 'No GitHub App can clone the repository',
   RuntimeError,
 )
-export const HostDoesNotUpdateItself = errorKind(
-  'host_does_not_update_itself',
-  () => 'This host cannot update itself: run the update command on its machine',
+export const HostOffline = errorKind('host_offline', () => 'This host is offline', RuntimeError)
+export const HostTooOldToUpdate = errorKind(
+  'host_too_old_to_update',
+  () => 'This host updates with the command: it is too old to update itself',
   RuntimeError,
 )
-export const HostNotReachable = errorKind(
-  'host_not_reachable',
-  () => 'This host is not connected: start it, then update it',
-  RuntimeError,
-)
-export const HostImageUnknown = errorKind(
-  'host_image_unknown',
-  () => 'This Spyria was not installed from a release, so its hosts update only with the command',
-  RuntimeError,
-)
-export const HostUpdateFailed = errorKind(
-  'host_update_failed',
-  (reason: string) => `The host could not start its update: ${reason}`,
-  RuntimeError,
-)
+export const HostUpdateRefused = errorKind('host_update_refused', (reason: string) => reason, RuntimeError)

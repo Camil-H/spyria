@@ -82,13 +82,8 @@ data "aws_subnet" "selected" {
   id = var.subnet_id
 }
 
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["099720108477"]
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-arm64-server-*"]
-  }
+data "aws_ssm_parameter" "ubuntu" {
+  name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
 }
 
 resource "aws_security_group" "host" {
@@ -104,7 +99,7 @@ resource "aws_security_group" "host" {
 }
 
 resource "aws_instance" "host" {
-  ami                         = data.aws_ami.ubuntu.id
+  ami                         = data.aws_ssm_parameter.ubuntu.insecure_value
   instance_type               = local.instance_types[var.size]
   subnet_id                   = var.subnet_id
   vpc_security_group_ids      = [aws_security_group.host.id]

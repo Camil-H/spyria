@@ -60,7 +60,6 @@ export type RuntimeHostCapacity = {
   memoryFreeBytes?: number
   personal?: boolean
   signedIn?: string[]
-  updatesItself?: boolean
 }
 export type RuntimeHostRow = {
   workspaceId: WorkspaceId

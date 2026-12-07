@@ -19,7 +19,8 @@ import {
   useGuardedAction,
   useNotifiedRun,
 } from '@spyria/ui'
-import { type SubmitEvent, useState } from 'react'
+import { type SubmitEvent, useEffect, useState } from 'react'
+import type { SsoPreset } from '../domain/sso.ts'
 import { listInvitations, listMembers, type WorkspaceMember } from '../queries/list-members.ts'
 import { listWorkspaceRoles } from '../queries/list-roles.ts'
 import { useWorkspaceCommands } from './providers.tsx'
@@ -75,6 +76,10 @@ const InviteDialog = ({
   const [role, setRole] = useState<string>(memberRoleId)
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
+  const [signInPreset, setSignInPreset] = useState<SsoPreset | null>(null)
+  useEffect(() => {
+    commands.readSignInPreset({ workspaceId }).then(setSignInPreset, () => setSignInPreset(null))
+  }, [commands, workspaceId])
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const isInvited = await run(
@@ -101,7 +106,9 @@ const InviteDialog = ({
           <RoleSelect label="Role" role={role} roles={roles} onChange={setRole} />
         </div>
         <p className="text-xs text-muted">
-          No email is sent: they get in the next time they sign in with this address.
+          {signInPreset === 'microsoft'
+            ? 'No email is sent: they get in the next time they sign in with Microsoft. Enter their Microsoft sign-in name, which can differ from their email address.'
+            : 'No email is sent: they get in the next time they sign in with this address.'}
         </p>
         <ErrorMessage message={errorMessage} />
         <button type="submit" className={buttonClass} disabled={isPending || email.trim() === ''}>

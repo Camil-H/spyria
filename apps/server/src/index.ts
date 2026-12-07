@@ -62,7 +62,6 @@ const appOrigin = requiredEnvironment('SPYRIA_APP_ORIGIN')
 const version = process.env.SPYRIA_VERSION || undefined
 const images = process.env.SPYRIA_IMAGES || undefined
 const hostImage = version && images ? `${images}/spyria-host:${version}` : undefined
-const publishedHostImage = process.env.SPYRIA_HOST_IMAGE || undefined
 const releaseCheck = process.env.SPYRIA_RELEASE_CHECK === 'off' ? undefined : createReleaseCheck()
 const upgrader =
   process.env.SPYRIA_UPDATER_URL && process.env.SPYRIA_UPDATER_TOKEN
@@ -128,7 +127,6 @@ const app = createApp({
   zeroUrl: process.env.SPYRIA_ZERO_URL || undefined,
   version,
   hostImage,
-  publishedHostImage,
   releaseCheck,
   upgrader,
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,

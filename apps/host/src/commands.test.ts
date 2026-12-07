@@ -1081,42 +1081,22 @@ test('a runtime the host fails to delete leaves the others, the snapshots and th
   )
 })
 
-test('update_host takes only the published host image by digest, and nothing on a host without published images', () => {
-  const images = 'ghcr.io/camil-h'
-  const hostImage = `${images}/spyria-host@sha256:${'c'.repeat(64)}`
-  expect(parseCommand('update_host', { image: hostImage }, images)).toEqual({ op: 'update_host', image: hostImage })
-  expect(() => parseCommand('update_host', { image: hostImage })).toThrow('without published images')
-  expect(() => parseCommand('update_host', { image: `${images}/spyria-host:1.4.0` }, images)).toThrow(
-    `${images}/spyria-host@sha256`,
+test('an update names a release version and nothing else', () => {
+  for (const version of ['0.1.0', '1.12.3', '0.1.0-rc.10'])
+    expect(parseCommand('update_host', { version })).toEqual({ op: 'update_host', version })
+  for (const version of [
+    'latest',
+    '0.1',
+    'v0.1.0',
+    '0.1.0-rc 1',
+    '0.1.0/../x',
+    '0.1.0\n',
+    '0.1.0@sha256:a',
+    1,
+    undefined,
+  ])
+    expect(() => parseCommand('update_host', { version })).toThrow('refused: invalid version')
+  expect(() => parseCommand('update_host', { version: '0.1.0', image: 'evil/host:1' })).toThrow(
+    'unexpected fields image',
   )
-  expect(() => parseCommand('update_host', { image: hostImage, runtimeId: 'runtime-1' }, images)).toThrow(
-    'unexpected fields runtimeId',
-  )
-})
-
-test('a second update_host while the first is still starting is refused', async () => {
-  const hostImage = `ghcr.io/camil-h/spyria-host@sha256:${'c'.repeat(64)}`
-  const pullRelease = Promise.withResolvers<void>()
-  const docker = (async (method: string, path: string) => {
-    if (path === '/containers/self/json')
-      return {
-        Id: 'self',
-        Name: '/spyria-host',
-        Config: {},
-        HostConfig: {},
-        Mounts: [{ Type: 'bind', Source: '/var/run/docker.sock', Destination: '/var/run/docker.sock' }],
-      }
-    if (path.startsWith('/images/create')) await pullRelease.promise
-    if (method === 'GET') throw new DockerError(404, 'missing')
-    return ''
-  }) as Docker
-  const runner = createCommandRunner({ docker, prefix: 'spyria-', selfContainerId: 'self' })
-  const first = runner.run({ op: 'update_host', image: hostImage })
-  const second = await runner.run({ op: 'update_host', image: hostImage }).then(
-    () => 'started',
-    (error: Error) => error.message,
-  )
-  pullRelease.resolve()
-  await first
-  expect(second).toBe('refused: an update of this host is already starting')
 })

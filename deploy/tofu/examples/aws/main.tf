@@ -19,6 +19,24 @@ variable "certificate_arn" {
   type    = string
   default = ""
 }
+variable "google_client_id" {
+  type    = string
+  default = ""
+}
+variable "google_client_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+variable "microsoft_client_id" {
+  type    = string
+  default = ""
+}
+variable "microsoft_client_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
 variable "oidc_issuer" {
   type    = string
   default = ""
@@ -39,18 +57,25 @@ variable "size" {
 
 provider "aws" {
   region = var.region
+  default_tags {
+    tags = { "spyria:deployment" = "spyria" }
+  }
 }
 
 module "control_plane" {
-  source             = "../../modules/aws/control-plane"
-  hostname           = var.hostname
-  spyria_version     = var.spyria_version
-  route53_zone_id    = var.route53_zone_id
-  certificate_arn    = var.certificate_arn
-  oidc_issuer        = var.oidc_issuer
-  oidc_client_id     = var.oidc_client_id
-  oidc_client_secret = var.oidc_client_secret
-  size               = var.size
+  source                  = "../../modules/aws/control-plane"
+  hostname                = var.hostname
+  spyria_version          = var.spyria_version
+  route53_zone_id         = var.route53_zone_id
+  certificate_arn         = var.certificate_arn
+  google_client_id        = var.google_client_id
+  google_client_secret    = var.google_client_secret
+  microsoft_client_id     = var.microsoft_client_id
+  microsoft_client_secret = var.microsoft_client_secret
+  oidc_issuer             = var.oidc_issuer
+  oidc_client_id          = var.oidc_client_id
+  oidc_client_secret      = var.oidc_client_secret
+  size                    = var.size
 }
 
 module "runtime_host" {

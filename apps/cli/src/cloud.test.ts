@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -153,6 +153,84 @@ test('run again by hand, empty keeps an answer and - removes it', async () => {
     rmSync(azureFolder, { recursive: true, force: true })
   }
 })
+
+test('on AWS, setup asks for an ACM certificate only when no Route 53 zone is given, since the module makes one in the zone', async () => {
+  const awsFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  const questions: string[] = []
+  const answersByQuestion: [string, string][] = [['Route 53 zone id', 'Z0123456789']]
+  const originalPrompt = globalThis.prompt
+  globalThis.prompt = (question?: string) => {
+    questions.push(question ?? '')
+    return answersByQuestion.find(([start]) => question?.startsWith(start))?.[1] ?? ''
+  }
+  const askedForCertificate = () =>
+    questions.some((question) => question.startsWith('ARN of an issued ACM certificate'))
+  try {
+    const setupAws = () =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'aws', '--no-start', '--folder', awsFolder],
+          ...['--version', '1.2.0', '--hostname', 'spyria.example.com'],
+        ]),
+        'aws',
+        { environment: {} },
+      )
+    const saved = () => tfVariablesFrom(readFileSync(join(awsFolder, 'terraform.tfvars'), 'utf8'))
+    await setupAws()
+    expect(askedForCertificate()).toBe(false)
+    expect(saved().route53_zone_id).toBe('Z0123456789')
+    expect(saved().certificate_arn).toBeUndefined()
+
+    questions.length = 0
+    answersByQuestion.unshift(['Route 53 zone id', '-'], ['ARN of an issued ACM certificate', 'arn:aws:acm:x'])
+    await setupAws()
+    expect(askedForCertificate()).toBe(true)
+    expect(saved().route53_zone_id).toBeUndefined()
+    expect(saved().certificate_arn).toBe('arn:aws:acm:x')
+  } finally {
+    globalThis.prompt = originalPrompt
+    rmSync(awsFolder, { recursive: true, force: true })
+  }
+})
+
+test.each(['aws', 'azure', 'gcp'] as const)(
+  'on %s, sign-in apps of the whole Spyria added to terraform.tfvars by hand stay through setup and reach the control plane',
+  async (cloud) => {
+    const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+    try {
+      const setupAgain = () =>
+        setupCloud(
+          parseFlags([
+            ...['setup', '--cloud', cloud, '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+            ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--subscription', 'subscription-1'],
+          ]),
+          cloud,
+          { environment: {} },
+        )
+      await setupAgain()
+      const variablesFile = join(cloudFolder, 'terraform.tfvars')
+      writeFileSync(
+        variablesFile,
+        `${readFileSync(variablesFile, 'utf8')}google_client_id = "spyria-qa.apps.googleusercontent.com"\ngoogle_client_secret = "google-secret"\n`,
+      )
+      await setupAgain()
+      expect(tfVariablesFrom(readFileSync(variablesFile, 'utf8'))).toMatchObject({
+        google_client_id: 'spyria-qa.apps.googleusercontent.com',
+        google_client_secret: 'google-secret',
+      })
+      const rootModule = readFileSync(join(cloudFolder, 'main.tf'), 'utf8')
+      for (const input of [
+        'google_client_id',
+        'google_client_secret',
+        'microsoft_client_id',
+        'microsoft_client_secret',
+      ])
+        expect(rootModule).toMatch(new RegExp(`\\n\\s+${input}\\s+= var\\.${input}\\n`))
+    } finally {
+      rmSync(cloudFolder, { recursive: true, force: true })
+    }
+  },
+)
 
 test('the variables file is read with Windows line endings and names with dashes', () => {
   expect(tfVariablesFrom('# saved on Windows\r\nhostname = "spyria.example.com"\r\nmy-own_name = "kept"\r\n')).toEqual({

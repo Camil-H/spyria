@@ -23,7 +23,6 @@ type HostCapacity = HostSystem &
     memoryFreeBytes?: number
     expiredSignIns?: Record<string, number>
     heartbeatMilliseconds?: number
-    updatesItself?: boolean
   }
 
 export type RuntimeHost = Readonly<{

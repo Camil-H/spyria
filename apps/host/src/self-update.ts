@@ -1,223 +1,185 @@
-import { type Docker, DockerError } from './docker.ts'
+import { type Docker, DockerError, pullFailureOf } from './docker.ts'
 
-type ImageConfig = {
+export class HostUpdateRefused extends Error {}
+
+export class HostUpdateFailed extends Error {}
+
+type RestartPolicy = { Name: string; MaximumRetryCount?: number }
+type ContainerConfig = {
+  Hostname?: string
+  Image?: string
   Env?: string[] | null
   Labels?: Record<string, string> | null
   [field: string]: unknown
 }
-type Endpoint = { Aliases?: string[] | null }
-export type HostContainer = {
+export type InspectedContainer = {
   Id: string
   Name: string
   Image: string
-  Config: ImageConfig & { Hostname?: string; Image?: string }
-  HostConfig: Record<string, unknown> & { NetworkMode?: string; GroupAdd?: string[] | null }
-  NetworkSettings?: { Networks?: Record<string, Endpoint> | null }
-  Mounts?: { Type: string; Source: string; Destination: string }[] | null
-  State?: { Running?: boolean; Restarting?: boolean; ExitCode?: number; Health?: { Status?: string } }
-  RestartCount?: number
+  Config: ContainerConfig
+  HostConfig: { NetworkMode?: string; RestartPolicy?: RestartPolicy; [field: string]: unknown }
+  NetworkSettings?: { Networks?: Record<string, { Aliases?: string[] | null }> | null }
 }
+export type InspectedImage = { Config?: ContainerConfig | null }
+export type NetworkEndpoint = { name: string; aliases: string[] }
+export type ImagePuller = (repository: string, tag: string) => Promise<void>
 
-const digestPattern = /^sha256:[a-f0-9]{64}$/
 const composeProjectLabel = 'com.docker.compose.project'
-const forwardedVariables = ['SPYRIA_DEPLOYMENT', 'DOCKER_SOCKET', 'OTEL_EXPORTER_OTLP_ENDPOINT']
-export const replaceArgument = 'replace'
-export const updaterNameOf = (hostContainer: string) => `${hostContainer}-update`
-export const previousNameOf = (hostContainer: string) => `${hostContainer}-previous`
-const settleMilliseconds = 30_000
-const settleCheckMilliseconds = 1000
+const pullTimeoutMilliseconds = 10 * 60_000
+const networkModesWithoutNetworks = ['host', 'none']
 
-export class HostUpdateRefused extends Error {
-  constructor(reason: string) {
-    super(`refused: ${reason}`)
-  }
-}
+export const replacedContainerOf = (containerName: string) => `${containerName}-replaced`
+export const hostImageRepositoryOf = (images: string) => `${images}/spyria-host`
 
-const publishedHostImageOf = (images: string) => `${images}/spyria-host`
-export const isAcceptedHostImage = (image: string, images?: string) =>
-  images !== undefined &&
-  image.startsWith(`${publishedHostImageOf(images)}@`) &&
-  digestPattern.test(image.slice(publishedHostImageOf(images).length + 1))
-export const hostImageRefusalOf = (images?: string) =>
-  images
-    ? `host image other than ${publishedHostImageOf(images)}@sha256:<digest>`
-    : 'host update on a host built without published images'
-
-export const isUpdatedWithInstall = (container: Pick<HostContainer, 'Config'>) =>
-  Boolean(container.Config?.Labels?.[composeProjectLabel])
-
-export const canReplaceItself = (
-  container: Pick<HostContainer, 'Name' | 'Config' | 'Mounts'>,
-  { dockerSocket, hostContainer }: { dockerSocket: string; hostContainer: string },
-) =>
-  container.Name === `/${hostContainer}` &&
-  !isUpdatedWithInstall(container) &&
-  Boolean(container.Mounts?.some((mount) => mount.Destination === dockerSocket))
-
-const isSame = (first: unknown, second: unknown) => JSON.stringify(first ?? null) === JSON.stringify(second ?? null)
-
-export const replacementBodyOf = (
-  container: HostContainer,
-  oldImage: ImageConfig,
-  image: string,
-): Record<string, unknown> => {
-  const { Hostname, Image: _image, Env, Labels, ...config } = container.Config
-  const imageEnv = new Set(oldImage.Env ?? [])
-  const imageLabels = oldImage.Labels ?? {}
-  return {
-    ...Object.fromEntries(Object.entries(config).filter(([field, value]) => !isSame(value, oldImage[field]))),
-    ...(Hostname && !container.Id.startsWith(Hostname) && { Hostname }),
-    Image: image,
-    Env: (Env ?? []).filter((variable) => !imageEnv.has(variable)),
-    Labels: Object.fromEntries(Object.entries(Labels ?? {}).filter(([name, value]) => imageLabels[name] !== value)),
-    HostConfig: container.HostConfig,
-  }
-}
-
-const unconnectableNetworks = ['host', 'none']
-const mainNetworkOf = ({ HostConfig }: HostContainer) =>
-  HostConfig.NetworkMode === 'default' ? 'bridge' : HostConfig.NetworkMode
-
-export const extraNetworksOf = (container: HostContainer) =>
-  Object.entries(container.NetworkSettings?.Networks ?? {})
-    .filter(([network]) => network !== mainNetworkOf(container) && !unconnectableNetworks.includes(network))
-    .map(([network, endpoint]) => ({
-      network,
-      aliases: (endpoint.Aliases ?? []).filter((alias) => !container.Id.startsWith(alias)),
-    }))
-
-export const updaterBodyOf = (container: HostContainer, image: string, dockerSocket: string) => {
-  const socket = container.Mounts?.find((mount) => mount.Destination === dockerSocket)
-  if (!socket) throw new HostUpdateRefused('this host does not mount the Docker socket')
-  return {
-    Image: image,
-    Cmd: [replaceArgument, container.Id, image],
-    ...(typeof container.Config.User === 'string' && container.Config.User && { User: container.Config.User }),
-    Env: (container.Config.Env ?? []).filter((variable) =>
-      forwardedVariables.some((name) => variable.startsWith(`${name}=`)),
-    ),
-    Labels: { 'spyria.managed': '1' },
-    HostConfig: {
-      Binds: [`${socket.Source}:${socket.Destination}`],
-      GroupAdd: container.HostConfig.GroupAdd ?? [],
-      NetworkMode: 'none',
-      CapDrop: ['ALL'],
-      SecurityOpt: ['no-new-privileges'],
-      ReadonlyRootfs: true,
-      RestartPolicy: { Name: 'no' },
-    },
-  }
-}
-
+const isSameValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
 const ignoringMissing = (error: unknown) => {
-  if (!(error instanceof DockerError) || error.status !== 404) throw error
+  if (!(error instanceof DockerError && error.status === 404)) throw error
 }
-const containerOf = (docker: Docker, name: string) =>
-  docker<HostContainer>('GET', `/containers/${name}/json`).catch((error) => {
-    ignoringMissing(error)
-    return undefined
-  })
-const removeIfStopped = async (docker: Docker, name: string, refusal: string) => {
-  const container = await containerOf(docker, name)
-  if (container?.State?.Running) throw new HostUpdateRefused(refusal)
-  if (container) await docker('DELETE', `/containers/${name}?force=true`).catch(ignoringMissing)
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const primaryNetworkOf = (networkMode = 'default') => (networkMode === 'default' ? 'bridge' : networkMode)
+
+export const replacementOf = (container: InspectedContainer, oldImage: InspectedImage, image: string) => {
+  const oldImageConfig = oldImage.Config ?? {}
+  const oldImageEnvironment = oldImageConfig.Env ?? []
+  const oldImageLabels = oldImageConfig.Labels ?? {}
+  const ownConfig = Object.fromEntries(
+    Object.entries(container.Config).filter(
+      ([field, value]) => field !== 'Hostname' && !isSameValue(value, oldImageConfig[field]),
+    ),
+  )
+  const ownNames = [
+    container.Id,
+    container.Id.slice(0, 12),
+    container.Config.Hostname,
+    container.Name.replace(/^\//, ''),
+  ]
+  const networkMode = container.HostConfig.NetworkMode
+  const primaryNetwork = primaryNetworkOf(networkMode)
+  const networks: NetworkEndpoint[] = networkModesWithoutNetworks.includes(primaryNetwork)
+    ? []
+    : Object.entries(container.NetworkSettings?.Networks ?? {}).map(([name, endpoint]) => ({
+        name,
+        aliases: (endpoint.Aliases ?? []).filter((alias) => !ownNames.includes(alias)),
+      }))
+  const primaryEndpoint = networks.find((network) => network.name === primaryNetwork)
+  return {
+    body: {
+      ...ownConfig,
+      Env: (container.Config.Env ?? []).filter((entry) => !oldImageEnvironment.includes(entry)),
+      Labels: Object.fromEntries(
+        Object.entries(container.Config.Labels ?? {}).filter(([name, value]) => oldImageLabels[name] !== value),
+      ),
+      Image: image,
+      HostConfig: container.HostConfig,
+      ...(primaryEndpoint?.aliases.length && {
+        NetworkingConfig: { EndpointsConfig: { [primaryNetwork]: { Aliases: primaryEndpoint.aliases } } },
+      }),
+    },
+    extraNetworks: networks.filter((network) => network.name !== primaryNetwork),
+  }
 }
 
-export const startHostUpdate = async ({
+export const assertCanReplace = (container: InspectedContainer, ownHostname: string) => {
+  if (container.Config.Labels?.[composeProjectLabel])
+    throw new HostUpdateRefused('This host is managed by Docker Compose: update it with spyria upgrade')
+  if (container.Config.Hostname !== ownHostname)
+    throw new HostUpdateRefused(
+      `This host does not run in the container ${container.Name.replace(/^\//, '')}: update it with the command in Spyria`,
+    )
+}
+
+export const pullerOf =
+  (docker: Docker): ImagePuller =>
+  async (repository, tag) => {
+    const progress = await docker<string>(
+      'POST',
+      `/images/create?fromImage=${encodeURIComponent(repository)}&tag=${encodeURIComponent(tag)}`,
+      undefined,
+      pullTimeoutMilliseconds,
+    )
+    const failure = pullFailureOf(progress)
+    if (failure) throw new HostUpdateFailed(`Pulling the host image ${tag} failed: ${failure}`)
+  }
+
+export const removeReplacedContainer = async (docker: Docker, containerName: string, ownHostname: string) => {
+  const replaced = await docker<InspectedContainer>(
+    'GET',
+    `/containers/${replacedContainerOf(containerName)}/json`,
+  ).catch(ignoringMissing)
+  if (!replaced || replaced.Config.Hostname === ownHostname) return false
+  await docker('DELETE', `/containers/${replaced.Id}?force=true`).catch(ignoringMissing)
+  return true
+}
+
+const swapContainer = async (
+  docker: Docker,
+  container: InspectedContainer,
+  containerName: string,
+  replacement: ReturnType<typeof replacementOf>,
+) => {
+  const restartPolicy = container.HostConfig.RestartPolicy ?? { Name: 'no' }
+  let isRenamed = false
+  let newContainerId: string | undefined
+  const rollBack = async () => {
+    if (newContainerId) await docker('DELETE', `/containers/${newContainerId}?force=true`).catch(ignoringMissing)
+    if (isRenamed) await docker('POST', `/containers/${container.Id}/rename?name=${encodeURIComponent(containerName)}`)
+    await docker('POST', `/containers/${container.Id}/update`, { RestartPolicy: restartPolicy })
+  }
+  try {
+    await removeReplacedContainer(docker, containerName, container.Config.Hostname ?? '')
+    await docker(
+      'POST',
+      `/containers/${container.Id}/rename?name=${encodeURIComponent(replacedContainerOf(containerName))}`,
+    )
+    isRenamed = true
+    await docker('POST', `/containers/${container.Id}/update`, { RestartPolicy: { Name: 'no' } })
+    newContainerId = (
+      await docker<{ Id: string }>(
+        'POST',
+        `/containers/create?name=${encodeURIComponent(containerName)}`,
+        replacement.body,
+      )
+    ).Id
+    for (const network of replacement.extraNetworks)
+      await docker('POST', `/networks/${encodeURIComponent(network.name)}/connect`, {
+        Container: newContainerId,
+        EndpointConfig: { Aliases: network.aliases },
+      })
+    await docker('POST', `/containers/${newContainerId}/start`)
+  } catch (error) {
+    const rollBackFailure = await rollBack().then(
+      () => '',
+      (rollBackError) => `, and putting the old container back failed: ${messageOf(rollBackError)}`,
+    )
+    throw new HostUpdateFailed(`Starting the updated host failed: ${messageOf(error)}${rollBackFailure}`)
+  }
+  return { rollBack }
+}
+
+export const replaceContainer = async ({
   docker,
-  selfContainerId,
-  hostContainer,
-  image,
-  dockerSocket,
+  containerName,
+  images,
+  version,
+  runningVersion,
+  ownHostname,
   pull,
 }: {
   docker: Docker
-  selfContainerId?: string
-  hostContainer: string
-  image: string
-  dockerSocket: string
-  pull: (image: string) => Promise<void>
+  containerName: string
+  images: string | undefined
+  version: string
+  runningVersion: string
+  ownHostname: string
+  pull: ImagePuller
 }) => {
-  if (!selfContainerId) throw new HostUpdateRefused('this host does not run in a container')
-  const self = await docker<HostContainer>('GET', `/containers/${selfContainerId}/json`)
-  if (isUpdatedWithInstall(self)) throw new HostUpdateRefused('this host is updated with its Spyria install')
-  if (!canReplaceItself(self, { dockerSocket, hostContainer }))
-    throw new HostUpdateRefused(`this host is not the container ${hostContainer} with the Docker socket`)
-  const body = updaterBodyOf(self, image, dockerSocket)
-  const updater = updaterNameOf(hostContainer)
-  const alreadyRunning = 'an update of this host is already running'
-  await removeIfStopped(docker, updater, alreadyRunning)
-  await pull(image)
-  await removeIfStopped(docker, updater, alreadyRunning)
-  await docker('POST', `/containers/create?name=${updater}`, body)
-  await docker('POST', `/containers/${updater}/start`)
-}
-
-const maximumMissedChecks = 2
-const staysRunning = async (docker: Docker, containerId: string, sleep: (milliseconds: number) => Promise<void>) => {
-  const startedRestarts = (await docker<HostContainer>('GET', `/containers/${containerId}/json`)).RestartCount ?? 0
-  let missedChecks = 0
-  for (let waited = 0; waited < settleMilliseconds; waited += settleCheckMilliseconds) {
-    await sleep(settleCheckMilliseconds)
-    const container = await docker<HostContainer>('GET', `/containers/${containerId}/json`).catch((error) => {
-      if (++missedChecks > maximumMissedChecks) throw error
-      return undefined
-    })
-    if (!container) continue
-    const { State, RestartCount = 0 } = container
-    if (!State?.Running || State.Restarting || RestartCount > startedRestarts)
-      throw new Error(`The new host stopped with exit code ${State?.ExitCode ?? 'unknown'}`)
-    if (State.Health?.Status === 'unhealthy') throw new Error('The new host is unhealthy')
-  }
-}
-
-export const replaceHost = async ({
-  docker,
-  containerId,
-  image,
-  images,
-  hostContainer,
-  sleep = Bun.sleep,
-}: {
-  docker: Docker
-  containerId: string
-  image: string
-  images?: string
-  hostContainer: string
-  sleep?: (milliseconds: number) => Promise<void>
-}) => {
-  if (!isAcceptedHostImage(image, images)) throw new HostUpdateRefused(hostImageRefusalOf(images))
-  const old = await docker<HostContainer>('GET', `/containers/${containerId}/json`)
-  if (old.Name !== `/${hostContainer}`) throw new HostUpdateRefused(`${old.Name.slice(1)} is not this host`)
-  if (isUpdatedWithInstall(old)) throw new HostUpdateRefused('this host is updated with its Spyria install')
-  const oldImage = (await docker<{ Config?: ImageConfig }>('GET', `/images/${old.Image}/json`)).Config ?? {}
-  const previous = previousNameOf(hostContainer)
-  await removeIfStopped(docker, previous, `${previous} still runs`)
-  let isRenamed = false
-  let replacementId: string | undefined
-  try {
-    await docker('POST', `/containers/${old.Id}/stop?t=10`)
-    await docker('POST', `/containers/${old.Id}/rename?name=${previous}`)
-    isRenamed = true
-    replacementId = (
-      await docker<{ Id: string }>(
-        'POST',
-        `/containers/create?name=${hostContainer}`,
-        replacementBodyOf(old, oldImage, image),
-      )
-    ).Id
-    for (const { network, aliases } of extraNetworksOf(old))
-      await docker('POST', `/networks/${network}/connect`, {
-        Container: replacementId,
-        EndpointConfig: { Aliases: aliases },
-      })
-    await docker('POST', `/containers/${replacementId}/start`)
-    await staysRunning(docker, replacementId, sleep)
-  } catch (error) {
-    if (replacementId) await docker('DELETE', `/containers/${replacementId}?force=true`).catch(ignoringMissing)
-    if (isRenamed) await docker('POST', `/containers/${old.Id}/rename?name=${hostContainer}`)
-    await docker('POST', `/containers/${old.Id}/start`)
-    throw error
-  }
-  await docker('DELETE', `/containers/${old.Id}?force=true`)
+  if (!images) throw new HostUpdateRefused('This host runs a local image: update it with the command in Spyria')
+  const container = await docker<InspectedContainer>('GET', `/containers/${containerName}/json`)
+  assertCanReplace(container, ownHostname)
+  if (version === runningVersion) return undefined
+  const repository = hostImageRepositoryOf(images)
+  await pull(repository, version)
+  const oldImage = await docker<InspectedImage>('GET', `/images/${container.Image}/json`)
+  return swapContainer(docker, container, containerName, replacementOf(container, oldImage, `${repository}:${version}`))
 }

@@ -61,13 +61,28 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 
 ### "Your provider did not confirm this address"
 
-- Cause: the provider sent no `email_verified: true` for the address.
-- Fix: through a generic OIDC provider, add a claim mapping that sends it ([decision 0028](../decisions/0028-generic-oidc-must-confirm-addresses.md)). Through Google, the account is not a confirmed one.
+- Cause: a generic OIDC provider sent `email_verified: false` for the address, or Google did not confirm it ([decision 0042](../decisions/0042-generic-oidc-trusts-an-unstated-confirmation.md)).
+- Fix: confirm the address at the provider. Through Google, the account is not a confirmed one.
+
+### "Sign-in through your provider did not complete"
+
+- Cause: Spyria could not check the provider's answer. The server logs the reason as `auth.callback_failed`, for example a client secret the provider rejected, an issuer that does not match the provider's, or a sign-in started in another browser.
+- Fix: filter the server's logs on `auth.callback_failed` and correct what its message names, usually the issuer, client id or client secret of the sign-in app.
+
+### "Your provider gave no email address that Spyria can trust for this sign-in"
+
+- Cause: the provider's ID token carries no email address, or one from a domain the provider does not manage.
+- Fix: through a generic OIDC provider, ask for the `email` scope and send the `email` claim.
 
 ### Microsoft refuses personal accounts or accounts of other organizations
 
 - Cause: the deployment's Microsoft app is registered for one directory only.
 - Fix: in Microsoft Entra, set its supported account types to *Accounts in any organizational directory and personal Microsoft accounts*.
+
+### "Microsoft signed you in as …, but your address here is …"
+
+- Cause: Microsoft signs people in with their sign-in name (user principal name), never the mail attribute ([decision 0029](../decisions/0029-account-sign-in-and-workspace-sso.md)), and it differs from the address the person has in Spyria. The same mismatch keeps a member or an invitee out of a workspace that signs in through Microsoft.
+- Fix: an Admin whose address is their sign-in name sets up the provider. Invite people at their sign-in name; before Microsoft is enforced, Single sign-on lists the addresses of the workspace to check.
 
 ### The address "already signs in with another account"
 
@@ -95,12 +110,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### A runtime host shows "Update needed" and stays offline
 
 - Cause: its protocol is older than the server's minimum.
-- Fix: click its badge, then **Update host**. A host from before this button shows the command to run on that machine instead.
-
-### "Update host" did not finish
-
-- Cause: the new host stopped within 30 seconds, so the old one runs again.
-- Fix: read `docker logs <deployment>-host-update` on that machine (`spyria-host-update` by default), or run the command the badge shows.
+- Fix: run the command its badge shows on that machine.
 
 ## After a key changed
 
