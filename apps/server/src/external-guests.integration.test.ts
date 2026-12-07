@@ -146,8 +146,9 @@ test("a member who manages members changes when an external guest's access ends,
     resultOf(actor, 'workspace.changeGuestAccess', { workspaceId: acme, memberId, accessDays })
   const accessEndOf = async (userId: string) =>
     (
-      await database.$client<{ accessExpiresAt: Date | null }[]>`
-      select access_expires_at as "accessExpiresAt" from memberships where workspace_id = ${acme} and user_id = ${userId}`
+      await database.$client<{ accessExpiresAt: number | null }[]>`
+      select (extract(epoch from access_expires_at) * 1000)::float8 as "accessExpiresAt" from memberships
+      where workspace_id = ${acme} and user_id = ${userId}`
     )[0]?.accessExpiresAt
   expect(await changeAccess({ workspaceId: acme, userId: bob }, lee, 30)).toEqual(
     failedWith('Your workspace role does not allow this: Change roles and remove members'),
@@ -159,7 +160,7 @@ test("a member who manages members changes when an external guest's access ends,
 
   const before = Date.now()
   expect(await changeAccess(aliceInAcme, lee, 30)).toEqual(succeeded)
-  const accessEnd = (await accessEndOf(lee))?.getTime() ?? 0
+  const accessEnd = (await accessEndOf(lee)) ?? 0
   const thirtyDays = 30 * 24 * 60 * 60 * 1000
   expect(accessEnd).toBeGreaterThanOrEqual(before + thirtyDays)
   expect(accessEnd).toBeLessThanOrEqual(Date.now() + thirtyDays)
