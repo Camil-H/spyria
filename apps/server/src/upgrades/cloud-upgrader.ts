@@ -132,11 +132,21 @@ const azureJobOf = (
   }
   return {
     start: async (args) => {
+      const headers = await authorization()
+      const { properties } = (await (
+        await answered(await fetchWith(`${jobUrl}?${apiVersion}`, { headers }), 'Azure')
+      ).json()) as { properties?: { template?: { containers?: { name?: string }[]; initContainers?: unknown[] } } }
+      const template = properties?.template ?? {}
       await answered(
         await fetchWith(`${jobUrl}/start?${apiVersion}`, {
           method: 'POST',
-          headers: { ...(await authorization()), 'content-type': 'application/json' },
-          body: JSON.stringify({ containers: [{ name: 'upgrade', image: job.image, args }] }),
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            ...(template.initContainers && { initContainers: template.initContainers }),
+            containers: (template.containers ?? []).map((container) =>
+              container.name === 'upgrade' ? { ...container, args } : container,
+            ),
+          }),
         }),
         'Azure',
       )

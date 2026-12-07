@@ -93,6 +93,22 @@ test('on Azure the server starts the job with its managed identity and reads the
   const { calls, fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://identity')) return { access_token: 'arm-token' }
     if (call.url.includes('/executions')) return { value: executions }
+    if (call.method === 'GET' && call.url.includes('/jobs/spyria-upgrade?'))
+      return {
+        properties: {
+          template: {
+            containers: [
+              {
+                name: 'upgrade',
+                image: job.image,
+                args: ['cloud-upgrade', 'azure'],
+                env: [{ name: 'TF_VAR_spyria_version', value: '1.3.0' }],
+                resources: { cpu: 1, memory: '2Gi' },
+              },
+            ],
+          },
+        },
+      }
     return {}
   })
   const upgrader = createCloudUpgrader(job, '1.3.0', {
@@ -109,7 +125,15 @@ test('on Azure the server starts the job with its managed identity and reads the
   )
   expect(start?.headers.authorization).toBe('Bearer arm-token')
   expect(start?.body).toEqual({
-    containers: [{ name: 'upgrade', image: job.image, args: ['cloud-upgrade', 'azure', '1.4.0', '--from', '1.3.0'] }],
+    containers: [
+      {
+        name: 'upgrade',
+        image: job.image,
+        args: ['cloud-upgrade', 'azure', '1.4.0', '--from', '1.3.0'],
+        env: [{ name: 'TF_VAR_spyria_version', value: '1.3.0' }],
+        resources: { cpu: 1, memory: '2Gi' },
+      },
+    ],
   })
   executions = [
     {
