@@ -34,14 +34,14 @@ export const signedHeadersOf = (
   const names = Object.keys(allHeaders)
     .map((name) => name.toLowerCase())
     .toSorted()
-  const valueOf = (name: string) =>
+  const headerValueOf = (name: string) =>
     String(Object.entries(allHeaders).find(([given]) => given.toLowerCase() === name)?.[1] ?? '').trim()
   const signedHeaders = names.join(';')
   const canonicalRequest = [
     method,
     path,
     query,
-    ...names.map((name) => `${name}:${valueOf(name)}`),
+    ...names.map((name) => `${name}:${headerValueOf(name)}`),
     '',
     signedHeaders,
     sha256Of(body),
