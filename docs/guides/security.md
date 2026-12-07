@@ -44,6 +44,8 @@ The `updater` service of a Compose install upgrades Spyria when a workspace admi
 - It upgrades only to a stable release newer than the one running and published on GitHub. It runs the `spyria-updater` image of that release by digest, once cosign verifies that Spyria's Publish workflow signed it at that version's tag; that image carries the release's Compose file and gateway configuration.
 - A server that is taken over can therefore start an official upgrade sooner than planned, not run an image of its choice.
 
+On a cloud install, the upgrade job applies the release's OpenTofu bundle (`spyria-tofu.json`) only once cosign verifies that the Publish workflow signed the release checksums and the bundle matches its checksum. `spyria setup --cloud` takes the modules from the same bundle; it checks the signature when cosign is installed, otherwise only the checksum. A release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, unverified, with a warning. The job's rights, and what a server that is taken over could do with them, are in [decision 0043](../decisions/0043-upgrades-from-the-app.md).
+
 ## Rotation intervals
 
 Rotate a secret at once when it may have leaked or someone who held it leaves. Write each new value in `.env` (`.env.prod` on an install made by hand), and also in its file when a service [reads it from a file](#secrets-in-files).
