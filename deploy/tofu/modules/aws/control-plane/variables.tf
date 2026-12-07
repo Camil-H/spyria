@@ -92,3 +92,12 @@ variable "certificate_arn" {
     error_message = "certificate_arn is the ARN of an ACM certificate."
   }
 }
+
+variable "upgrade" {
+  description = "Where spyria setup keeps the OpenTofu state, and the root variables the upgrade job applies again with a newer spyria_version; null leaves the upgrade job out, so Spyria upgrades only from spyria setup"
+  type = object({
+    backend   = map(string)
+    variables = map(string)
+  })
+  default = null
+}

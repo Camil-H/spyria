@@ -295,3 +295,44 @@ run "a_larger_size_gives_the_server_and_zero_cache_more_cpu_and_memory" {
     error_message = "size sets the CPU and memory of the server and zero-cache"
   }
 }
+
+run "without_a_state_backend_the_control_plane_has_no_upgrade_job_and_the_server_no_role" {
+  command = apply
+
+  assert {
+    condition     = length(aws_ecs_task_definition.upgrade) == 0 && length(aws_iam_role.server) == 0
+    error_message = "No upgrade job without a state backend"
+  }
+  assert {
+    condition     = aws_ecs_task_definition.server.task_role_arn == null
+    error_message = "The server has no AWS identity without the upgrade job"
+  }
+}
+
+run "with_a_state_backend_the_server_may_start_the_upgrade_job_which_applies_the_same_variables" {
+  command = apply
+
+  variables {
+    upgrade = {
+      backend   = { bucket = "spyria-state", key = "spyria.example.com/terraform.tfstate", region = "eu-west-1" }
+      variables = { hostname = "spyria.example.com", size = "small" }
+    }
+  }
+
+  assert {
+    condition     = length(aws_ecs_task_definition.upgrade) == 1 && aws_ecs_task_definition.upgrade[0].family == "spyria-upgrade"
+    error_message = "The upgrade job is a task definition of its own"
+  }
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.upgrade[0].container_definitions)[0].image == "ghcr.io/camil-h/spyria-updater:1.2.0" && jsondecode(aws_ecs_task_definition.upgrade[0].container_definitions)[0].command == ["cloud-upgrade", "aws"]
+    error_message = "The upgrade job runs the updater image of the running version"
+  }
+  assert {
+    condition     = contains(jsondecode(aws_ecs_task_definition.upgrade[0].container_definitions)[0].environment, { name = "TF_VAR_spyria_version", value = "1.2.0" }) && contains(jsondecode(aws_ecs_task_definition.upgrade[0].container_definitions)[0].environment, { name = "TF_VAR_hostname", value = "spyria.example.com" })
+    error_message = "The upgrade job applies the root variables again"
+  }
+  assert {
+    condition     = aws_ecs_task_definition.server.task_role_arn == aws_iam_role.server[0].arn && can(regex("SPYRIA_UPGRADE_JOB", aws_ecs_task_definition.server.container_definitions))
+    error_message = "The server gets a role of its own and is told how to start the job"
+  }
+}

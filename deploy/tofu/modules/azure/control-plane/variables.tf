@@ -110,3 +110,12 @@ variable "secret_admin_object_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "upgrade" {
+  description = "Where spyria setup keeps the OpenTofu state, and the root variables the upgrade job applies again with a newer spyria_version; null leaves the upgrade job out, so Spyria upgrades only from spyria setup"
+  type = object({
+    backend   = map(string)
+    variables = map(string)
+  })
+  default = null
+}

@@ -21,3 +21,9 @@ services:
   host:
     build: ../apps/host
     image: ${SPYRIA_DEPLOYMENT}-host
+
+  updater:
+    build:
+      context: ..
+      dockerfile: apps/cli/Dockerfile
+    image: ${SPYRIA_DEPLOYMENT}-updater

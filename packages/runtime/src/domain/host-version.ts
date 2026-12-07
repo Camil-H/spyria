@@ -1,5 +1,6 @@
-export const minimumHostProtocol = 5
-export const selfUpdateProtocol = 6
+import { minimumHostProtocol, selfUpdateProtocol } from '@spyria/kernel'
+
+export { minimumHostProtocol, selfUpdateProtocol }
 
 type Versioned = {
   status: 'waiting' | 'online' | 'offline' | 'expired'
@@ -7,7 +8,13 @@ type Versioned = {
   protocolVersion: number
 }
 
-export const isHostOutOfDate = (protocolVersion: number) => protocolVersion < minimumHostProtocol
+export const isHostOutOfDate = (protocolVersion: number, minimumProtocol = minimumHostProtocol) =>
+  protocolVersion < minimumProtocol
+
+export const helloOutcomeOf = (protocolVersion: number, minimumProtocol = minimumHostProtocol) => {
+  if (!isHostOutOfDate(protocolVersion, minimumProtocol)) return 'accepted'
+  return protocolVersion >= selfUpdateProtocol ? 'awaits_update' : 'refused'
+}
 
 export const hostUpdateOf = (host: Versioned, serverVersion: string) => {
   if (host.status === 'waiting' || host.status === 'expired') return undefined

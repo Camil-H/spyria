@@ -46,3 +46,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0040](0040-the-browser-is-the-agents-browser.md) | The streamed browser is the agent's browser, not a browser to watch videos in |
 | [0041](0041-cnsa-2-for-tls-and-hashes.md) | TLS and hashes follow CNSA 2.0 wherever Spyria chooses them |
 | [0042](0042-generic-oidc-trusts-an-unstated-confirmation.md) | A generic OIDC provider is trusted unless it says the address is not confirmed |
+| [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks |

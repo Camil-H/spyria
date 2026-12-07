@@ -55,11 +55,13 @@ export const HostVersion = ({ host }: { host: VersionedHost }) => {
       {label && isDialogOpen && (
         <Dialog label={label} closeLabel="Close" onClose={closeDialog}>
           <p className="text-sm text-muted">
-            {update === 'needed'
-              ? 'This host is too old for this Spyria and is refused until it is updated. Run this on that machine; its sign-ins and token are kept:'
-              : updatesFromSpyria
-                ? `This host runs ${host.hostVersion} and Spyria is ${version}. Updating keeps its sign-ins and token.`
-                : `This host runs ${host.hostVersion} and Spyria is ${version}. To update it, run this on that machine; its sign-ins and token are kept:`}
+            {update === 'needed' && updatesFromSpyria
+              ? 'This host is too old for this Spyria and takes no work until it is updated. Updating keeps its sign-ins and token.'
+              : update === 'needed'
+                ? 'This host is too old for this Spyria and is refused until it is updated. Run this on that machine; its sign-ins and token are kept:'
+                : updatesFromSpyria
+                  ? `This host runs ${host.hostVersion} and Spyria is ${version}. Updating keeps its sign-ins and token.`
+                  : `This host runs ${host.hostVersion} and Spyria is ${version}. To update it, run this on that machine; its sign-ins and token are kept:`}
           </p>
           {updatesFromSpyria && <UpdateNow host={host} onUpdated={closeDialog} />}
           <CommandBox

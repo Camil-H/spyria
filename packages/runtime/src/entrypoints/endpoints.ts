@@ -105,7 +105,10 @@ export const parseHostSessionFrame = (frame: unknown) => hostSessionFrame.safePa
 
 export const createHostSessionHandlers = (
   transact: Transact,
-  { hostUpdateCommandOf }: { hostUpdateCommandOf?: (host: RuntimeHost) => string } = {},
+  {
+    hostUpdateCommandOf,
+    minimumHostProtocol,
+  }: { hostUpdateCommandOf?: (host: RuntimeHost) => string; minimumHostProtocol?: number } = {},
 ) => ({
   claim: async (code: string) => {
     const outcome = await transact((tx) => claimRuntimeHost(dependenciesOf(tx), { code, now: Date.now() }))
@@ -120,7 +123,7 @@ export const createHostSessionHandlers = (
       protocolVersion?: number
       heartbeatMilliseconds?: number
     },
-    beforeOnline: (host: ConnectedHost) => void,
+    beforeOnline: (host: ConnectedHost, awaitsUpdate: boolean) => void,
   ) => {
     const outcome = await transact((tx) =>
       recordHostHello(dependenciesOf(tx), {
@@ -128,10 +131,12 @@ export const createHostSessionHandlers = (
         now: Date.now(),
         beforeOnline,
         updateCommandOf: hostUpdateCommandOf,
+        minimumProtocol: minimumHostProtocol,
       }),
     )
     if ('refusal' in outcome) throw outcome.refusal
-    return outcome
+    if ('awaitsUpdate' in outcome) return { host: outcome.awaitsUpdate, awaitsUpdate: true }
+    return { host: outcome, awaitsUpdate: false }
   },
   heartbeat: (
     host: ConnectedHost,

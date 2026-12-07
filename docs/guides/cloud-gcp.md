@@ -25,7 +25,7 @@ Setup asks for no sign-in app of the whole Spyria, so the first workspace uses i
 
 Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--project`, `--region`, `--dns-zone`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
 
-The folder also holds the OpenTofu state, which contains the deployment's passwords and keys: keep it private and backed up. To keep the state elsewhere, such as in an encrypted Cloud Storage bucket, declare that backend in a file of its own like `backend.tf`, since setup rewrites `main.tf` on every run.
+Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a private, versioned Cloud Storage bucket of the project (`<project>-spyria-state`), written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
 
 ## After setup
 
@@ -34,7 +34,10 @@ The folder also holds the OpenTofu state, which contains the deployment's passwo
 
 ## Upgrades
 
-- `spyria setup --cloud gcp --version <new version>` upgrades the control plane and keeps every other answer.
+- A workspace admin upgrades from **Workspace settings › Spyria version**: the server starts the upgrade job, a Cloud Run job of the `spyria-updater` image whose service account is Owner of the project, which applies the new release's root module and modules on the same state. It takes them only from the release's OpenTofu bundle (`spyria-tofu.json`), after cosign verifies that the Publish workflow signed the release checksums and the bundle matches its checksum. Spyria is unavailable for a few minutes; a failed job leaves the old release running, and its log is in Cloud Logging, under the upgrade job.
+- The server may start that job, through Cloud Run Developer on that job. A server that is taken over could start it with another command or image and act with its rights ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
+- Migrations only go forward: to go back after a migration that broke data, restore the database to a point in time before the upgrade.
+- `spyria setup --cloud gcp --version <new version>` upgrades the control plane and keeps every other answer. Run without `--version`, setup follows a version upgraded from Workspace settings.
 - Running `spyria setup --cloud gcp` again uses the folder's `terraform.tfvars` as defaults (`-` removes an optional answer) and applies the changes, keeping your own variables there.
 
 ### Updating runtime host VMs

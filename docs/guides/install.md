@@ -75,15 +75,19 @@ spyria setup --unattended --hostname spyria.example.com --google-client-id <clie
 
 ## Upgrade
 
+A workspace admin upgrades from **Workspace settings › Spyria version**, which shows the newest release and what changed: **Upgrade to …** runs the upgrade on this machine, through the `updater` service. Or, on the machine:
+
 ```sh
 spyria upgrade            # the latest release, or: spyria upgrade 1.3.0
 ```
 
-It backs up both databases into `backups/`, fetches the release's Compose file and gateway configuration, pulls and starts the new images, waits for `/health`, and prints the link to what changed.
+Both pull the new images (changing nothing if that fails), stop Spyria, back up both databases into `backups/`, start the new release and wait for `/health`. `spyria upgrade` also replaces the `spyria` tool with the one of that release, after checking its checksum (and its signature when cosign is installed).
 
-- Migrations run before the server starts. A failed one leaves the old server down; the reason is in `spyria compose logs migrate`.
+- If the new release does not start (a failed migration, no answer on `/health` in time), the upgrade puts back the old release files and version and restores both databases from the backup it just took, then starts the old release. The reason is in `spyria compose logs migrate`, or `docker logs <deployment>-upgrade` for an upgrade started from the app.
+- From the app, only a stable release newer than the one running, published on GitHub, whose updater image cosign verifies as signed by Spyria's Publish workflow for that version. Every workspace on the machine is unavailable for a few minutes; the audit log of the admin's workspace records who started it.
+- The server asks GitHub for the newest release at most every 6 hours. `SPYRIA_RELEASE_CHECK=off` in `.env` turns that off; the page then shows the version only.
 - Runtimes move to the new runtime image the next time they start; running ones keep theirs until they stop.
-- Runtime hosts on other machines show **Update available** in Workspace settings (or on the member's profile), or **Update needed** when the host is refused until updated. Either badge opens **Update now**, which updates an online host from Spyria, and the command that updates it in place: run the command when the host is offline, refuses with a reason, or is older than the release that brought **Update now** (once).
+- Runtime hosts on other machines show **Update available** in Workspace settings (or on the member's profile), or **Update needed** when the host is too old and takes no work until updated. Either badge opens **Update now**, which updates a connected host from Spyria, including one too old that stays connected for it, and the command that updates it in place: run the command when the host is **Offline**, refuses with a reason, or is older than the release that brought **Update now** (once). A host too old for this Spyria that can update itself stays **Online** with **Update needed**, runs no chat, and **Update now** updates it.
 
 ## Good to know
 

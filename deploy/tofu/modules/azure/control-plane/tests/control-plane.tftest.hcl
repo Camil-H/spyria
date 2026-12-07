@@ -28,6 +28,9 @@ mock_provider "azurerm" {
   mock_resource "azurerm_key_vault_secret" {
     defaults = { versionless_id = "https://spyria-abc.vault.azure.net/secrets/setting" }
   }
+  mock_resource "azurerm_container_app_job" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.App/jobs/spyria-upgrade" }
+  }
   mock_resource "azurerm_user_assigned_identity" {
     defaults = {
       id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.ManagedIdentity/userAssignedIdentities/spyria-apps"
@@ -307,4 +310,51 @@ run "an_account_that_applies_without_being_listed_is_refused" {
     secret_admin_object_ids = ["00000000-0000-0000-0000-0000000000aa"]
   }
   expect_failures = [azurerm_role_assignment.deployer_writes_secrets]
+}
+
+run "without_a_state_backend_there_is_no_upgrade_job" {
+  command = apply
+
+  assert {
+    condition     = length(azurerm_container_app_job.upgrade) == 0 && length(azurerm_role_assignment.server_starts_upgrades) == 0
+    error_message = "No upgrade job without a state backend"
+  }
+}
+
+run "with_a_state_backend_the_upgrade_job_applies_the_same_variables_and_the_server_may_start_it" {
+  command = apply
+
+  variables {
+    secret_admin_object_ids = ["00000000-0000-0000-0000-000000000002"]
+    upgrade = {
+      backend   = { resource_group_name = "spyria-state", storage_account_name = "spyriastate", container_name = "tofu-state", key = "spyria.tfstate", subscription_id = "00000000-0000-0000-0000-000000000000" }
+      variables = { hostname = "spyria.example.com", size = "small" }
+    }
+  }
+
+  assert {
+    condition     = azurerm_container_app_job.upgrade[0].template[0].container[0].image == "ghcr.io/camil-h/spyria-updater:1.2.0" && azurerm_container_app_job.upgrade[0].template[0].container[0].args == tolist(["cloud-upgrade", "azure"])
+    error_message = "The upgrade job runs the updater image of the running version"
+  }
+  assert {
+    condition     = contains([for env in azurerm_container_app_job.upgrade[0].template[0].container[0].env : env.name if env.value == "1.2.0"], "TF_VAR_spyria_version")
+    error_message = "The upgrade job applies the root variables again"
+  }
+  assert {
+    condition     = azurerm_role_assignment.server_starts_upgrades[0].scope == azurerm_container_app_job.upgrade[0].id
+    error_message = "The server may start the upgrade job only"
+  }
+}
+
+run "the_upgrade_job_needs_the_accounts_that_apply_from_setup" {
+  command = plan
+
+  variables {
+    upgrade = {
+      backend   = { resource_group_name = "spyria-state", storage_account_name = "spyriastate", subscription_id = "00000000-0000-0000-0000-000000000000" }
+      variables = {}
+    }
+  }
+
+  expect_failures = [azurerm_user_assigned_identity.upgrade]
 }

@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ownSettingPattern = /^(SPYRIA_|COMPOSE_|OTEL_|CLOUDFLARE_)/
@@ -22,13 +23,14 @@ export const shellEnvironmentOf = (environment: Record<string, string | undefine
     ),
   )
 
-export const runCompose = (folder: string, composeArguments: string[], input?: string) =>
+export const runCompose = (folder: string, composeArguments: string[], input?: string, timeoutMilliseconds?: number) =>
   Bun.spawnSync(composeCommandOf(folder, composeArguments), {
     cwd: folder,
     env: shellEnvironmentOf(process.env),
     stdin: input === undefined ? 'inherit' : new TextEncoder().encode(input),
     stdout: 'inherit',
     stderr: 'inherit',
+    timeout: timeoutMilliseconds,
   }).exitCode
 
 export const readCompose = (folder: string, composeArguments: string[]) => {
@@ -62,3 +64,20 @@ export const operatorCommandOf = (operatorArguments: string[]) => [
   'apps/server/src/operator-cli.ts',
   ...operatorArguments,
 ]
+
+const dockerSocketPath = '/var/run/docker.sock'
+
+export const dockerGroupOf = () => {
+  if (process.platform === 'darwin') return '0'
+  try {
+    return String(statSync(dockerSocketPath).gid)
+  } catch {
+    return '0'
+  }
+}
+
+export const installMachineOf = (installFolder: string) => ({
+  installFolder,
+  installUser: `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
+  dockerGroup: dockerGroupOf(),
+})

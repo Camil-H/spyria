@@ -20,6 +20,9 @@ import { createRateLimiter, rateBudgets, trustedProxyOf } from './rate-limits.ts
 import { createRuntimeHostGateway, serverWebSocket } from './runtime-hosts/gateway.ts'
 import { readSpyriaAgentImage } from './spyria-agent-image.ts'
 import { startTelemetry } from './telemetry.ts'
+import { createCloudUpgrader, type UpgradeJob } from './upgrades/cloud-upgrader.ts'
+import { createComposeUpgrader } from './upgrades/compose-upgrader.ts'
+import { createReleaseCheck } from './upgrades/release-check.ts'
 
 const productionProblems = productionProblemsOf(process.env)
 if (productionProblems.length > 0) {
@@ -60,6 +63,14 @@ const appOrigin = requiredEnvironment('SPYRIA_APP_ORIGIN')
 const version = process.env.SPYRIA_VERSION || undefined
 const images = process.env.SPYRIA_IMAGES || undefined
 const hostImage = version && images ? `${images}/spyria-host:${version}` : undefined
+const releaseCheck = process.env.SPYRIA_RELEASE_CHECK === 'off' ? undefined : createReleaseCheck()
+const upgraderOf = (
+  { SPYRIA_UPGRADE_JOB: job, SPYRIA_UPDATER_URL: url, SPYRIA_UPDATER_TOKEN: token } = process.env,
+) => {
+  if (job) return createCloudUpgrader(JSON.parse(job) as UpgradeJob, version ?? 'dev')
+  return url && token ? createComposeUpgrader({ url, token }) : undefined
+}
+const upgrader = upgraderOf()
 const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
 const rateLimiter = createRateLimiter(rateBudgets)
 const runtimeHosts = createRuntimeHostGateway({
@@ -120,6 +131,8 @@ const app = createApp({
   zeroUrl: process.env.SPYRIA_ZERO_URL || undefined,
   version,
   hostImage,
+  releaseCheck,
+  upgrader,
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
 })

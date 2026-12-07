@@ -35,6 +35,15 @@ secrets:
 
 The empty `SPYRIA_SECRETS_KEY` counts as unset, so the value from `.env` does not conflict with the file.
 
+## The updater
+
+The `updater` service of a Compose install upgrades Spyria when a workspace admin asks for it in Workspace settings ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
+
+- It holds the Docker socket, which the server never does, and publishes no port: it answers the server on the Compose network, with `SPYRIA_UPDATER_TOKEN`.
+- It runs as the owner of the install folder, with no capabilities and a read-only root.
+- It upgrades only to a stable release newer than the one running and published on GitHub. It runs the `spyria-updater` image of that release by digest, once cosign verifies that Spyria's Publish workflow signed it at that version's tag; that image carries the release's Compose file and gateway configuration.
+- A server that is taken over can therefore start an official upgrade sooner than planned, not run an image of its choice.
+
 ## Rotation intervals
 
 Rotate a secret at once when it may have leaked or someone who held it leaves. Write each new value in `.env` (`.env.prod` on an install made by hand), and also in its file when a service [reads it from a file](#secrets-in-files).
@@ -50,6 +59,7 @@ Rotate a secret at once when it may have leaked or someone who held it leaves. W
 | `OTEL_EXPORTER_OTLP_HEADERS`, `CLOUDFLARE_TUNNEL_TOKEN` | Per the collector's or Cloudflare's policy | Issue a new token there, set it, restart the services that use it. |
 | `SPYRIA_GATEWAY_ENCRYPTION_KEY` | Only after a leak | Changing it makes members' API keys in the gateway unreadable: wipe the gateway's database and have members enter their keys again. |
 | `SPYRIA_GATEWAY_SETUP_TOKEN` | Only after a leak | Set a new value, run `spyria compose up -d gateway`, check `/health` does not list `gateway` as failing. |
+| `SPYRIA_UPDATER_TOKEN` | Every 12 months | Set a new value, run `spyria compose up -d updater server`. |
 | `SPYRIA_SETUP_TOKEN`, `SPYRIA_INSTALL_HOST_TOKEN`, `SPYRIA_HOST_CLAIM_URL` | Not needed | One-time: spent once the first workspace exists or the host is paired. |
 
 To rotate `SPYRIA_POSTGRES_PASSWORD` or `SPYRIA_GATEWAY_DB_PASSWORD` (the Postgres role keeps the password it was created with):

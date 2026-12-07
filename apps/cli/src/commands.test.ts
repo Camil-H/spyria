@@ -29,6 +29,10 @@ writeFileSync(
   `#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_DOCKER/calls"
 case "$*" in
+  *"up -d --remove-orphans"*)
+    [ -f "$FAKE_DOCKER/up-fails" ] && { rm "$FAKE_DOCKER/up-fails"; exit 1; } ;;
+  *"pull --quiet"*) [ -f "$FAKE_DOCKER/pull-fails" ] && exit 1 ;;
+  *"ps --format json --status running --status restarting --status paused"*) cat "$FAKE_DOCKER/live.json" 2>/dev/null ;;
   *"exec -T caddy"*) cat "$FAKE_DOCKER/certificate.pem" 2>/dev/null ;;
   *pg_dump*)
     cp "$FAKE_INSTALL/compose.yml" "$FAKE_DOCKER/compose-at-backup"
@@ -101,6 +105,9 @@ beforeEach(() => {
   rmSync(join(fakeDocker, 'volume-in-use'), { force: true })
   rmSync(join(fakeDocker, 'volumes'), { force: true })
   rmSync(join(fakeDocker, 'daemon-down'), { force: true })
+  rmSync(join(fakeDocker, 'up-fails'), { force: true })
+  rmSync(join(fakeDocker, 'pull-fails'), { force: true })
+  rmSync(join(fakeDocker, 'live.json'), { force: true })
   writeFileSync(join(fakeDocker, 'has-workspace'), 'no\n')
   writeFileSync(join(fakeDocker, 'database-exists'), '1\n')
 })
@@ -109,17 +116,37 @@ const calls = () =>
 const indexOfCall = (part: string) => calls().findIndex((call) => call.includes(part))
 const environment = () => parseEnvironment(readFileSync(join(install, '.env'), 'utf8'))
 
-test('spyria upgrade backs up both databases while the old release is still in place, then writes the new release and starts it', async () => {
+test('spyria upgrade pulls the new release, stops Spyria, backs up both databases before the new release ever starts, then starts it', async () => {
   await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
-  expect(readFileSync(join(fakeDocker, 'compose-at-backup'), 'utf8')).toBe(oldCompose)
-  expect(parseEnvironment(readFileSync(join(fakeDocker, 'env-at-backup'), 'utf8')).SPYRIA_VERSION).toBe('1.2.0')
   expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe('new compose')
   expect(readFileSync(join(install, 'bifrost.json'), 'utf8')).toBe('{"release":"1.3.0"}')
-  expect(environment()).toEqual({ ...installed, SPYRIA_VERSION: '1.3.0' })
+  const upgraded = environment()
+  expect(upgraded).toEqual({
+    ...installed,
+    SPYRIA_VERSION: '1.3.0',
+    SPYRIA_UPDATER_TOKEN: expect.stringMatching(/^[a-f0-9]{64}$/),
+    SPYRIA_INSTALL_FOLDER: install,
+    SPYRIA_INSTALL_USER: `${process.getuid?.()}:${process.getgid?.()}`,
+    SPYRIA_DOCKER_GROUP: expect.any(String),
+  })
   const dumps = calls().filter((call) => call.includes('pg_dump'))
   expect(dumps.map((call) => call.split(' -d ')[1]?.split(' ')[0])).toEqual(['spyria', 'bifrost'])
-  expect(indexOfCall('pg_dump')).toBeLessThan(indexOfCall('pull --quiet'))
-  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
+  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall('ps --format json --status running'))
+  expect(indexOfCall('ps --format json --status running')).toBeLessThan(indexOfCall('pg_dump'))
+  expect(indexOfCall('pg_dump')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
+})
+
+test('an upgrade whose images cannot be pulled puts back the release files and the version, and stops and backs up nothing', async () => {
+  writeFileSync(join(fakeDocker, 'pull-fails'), '')
+  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf }).catch(
+    (error: Error) => error.message,
+  )
+  expect(refusal).toBe(
+    'Pulling the images of Spyria 1.3.0 failed (docker compose pull failed): Spyria 1.2.0 keeps running',
+  )
+  expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe(oldCompose)
+  expect(environment().SPYRIA_VERSION).toBe('1.2.0')
+  expect(calls().filter((call) => /pg_dump|com.docker.compose.project|up -d/.test(call))).toEqual([])
 })
 
 test('spyria upgrade to a version without release files changes nothing and backs nothing up', async () => {
@@ -512,4 +539,89 @@ test('starting a deployment no longer in direct mode removes the Caddy container
   expect(indexOfCall('--profile direct rm --stop --force caddy')).toBeGreaterThan(-1)
   expect(indexOfCall('--profile direct rm --stop --force caddy')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
   expect(calls().some((call) => call.includes('volume rm'))).toBe(false)
+})
+
+test('an upgrade whose new release does not start puts back the release files, the version and both databases, then starts the old release', async () => {
+  writeFileSync(join(fakeDocker, 'up-fails'), '')
+  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf }).catch(
+    (error: Error) => error.message,
+  )
+  expect(refusal).toBe(
+    'Spyria 1.3.0 did not start (Starting Spyria failed): Spyria 1.2.0 runs again, with the databases as they were before the upgrade',
+  )
+  expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe(oldCompose)
+  expect(readFileSync(join(install, 'bifrost.json'), 'utf8')).toBe('{"release":"1.2.0"}')
+  expect(environment().SPYRIA_VERSION).toBe('1.2.0')
+  expect(environment().SPYRIA_UPDATER_TOKEN).toMatch(/^[a-f0-9]{64}$/)
+  const restores = calls().filter((call) => call.includes('pg_restore'))
+  expect(restores.map((call) => call.split(' -d ')[1]?.split(' ')[0])).toEqual(['spyria', 'bifrost'])
+  const upCalls = calls().flatMap((call, index) => (call.includes('up -d --remove-orphans') ? [index] : []))
+  expect(upCalls).toHaveLength(2)
+  expect(indexOfCall('pg_restore')).toBeGreaterThan(upCalls[0] ?? -1)
+  expect(indexOfCall('pg_restore')).toBeLessThan(upCalls[1] ?? -1)
+})
+
+test('an upgrade run by the updater takes the release files of its own image and reports each state in the status file', async () => {
+  const releaseFolder = join(root, 'release')
+  mkdirSync(releaseFolder, { recursive: true })
+  writeFileSync(join(releaseFolder, 'compose.yml'), 'compose of the image')
+  writeFileSync(join(releaseFolder, 'bifrost.json'), '{"release":"image"}')
+  const statusFile = join(root, 'status.json')
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), {
+    fileUrlOf: () => 'http://127.0.0.1:9/unreachable',
+    releaseFilesFolder: releaseFolder,
+    statusFile,
+  })
+  expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe('compose of the image')
+  expect(JSON.parse(readFileSync(statusFile, 'utf8'))).toMatchObject({ state: 'succeeded', from: '1.2.0', to: '1.3.0' })
+
+  writeFileSync(join(fakeDocker, 'up-fails'), '')
+  writeFileSync(join(install, '.env'), serializeEnvironment(installed), { mode: 0o600 })
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), {
+    releaseFilesFolder: releaseFolder,
+    statusFile,
+  }).catch(() => undefined)
+  const failed = JSON.parse(readFileSync(statusFile, 'utf8'))
+  expect(failed).toMatchObject({ state: 'failed', from: '1.2.0', to: '1.3.0' })
+  expect(failed.message).toContain('Spyria 1.2.0 runs again')
+})
+
+test('an upgrade whose new release answers but whose HTTPS address does not yet is reported as succeeded, without going back', async () => {
+  const directInstall = {
+    ...installed,
+    COMPOSE_PROFILES: 'direct',
+    SPYRIA_APP_ORIGIN: 'https://127.0.0.1:9',
+  }
+  writeFileSync(join(install, '.env'), serializeEnvironment(directInstall), { mode: 0o600 })
+  const statusFile = join(root, 'certificate-status.json')
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), {
+    fileUrlOf,
+    statusFile,
+    certificateWaitMilliseconds: 0,
+  })
+  expect(JSON.parse(readFileSync(statusFile, 'utf8'))).toMatchObject({ state: 'succeeded', from: '1.2.0', to: '1.3.0' })
+  expect(environment().SPYRIA_VERSION).toBe('1.3.0')
+  expect(calls().filter((call) => call.includes('pg_restore'))).toEqual([])
+  expect(quiet.mock.calls.flat().join('\n')).toContain(
+    'Spyria 1.3.0 runs, but its address does not answer over HTTPS yet',
+  )
+})
+
+test('before the backup an upgrade stops every live container of the install but Postgres, restarting ones and those of services the new release dropped included', async () => {
+  writeFileSync(
+    join(fakeDocker, 'live.json'),
+    [
+      { Name: `${deployment}-server-1`, Service: 'server', State: 'restarting' },
+      { Name: `${deployment}-postgres-1`, Service: 'postgres', State: 'running' },
+      { Name: `${deployment}-updater`, Service: 'updater', State: 'paused' },
+      { Name: `${deployment}-dropped-1`, Service: 'dropped', State: 'running' },
+    ]
+      .map((container) => JSON.stringify(container))
+      .join('\n'),
+  )
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
+  expect(indexOfCall('ps --format json --status running --status restarting --status paused')).toBeGreaterThan(-1)
+  const stop = calls().find((call) => call.startsWith('stop '))
+  expect(stop).toBe(`stop ${deployment}-server-1 ${deployment}-updater ${deployment}-dropped-1`)
+  expect(calls().indexOf(stop ?? '')).toBeLessThan(indexOfCall('pg_dump'))
 })

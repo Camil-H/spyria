@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { composeCommandOf, operatorCommandOf, shellEnvironmentOf } from './compose.ts'
+import { composeCommandOf, dockerGroupOf, operatorCommandOf, shellEnvironmentOf } from './compose.ts'
 
 test("Compose runs on the install folder's files, and settings in the shell never override the .env file", () => {
   expect(composeCommandOf('/home/pat/spyria', ['up', '-d'])).toEqual([
@@ -31,4 +31,14 @@ test("Compose runs on the install folder's files, and settings in the shell neve
     'apps/server/src/operator-cli.ts',
     'setup-link',
   ])
+})
+
+test('the Docker socket group is read without the stat command, which the updater image does not have', () => {
+  const path = process.env.PATH
+  process.env.PATH = ''
+  try {
+    expect(dockerGroupOf()).toMatch(/^\d+$/)
+  } finally {
+    process.env.PATH = path
+  }
 })

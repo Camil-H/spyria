@@ -17,6 +17,8 @@ const answers: SetupAnswers = {
   origin: 'https://spyria.example.com',
   tunnelToken: 'tunnel-token',
   runsHost: true,
+  installFolder: '/home/spyria/spyria',
+  installUser: '1000:1000',
   dockerGroup: '999',
   instanceApps: {},
   localPort: 3300,

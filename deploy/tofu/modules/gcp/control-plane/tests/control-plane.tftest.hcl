@@ -239,3 +239,32 @@ run "the_same_secret_values_give_the_same_digest" {
     error_message = "The digest depends on the secret values alone, so an apply that changes no secret restarts nothing"
   }
 }
+
+run "without_a_state_backend_there_is_no_upgrade_job" {
+  command = apply
+
+  assert {
+    condition     = length(google_cloud_run_v2_job.upgrade) == 0 && length(google_cloud_run_v2_job_iam_member.server_starts_upgrades) == 0
+    error_message = "No upgrade job without a state backend"
+  }
+}
+
+run "with_a_state_backend_the_upgrade_job_runs_the_mirrored_updater_image_and_the_server_may_start_it" {
+  command = apply
+
+  variables {
+    upgrade = {
+      backend   = { bucket = "project-spyria-state", prefix = "spyria.example.com" }
+      variables = { hostname = "spyria.example.com", size = "small" }
+    }
+  }
+
+  assert {
+    condition     = endswith(google_cloud_run_v2_job.upgrade[0].template[0].template[0].containers[0].image, "/camil-h/spyria-updater:1.2.0") && google_cloud_run_v2_job.upgrade[0].template[0].template[0].containers[0].args == tolist(["cloud-upgrade", "gcp"])
+    error_message = "The upgrade job runs the updater image of the running version through the registry mirror"
+  }
+  assert {
+    condition     = google_cloud_run_v2_job_iam_member.server_starts_upgrades[0].member == "serviceAccount:spyria-services@project.iam.gserviceaccount.com"
+    error_message = "The services account may start the upgrade job"
+  }
+}

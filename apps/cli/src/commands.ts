@@ -14,13 +14,14 @@ import { join, resolve } from 'node:path'
 import {
   composeFileOf,
   environmentFileOf,
+  installMachineOf,
   operatorCommandOf,
   readCompose,
   runCompose,
   shellEnvironmentOf,
   spawnCompose,
 } from './compose.ts'
-import { type Environment, parseEnvironment, serializeEnvironment } from './environment.ts'
+import { type Environment, parseEnvironment, serializeEnvironment, updaterSettingsOf } from './environment.ts'
 import type { Flags } from './flags.ts'
 import {
   backupNameOf,
@@ -35,7 +36,8 @@ import {
   serviceProblemsOf,
   serviceStatesOf,
 } from './health.ts'
-import { cliVersion, latestVersion, releaseFileUrlOf, releaseNotesUrlOf } from './release.ts'
+import { latestVersion, releaseFileUrlOf, releaseNotesUrlOf } from './release.ts'
+import { type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
 
 const backupDatabases = ['spyria', 'bifrost'] as const
 const databaseOwners: Record<(typeof backupDatabases)[number], string> = { spyria: 'spyria', bifrost: 'bifrost' }
@@ -119,9 +121,13 @@ const certificateFailureOf = (environment: Environment, certificateError: string
     'Caddy keeps trying: once fixed, run spyria setup again, and see spyria compose logs caddy for more.',
   ].join(' ')
 
-const waitForCertificate = async (folder: string, environment: Environment) => {
+const waitForCertificate = async (
+  folder: string,
+  environment: Environment,
+  waitMilliseconds = healthWaitMilliseconds,
+) => {
   const url = `${environment.SPYRIA_APP_ORIGIN}/health`
-  for (const deadline = Date.now() + healthWaitMilliseconds; ; await Bun.sleep(2000)) {
+  for (const deadline = Date.now() + waitMilliseconds; ; await Bun.sleep(2000)) {
     if (await answersHealthy(url)) return
     if (Date.now() > deadline)
       throw new Error(
@@ -133,8 +139,11 @@ const waitForCertificate = async (folder: string, environment: Environment) => {
   }
 }
 
+const healthUrlOf = (environment: Environment) =>
+  process.env.SPYRIA_HEALTH_URL || `http://127.0.0.1:${environment.SPYRIA_LOCAL_PORT || '3300'}/health`
+
 const waitForHealth = async (environment: Environment) => {
-  const url = `http://127.0.0.1:${environment.SPYRIA_LOCAL_PORT || '3300'}/health`
+  const url = healthUrlOf(environment)
   for (const deadline = Date.now() + healthWaitMilliseconds; ; await Bun.sleep(2000)) {
     const answer = await fetch(url, { signal: AbortSignal.timeout(5000) }).then(
       async (response) => ({ ok: response.ok, body: await response.text() }),
@@ -229,20 +238,60 @@ const removeServicesOfInactiveProfiles = (folder: string, profiles: string[]) =>
     }
 }
 
-export const startStack = async (folder: string, environment: Environment) => {
+const startMilliseconds = 15 * 60_000
+
+const pullImages = (folder: string) => runCompose(folder, ['pull', '--quiet'])
+
+const bringUp = async (folder: string, environment: Environment) => {
   const profiles = profilesOf(environment)
   if (!profiles.includes('host')) removeHostOfThisMachine(folder, environment)
   removeServicesOfInactiveProfiles(folder, profiles)
-  step('Pulling the images')
-  mustSucceed(runCompose(folder, ['pull', '--quiet']), 'Pulling the images')
   step('Starting Spyria')
-  mustSucceed(runCompose(folder, ['up', '-d', '--remove-orphans']), 'Starting Spyria')
+  mustSucceed(runCompose(folder, ['up', '-d', '--remove-orphans'], undefined, startMilliseconds), 'Starting Spyria')
   await waitForHealth(environment)
-  if (profiles.includes('direct')) {
+}
+
+const awaitCertificate = async (
+  folder: string,
+  environment: Environment,
+  waitMilliseconds = healthWaitMilliseconds,
+) => {
+  if (profilesOf(environment).includes('direct')) {
     step(`Waiting for the certificate of ${hostnameOf(environment)}`)
-    await waitForCertificate(folder, environment)
+    await waitForCertificate(folder, environment, waitMilliseconds)
   }
   step('Spyria answers')
+}
+
+export const startStack = async (folder: string, environment: Environment) => {
+  step('Pulling the images')
+  mustSucceed(pullImages(folder), 'Pulling the images')
+  await bringUp(folder, environment)
+  await awaitCertificate(folder, environment)
+}
+
+const liveContainerStates = ['running', 'restarting', 'paused']
+
+const stopEverythingButPostgres = (folder: string) => {
+  const listed = readCompose(folder, [
+    'ps',
+    '--format',
+    'json',
+    ...liveContainerStates.flatMap((state) => ['--status', state]),
+  ])
+  if (listed.exitCode !== 0) throw new Error(`Listing the services of Spyria failed: ${listed.errors.trim()}`)
+  const containers = serviceStatesOf(listed.output)
+    .filter((container) => container.Service !== 'postgres')
+    .map((container) => container.Name)
+  if (containers.length > 0)
+    mustSucceed(
+      Bun.spawnSync([dockerOf(), 'stop', ...containers], {
+        env: shellEnvironmentOf(process.env),
+        stdout: 'ignore',
+        stderr: 'inherit',
+      }).exitCode,
+      'Stopping the services of Spyria',
+    )
 }
 
 const keptBackupsOf = (flags: Flags) => {
@@ -341,11 +390,28 @@ export const restore = async (
     step(`Backing up the ${database} database as it is now`)
     step(`Backed up to ${await dumpDatabase(folder, database, new Date())}`)
   } else step(`The ${database} database does not exist, so there is nothing to back up first`)
+  stopDatabaseUsers(folder, profiles)
+  await replaceDatabase(folder, environment, database, path)
+  mustSucceed(runCompose(folder, ['up', '-d']), 'Starting Spyria')
+  await waitForHealth(environment)
+  step(`Restored ${file}`)
+}
+
+const stopDatabaseUsers = (folder: string, profiles: string[]) => {
   step('Stopping the server, zero-cache, the gateway and the host')
   mustSucceed(
     runCompose(folder, ['stop', 'server', 'zero-cache', 'gateway', ...(profiles.includes('host') ? ['host'] : [])]),
     'Stopping',
   )
+}
+
+const replaceDatabase = async (
+  folder: string,
+  environment: Environment,
+  database: (typeof backupDatabases)[number],
+  path: string,
+) => {
+  const file = path.split('/').at(-1)
   step(`Replacing the ${database} database with ${file}`)
   mustSucceed(
     runCompose(
@@ -378,12 +444,9 @@ export const restore = async (
     mustSucceed(runCompose(folder, ['rm', '-f', 'zero-cache']), 'Removing zero-cache')
     removeVolume(`${environment.SPYRIA_DEPLOYMENT}-zero-data`)
   }
-  mustSucceed(runCompose(folder, ['up', '-d']), 'Starting Spyria')
-  await waitForHealth(environment)
-  step(`Restored ${file}`)
 }
 
-export type ReleaseFiles = { compose: string; bifrost: string; caddyfile?: string }
+export type { ReleaseFiles }
 
 const releaseFileOf = async (
   version: string,
@@ -412,23 +475,85 @@ export const writeReleaseFiles = (folder: string, { compose, bifrost, caddyfile 
   if (caddyfile !== undefined) writeFileSync(join(folder, 'Caddyfile'), caddyfile)
 }
 
+export const readReleaseFilesIn = (folder: string): ReleaseFiles => ({
+  compose: readFileSync(composeFileOf(folder), 'utf8'),
+  bifrost: readFileSync(join(folder, 'bifrost.json'), 'utf8'),
+  caddyfile: existsSync(join(folder, 'Caddyfile')) ? readFileSync(join(folder, 'Caddyfile'), 'utf8') : undefined,
+})
+
+export type UpgradeStatus = {
+  state: 'running' | 'succeeded' | 'failed'
+  from: string
+  to: string
+  message?: string
+  at: string
+}
+
+const statusReporterOf =
+  (statusFile: string | undefined, versions: { from: string; to: string }) =>
+  (state: UpgradeStatus['state'], message?: string) => {
+    if (!statusFile) return
+    const status: UpgradeStatus = { state, ...versions, ...(message && { message }), at: new Date().toISOString() }
+    writeFileSync(statusFile, JSON.stringify(status))
+  }
+
+const composeMachineOf = (folder: string, flags: Flags): UpgradeMachine => ({
+  writeRelease: ({ environment, files }) => {
+    writeReleaseFiles(folder, files)
+    writeEnvironment(folder, environment)
+  },
+  pull: () => mustSucceed(pullImages(folder), 'docker compose pull'),
+  stopAllButPostgres: () => stopEverythingButPostgres(folder),
+  backup: () => backup(folder, flags),
+  restore: async (environment, backups) => {
+    step(`Restoring the databases of Spyria ${environment.SPYRIA_VERSION} as they were before the upgrade`)
+    mustSucceed(runCompose(folder, ['up', '-d', 'postgres']), 'Starting Postgres')
+    for (const [index, database] of backupDatabases.entries()) {
+      const path = backups[index]
+      if (path) await replaceDatabase(folder, environment, database, path)
+    }
+  },
+  start: (environment) => bringUp(folder, environment),
+})
+
 export const upgrade = async (
   folder: string,
   flags: Flags,
-  { fileUrlOf = releaseFileUrlOf }: { fileUrlOf?: typeof releaseFileUrlOf } = {},
+  {
+    fileUrlOf = releaseFileUrlOf,
+    releaseFilesFolder = process.env.SPYRIA_RELEASE_FILES,
+    statusFile = process.env.SPYRIA_UPGRADE_STATUS,
+    certificateWaitMilliseconds = healthWaitMilliseconds,
+  }: {
+    fileUrlOf?: typeof releaseFileUrlOf
+    releaseFilesFolder?: string
+    statusFile?: string
+    certificateWaitMilliseconds?: number
+  } = {},
 ) => {
   const environment = readEnvironment(folder)
   const version = flags.positionals[1] ?? (await latestVersion())
-  step(`Upgrading from ${environment.SPYRIA_VERSION} to ${version}`)
-  const files = await releaseFilesOf(version, fileUrlOf)
-  await backup(folder, flags)
-  writeReleaseFiles(folder, files)
-  const upgraded = { ...environment, SPYRIA_VERSION: version }
-  writeEnvironment(folder, upgraded)
-  await startStack(folder, upgraded)
+  const report = statusReporterOf(statusFile, { from: environment.SPYRIA_VERSION ?? '', to: version })
+  report('running')
+  try {
+    step(`Upgrading from ${environment.SPYRIA_VERSION} to ${version}`)
+    const files = releaseFilesFolder ? readReleaseFilesIn(releaseFilesFolder) : await releaseFilesOf(version, fileUrlOf)
+    const settings = { ...environment, ...updaterSettingsOf(environment, installMachineOf(folder)) }
+    await upgradeWith(
+      composeMachineOf(folder, flags),
+      { environment: settings, files: readReleaseFilesIn(folder) },
+      { environment: { ...settings, SPYRIA_VERSION: version }, files },
+    )
+  } catch (error) {
+    report('failed', error instanceof Error ? error.message : String(error))
+    throw error
+  }
+  report('succeeded')
+  await awaitCertificate(folder, readEnvironment(folder), certificateWaitMilliseconds).catch((error: Error) =>
+    console.log(`Spyria ${version} runs, but its address does not answer over HTTPS yet: ${error.message}`),
+  )
   console.log(`Spyria ${version} runs. What changed: ${releaseNotesUrlOf(version)}`)
-  if (version !== cliVersion && cliVersion !== 'dev')
-    console.log(`This spyria tool is ${cliVersion}: install the one of ${version} with install.sh to match it.`)
+  return version
 }
 
 const readCaddyCertificate = (folder: string, hostname: string) =>

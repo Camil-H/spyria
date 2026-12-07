@@ -247,7 +247,7 @@ spyria restore backups/spyria-<time>.dump
 
 Backing up:
 - `spyria backup` dumps both databases (Spyria's and the gateway's) into `backups/` of the install folder, keeping the newest 7 of each (`--keep <n>`).
-- `spyria upgrade`, and `spyria setup --version` when it changes the version, take one first.
+- An upgrade (`spyria upgrade`, **Upgrade to …** in Workspace settings, or `spyria setup --version` when it changes the version) takes one first, and restores it if the new release does not start.
 - Run it on a schedule, for example from cron, and copy `backups/` and `.env` off the machine.
 
 `spyria restore`:
@@ -266,6 +266,7 @@ What holds state:
 | `<deployment>-gateway-data` | The gateway's local data. | Yes. |
 | `<deployment>-host` | The workspace host's pairing token. | Optional: a lost token means adding the host again. |
 | `<deployment>-zero-data` | zero-cache's replica, rebuilt from Postgres. | No. |
+| `<deployment>-updater-state` | The state of the last upgrade started from the app. | No. |
 | `.env` (`.env.prod` on an install made by hand), and the files of any [secret read from a file](./security.md#secrets-in-files) | Every secret, including `SPYRIA_SECRETS_KEY` (and `SPYRIA_PREVIOUS_SECRETS_KEYS` during a [rotation](./security.md#rotating-the-secrets-key)) and `SPYRIA_GATEWAY_ENCRYPTION_KEY`. | Yes, separately and securely: without these keys the stored SSO secrets, GitHub App keys and members' API keys cannot be decrypted. |
 
 Good to know:

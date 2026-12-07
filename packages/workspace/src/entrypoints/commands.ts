@@ -16,6 +16,7 @@ import type { DomainClaimView } from '../domain/domain-claim.ts'
 import type { GitHubRepository, GitHubSettingsInput, GitHubSettingsView } from '../domain/github.ts'
 import type { Name } from '../domain/name.ts'
 import type { ChatsPolicy } from '../domain/project.ts'
+import type { SpyriaVersionView } from '../domain/spyria-version.ts'
 import type { SsoPreset, SsoSettingsView, SsoSuggestion, WorkspaceAddresses } from '../domain/sso.ts'
 
 type Command<Input> = (input: Input & { workspaceId: WorkspaceId }) => Promise<string>
@@ -67,6 +68,8 @@ export type WorkspaceCommands = {
   verifyDomainClaim: (input: { workspaceId: WorkspaceId; domain: string }) => Promise<DomainClaimView[]>
   releaseDomainClaim: (input: { workspaceId: WorkspaceId; domain: string }) => Promise<DomainClaimView[]>
   isWorkspaceCreationOpen: (input: { workspaceId: WorkspaceId }) => Promise<boolean>
+  readSpyriaVersion: (input: { workspaceId: WorkspaceId }) => Promise<SpyriaVersionView>
+  upgradeSpyria: (input: { workspaceId: WorkspaceId; version: string }) => Promise<void>
   readGitHubSettings: (input: { workspaceId: WorkspaceId }) => Promise<GitHubSettingsView | null>
   isGitHubConfigured: (input: { workspaceId: WorkspaceId }) => Promise<boolean>
   saveGitHubSettings: (input: GitHubSettingsInput & { workspaceId: WorkspaceId }) => Promise<GitHubSettingsView | null>

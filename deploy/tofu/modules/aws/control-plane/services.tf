@@ -13,7 +13,7 @@ locals {
   database_ca_mount       = { sourceVolume = "database-ca", containerPath = module.settings.database_ca_directory }
   database_ca_environment = [for name, value in module.settings.database_ca_environment : { name = name, value = value }]
   environment_of = { for service, environment in {
-    server  = module.settings.server_environment
+    server  = merge(module.settings.server_environment, local.upgrades ? { SPYRIA_UPGRADE_JOB = local.upgrade_job } : {})
     zero    = module.settings.zero_environment
     gateway = module.settings.gateway_environment
   } : service => [for name, value in merge(environment, local.secrets_digest) : { name = name, value = value }] }
@@ -108,6 +108,7 @@ resource "aws_ecs_task_definition" "server" {
   cpu                = local.size.cpu
   memory             = local.size.memory
   execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = local.upgrades ? aws_iam_role.server[0].arn : null
   volume {
     name = "database-ca"
   }

@@ -2,7 +2,7 @@ import { X509Certificate } from 'node:crypto'
 import { type Environment, secretNames } from './environment.ts'
 
 type Publisher = { URL?: string; PublishedPort?: number }
-type ServiceState = { Service: string; State: string; Health?: string; Publishers?: Publisher[] | null }
+type ServiceState = { Name: string; Service: string; State: string; Health?: string; Publishers?: Publisher[] | null }
 type Problem = string
 type CaddyLogEntry = { level?: string; logger?: string; msg?: string; error?: string }
 

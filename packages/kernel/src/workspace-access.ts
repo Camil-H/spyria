@@ -64,3 +64,12 @@ export const requireWorkspacePermission = async (
   memberId: MemberId,
   permission: WorkspacePermission,
 ) => requirePermissionIn(await members.permissions(memberId), permission)
+
+export const holdsEveryWorkspacePermission = (permissions: readonly string[]) =>
+  workspacePermissions.every((permission) => permissions.includes(permission))
+
+export const NotWorkspaceAdmin = errorKind(
+  'not_workspace_admin',
+  () => 'Only a workspace admin can do this',
+  DomainError,
+)

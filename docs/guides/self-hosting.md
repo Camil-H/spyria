@@ -6,7 +6,7 @@ Spyria runs as one Docker Compose file on one machine: Postgres, the migrations,
 
 ## What you need
 
-- **Docker with Compose**, on any server at home or at a provider. Images are on GHCR for `amd64` and `arm64`, signed with cosign (`spyria-server`, `spyria-host`, `spyria-agent`).
+- **Docker with Compose**, on any server at home or at a provider. Images are on GHCR for `amd64` and `arm64`, signed with cosign (`spyria-server`, `spyria-host`, `spyria-agent`, `spyria-updater`).
 - **An HTTPS origin**, for example `https://spyria.example.com`. The server refuses to start in production without `https://`.
 - **A reverse proxy or tunnel that terminates TLS** (Caddy, nginx, Traefik, a tunnel service). See [Path routing](#path-routing).
 - **At least one sign-in provider**: Google, Microsoft or any OIDC provider for accounts, or the first workspace's own provider. Production sign-in is single sign-on only.
@@ -130,7 +130,10 @@ Compose reads only the keys of `.env.example` marked `[prod]`. It sets the gatew
 | `SPYRIA_HTTPS` | Written by `spyria setup`: `tunnel` or `direct`, the answer it keeps when run again. |
 | `SPYRIA_INSTALL_HOST_TOKEN` | Optional: one-time code pairing this machine's host before the first workspace exists. |
 | `SPYRIA_HOST_CLAIM_URL` | Profile `host`: `http://server:3000/h/<code>`, with the code from the claim URL of **Add runtime host**, passed in the environment so other users cannot read it in `ps`. |
-| `SPYRIA_DOCKER_GROUP` | Profile `host`: Docker socket group, `0` on macOS (default), `stat -c %g /var/run/docker.sock` on Linux. |
+| `SPYRIA_DOCKER_GROUP` | Docker socket group of the host and the updater, `0` on macOS (default), `stat -c %g /var/run/docker.sock` on Linux. |
+| `SPYRIA_UPDATER_TOKEN` | At least 32 characters. Lets the server ask the `updater` service for an upgrade. |
+| `SPYRIA_INSTALL_FOLDER`, `SPYRIA_INSTALL_USER` | Absolute path of the install folder and the `uid:gid` owning it. The updater runs as that user and mounts the folder at the same path, since Compose resolves its paths on the machine. |
+| `SPYRIA_RELEASE_CHECK` | `off` stops the server asking GitHub for the newest release. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Profile `cloudflare`: the tunnel's token. |
 | `SPYRIA_ACME_EMAIL` | Profile `direct`: optional contact address for Let's Encrypt, which issues the HTTPS certificate. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | Optional OTLP export of traces and logs ([operations](./operations.md#traces)). |
@@ -172,8 +175,10 @@ docker compose --env-file .env.prod -f deploy/compose.prod.yml -f deploy/compose
 
 ## Upgrading
 
+**Upgrade to …** in Workspace settings works on an install laid out as `spyria setup` makes it: `.env` and `compose.yml` in `SPYRIA_INSTALL_FOLDER`, owned by `SPYRIA_INSTALL_USER`. With other file names, upgrade by hand:
+
 1. Take a [backup](./operations.md#backups).
-2. Set `SPYRIA_VERSION` in `.env.prod` to the new release.
+2. Set `SPYRIA_VERSION` in `.env.prod` to the new release. Coming from a release without the updater, also add `SPYRIA_UPDATER_TOKEN`, `SPYRIA_INSTALL_FOLDER` and `SPYRIA_INSTALL_USER` ([Configuration](#configuration-envprod)).
 3. Replace `compose.prod.yml` and `bifrost.json` with the release's.
 4. Run `spyria-compose pull`, then `spyria-compose up -d`.
 

@@ -7,7 +7,8 @@ const usage = `spyria ${cliVersion}: install and run Spyria on this machine
   spyria setup                     ask the questions, write ~/spyria and start Spyria (--unattended takes flags only)
   spyria setup --cloud aws|azure|gcp
                                    write an OpenTofu configuration of the managed services and apply it
-  spyria upgrade [version]         back up, then run the given or latest release
+  spyria upgrade [version]         back up, then run the given or latest release, going back to the old one if it
+                                   does not start, and replace this tool with the one of that release
   spyria backup [--keep 7]         dump both databases into backups/, keeping the newest
   spyria restore <file> [--yes]    back up the database it replaces, then restore a dump from backups/ (asks first
                                    unless --yes)

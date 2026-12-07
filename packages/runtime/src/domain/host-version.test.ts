@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
   canUpdateFromSpyria,
+  helloOutcomeOf,
   hostUpdateOf,
   isHostOutOfDate,
   minimumHostProtocol,
@@ -34,4 +35,13 @@ test('only an online host on the self-update protocol or later updates from Spyr
   expect(canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol })).toBe(false)
   expect(canUpdateFromSpyria({ status: 'waiting', protocolVersion: selfUpdateProtocol })).toBe(false)
   expect(canUpdateFromSpyria({ status: 'expired', protocolVersion: selfUpdateProtocol })).toBe(false)
+})
+
+test('a host below the minimum protocol stays connected to be updated when it speaks the self-update protocol, and is refused otherwise', () => {
+  const minimum = selfUpdateProtocol + 1
+  expect(helloOutcomeOf(minimum, minimum)).toBe('accepted')
+  expect(helloOutcomeOf(selfUpdateProtocol, minimum)).toBe('awaits_update')
+  expect(helloOutcomeOf(selfUpdateProtocol - 1, minimum)).toBe('refused')
+  expect(helloOutcomeOf(0)).toBe('refused')
+  expect(helloOutcomeOf(minimumHostProtocol)).toBe('accepted')
 })
