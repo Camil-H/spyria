@@ -11,9 +11,7 @@ const countReloads = (page: Page) => {
 }
 
 test.describe('Upgrade', () => {
-  test('As a member with a tab open across an upgrade, I keep working after one automatic reload', async ({
-    page,
-  }) => {
+  test('As a member with a tab open across an upgrade, I keep working after one automatic reload', async ({ page }) => {
     await page.goto('/')
     await expect(sidebarOf(page).getByRole('link', { name: 'Workspace settings' })).toBeVisible()
     await page.route(settingsChunk, (route) => route.fulfill({ status: 404 }), { times: 1 })
