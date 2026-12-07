@@ -1,3 +1,4 @@
+export { AppUpdatedScreen } from './entrypoints/AppUpdatedScreen.tsx'
 export { BrowserSection } from './entrypoints/BrowserSection.tsx'
 export { DeleteWorkspaceSection } from './entrypoints/DeleteWorkspaceSection.tsx'
 export { DevLoopSection } from './entrypoints/DevLoopSection.tsx'
@@ -5,6 +6,7 @@ export { GitHubSection, useIsGitHubConfigured } from './entrypoints/GitHubSectio
 export { MembersAndRolesSection } from './entrypoints/MembersAndRolesSection.tsx'
 export { NoChatSelected } from './entrypoints/NoChatSelected.tsx'
 export { WorkspaceProvider } from './entrypoints/providers.tsx'
+export { reloadOnceWhenAppFileIsGone } from './entrypoints/reloadAfterUpgrade.ts'
 export { ServerUnreachableScreen } from './entrypoints/ServerUnreachableScreen.tsx'
 export { SetupCommandsSection } from './entrypoints/SetupCommandsSection.tsx'
 export { SignInScreen } from './entrypoints/SignInScreen.tsx'
