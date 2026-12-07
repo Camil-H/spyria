@@ -87,6 +87,7 @@ export type RuntimeState =
 export type WarmRuntimeState = 'creating' | 'preparing' | 'ready' | 'failed'
 export type RuntimeFailure =
   | 'no_host'
+  | 'host_out_of_date'
   | 'no_capacity'
   | 'no_image'
   | 'create_failed'

@@ -95,6 +95,7 @@ test('ensuring a runtime places a missing one or a retryable failure, starts a s
   expect(ensureStepOf(undefined)).toBe('place')
   expect(ensureStepOf(runtime({ state: 'removed' }))).toBe('place')
   expect(ensureStepOf(runtime({ state: 'failed', failure: 'no_host' }))).toBe('place')
+  expect(ensureStepOf(runtime({ state: 'failed', failure: 'host_out_of_date' }))).toBe('place')
   expect(ensureStepOf(runtime({ state: 'failed', failure: 'no_capacity' }))).toBe('place')
   expect(ensureStepOf(runtime({ state: 'failed', failure: 'outdated' }))).toBe('place')
   for (const failure of ['create_failed', 'start_failed', 'lost'] as const)
@@ -105,16 +106,21 @@ test('ensuring a runtime places a missing one or a retryable failure, starts a s
     expect(ensureStepOf(runtime({ state }))).toBe('none')
 })
 
-test('placement picks the least-loaded online host below its cap', () => {
+test('placement picks the least-loaded online host below its cap; with none online it fails as out of date when a host is online but too old, as no host otherwise', () => {
   const host = (hostId: string, running: number, cap = 6, online = true) => ({
     hostId: runtimeHostId(hostId),
     running,
     cap,
     online,
+    outOfDate: false,
   })
+  const outOfDateHost = (hostId: string) => ({ ...host(hostId, 0, 6, false), outOfDate: true })
   expect(placementOf([])).toEqual({ failure: 'no_host' })
   expect(placementOf([host('offline', 0, 6, false)])).toEqual({ failure: 'no_host' })
   expect(placementOf([host('full', 6), host('offline', 0, 6, false)])).toEqual({ failure: 'no_capacity' })
+  expect(placementOf([outOfDateHost('old'), host('offline', 0, 6, false)])).toEqual({ failure: 'host_out_of_date' })
+  expect(placementOf([host('full', 6), outOfDateHost('old')])).toEqual({ failure: 'no_capacity' })
+  expect(placementOf([host('quiet', 0), outOfDateHost('old')])).toEqual({ hostId: runtimeHostId('quiet') })
   expect(placementOf([host('busy', 3), host('quiet', 1), host('offline', 0, 6, false)])).toEqual({
     hostId: runtimeHostId('quiet'),
   })

@@ -58,20 +58,25 @@ export const cosignCheckOf =
     }
   }
 
-export const verifiedAsset = async (
-  version: string,
-  name: string,
-  {
-    download,
-    verify,
-    isSignatureChecked,
-  }: { download: AssetDownload; verify: SignatureCheck; isSignatureChecked: boolean },
-) => {
+type AssetChecks = { download: AssetDownload; verify: SignatureCheck; isSignatureChecked: boolean }
+
+export const isCosignInstalled = () => Bun.which('cosign', { PATH: process.env.PATH ?? '' }) !== null
+
+export const releaseAssetsOf = async (version: string, { download, verify, isSignatureChecked }: AssetChecks) => {
   const checksums = await download('spyria-checksums.txt')
   if (isSignatureChecked && !(await verify(checksums, await download('spyria-checksums.txt.sigstore.json'))))
     throw new Error(`The checksums of Spyria ${version} are not signed by its Publish workflow`)
-  const asset = await download(name)
-  if (sha256Of(asset) !== checksumIn(new TextDecoder().decode(checksums), name))
-    throw new Error(`The ${name} of Spyria ${version} does not match its checksum`)
-  return asset
+  const checksumsText = new TextDecoder().decode(checksums)
+  return {
+    isListed: (name: string) => checksumIn(checksumsText, name) !== undefined,
+    verified: async (name: string) => {
+      const asset = await download(name)
+      if (sha256Of(asset) !== checksumIn(checksumsText, name))
+        throw new Error(`The ${name} of Spyria ${version} does not match its checksum`)
+      return asset
+    },
+  }
 }
+
+export const verifiedAsset = async (version: string, name: string, checks: AssetChecks) =>
+  (await releaseAssetsOf(version, checks)).verified(name)

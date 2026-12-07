@@ -37,6 +37,14 @@ import {
   serviceStatesOf,
 } from './health.ts'
 import { latestVersion, releaseFileUrlOf, releaseNotesUrlOf } from './release.ts'
+import {
+  type AssetDownload,
+  cosignCheckOf,
+  downloadFrom,
+  isCosignInstalled,
+  releaseAssetsOf,
+  type SignatureCheck,
+} from './release-assets.ts'
 import { type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
 
 const backupDatabases = ['spyria', 'bifrost'] as const
@@ -101,6 +109,7 @@ export const writeEnvironment = (folder: string, environment: Environment) => {
 }
 
 const step = (message: string) => console.log(`• ${message}`)
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const mustSucceed = (exitCode: number | null, what: string) => {
   if (exitCode !== 0) throw new Error(`${what} failed`)
 }
@@ -242,13 +251,43 @@ const startMilliseconds = 15 * 60_000
 
 const pullImages = (folder: string) => runCompose(folder, ['pull', '--quiet'])
 
-const bringUp = async (folder: string, environment: Environment) => {
+const removeUnusedServices = (folder: string, environment: Environment) => {
   const profiles = profilesOf(environment)
   if (!profiles.includes('host')) removeHostOfThisMachine(folder, environment)
   removeServicesOfInactiveProfiles(folder, profiles)
+}
+
+const startContainers = (folder: string) => {
   step('Starting Spyria')
-  mustSucceed(runCompose(folder, ['up', '-d', '--remove-orphans'], undefined, startMilliseconds), 'Starting Spyria')
+  return runCompose(folder, ['up', '-d', '--remove-orphans'], undefined, startMilliseconds)
+}
+
+const bringUp = async (folder: string, environment: Environment) => {
+  removeUnusedServices(folder, environment)
+  mustSucceed(startContainers(folder), 'Starting Spyria')
   await waitForHealth(environment)
+}
+
+const showLogOf = (folder: string, service: string) => {
+  step(`The last lines of the ${service} log:`)
+  runCompose(folder, ['logs', '--no-log-prefix', '--tail', '200', service])
+}
+
+const bringUpShowingWhyNot = async (folder: string, environment: Environment) => {
+  removeUnusedServices(folder, environment)
+  if (startContainers(folder) !== 0) {
+    showLogOf(folder, 'migrate')
+    throw new Error(
+      "its database migration or one of its services failed; the upgrade's output shows the migration log",
+    )
+  }
+  try {
+    await waitForHealth(environment)
+  } catch (error) {
+    step(messageOf(error))
+    showLogOf(folder, 'server')
+    throw new Error("its server did not answer in time; the upgrade's output shows the server log")
+  }
 }
 
 const awaitCertificate = async (
@@ -279,7 +318,10 @@ const stopEverythingButPostgres = (folder: string) => {
     'json',
     ...liveContainerStates.flatMap((state) => ['--status', state]),
   ])
-  if (listed.exitCode !== 0) throw new Error(`Listing the services of Spyria failed: ${listed.errors.trim()}`)
+  if (listed.exitCode !== 0) {
+    process.stderr.write(listed.errors)
+    throw new Error('Listing the services of Spyria failed')
+  }
   const containers = serviceStatesOf(listed.output)
     .filter((container) => container.Service !== 'postgres')
     .map((container) => container.Name)
@@ -460,11 +502,60 @@ const releaseFileOf = async (
   throw new Error(`Version ${version} has no ${path} (${response.status})`)
 }
 
-export const releaseFilesOf = async (version: string, fileUrlOf = releaseFileUrlOf): Promise<ReleaseFiles> => {
+const unverifiedReleaseFilesOf = async (version: string, fileUrlOf: typeof releaseFileUrlOf) => {
   const [compose = '', bifrost = '', caddyfile] = await Promise.all([
     releaseFileOf(version, 'deploy/compose.prod.yml', fileUrlOf),
     releaseFileOf(version, 'deploy/bifrost.json', fileUrlOf),
     releaseFileOf(version, 'deploy/Caddyfile', fileUrlOf, { optional: true }),
+  ])
+  return { compose, bifrost, caddyfile }
+}
+
+export const releaseFileAssets = {
+  compose: 'spyria-compose.yml',
+  bifrost: 'spyria-bifrost.json',
+  caddyfile: 'spyria-Caddyfile',
+} as const
+
+export type ReleaseFileSources = {
+  download?: (version: string) => AssetDownload
+  verify?: (version: string) => SignatureCheck
+  hasCosign?: () => boolean
+  warn?: (message: string) => void
+  fileUrlOf?: typeof releaseFileUrlOf
+}
+
+export const releaseFilesOf = async (
+  version: string,
+  {
+    download = downloadFrom,
+    verify = cosignCheckOf,
+    hasCosign = isCosignInstalled,
+    warn = (message: string) => console.log(message),
+    fileUrlOf = releaseFileUrlOf,
+  }: ReleaseFileSources = {},
+): Promise<ReleaseFiles> => {
+  const isSignatureChecked = hasCosign()
+  if (!isSignatureChecked)
+    warn(
+      `cosign is missing, so the signature of the release files of Spyria ${version} is not checked, only their checksums`,
+    )
+  const assets = await releaseAssetsOf(version, {
+    download: download(version),
+    verify: verify(version),
+    isSignatureChecked,
+  })
+  if (!assets.isListed(releaseFileAssets.compose)) {
+    warn(
+      `Spyria ${version} was published without its release files as assets, so they come from GitHub at v${version}, which nothing verifies`,
+    )
+    return unverifiedReleaseFilesOf(version, fileUrlOf)
+  }
+  const textOf = async (name: string) => new TextDecoder().decode(await assets.verified(name))
+  const [compose, bifrost, caddyfile] = await Promise.all([
+    textOf(releaseFileAssets.compose),
+    textOf(releaseFileAssets.bifrost),
+    textOf(releaseFileAssets.caddyfile),
   ])
   return { compose, bifrost, caddyfile }
 }
@@ -513,19 +604,19 @@ const composeMachineOf = (folder: string, flags: Flags): UpgradeMachine => ({
       if (path) await replaceDatabase(folder, environment, database, path)
     }
   },
-  start: (environment) => bringUp(folder, environment),
+  start: (environment) => bringUpShowingWhyNot(folder, environment),
 })
 
 export const upgrade = async (
   folder: string,
   flags: Flags,
   {
-    fileUrlOf = releaseFileUrlOf,
+    sources = {},
     releaseFilesFolder = process.env.SPYRIA_RELEASE_FILES,
     statusFile = process.env.SPYRIA_UPGRADE_STATUS,
     certificateWaitMilliseconds = healthWaitMilliseconds,
   }: {
-    fileUrlOf?: typeof releaseFileUrlOf
+    sources?: ReleaseFileSources
     releaseFilesFolder?: string
     statusFile?: string
     certificateWaitMilliseconds?: number
@@ -537,7 +628,7 @@ export const upgrade = async (
   report('running')
   try {
     step(`Upgrading from ${environment.SPYRIA_VERSION} to ${version}`)
-    const files = releaseFilesFolder ? readReleaseFilesIn(releaseFilesFolder) : await releaseFilesOf(version, fileUrlOf)
+    const files = releaseFilesFolder ? readReleaseFilesIn(releaseFilesFolder) : await releaseFilesOf(version, sources)
     const settings = { ...environment, ...updaterSettingsOf(environment, installMachineOf(folder)) }
     await upgradeWith(
       composeMachineOf(folder, flags),
@@ -545,7 +636,7 @@ export const upgrade = async (
       { environment: { ...settings, SPYRIA_VERSION: version }, files },
     )
   } catch (error) {
-    report('failed', error instanceof Error ? error.message : String(error))
+    report('failed', messageOf(error))
     throw error
   }
   report('succeeded')

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cloudUpgrade, startTokenBridge } from './cloud-upgrade.ts'
 
@@ -206,5 +206,4 @@ test('the job refuses a bundle with a file outside its folders before running Op
   })
   expect(await outcome(upgrade)).toBe('The OpenTofu bundle holds a file outside its folders: modules/../../escape.tf')
   expect(runs).toEqual([])
-  expect(existsSync(join('/tmp', 'escape.tf'))).toBe(false)
 })

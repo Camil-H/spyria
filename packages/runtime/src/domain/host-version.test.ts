@@ -5,7 +5,9 @@ import {
   hostUpdateOf,
   isHostOutOfDate,
   minimumHostProtocol,
+  runtimeHostsStatusOf,
   selfUpdateProtocol,
+  updateMessageOf,
 } from './host-version.ts'
 
 test('a host below the minimum protocol is out of date, one at or above it is not, and no version counts as protocol 0', () => {
@@ -44,4 +46,53 @@ test('a host below the minimum protocol stays connected to be updated when it sp
   expect(helloOutcomeOf(selfUpdateProtocol - 1, minimum)).toBe('refused')
   expect(helloOutcomeOf(0)).toBe('refused')
   expect(helloOutcomeOf(minimumHostProtocol)).toBe('accepted')
+})
+
+test('the update dialog says a needed update is done from Spyria when the host can take it now, from here once back online when it speaks the self-update protocol, by the command otherwise; an available one names both versions', () => {
+  const tooOld = { hostVersion: '1.0.0', protocolVersion: selfUpdateProtocol }
+  expect(updateMessageOf({ ...tooOld, status: 'online' }, 'needed', '1.2.0')).toBe(
+    'This host is too old for this Spyria and takes no work until it is updated. Updating keeps its sign-ins and token.',
+  )
+  expect(updateMessageOf({ ...tooOld, status: 'offline' }, 'needed', '1.2.0')).toBe(
+    'This host is too old for this Spyria and takes no work until it is updated. Update it from here once it is back online, or run this on that machine; its sign-ins and token are kept:',
+  )
+  for (const status of ['online', 'offline'] as const)
+    expect(updateMessageOf({ ...tooOld, status, protocolVersion: selfUpdateProtocol - 1 }, 'needed', '1.2.0')).toBe(
+      'This host is too old for this Spyria and is refused until it is updated. Run this on that machine; its sign-ins and token are kept:',
+    )
+  const current = { hostVersion: '1.1.0', protocolVersion: selfUpdateProtocol }
+  expect(updateMessageOf({ ...current, status: 'online' }, 'available', '1.2.0')).toBe(
+    'This host runs 1.1.0 and Spyria is 1.2.0. Updating keeps its sign-ins and token.',
+  )
+  for (const host of [
+    { ...current, status: 'offline' as const },
+    { ...current, status: 'online' as const, protocolVersion: selfUpdateProtocol - 1 },
+  ])
+    expect(updateMessageOf(host, 'available', '1.2.0')).toBe(
+      'This host runs 1.1.0 and Spyria is 1.2.0. To update it, run this on that machine; its sign-ins and token are kept:',
+    )
+})
+
+test('the Runtimes card counts hosts and asks for attention when one is not connected or is online but too old to take work', () => {
+  const current = minimumHostProtocol
+  const tooOld = minimumHostProtocol - 1
+  expect(runtimeHostsStatusOf([])).toEqual({ label: '0 runtime hosts', tone: 'off' })
+  expect(runtimeHostsStatusOf([{ status: 'online', protocolVersion: current }])).toEqual({
+    label: '1 runtime host',
+    tone: 'ok',
+  })
+  expect(
+    runtimeHostsStatusOf([
+      { status: 'online', protocolVersion: current },
+      { status: 'online', protocolVersion: tooOld },
+    ]),
+  ).toEqual({ label: '2 runtime hosts · 1 needs an update', tone: 'attention' })
+  expect(
+    runtimeHostsStatusOf([
+      { status: 'online', protocolVersion: tooOld },
+      { status: 'online', protocolVersion: tooOld },
+      { status: 'offline', protocolVersion: tooOld },
+      { status: 'waiting', protocolVersion: 0 },
+    ]),
+  ).toEqual({ label: '4 runtime hosts · 2 not connected · 2 need an update', tone: 'attention' })
 })

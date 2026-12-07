@@ -1,4 +1,7 @@
-import { expect, mainOf, type Page, serverUrl, test } from '../fixtures'
+import { e2eNewerSpyriaVersion, e2eSpyriaVersion, expect, mainOf, type Page, serverUrl, test } from '../fixtures'
+
+const running = e2eSpyriaVersion
+const newer = e2eNewerSpyriaVersion
 
 const versionSectionOf = (page: Page) => mainOf(page).getByRole('region', { name: 'Version' })
 const setFakeUpgrader = async (state: object) => {
@@ -6,9 +9,11 @@ const setFakeUpgrader = async (state: object) => {
   if (!response.ok) throw new Error(`The fake upgrader answered ${response.status}`)
 }
 const confirmUpgrade = async (page: Page) => {
-  await versionSectionOf(page).getByRole('button', { name: 'Upgrade to 1.1.0' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Upgrade to 1.1.0' })
-  await expect(dialog).toContainText('It backs up its databases first, and goes back to 1.0.0')
+  await versionSectionOf(page)
+    .getByRole('button', { name: `Upgrade to ${newer}` })
+    .click()
+  const dialog = page.getByRole('dialog', { name: `Upgrade to ${newer}` })
+  await expect(dialog).toContainText(`It backs up its databases first, and goes back to ${running}`)
   await dialog.getByRole('button', { name: 'Upgrade', exact: true }).click()
   return dialog
 }
@@ -23,32 +28,32 @@ test.describe('Spyria version', () => {
     await setFakeUpgrader({})
     await page.goto('/w/workspace-acme/settings/spyria-version')
     const version = versionSectionOf(page)
-    await expect(version).toContainText('This Spyria runs 1.0.0.')
-    await expect(version).toContainText('1.1.0 is available.')
+    await expect(version).toContainText(`This Spyria runs ${running}.`)
+    await expect(version).toContainText(`${newer} is available.`)
     await expect(version.getByRole('link', { name: 'What changed' })).toHaveAttribute(
       'href',
-      'https://github.com/Camil-H/spyria/releases/tag/v1.1.0',
+      `https://github.com/Camil-H/spyria/releases/tag/v${newer}`,
     )
     await confirmUpgrade(page)
-    await expect(version.getByRole('status')).toContainText('Upgrading to 1.1.0')
+    await expect(version.getByRole('status')).toContainText(`Upgrading to ${newer}`)
     await setFakeUpgrader({
-      status: { state: 'failed', from: '1.0.0', to: '1.1.0', message: 'Pulling the images failed', at: '' },
+      status: { state: 'failed', from: running, to: newer, message: 'Pulling the images failed', at: '' },
     })
     await expect(version.getByRole('alert')).toContainText(
-      'The upgrade to 1.1.0 did not finish, so Spyria 1.0.0 runs. Pulling the images failed',
+      `The upgrade to ${newer} did not finish, so Spyria ${running} runs. Pulling the images failed`,
       { timeout: 15_000 },
     )
-    await expect(version.getByRole('button', { name: 'Upgrade to 1.1.0' })).toBeVisible()
+    await expect(version.getByRole('button', { name: `Upgrade to ${newer}` })).toBeVisible()
   })
 
   test('As an Admin, I see why the updater refused my upgrade, and nothing starts', {
     tag: ['@spec-61'],
   }, async ({ page }) => {
-    await setFakeUpgrader({ refusal: 'The image is not signed by the Publish workflow of Spyria 1.1.0' })
+    await setFakeUpgrader({ refusal: `The image is not signed by the Publish workflow of Spyria ${newer}` })
     await page.goto('/w/workspace-acme/settings/spyria-version')
     const dialog = await confirmUpgrade(page)
     await expect(dialog.getByRole('alert')).toContainText(
-      'The image is not signed by the Publish workflow of Spyria 1.1.0',
+      `The image is not signed by the Publish workflow of Spyria ${newer}`,
     )
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(versionSectionOf(page).getByRole('status')).toHaveCount(0)

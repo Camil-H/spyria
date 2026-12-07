@@ -11,10 +11,20 @@ import {
   type AssetDownload,
   cosignCheckOf,
   downloadFrom,
+  isCosignInstalled,
+  releaseAssetsOf,
   type SignatureCheck,
-  verifiedAsset,
 } from './release-assets.ts'
 import { removal } from './setup-steps.ts'
+import {
+  bundledRootModuleOf,
+  removeTofuBundle,
+  type TofuBundleFiles,
+  tofuBundleFilesOf,
+  tofuBundleName,
+  withModuleSources,
+  writeTofuBundle,
+} from './tofu-bundle.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
 export type Cloud = (typeof clouds)[number]
@@ -80,12 +90,6 @@ export const signInTo = (cloud: Cloud, isUnattended: boolean, runner: CommandRun
   if (!runner.runInTerminal(signIn) || !runner.succeeds(commandLine.check))
     throw new Error(`The sign-in did not complete: run ${signIn.join(' ')}, then run this again`)
 }
-
-export const withModuleSources = (example: string, sourceOf: (module: string) => string) =>
-  example.replace(
-    /source(\s*)= "\.\.\/\.\.\/modules\/([^"]+)"/g,
-    (_, spacing, module) => `source${spacing}= "${sourceOf(module)}"`,
-  )
 
 export const rootModuleOf = (cloud: Cloud, version: string) =>
   withModuleSources(
@@ -273,35 +277,46 @@ export const isAtLeastTofu110 = (version: string) => {
   return major > 1 || (major === 1 && minor >= 10)
 }
 
-export const releasedRootModuleOf = async (
+export type ReleaseChecks = {
+  download?: (version: string) => AssetDownload
+  verify?: (version: string) => SignatureCheck
+  hasCosign?: () => boolean
+  warn?: (message: string) => void
+}
+type ReleasedModules = { rootModule: string; bundle?: TofuBundleFiles }
+
+export const releasedModulesOf = async (
   cloud: Cloud,
   version: string,
   {
-    download = downloadFrom(version),
-    verify = cosignCheckOf(version),
-    hasCosign = () => Bun.which('cosign', { PATH: process.env.PATH ?? '' }) !== null,
+    download = downloadFrom,
+    verify = cosignCheckOf,
+    hasCosign = isCosignInstalled,
     warn = (message: string) => console.log(message),
-  }: {
-    download?: AssetDownload
-    verify?: SignatureCheck
-    hasCosign?: () => boolean
-    warn?: (message: string) => void
-  } = {},
-) => {
+  }: ReleaseChecks = {},
+): Promise<ReleasedModules> => {
   const isSignatureChecked = hasCosign()
   if (!isSignatureChecked)
+    warn(`cosign is missing, so the signature of the modules of Spyria ${version} is not checked, only their checksum`)
+  const assets = await releaseAssetsOf(version, {
+    download: download(version),
+    verify: verify(version),
+    isSignatureChecked,
+  })
+  if (!assets.isListed(tofuBundleName)) {
     warn(
-      `cosign is missing, so the signature of the root module of Spyria ${version} is not checked, only its checksum`,
+      `Spyria ${version} was published without its OpenTofu bundle, so main.tf takes its modules from GitHub at v${version}, which nothing verifies`,
     )
-  const bundle = await verifiedAsset(version, 'spyria-tofu.json', { download, verify, isSignatureChecked })
-  const example = (JSON.parse(new TextDecoder().decode(bundle)) as { files: Record<string, string> }).files[
-    `examples/${cloud}/main.tf`
-  ]
-  if (!example) throw new Error(`Spyria ${version} has no root module for ${cloud}`)
-  return withModuleSources(
-    example,
-    (module) => `github.com/${repository}//deploy/tofu/modules/${module}?ref=v${version}`,
-  )
+    return { rootModule: rootModuleOf(cloud, version) }
+  }
+  const bundle = tofuBundleFilesOf(await assets.verified(tofuBundleName))
+  return { rootModule: bundledRootModuleOf(bundle, cloud, version), bundle }
+}
+
+const writeReleasedModules = (folder: string, { rootModule, bundle }: ReleasedModules) => {
+  if (bundle) writeTofuBundle(folder, bundle)
+  else removeTofuBundle(folder)
+  writeFileSync(join(folder, 'main.tf'), rootModule)
 }
 
 const deployedVersionIn = (folder: string) => {
@@ -345,7 +360,8 @@ export const setupCloud = async (
   {
     environment = process.env,
     runner = commandRunner,
-  }: { environment?: ProcessEnvironment; runner?: CommandRunner } = {},
+    release = {},
+  }: { environment?: ProcessEnvironment; runner?: CommandRunner; release?: ReleaseChecks } = {},
 ) => {
   const isUnattended = flags.switches.has('unattended')
   const asker = askerOf(flags, isUnattended, environment)
@@ -378,12 +394,13 @@ export const setupCloud = async (
     size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
     ...cloudVariablesOf(cloud, asker, existing),
   }
+  const modules = await releasedModulesOf(cloud, version, release)
   writeFileSync(join(folder, markerFile), `${cloud}\n`)
-  writeFileSync(join(folder, 'main.tf'), rootModuleOf(cloud, version))
+  writeReleasedModules(folder, modules)
   writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
   chmodSync(variablesFile, 0o600)
   console.log(
-    `Wrote ${folder}, readable by you only, since the OpenTofu state it will hold carries every secret: main.tf (modules of Spyria ${version}) and terraform.tfvars.`,
+    `Wrote ${folder}, readable by you only, since the OpenTofu state it will hold carries every secret: main.tf (modules of Spyria ${version}${modules.bundle ? ', in tofu/' : ''}) and terraform.tfvars.`,
   )
   if (flags.switches.has('no-start')) return
   if (Bun.which('tofu') === null)
@@ -403,7 +420,7 @@ export const setupCloud = async (
   if (!flags.values.version && isNewerVersion(deployedVersion, version)) {
     console.log(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
     variables = { ...variables, spyria_version: deployedVersion }
-    writeFileSync(join(folder, 'main.tf'), await releasedRootModuleOf(cloud, deployedVersion))
+    writeReleasedModules(folder, await releasedModulesOf(cloud, deployedVersion, release))
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
     if (run(folder, ['tofu', 'init', '-input=false', '-upgrade']) !== 0) throw new Error('tofu init failed')
   }

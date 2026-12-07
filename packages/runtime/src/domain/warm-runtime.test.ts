@@ -79,7 +79,7 @@ test('only a failed runtime kept ready is not counted on its host: its container
 })
 
 test('runtimes kept ready never take the last slot of a host, so a chat always finds room', () => {
-  const host = { hostId: runtimeHostId('host-1'), online: true, cap: 2, running: 0 }
+  const host = { hostId: runtimeHostId('host-1'), online: true, outOfDate: false, cap: 2, running: 0 }
   expect(warmPlacementOf([host])).toEqual({ hostId: host.hostId })
   expect(warmPlacementOf([{ ...host, running: 1 }])).toEqual({ failure: 'no_capacity' })
   expect(warmPlacementOf([{ ...host, online: false }])).toEqual({ failure: 'no_host' })

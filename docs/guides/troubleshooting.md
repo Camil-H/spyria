@@ -107,7 +107,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 - Cause: the host ran out of Docker address pools.
 - Fix: see [Many runtimes on one host](./operations.md#many-runtimes-on-one-host).
 
-### A runtime host shows "Update needed" and takes no work
+### A runtime host shows "Update needed" and takes no work, or a chat says the runtime host or your machine needs an update
 
 - Cause: its protocol is older than the server's minimum.
 - Fix: if it is **Online**, click its badge, then **Update now**. If it is **Offline**, it is not connected, or older than the release that brought **Update now** and refused: run the command the badge shows on that machine.

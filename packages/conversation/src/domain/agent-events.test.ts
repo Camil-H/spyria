@@ -56,6 +56,18 @@ test('a local session waiting on its unplaced or offline machine reads as your m
   expect(waitingNotices).toContain(agentNotices.machineOffline)
 })
 
+test('a runtime waiting on a host that is online but too old reads as needing an update, from the profile for a member’s own machine and from Workspace settings for a shared host, and waits', () => {
+  expect(startFailureNoticeOf('host_out_of_date')).toBe(
+    'The runtime host needs an update: an Admin can update it in Workspace settings',
+  )
+  expect(notReadyNoticeOf({ state: 'failed', failure: 'host_out_of_date' }, false)).toBe(agentNotices.hostNeedsUpdate)
+  expect(notReadyNoticeOf({ state: 'failed', failure: 'host_out_of_date' }, true)).toBe(
+    'Your machine needs an update: update it from your profile',
+  )
+  expect(waitingNotices).toContain(agentNotices.hostNeedsUpdate)
+  expect(waitingNotices).toContain(agentNotices.machineNeedsUpdate)
+})
+
 test('a prompt that waited an hour has outlived its wait, which counts unavailability and not a new session; the expiry notice answers it', () => {
   const sentAt = new Date('2026-10-28T09:00:00Z')
   expect(hasOutlivedWait({ createdAt: sentAt }, Date.parse('2026-10-28T09:59:59Z'))).toBe(false)

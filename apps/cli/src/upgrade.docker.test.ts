@@ -87,7 +87,7 @@ test.skipIf(!hasDocker)(
       statusFile,
     }).catch((error: Error) => error.message)
 
-    expect(failure).toStartWith('Spyria 2.0.0 did not start (Starting Spyria failed)')
+    expect(failure).toStartWith('Spyria 2.0.0 did not start (its database migration or one of its services failed')
     expect(readFileSync(join(folder, 'compose.yml'), 'utf8')).toBe(releaseOne)
     expect(readFileSync(join(folder, 'bifrost.json'), 'utf8')).toBe('{"release":1}')
     expect(parseEnvironment(readFileSync(join(folder, '.env'), 'utf8')).SPYRIA_VERSION).toBe('1.0.0')

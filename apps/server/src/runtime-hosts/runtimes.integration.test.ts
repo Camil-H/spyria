@@ -2,7 +2,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { schema } from '@spyria/db/zero'
 import { createZeroStore } from '@spyria/db/zero-store'
-import { type ChatId, chatId, defaultHarness, runtimeHostId } from '@spyria/kernel'
+import { type ChatId, chatId, defaultHarness, minimumHostProtocol, runtimeHostId } from '@spyria/kernel'
 import {
   createRuntimeJobs,
   createRuntimeTransactor,
@@ -200,6 +200,18 @@ test('placement fails with no_host, then no_capacity, and a later call after a h
   await runtimeIn(homelessChat, 'running')
   expect(smallHost.lifecycleCommands()).toEqual(['create', 'start'])
   expect(machine.lifecycleCommands()).toEqual([])
+})
+
+test('placement on a host that is online but below the minimum protocol fails with host_out_of_date, and creates on it once it is up to date', async () => {
+  const host = await fakeHost('Old host')
+  await database.$client`update runtime_hosts set protocol_version = ${minimumHostProtocol - 1} where id = ${host.id}`
+  const chat = await newRuntimeChat()
+  const failed = await ensure(chat)
+  expect(failed).toMatchObject({ state: 'failed', failure: 'host_out_of_date', hostId: null })
+  expect(await jobsOf('runtime.create', failed.id)).toEqual([])
+
+  await database.$client`update runtime_hosts set protocol_version = ${minimumHostProtocol} where id = ${host.id}`
+  expect(await ensure(chat)).toMatchObject({ state: 'creating', hostId: host.id })
 })
 
 test('ten concurrent ensureRuntimeRunning calls for one chat create one runtime and one create command', async () => {

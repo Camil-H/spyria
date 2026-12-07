@@ -279,7 +279,7 @@ const runtimeLocks = {
   id: 'id = $2 for update',
   chat: 'chat_id = $2 for update',
   host: "host_id = $2 and state <> 'removed' for update",
-  waitingOnHost: `(host_id = $2 and state <> 'removed' or failure in ('no_host', 'no_capacity') and chat_id in (
+  waitingOnHost: `(host_id = $2 and state <> 'removed' or failure in ('no_host', 'host_out_of_date', 'no_capacity') and chat_id in (
     select chats.id from chats join runtime_hosts on runtime_hosts.workspace_id = chats.workspace_id
       and runtime_hosts.owner_id = chats.owner_user_id
     where chats.workspace_id = $1 and chats.local_session and runtime_hosts.id = $2)) for update`,
@@ -304,13 +304,14 @@ export const lockRuntimes = async (
   return rows.map((row) => row.id)
 }
 
-const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol} as online, coalesce((capacity->>'cap')::int, 0) as cap,
+const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol} as online,
+    status = 'online' and protocol_version < ${minimumHostProtocol} as "outOfDate", coalesce((capacity->>'cap')::int, 0) as cap,
     (select count(*)::int from runtimes where runtimes.workspace_id = runtime_hosts.workspace_id
        and runtimes.host_id = runtime_hosts.id and runtimes.state in ('creating', 'starting', 'installing', 'running', 'stopping')
     ) + (select count(*)::int from warm_runtimes where warm_runtimes.workspace_id = runtime_hosts.workspace_id
        and warm_runtimes.host_id = runtime_hosts.id and warm_runtimes.state <> 'failed') as running
   from runtime_hosts where workspace_id = $1 and removed_at is null`
-type HostLoadRow = { hostId: string; online: boolean; cap: number; running: number }
+type HostLoadRow = { hostId: string; online: boolean; outOfDate: boolean; cap: number; running: number }
 
 export const lockRuntimeHostLoads = (tx: Transaction, workspaceId: string, chatId: string) =>
   onServer<HostLoadRow>(

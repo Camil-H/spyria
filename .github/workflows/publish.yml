@@ -219,6 +219,9 @@ jobs:
               apps/cli/src/main.ts --outfile "dist/spyria-$target"
           done
           bun scripts/tofu-bundle.ts dist/spyria-tofu.json
+          cp deploy/compose.prod.yml dist/spyria-compose.yml
+          cp deploy/bifrost.json dist/spyria-bifrost.json
+          cp deploy/Caddyfile dist/spyria-Caddyfile
           (cd dist && sha256sum spyria-* > spyria-checksums.txt)
       - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
       - run: cosign sign-blob --yes --new-bundle-format --bundle dist/spyria-checksums.txt.sigstore.json dist/spyria-checksums.txt
@@ -227,5 +230,8 @@ jobs:
         run: |
           prerelease=$([ "$STABLE" = true ] || echo --prerelease)
           gh release view "v$VERSION" >/dev/null 2>&1 ||
-            gh release create "v$VERSION" --verify-tag --generate-notes --title "Spyria $VERSION" $prerelease --latest="$LATEST"
+            gh release create "v$VERSION" --draft --verify-tag --generate-notes --title "Spyria $VERSION" $prerelease
           gh release upload "v$VERSION" dist/* deploy/install.sh --clobber
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "v$VERSION" --draft=false --latest="$LATEST"
+          fi
