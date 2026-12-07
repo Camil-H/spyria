@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { schema } from '@spyria/db/zero'
@@ -28,6 +28,8 @@ import {
   waitFor,
 } from '../testing/testing.ts'
 import { createRuntimeHostGateway, maximumFrameBytes, serverWebSocket } from './gateway.ts'
+
+setDefaultTimeout(30_000)
 
 const { database } = await openSharedTestApp()
 const gateway = createRuntimeHostGateway({

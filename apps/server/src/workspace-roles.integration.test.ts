@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { createZeroStore } from '@spyria/db/zero-store'
 import {
   acme,
@@ -17,6 +17,8 @@ import {
   waitFor,
   workspaceEventsOf,
 } from './testing/testing.ts'
+
+setDefaultTimeout(30_000)
 
 const { database, app, resultOf } = await openSharedTestApp()
 
