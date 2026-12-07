@@ -13,7 +13,11 @@ const scrollIntoView = (element: HTMLElement | null) => element?.scrollIntoView(
 const isSentByViewer = (item: ConversationItem | undefined) =>
   item?.type === 'message' && item.message.kind === 'member' && item.message.canEdit
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const keysScrollingUp = new Set(['ArrowUp', 'PageUp', 'Home'])
+type ScrollPosition = { scrollTop: number; scrollHeight: number }
+const positionOf = ({ scrollTop, scrollHeight }: HTMLElement): ScrollPosition => ({ scrollTop, scrollHeight })
+const pinToNewest = (scroller: HTMLElement) => {
+  scroller.scrollTop = scroller.scrollHeight
+}
 
 const FoldedSteps = ({
   fold,
@@ -117,13 +121,10 @@ export const MessageList = ({
   forkAction: ForkAction | undefined
   findTargetId?: string | null
 }) => {
-  const previousScrollTop = useRef(0)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const isFollowingNewest = useRef(true)
-  const isScrollingUpByHand = useRef(false)
-  const touchStartY = useRef(0)
-  const knownScrollHeight = useRef(0)
+  const knownPosition = useRef<ScrollPosition>({ scrollTop: 0, scrollHeight: 0 })
   const [isAwayFromNewest, setIsAwayFromNewest] = useState(false)
   const { isStopping, stopFailure, stop } = useTurnStop(conversation.activeTurnId)
   const linkedMessageId = use(LinkedMessageContext)
@@ -142,35 +143,12 @@ export const MessageList = ({
     const content = contentRef.current
     if (!scroller || !content) return
     const observer = new ResizeObserver(() => {
-      knownScrollHeight.current = scroller.scrollHeight
-      if (isFollowingNewest.current) scroller.scrollTop = scroller.scrollHeight
+      if (isFollowingNewest.current) pinToNewest(scroller)
+      knownPosition.current = positionOf(scroller)
     })
     observer.observe(scroller)
     observer.observe(content)
-    const handListeners = new AbortController()
-    const options = { passive: true, signal: handListeners.signal }
-    const noteScrollingUpByHand = (isScrollingUp: boolean) => {
-      if (isScrollingUp) isScrollingUpByHand.current = true
-    }
-    scroller.addEventListener('wheel', (event) => noteScrollingUpByHand(event.deltaY < 0), options)
-    scroller.addEventListener(
-      'touchstart',
-      (event) => {
-        touchStartY.current = event.touches[0]?.clientY ?? 0
-      },
-      options,
-    )
-    scroller.addEventListener(
-      'touchmove',
-      (event) => noteScrollingUpByHand((event.touches[0]?.clientY ?? 0) > touchStartY.current),
-      options,
-    )
-    scroller.addEventListener('keydown', (event) => noteScrollingUpByHand(keysScrollingUp.has(event.key)), options)
-    scroller.addEventListener('pointerdown', (event) => noteScrollingUpByHand(event.target === scroller), options)
-    return () => {
-      observer.disconnect()
-      handListeners.abort()
-    }
+    return () => observer.disconnect()
   }, [])
   const renderedItems = useDeferredValue(items)
   const shownItems =
@@ -192,18 +170,14 @@ export const MessageList = ({
         className="min-h-0 flex-1 overflow-y-auto pr-3 scrollbar-thin"
         onScroll={({ currentTarget: scroller }) => {
           const { scrollTop, scrollHeight, clientHeight } = scroller
-          if (scrollTop < previousScrollTop.current && scrollTop < earlierThresholdPixels) onLoadEarlier?.()
-          previousScrollTop.current = scrollTop
-          const isContentResized = scrollHeight !== knownScrollHeight.current
-          knownScrollHeight.current = scrollHeight
-          if (scrollHeight - scrollTop - clientHeight <= bottomSlackPixels) {
-            isFollowingNewest.current = true
-            isScrollingUpByHand.current = false
-          } else if (isFollowingNewest.current && isContentResized && !isScrollingUpByHand.current) {
-            scroller.scrollTop = scrollHeight
-          } else {
-            isFollowingNewest.current = false
-          }
+          const known = knownPosition.current
+          const isMovedUp = scrollTop < known.scrollTop && scrollHeight >= known.scrollHeight
+          if (scrollTop < known.scrollTop && scrollTop < earlierThresholdPixels) onLoadEarlier?.()
+          const isAtNewest = scrollHeight - scrollTop - clientHeight <= bottomSlackPixels
+          if (isAtNewest) isFollowingNewest.current = true
+          else if (isMovedUp) isFollowingNewest.current = false
+          if (isFollowingNewest.current && !isAtNewest) pinToNewest(scroller)
+          knownPosition.current = positionOf(scroller)
           setIsAwayFromNewest(!isFollowingNewest.current)
         }}
       >
