@@ -39,6 +39,7 @@ type Connection = {
     handlers: HostSessionHandlers
     database?: Database
     gatewayUrl: string
+    awaitsUpdate: boolean
   }
   missedPings: number
   isReleased: boolean
@@ -128,6 +129,7 @@ export const createRuntimeHostGateway = ({
   spyriaAgentImage,
   secretsKeyring,
   hostUpdateCommandOf,
+  minimumHostProtocol,
   awaitsFirstWorkspace = async () => false,
 }: {
   databases: () => Iterable<Database>
@@ -137,6 +139,7 @@ export const createRuntimeHostGateway = ({
   spyriaAgentImage?: string
   secretsKeyring: SecretsKeyring
   hostUpdateCommandOf?: (host: RuntimeHost) => string
+  minimumHostProtocol?: number
   awaitsFirstWorkspace?: (claimCode: string) => Promise<boolean>
 }) => {
   const connectionByHost = new Map<string, Connection>()
@@ -157,6 +160,7 @@ export const createRuntimeHostGateway = ({
     for (const database of databases()) {
       const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
         hostUpdateCommandOf,
+        minimumHostProtocol,
       })
       try {
         return { database, handlers, result: await attempt(handlers) }
@@ -209,16 +213,17 @@ export const createRuntimeHostGateway = ({
     const {
       database,
       handlers,
-      result: host,
+      result: { host, awaitsUpdate },
     } = await firstAccepted((handlers) =>
       inOrder(frame.token, () =>
-        handlers.hello(frame, (identifiedHost) => {
+        handlers.hello(frame, (identifiedHost, hostAwaitsUpdate) => {
           const replaced = connectionByHost.get(keyOf(identifiedHost))
           connection.identified = {
             host: identifiedHost,
             token: frame.token,
             handlers,
             gatewayUrl: frame.gatewayUrl ?? defaultGatewayRelayUrl,
+            awaitsUpdate: hostAwaitsUpdate,
           }
           connectionByHost.set(keyOf(identifiedHost), connection)
           if (replaced !== connection)
@@ -229,6 +234,12 @@ export const createRuntimeHostGateway = ({
     if (connection.identified) connection.identified.database = database
     if (connection.isReleased) return release(connection)
     connection.identifying.resolve()
+    if (awaitsUpdate)
+      return log.info({
+        event: 'runtime_host.awaits_update',
+        body: 'A runtime host too old for this Spyria stays connected only to be updated',
+        attributes: hostAttributesOf(host),
+      })
     const logFailure = (event: string, body: string) => (error: unknown) =>
       log.error({ event, body, attributes: hostAttributesOf(host), error })
     if (spyriaAgentImage)
@@ -249,7 +260,8 @@ export const createRuntimeHostGateway = ({
     const sid = Number(frame.sid)
     const { identified, modelCalls } = connection
     if (frame.type === 'gw_cancel') return modelCalls.get(sid)?.abort()
-    if (!identified?.database || !relayModelCall) return sendTo(connection, { type: 'gw_error', sid })
+    if (!identified?.database || identified.awaitsUpdate || !relayModelCall)
+      return sendTo(connection, { type: 'gw_error', sid })
     const call = new AbortController()
     modelCalls.set(sid, call)
     relayModelCall(
@@ -364,6 +376,7 @@ export const createRuntimeHostGateway = ({
       if (!sessionFrame) throw new HostNotRegistered()
       return identify(connection, sessionFrame)
     }
+    if (sessionFrame?.type === 'heartbeat' && identified.awaitsUpdate) return
     if (sessionFrame?.type === 'heartbeat')
       return inOrder(identified.token, () => identified.handlers.heartbeat(identified.host, sessionFrame))
     if (!isRelayFrame) return refuseFrame(connection, frame)
@@ -423,9 +436,9 @@ export const createRuntimeHostGateway = ({
     }
   })
 
-  const connectionOf = (host: ConnectedHost) => {
+  const connectionOf = (host: ConnectedHost, { forUpdate = false } = {}) => {
     const connection = connectionByHost.get(keyOf(host))
-    if (!connection) throw new HostNotConnected(host.hostId)
+    if (!connection || (connection.identified?.awaitsUpdate && !forUpdate)) throw new HostNotConnected(host.hostId)
     return connection
   }
 
@@ -434,8 +447,8 @@ export const createRuntimeHostGateway = ({
     frame: object,
     timeoutMilliseconds = requestTimeoutMilliseconds,
     chunkedBody?: string,
+    connection = connectionOf(target),
   ) => {
-    const connection = connectionOf(target)
     const id = nextRequestId++
     const response = Promise.withResolvers<Frame>()
     const timer = setTimeout(
@@ -461,7 +474,14 @@ export const createRuntimeHostGateway = ({
 
   const updateHost = async (host: ConnectedHost, version: string) => {
     try {
-      await command(host, 'update_host', { version }, hostUpdateTimeoutMilliseconds)
+      const connection = connectionOf(host, { forUpdate: true })
+      await request(
+        host,
+        { type: 'cmd', op: 'update_host', args: { version } },
+        hostUpdateTimeoutMilliseconds,
+        undefined,
+        connection,
+      )
     } catch (error) {
       if (error instanceof HostNotConnected) throw new HostOffline()
       throw new HostUpdateRefused((error as Error).message)
