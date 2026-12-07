@@ -68,6 +68,7 @@ export const SpyriaVersionSection = ({ workspaceId }: { workspaceId: WorkspaceId
   const [isConfirming, setConfirming] = useState(false)
   const [loadFailure, setLoadFailure] = useState<string | null>(null)
   const isUpgrading = requested !== null || view?.upgrade?.state === 'running'
+  const runningVersion = view?.version
   useEffect(() => {
     commands.readSpyriaVersion({ workspaceId }).then(setView, (error) => setLoadFailure(failureMessageOf(error)))
   }, [commands, workspaceId])
@@ -76,12 +77,12 @@ export const SpyriaVersionSection = ({ workspaceId }: { workspaceId: WorkspaceId
     const timer = setInterval(async () => {
       const latest = await commands.readSpyriaVersion({ workspaceId }).catch(() => null)
       if (!latest) return
-      if (requested !== null && latest.version === requested) return location.reload()
+      if (latest.version !== runningVersion) return location.reload()
       setView(latest)
       if (latest.upgrade?.state !== 'running' && latest.upgrade?.to === requested) setRequested(null)
     }, pollMilliseconds)
     return () => clearInterval(timer)
-  }, [commands, workspaceId, isUpgrading, requested])
+  }, [commands, workspaceId, isUpgrading, requested, runningVersion])
   if (!view)
     return (
       <LabelledSection title="Version">
