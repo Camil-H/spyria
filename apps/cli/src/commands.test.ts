@@ -107,7 +107,7 @@ beforeEach(() => {
   rmSync(join(fakeDocker, 'daemon-down'), { force: true })
   rmSync(join(fakeDocker, 'up-fails'), { force: true })
   rmSync(join(fakeDocker, 'pull-fails'), { force: true })
-  rmSync(join(fakeDocker, 'services'), { force: true })
+  rmSync(join(fakeDocker, 'live.json'), { force: true })
   writeFileSync(join(fakeDocker, 'has-workspace'), 'no\n')
   writeFileSync(join(fakeDocker, 'database-exists'), '1\n')
 })

@@ -96,4 +96,5 @@ test.skipIf(!hasDocker)(
     expect(JSON.parse(readFileSync(statusFile, 'utf8'))).toMatchObject({ state: 'failed', from: '1.0.0', to: '2.0.0' })
     expect(compose('ps', '--status', 'running', '--quiet', 'server').stdout.toString().trim()).not.toBe('')
   },
+  300_000,
 )
