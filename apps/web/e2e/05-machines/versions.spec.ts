@@ -1,5 +1,6 @@
 import {
   addMachine,
+  e2eSpyriaVersion,
   expect,
   hostsSectionOf,
   machineSectionOf,
@@ -43,7 +44,7 @@ test.describe('Host versions', () => {
       await start.getByRole('button', { name: 'Close' }).click()
       pair(urlOf(newCommand), { personal: true, signedIn: [] })
       await expect(machine).toContainText('Online')
-      await expect(machine).toContainText('e2e')
+      await expect(machine).toContainText(e2eSpyriaVersion)
       await expect(machine.getByRole('button', { name: /^Update / })).toHaveCount(0)
     })
   })
@@ -84,14 +85,14 @@ test.describe('Host updates from Spyria', () => {
       { hostVersion: outOfDateVersion, protocolVersion: 6 },
     )
     const dialog = await openUpdateDialog(page, 'Updating box')
-    await expect(dialog).toContainText(`This host runs ${outOfDateVersion} and Spyria is e2e`)
+    await expect(dialog).toContainText(`This host runs ${outOfDateVersion} and Spyria is ${e2eSpyriaVersion}`)
     await expect(dialog.getByRole('textbox', { name: 'Command' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Update now' }).click()
     await expect(dialog.getByRole('button', { name: 'Updating…' })).toBeDisabled()
-    await expect.poll(() => host.updateRequests).toEqual(['e2e'])
+    await expect.poll(() => host.updateRequests).toEqual([e2eSpyriaVersion])
     host.finishUpdate()
     await expect(dialog).toHaveCount(0)
-    await expect(hostRowOf(page, 'Updating box')).toContainText('e2e')
+    await expect(hostRowOf(page, 'Updating box')).toContainText(e2eSpyriaVersion)
     await expect(hostRowOf(page, 'Updating box').getByRole('button', { name: /^Update / })).toHaveCount(0)
   })
 

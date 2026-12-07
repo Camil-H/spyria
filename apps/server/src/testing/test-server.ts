@@ -31,6 +31,7 @@ import { startTelemetry } from '../telemetry.ts'
 import { fakeGitHubAppId, fakeGitHubClientId, fakeGitHubClientSecret, startFakeGitHub } from './fake-github.ts'
 import { createFakeLlm, type FakeLlmScript } from './fake-llm.ts'
 import { createFakeMcp } from './fake-mcp.ts'
+import { createFakeUpgrades } from './fake-upgrader.ts'
 import { serveWithLifecycleLogs } from './process-lifecycle.ts'
 import { createSpyriaAgentRelay } from './spyria-agent-relay.ts'
 import {
@@ -199,10 +200,14 @@ const chatKeyOfPrompt = async (prompt = '') => {
 }
 
 startTelemetry()
+const e2eSpyriaVersion = '1.0.0'
+const fakeUpgrades = createFakeUpgrades(e2eSpyriaVersion, '1.1.0')
 const app = createApp({
   database: createDatabase(databaseUrlOf('postgres')),
   ...testAuthSettings,
-  version: 'e2e',
+  version: e2eSpyriaVersion,
+  releaseCheck: fakeUpgrades.releaseCheck,
+  upgrader: fakeUpgrades.upgrader,
   testDatabaseByName: databaseByName,
   rateLimiter,
   llmGateway,
@@ -241,6 +246,10 @@ const app = createApp({
         context.req.header('user-agent'),
       ))
         setSessionCookie(context, appOrigin, session)
+    return context.body(null, 204)
+  })
+  .post('/test/fake-upgrader', async (context) => {
+    fakeUpgrades.set(await context.req.json())
     return context.body(null, 204)
   })
   .post('/test/fake-llm-script', async (context) => {
