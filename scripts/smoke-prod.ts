@@ -146,7 +146,7 @@ const smoke = async () => {
     "fetch('http://updater:8080/status', { headers: { authorization: 'Bearer ' + process.env.SPYRIA_UPDATER_TOKEN } }).then((response) => response.text()).then(console.log)",
   ])
   check(
-    updaterStatus === JSON.stringify({ version: 'dev', upgrade: null }),
+    updaterStatus === JSON.stringify({ version: 'dev', isAvailable: true, upgrade: null }),
     `the updater answers the server with the version of the install (${updaterStatus})`,
   )
   const gatewayAdminThroughServer = await fetch(`${serverUrl}/gateway-oauth/api/governance/virtual-keys`)
