@@ -1,4 +1,10 @@
-import { ServerUnreachableScreen, SignInScreen, WorkspaceLoadingScreen } from '@spyria/workspace'
+import {
+  AppUpdatedScreen,
+  reloadOnceWhenAppFileIsGone,
+  ServerUnreachableScreen,
+  SignInScreen,
+  WorkspaceLoadingScreen,
+} from '@spyria/workspace'
 import { createRoot } from 'react-dom/client'
 import {
   createWorkspaceOfAccount,
@@ -12,6 +18,9 @@ import {
 import './app/styles.css'
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
+window.addEventListener('vite:preloadError', (failedLoad) =>
+  reloadOnceWhenAppFileIsGone(failedLoad, () => root.render(<AppUpdatedScreen />)),
+)
 const signedInBeforeKey = 'spyria.signed-in-before'
 const appModules = () => Promise.all([import('./app/factory.ts'), import('./app/Shell.tsx')])
 const hasSignedInBefore = () => {
