@@ -9,7 +9,6 @@ import { MessageItem } from './MessageItem.tsx'
 import { holdsMessage, isFoldOpened, rememberFoldOpening } from './opened-folds.ts'
 import { LinkedMessageContext } from './providers.tsx'
 
-const scrollIntoView = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'end' })
 const isSentByViewer = (item: ConversationItem | undefined) =>
   item?.type === 'message' && item.message.kind === 'member' && item.message.canEdit
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -146,8 +145,12 @@ export const MessageList = ({
     renderedItems === items || renderedItems.length === 0
       ? items
       : items.slice(-(renderedItems.length + newItemsPaintedFirst))
+  const scrollToNewest = (element: HTMLElement | null) => {
+    const scroller = scrollerRef.current
+    if (element && scroller) scroller.scrollTop = scroller.scrollHeight
+  }
   const followNewest = (element: HTMLElement | null) => {
-    if (isFollowingNewest.current) scrollIntoView(element)
+    if (isFollowingNewest.current) scrollToNewest(element)
   }
   const goToNewest = () =>
     scrollerRef.current?.scrollTo({
@@ -181,7 +184,7 @@ export const MessageList = ({
           <ol aria-label="Messages" className="flex flex-col gap-1">
             {shownItems.map((item, index) => {
               const ref =
-                index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollIntoView : followNewest
+                index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollToNewest : followNewest
               return item.type === 'fold' ? (
                 <FoldedSteps
                   key={`fold-${item.id}`}
@@ -203,40 +206,44 @@ export const MessageList = ({
             })}
           </ol>
         )}
-        {conversation.isAgentWorking && (
-          <div ref={followNewest} className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
-            <span
-              role="status"
-              aria-label={
-                isStopping
-                  ? 'Stopping the agent'
-                  : conversation.isSettingUp
-                    ? 'Setting up the repository'
-                    : 'Agent is working'
-              }
-              className="flex items-center gap-2"
-            >
-              <span aria-hidden className="size-2 animate-pulse rounded-full bg-accent" />
-              {isStopping
-                ? 'Stopping the agent…'
-                : conversation.isSettingUp
-                  ? 'Setting up the repository…'
-                  : 'Agent is working…'}
-            </span>
-            {conversation.activeTurnId !== null && onStop && (
-              <button
-                type="button"
-                onClick={() => stop(onStop)}
-                disabled={isStopping}
-                className={`flex items-center gap-1.5 ${smallGhostButtonClass}`}
+        <div className="flex h-10.5 items-center gap-2 px-3 text-sm text-muted">
+          {conversation.isAgentWorking && (
+            <>
+              <span
+                role="status"
+                aria-label={
+                  isStopping
+                    ? 'Stopping the agent'
+                    : conversation.isSettingUp
+                      ? 'Setting up the repository'
+                      : 'Agent is working'
+                }
+                className="flex shrink-0 items-center gap-2 whitespace-nowrap"
               >
-                {isStopping && <Spinner />}
-                {isStopping ? 'Stopping…' : 'Stop'}
-              </button>
-            )}
-            <ErrorMessage message={stopFailure} />
-          </div>
-        )}
+                <span aria-hidden className="size-2 animate-pulse rounded-full bg-accent" />
+                {isStopping
+                  ? 'Stopping the agent…'
+                  : conversation.isSettingUp
+                    ? 'Setting up the repository…'
+                    : 'Agent is working…'}
+              </span>
+              {conversation.activeTurnId !== null && onStop && (
+                <button
+                  type="button"
+                  onClick={() => stop(onStop)}
+                  disabled={isStopping}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap ${smallGhostButtonClass}`}
+                >
+                  {isStopping && <Spinner />}
+                  {isStopping ? 'Stopping…' : 'Stop'}
+                </button>
+              )}
+              <div title={stopFailure ?? undefined} className="min-w-0 [&>p]:truncate">
+                <ErrorMessage message={stopFailure} />
+              </div>
+            </>
+          )}
+        </div>
       </div>
       {isAwayFromNewest && (
         <button
