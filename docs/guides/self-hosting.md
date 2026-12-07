@@ -68,7 +68,7 @@ Apps people sign in to their account with. Each is optional and uses the redirec
 
 - **Google**: an OAuth client of type *Web application* with an *External* consent screen and the scopes `openid`, `email` and `profile` (any Google account, Gmail included): `SPYRIA_GOOGLE_CLIENT_ID` and `SPYRIA_GOOGLE_CLIENT_SECRET`.
 - **Microsoft**: an app in Microsoft Entra for *Accounts in any organizational directory and personal Microsoft accounts*, with a web redirect URI and a client secret: `SPYRIA_MICROSOFT_CLIENT_ID` and `SPYRIA_MICROSOFT_CLIENT_SECRET`. A tenant that blocks user consent needs its Entra admin to consent on the first sign-in.
-- **OIDC provider**: a client with the scopes `openid`, `email` and `profile`, which must confirm addresses (`email_verified: true`, [decision 0028](../decisions/0028-generic-oidc-must-confirm-addresses.md)): `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID` and `SPYRIA_OIDC_CLIENT_SECRET`.
+- **OIDC provider**: a client with the scopes `openid`, `email` and `profile`, at a provider that confirms the addresses it returns; a token saying `email_verified: false` is refused, one without the claim is trusted ([decision 0042](../decisions/0042-generic-oidc-trusts-an-unstated-confirmation.md)): `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID` and `SPYRIA_OIDC_CLIENT_SECRET`.
 - With none, people sign in only through the first workspace's own provider, and nobody can create more workspaces.
 
 ## Deployment name
