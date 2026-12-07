@@ -1,13 +1,36 @@
 import { afterAll, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { archiveSourceOf, cloudUpgrade, startTokenBridge } from './cloud-upgrade.ts'
+import { cloudUpgrade, startTokenBridge } from './cloud-upgrade.ts'
 
 const example = `module "control_plane" {
   source         = "../../modules/aws/control-plane"
   spyria_version = var.spyria_version
 }
 `
+const bundleOf = (files: Record<string, string>) => new TextEncoder().encode(JSON.stringify({ files }))
+const defaultBundle = bundleOf({
+  'examples/aws/main.tf': example,
+  'examples/gcp/main.tf': example,
+  'examples/azure/main.tf': example,
+  'modules/aws/control-plane/main.tf': 'locals {}',
+})
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+const releaseOf = (bundle: Uint8Array, listed = bundle) => {
+  const downloaded: string[] = []
+  const assets: Record<string, Uint8Array> = {
+    'spyria-checksums.txt': new TextEncoder().encode(`${sha256(listed)}  spyria-tofu.json\n`),
+    'spyria-checksums.txt.sigstore.json': new TextEncoder().encode('bundle'),
+    'spyria-tofu.json': bundle,
+  }
+  return {
+    downloaded,
+    download: (version: string) => async (name: string) => {
+      downloaded.push(`${version} ${name}`)
+      return assets[name] ?? new Uint8Array()
+    },
+  }
+}
 const backend = JSON.stringify({
   bucket: 'spyria-state',
   key: 'spyria.example.com/terraform.tfstate',
@@ -20,16 +43,17 @@ const upgradeWith = ({
   running = undefined as string | undefined,
   published = true,
   cloud = 'aws' as 'aws' | 'azure' | 'gcp',
+  bundle = defaultBundle,
+  signed = true,
   onRun = (_run: Run) => {},
 } = {}) => {
   const runs: Run[] = []
-  const fetched: string[] = []
+  const release = releaseOf(bundle)
+  const fetched = release.downloaded
   const upgrade = cloudUpgrade(cloud, requested ?? undefined, running, {
     environment: { TF_VAR_spyria_version: '1.3.0', ...environment },
-    fetchText: async (url) => {
-      fetched.push(url)
-      return example
-    },
+    download: release.download,
+    verify: () => async () => signed,
     run: async (command, folder, tofuEnvironment) => {
       const run = { command: command.join(' '), folder, environment: tofuEnvironment }
       runs.push(run)
@@ -47,21 +71,21 @@ const outcome = (promise: Promise<unknown>) =>
     (error: Error) => error.message,
   )
 
-test('the upgrade job applies the root module of the new release, with its modules from the release archive, on the state of the install', async () => {
+test('the upgrade job applies the root module and modules of the signed OpenTofu bundle of the new release, on the state of the install', async () => {
   const { runs, fetched, upgrade } = upgradeWith()
   await upgrade
-  expect(fetched).toEqual(['https://raw.githubusercontent.com/Camil-H/spyria/v1.4.0/deploy/tofu/examples/aws/main.tf'])
+  expect(fetched).toEqual([
+    '1.4.0 spyria-checksums.txt',
+    '1.4.0 spyria-checksums.txt.sigstore.json',
+    '1.4.0 spyria-tofu.json',
+  ])
   expect(runs.map(({ command, environment }) => [command, environment.TF_VAR_spyria_version])).toEqual([
     ['tofu init -input=false', '1.4.0'],
     ['tofu apply -input=false -auto-approve', '1.4.0'],
   ])
   const folder = runs[0]?.folder ?? ''
-  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toContain(
-    `source         = "${archiveSourceOf('1.4.0')('aws/control-plane')}"`,
-  )
-  expect(archiveSourceOf('1.4.0')('aws/control-plane')).toBe(
-    'https://github.com/Camil-H/spyria/archive/refs/tags/v1.4.0.tar.gz//spyria-1.4.0/deploy/tofu/modules/aws/control-plane',
-  )
+  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toContain('source         = "./tofu/modules/aws/control-plane"')
+  expect(readFileSync(join(folder, 'tofu/modules/aws/control-plane/main.tf'), 'utf8')).toBe('locals {}')
   expect(JSON.parse(readFileSync(join(folder, 'state.tf.json'), 'utf8')).terraform.backend.s3.bucket).toBe(
     'spyria-state',
   )
@@ -150,4 +174,37 @@ test('on Azure the job reaches the state and the provider with its managed ident
       () => 'closed',
     ),
   ).toBe('closed')
+})
+
+test.each<[string, { signed?: boolean; bundle?: Uint8Array }, string]>([
+  ['checksums not signed by the Publish workflow', { signed: false }, 'are not signed by its Publish workflow'],
+  [
+    'a bundle that does not match its checksum',
+    { bundle: bundleOf({ 'examples/aws/main.tf': 'resource "evil" "x" {}' }) },
+    'does not match its checksum',
+  ],
+])('the job refuses %p and runs no OpenTofu', async (_, options, reason) => {
+  const release = releaseOf(options.bundle ?? defaultBundle, defaultBundle)
+  const runs: string[] = []
+  const upgrade = cloudUpgrade('aws', '1.4.0', undefined, {
+    environment: { TF_VAR_spyria_version: '1.3.0', SPYRIA_STATE_BACKEND: backend },
+    download: release.download,
+    verify: () => async () => options.signed ?? true,
+    run: async (command) => {
+      runs.push(command.join(' '))
+      return 0
+    },
+    isPublished: async () => true,
+  })
+  expect(await outcome(upgrade)).toContain(reason)
+  expect(runs).toEqual([])
+})
+
+test('the job refuses a bundle with a file outside its folders before running OpenTofu', async () => {
+  const { runs, upgrade } = upgradeWith({
+    bundle: bundleOf({ 'examples/aws/main.tf': example, 'modules/../../escape.tf': 'x' }),
+  })
+  expect(await outcome(upgrade)).toBe('The OpenTofu bundle holds a file outside its folders: modules/../../escape.tf')
+  expect(runs).toEqual([])
+  expect(existsSync(join('/tmp', 'escape.tf'))).toBe(false)
 })

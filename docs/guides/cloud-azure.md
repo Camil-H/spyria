@@ -35,7 +35,7 @@ Setup keeps the OpenTofu state, which contains the deployment's passwords and ke
 
 ## Upgrades
 
-- A workspace admin upgrades from **Workspace settings › Spyria version**: the server starts the upgrade job, a Container Apps job of the `spyria-updater` image whose identity is Owner of the subscription, which applies the new release's modules on the same state. Spyria is unavailable for a few minutes; a failed job leaves the old release running, and its log is in the Log Analytics workspace of Spyria.
+- A workspace admin upgrades from **Workspace settings › Spyria version**: the server starts the upgrade job, a Container Apps job of the `spyria-updater` image whose identity is Owner of the subscription, which applies the new release's root module and modules on the same state. It takes them only from the release's OpenTofu bundle (`spyria-tofu.json`), after cosign verifies that the Publish workflow signed the release checksums and the bundle matches its checksum. Spyria is unavailable for a few minutes; a failed job leaves the old release running, and its log is in the Log Analytics workspace of Spyria.
 - The server may start that job, through Contributor on that job. A server that is taken over could start it with another command or image and act with its rights ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
 - Migrations only go forward: to go back after a migration that broke data, restore the database to a point in time before the upgrade.
 - `spyria setup --cloud azure --version <new version>` upgrades the control plane and keeps every other answer. Run without `--version`, setup follows a version upgraded from Workspace settings.

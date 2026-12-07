@@ -2,7 +2,8 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { binaryNameOf, checksumIn, replaceOwnBinary } from './cli-binary.ts'
+import { binaryNameOf, replaceOwnBinary } from './cli-binary.ts'
+import { checksumIn } from './release-assets.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'spyria-cli-binary-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

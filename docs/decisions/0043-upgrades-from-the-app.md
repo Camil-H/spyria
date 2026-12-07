@@ -14,7 +14,7 @@ An upgrade needs rights the server does not have and should not get: the Docker 
   - On a **cloud install**, an upgrade job in the cloud holds the deployment rights and applies the new release's modules on the install's state, which setup keeps in a bucket of that cloud. The server starts it directly, with the version to apply.
 - **Only official, newer releases.**
   - A host updates only to the version of the Spyria it is connected to, from the namespace its own image came from.
-  - The control plane upgrades only to a stable release newer than the one running, never down. The images and release files it runs are signed by the Publish workflow and checked before use.
+  - The control plane upgrades only to a stable release newer than the one running, never down. The images and release files it runs are signed by the Publish workflow and checked before use: on Compose, the updater image of the release, verified with cosign; on a cloud, the release's OpenTofu bundle (`spyria-tofu.json`), whose checksum is in the release checksums the job verifies with cosign.
 - **Who can click.**
   - Workspace hosts: whoever may manage runtimes (`runtimes.manage`). A member's machine: its owner.
   - Spyria itself: any workspace admin. A new permission would not narrow this, since an admin holds every permission of their workspace. A list of operators would be a new concept. The release rules limit what an admin of any workspace can do: start an official upgrade sooner than planned, once per release.
