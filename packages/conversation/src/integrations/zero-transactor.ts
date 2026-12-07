@@ -224,6 +224,10 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     )
     return (id: MemberId) => nameByMemberId.get(id) ?? 'a member'
   }
+  const activeMembershipOf = (id: MemberId) =>
+    tx.run(
+      zql.memberships.where('workspaceId', contextWorkspaceId).where('userId', id).where('removedAt', 'IS', null).one(),
+    )
   const publicChatsQuery = () =>
     zql.chats.where('workspaceId', contextWorkspaceId).where('visibility', 'public').where('archived', false)
   const messageRow = (id: string) => tx.run(zql.messages.where('workspaceId', contextWorkspaceId).where('id', id).one())
@@ -394,14 +398,8 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       hasLlmCredential: async (id) =>
         (await tx.run(zql.llmCredentials.where('workspaceId', contextWorkspaceId).where('userId', id).one())) !==
         undefined,
-      isMember: async (id) =>
-        (await tx.run(
-          zql.memberships
-            .where('workspaceId', contextWorkspaceId)
-            .where('userId', id)
-            .where('removedAt', 'IS', null)
-            .one(),
-        )) !== undefined,
+      isMember: async (id) => (await activeMembershipOf(id)) !== undefined,
+      activeRoleOf: async (id) => (await activeMembershipOf(id))?.role,
     },
     agentTurns: {
       lock: async (id) => {

@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test'
 import { acme, alice, bob, createMockSnapshot, lee } from '@spyria/db'
-import { type ChatId, type ChatPermission, chatId, chatPermissions, type MemberId } from '@spyria/kernel'
+import {
+  type ChatId,
+  type ChatPermission,
+  chatId,
+  chatPermissions,
+  externalGuestRoleId,
+  type MemberId,
+} from '@spyria/kernel'
 import { getMembers } from './get-members.ts'
 
 const snapshot = createMockSnapshot()
@@ -58,7 +65,7 @@ test('a public channel offers no Reader role and no Remove, and offers them agai
   const controlsOf = (members: ReturnType<ReturnType<typeof getMembers>>) =>
     members && {
       canManage: members.canManage,
-      canRemove: members.canRemove,
+      canRemove: members.members.some((member) => member.canRemove),
       assignable: members.assignableRoles.map((role) => role.id),
       invitable: members.invitableRoles.map((role) => role.id),
     }
@@ -125,4 +132,29 @@ test('an archived chat shows no members panel', () => {
     chats: snapshot.chats.map((chat) => (chat.id === invoiceBug ? { ...chat, archived: true } : chat)),
   }
   expect(getMembers(acme, invoiceBug, alice)(archived)).toBeUndefined()
+})
+
+test('an external guest is marked, and can be removed even from a public channel, where members cannot', () => {
+  const welcome = chatId('chat-welcome')
+  const withLeeExternalGuestInWelcome = {
+    ...snapshot,
+    memberships: snapshot.memberships.map((membership) =>
+      membership.memberId === lee ? { ...membership, role: externalGuestRoleId } : membership,
+    ),
+    chatMembers: [
+      ...snapshot.chatMembers,
+      { workspaceId: acme, chatId: welcome, memberId: lee, roleId: 'prompter', sidebarPosition: null },
+    ],
+  }
+  const members = getMembers(acme, welcome, alice)(withLeeExternalGuestInWelcome)?.members
+  expect(members?.map(({ name, isExternalGuest, canRemove }) => [name, isExternalGuest, canRemove])).toEqual([
+    ['Alice', false, false],
+    ['Bob', false, false],
+    ['Lee', true, true],
+  ])
+  const invitees = getMembers(acme, research, alice)(withLeeExternalGuestInWelcome)?.invitees
+  expect(invitees?.map(({ name, isExternalGuest }) => [name, isExternalGuest])).toEqual([
+    ['Bob', false],
+    ['Lee', true],
+  ])
 })

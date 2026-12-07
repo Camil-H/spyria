@@ -39,6 +39,11 @@ export const OwnMembership = errorKind(
   () => 'You can neither change your own role nor remove yourself',
   WorkspaceError,
 )
+export const ExternalGuestRoleChange = errorKind(
+  'external_guest_role_change',
+  () => 'An external guest becomes a member, or a member an external guest, only by being removed and invited again',
+  WorkspaceError,
+)
 export const LastAdmin = errorKind(
   'last_admin',
   () => 'The last admin of a workspace can be neither demoted nor removed',

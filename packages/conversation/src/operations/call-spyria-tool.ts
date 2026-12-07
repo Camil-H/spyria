@@ -1,4 +1,12 @@
-import { agentActor, can, DomainError, type MemberId, type MessageId, messageId } from '@spyria/kernel'
+import {
+  agentActor,
+  can,
+  DomainError,
+  isExternalGuestRole,
+  type MemberId,
+  type MessageId,
+  messageId,
+} from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ToolCallDecision } from '../contracts/repositories.ts'
 import { isWebPage, openedPageOf, openPageTool, pageOpenedText } from '../domain/browser-pages.ts'
@@ -27,6 +35,7 @@ import { isThreadRootOf, newMessage } from '../domain/message.ts'
 import { MessageBody } from '../domain/message-body.ts'
 import {
   authorIdsOf,
+  externalGuestRefusal,
   listPublicChatsTool,
   noPublicChatRefusal,
   publicChatFilterOf,
@@ -162,11 +171,18 @@ const takeScreenshot = async ({ runtimes, agentClient }: Dependencies, { chat, i
   return answered(screenshotTakenText(String(taken.path), request.url))
 }
 
+const publicChatsRefusalFor = (role: string | undefined) => {
+  if (role === undefined) return notAMember
+  if (isExternalGuestRole(role)) return externalGuestRefusal
+  return undefined
+}
+
 const listPublicChats = async ({ transactor }: Dependencies, { memberId, input }: Input) => {
   const filter = publicChatFilterOf(input)
   if ('refusal' in filter) return refused(filter.refusal)
   return transactor.run(async ({ members, publicChats }) => {
-    if (!(await members.isMember(memberId))) return refused(notAMember)
+    const refusal = publicChatsRefusalFor(await members.activeRoleOf(memberId))
+    if (refusal) return refused(refusal)
     return answered(publicChatListOf(await publicChats.chats(), filter))
   })
 }
@@ -175,7 +191,8 @@ const searchPublicChats = async ({ transactor }: Dependencies, { memberId, input
   const search = publicChatSearchOf(input)
   if ('refusal' in search) return refused(search.refusal)
   return transactor.run(async ({ members, publicChats }) => {
-    if (!(await members.isMember(memberId))) return refused(notAMember)
+    const refusal = publicChatsRefusalFor(await members.activeRoleOf(memberId))
+    if (refusal) return refused(refusal)
     const chats = await publicChats.chats()
     if (search.chatId && !chats.some(({ id }) => id === search.chatId)) return refused(noPublicChatRefusal)
     const hits = await publicChats.search(search, publicChatHitsListed)
@@ -188,7 +205,8 @@ const readPublicChat = async ({ transactor }: Dependencies, { memberId, input }:
   const reading = publicChatReadingOf(input)
   if ('refusal' in reading) return refused(reading.refusal)
   return transactor.run(async ({ members, publicChats }) => {
-    if (!(await members.isMember(memberId))) return refused(notAMember)
+    const refusal = publicChatsRefusalFor(await members.activeRoleOf(memberId))
+    if (refusal) return refused(refusal)
     const chat = (await publicChats.chats()).find(({ id }) => id === reading.chatId)
     if (!chat) return refused(noPublicChatRefusal)
     const messages = await publicChats.messages(reading, publicChatMessagesFetched)

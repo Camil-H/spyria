@@ -11,6 +11,7 @@ import {
   type HarnessId,
   type MemberId,
   type MessageId,
+  memberRoleId,
   type ProjectId,
   permissionsOf,
   type RepositoryRestrictions,
@@ -378,9 +379,11 @@ export const participantIn = (snapshot: Snapshot, workspaceId: WorkspaceId, memb
 export const chatPermissionsIn =
   (snapshot: Snapshot, workspaceId: WorkspaceId, memberId: MemberId) => (chat: ChatRow) => {
     const participant = participantIn(snapshot, workspaceId, memberId)(chat)
+    const membership = snapshot.memberships.find((row) => row.workspaceId === workspaceId && row.memberId === memberId)
     return permissionsOf(
       chat,
       participant && participantIndexOf(snapshot).roleById.get(`${workspaceId}/${participant.roleId}`),
+      membership?.role ?? memberRoleId,
     )
   }
 

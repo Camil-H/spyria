@@ -11,6 +11,7 @@ import {
   visibilityOf,
 } from './chat-access.ts'
 import { chatId, memberId } from './ids.ts'
+import { externalGuestRoleId, memberRoleId } from './workspace-access.ts'
 
 const roleNamed = (id: string) => builtInChatRoles.find((role) => role.id === id)
 const permissionsOfRole = (id: string) => roleNamed(id)?.permissions
@@ -33,13 +34,18 @@ test('the built-in roles grant their permission sets and every role reads', () =
 
 test('a participant gets the permissions of their role, whatever the visibility', () => {
   const reader = roleNamed('reader')
-  expect(permissionsOf({ visibility: 'public' }, reader)).toEqual(['chat.read'])
-  expect(permissionsOf({ visibility: 'private' }, roleNamed('owner'))).toContain('chat.admin')
+  expect(permissionsOf({ visibility: 'public' }, reader, memberRoleId)).toEqual(['chat.read'])
+  expect(permissionsOf({ visibility: 'private' }, roleNamed('owner'), memberRoleId)).toContain('chat.admin')
+  expect(permissionsOf({ visibility: 'public' }, reader, externalGuestRoleId)).toEqual(['chat.read'])
 })
 
 test('a non-participant reads and posts in a public channel and gets nothing in a private chat', () => {
-  expect(permissionsOf({ visibility: 'public' }, undefined)).toEqual(['chat.read', 'chat.post'])
-  expect(permissionsOf({ visibility: 'private' }, undefined)).toEqual([])
+  expect(permissionsOf({ visibility: 'public' }, undefined, memberRoleId)).toEqual(['chat.read', 'chat.post'])
+  expect(permissionsOf({ visibility: 'private' }, undefined, memberRoleId)).toEqual([])
+})
+
+test('an external guest gets nothing in a public chat they are not a participant of', () => {
+  expect(permissionsOf({ visibility: 'public' }, undefined, externalGuestRoleId)).toEqual([])
 })
 
 test('can checks one permission of a set', () => {

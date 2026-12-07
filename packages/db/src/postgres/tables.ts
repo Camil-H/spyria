@@ -1049,6 +1049,15 @@ export const relations = defineRelations(
           from: [r.memberships.workspaceId, r.memberships.role],
           to: [r.workspaceRoles.workspaceId, r.workspaceRoles.id],
         }),
+        workspaceMemberships: r.many.memberships({
+          from: r.memberships.workspaceId,
+          to: r.memberships.workspaceId,
+          alias: 'workspaceMemberships',
+        }),
+        participations: r.many.chatParticipants({
+          from: [r.memberships.workspaceId, r.memberships.userId],
+          to: [r.chatParticipants.workspaceId, r.chatParticipants.userId],
+        }),
       },
       workspaceRoles: {
         permissions: r.many.workspaceRolePermissions({
@@ -1062,6 +1071,13 @@ export const relations = defineRelations(
       runtimeHosts: {
         memberships: r.many.memberships({ from: r.runtimeHosts.workspaceId, to: r.memberships.workspaceId }),
       },
+      projects: {
+        memberships: r.many.memberships({ from: r.projects.workspaceId, to: r.memberships.workspaceId }),
+        chats: r.many.chats({
+          from: [r.projects.workspaceId, r.projects.id],
+          to: [r.chats.workspaceId, r.chats.projectId],
+        }),
+      },
       budgetAlerts: {
         memberships: r.many.memberships({ from: r.budgetAlerts.workspaceId, to: r.memberships.workspaceId }),
       },
@@ -1069,6 +1085,7 @@ export const relations = defineRelations(
         memberships: r.many.memberships({ from: r.machineCounts.workspaceId, to: r.memberships.workspaceId }),
       },
       chats: {
+        memberships: r.many.memberships({ from: r.chats.workspaceId, to: r.memberships.workspaceId }),
         participants: r.many.chatParticipants({
           from: [r.chats.workspaceId, r.chats.id],
           to: [r.chatParticipants.workspaceId, r.chatParticipants.chatId],

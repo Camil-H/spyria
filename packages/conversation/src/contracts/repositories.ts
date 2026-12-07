@@ -117,6 +117,7 @@ export type MemberDirectory = {
   displayNamesOf(memberIds: readonly MemberId[]): Promise<(memberId: MemberId) => string>
   hasLlmCredential(memberId: MemberId): Promise<boolean>
   isMember(memberId: MemberId): Promise<boolean>
+  activeRoleOf(memberId: MemberId): Promise<string | undefined>
 }
 
 export type AgentEventRepository = {

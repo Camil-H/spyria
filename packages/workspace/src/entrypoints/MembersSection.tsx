@@ -1,6 +1,12 @@
 import type { Snapshot } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
-import { canGrantWorkspaceRole, memberRoleId, type WorkspaceId, type WorkspaceRole } from '@spyria/kernel'
+import {
+  canGrantWorkspaceRole,
+  isExternalGuestRole,
+  memberRoleId,
+  type WorkspaceId,
+  type WorkspaceRole,
+} from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
   buttonClass,
@@ -105,6 +111,11 @@ const InviteDialog = ({
           <span aria-hidden>Role</span>
           <RoleSelect label="Role" role={role} roles={roles} onChange={setRole} />
         </div>
+        {isExternalGuestRole(role) && (
+          <p className="text-xs text-muted">
+            An external guest reaches only the chats they are added to, and sees only the people in them.
+          </p>
+        )}
         <p className="text-xs text-muted">
           {signInPreset === 'microsoft'
             ? 'No email is sent: they get in the next time they sign in with Microsoft. Enter their Microsoft sign-in name, which can differ from their email address.'
@@ -174,6 +185,7 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
     member.id !== viewerId &&
     permissions.includes('members.manage') &&
     grantableRoles.some((role) => role.id === member.role)
+  const grantableMemberRoles = grantableRoles.filter((role) => !isExternalGuestRole(role.id))
   const [isInviting, setIsInviting] = useState(false)
   const [removing, setRemoving] = useState<WorkspaceMember | null>(null)
   const [signingOut, setSigningOut] = useState<WorkspaceMember | null>(null)
@@ -220,11 +232,11 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
                 <span className="truncate text-muted">{member.email}</span>
               </span>
               <span className="w-44">
-                {canManage(member) ? (
+                {canManage(member) && !isExternalGuestRole(member.role) ? (
                   <RoleSelect
                     label={`Role of ${member.name}`}
                     role={member.role}
-                    roles={grantableRoles}
+                    roles={grantableMemberRoles}
                     isDisabled={isPending}
                     onChange={(role) =>
                       run(

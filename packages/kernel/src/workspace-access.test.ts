@@ -9,10 +9,11 @@ import {
   workspacePermissions,
 } from './workspace-access.ts'
 
-test('Admin holds every workspace permission and Member none', () => {
+test('Admin holds every workspace permission, Member and External guest none', () => {
   expect(builtInWorkspaceRoles).toEqual([
     { id: 'admin', name: 'Admin', permissions: workspacePermissions },
     { id: 'member', name: 'Member', permissions: [] },
+    { id: 'external-guest', name: 'External guest', permissions: [] },
   ])
 })
 

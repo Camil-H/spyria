@@ -93,9 +93,12 @@ const MembersTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
   return (
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-2 text-sm">
-        {view.members.map(({ memberId, name, roleId, role, isOwner }) => (
+        {view.members.map(({ memberId, name, roleId, role, isOwner, isExternalGuest, canRemove }) => (
           <li key={memberId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span>{name}</span>
+            <span>
+              {name}
+              {isExternalGuest && <span className="text-muted"> · External guest</span>}
+            </span>
             {view.canManage && !isOwner ? (
               <span className="flex items-center gap-1">
                 <select
@@ -112,7 +115,7 @@ const MembersTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
                 >
                   {optionsOf(roleOptions(view.assignableRoles))}
                 </select>
-                {view.canRemove && (
+                {canRemove && (
                   <button
                     type="button"
                     aria-label={`Remove ${name}`}
@@ -135,7 +138,10 @@ const MembersTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
       </ul>
       {isInviting && canInvite && (
         <InviteForm
-          invitees={view.invitees.map(({ memberId, name }) => ({ value: memberId, label: name }))}
+          invitees={view.invitees.map(({ memberId, name, isExternalGuest }) => ({
+            value: memberId,
+            label: isExternalGuest ? `${name} (external guest)` : name,
+          }))}
           roles={roleOptions(view.invitableRoles)}
           invite={(memberId, roleId) =>
             runNotified(

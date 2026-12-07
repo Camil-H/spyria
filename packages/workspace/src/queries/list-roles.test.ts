@@ -31,11 +31,16 @@ test('lists the built-in roles from the widest, then the custom roles of the wor
   ])
 })
 
-test('lists Admin, Member, then the custom workspace roles of the workspace by name', () => {
+test('lists Admin, Member, External guest, then the custom workspace roles of the workspace by name', () => {
   const finance = { ...customRole('role-finance', 'Finance'), permissions: ['costs.view' as const] }
   const withCustomRoles = {
     ...snapshot,
     workspaceRoles: [finance, { ...finance, id: 'role-globex', workspaceId: globex }, ...snapshot.workspaceRoles],
   }
-  expect(listWorkspaceRoles(acme)(withCustomRoles).map((role) => role.name)).toEqual(['Admin', 'Member', 'Finance'])
+  expect(listWorkspaceRoles(acme)(withCustomRoles).map((role) => role.name)).toEqual([
+    'Admin',
+    'Member',
+    'External guest',
+    'Finance',
+  ])
 })

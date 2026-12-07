@@ -26,11 +26,12 @@ Development and tests sign in through a local Dex instead (`SPYRIA_AUTH_MODE=dex
 
 ## Permissions and roles
 
-Spyria checks permissions, never role names. A role is a named set of permissions, so a custom role is a new row, not new code.
+Spyria checks permissions, never role names, with one exception: External guest ([0044](../decisions/0044-external-guests.md)). A role is a named set of permissions, so a custom role is a new row, not new code.
 
-- **Workspace roles** carry workspace permissions (inviting, managing members and roles, SSO, GitHub, runtimes, costs, budgets, audit). The built-in Admin role has all of them, Member none; admins can add custom roles.
+- **Workspace roles** carry workspace permissions (inviting, managing members and roles, SSO, GitHub, runtimes, costs, budgets, audit). The built-in Admin role has all of them, Member and External guest none; admins can add custom roles.
 - **Chat roles** carry chat permissions (reading, prompting, configuring the session, inviting, managing participants, administering the chat). The built-ins go from Owner to Reader, and custom roles work the same way.
-- A member can grant only a role whose permissions they hold themselves. Public chats, channels or AI chats, give every workspace member read and post without a role; private chats are open to their owner and invitees only. In a public AI chat a member who is not the owner prompts as a guest ([0009](../decisions/0009-agent-acts-as-the-owner.md)).
+- A member can grant only a role whose permissions they hold themselves. Public chats, channels or AI chats, give every workspace member read and post without a role; private chats are open to their owner and invitees only.
+- **External guests** reach only the chats they are a participant of, public or private, and see only the members they share a chat with. Public chats, the agent's public chat tools and channel posting are closed to them, and they can be removed from a public chat. Their role is never changed to or from another: they are removed and invited again. In a public AI chat a member who is not the owner prompts as a guest ([0009](../decisions/0009-agent-acts-as-the-owner.md)).
 
 The permissions and built-in roles are defined in `packages/kernel/src/workspace-access.ts` and `packages/kernel/src/chat-access.ts`. The app shows each permission as:
 

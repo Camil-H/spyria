@@ -1,5 +1,6 @@
 import { DomainError, errorKind } from './errors.ts'
 import type { ChatId, MemberId } from './ids.ts'
+import { isExternalGuestRole } from './workspace-access.ts'
 
 export const chatPermissions = [
   'chat.read',
@@ -24,10 +25,15 @@ export const builtInChatRoles: readonly (ChatRole & { id: ChatRoleId })[] = [
 
 export const visibilityOf = (type: 'channel' | 'runtime'): ChatVisibility => (type === 'channel' ? 'public' : 'private')
 
+const publicChatPermissions: readonly ChatPermission[] = ['chat.read', 'chat.post']
+
 export const permissionsOf = (
   chat: { visibility: ChatVisibility },
   role: { permissions: readonly ChatPermission[] } | undefined,
-): readonly ChatPermission[] => role?.permissions ?? (chat.visibility === 'public' ? ['chat.read', 'chat.post'] : [])
+  workspaceRoleId: string,
+): readonly ChatPermission[] =>
+  role?.permissions ??
+  (chat.visibility === 'public' && !isExternalGuestRole(workspaceRoleId) ? publicChatPermissions : [])
 
 export const can = (permissions: readonly ChatPermission[], permission: ChatPermission) =>
   permissions.includes(permission)
@@ -38,7 +44,7 @@ export const canGrant = (ownPermissions: readonly ChatPermission[], role: { perm
 export const isRoleAllowedIn = (
   chat: { visibility: ChatVisibility },
   role: { permissions: readonly ChatPermission[] },
-) => canGrant(role.permissions, { permissions: permissionsOf(chat, undefined) })
+) => canGrant(role.permissions, { permissions: chat.visibility === 'public' ? publicChatPermissions : [] })
 
 export const MissingChatPermission = errorKind(
   'missing_chat_permission',

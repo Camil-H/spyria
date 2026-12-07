@@ -1,5 +1,13 @@
 import { chatParticipantsIn, chatPermissionsIn, memberNamesIn, type Snapshot } from '@spyria/db'
-import { type ChatId, can, canGrant, isRoleAllowedIn, type MemberId, type WorkspaceId } from '@spyria/kernel'
+import {
+  type ChatId,
+  can,
+  canGrant,
+  isExternalGuestRole,
+  isRoleAllowedIn,
+  type MemberId,
+  type WorkspaceId,
+} from '@spyria/kernel'
 import { panelChatIn } from './panel-chat.ts'
 
 export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: MemberId) => (snapshot: Snapshot) => {
@@ -14,6 +22,12 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
   const isOwner = (memberId: MemberId) => Number(memberId === chat.ownerId)
   const participants = chatParticipantsIn(snapshot, workspaceId, chatId)
   const participantIds = new Set(participants.map((participant) => participant.memberId))
+  const externalGuestIds = new Set(
+    snapshot.memberships
+      .filter((membership) => membership.workspaceId === workspaceId && isExternalGuestRole(membership.role))
+      .map((membership) => membership.memberId),
+  )
+  const canManage = can(permissions, 'members.manage')
   return {
     members: participants
       .toSorted((first, second) => isOwner(second.memberId) - isOwner(first.memberId))
@@ -23,9 +37,10 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
         role: roles.find((role) => role.id === roleId)?.name ?? roleId,
         name: memberName(memberId),
         isOwner: memberId === chat.ownerId,
+        isExternalGuest: externalGuestIds.has(memberId),
+        canRemove: canManage && (chat.visibility === 'private' || externalGuestIds.has(memberId)),
       })),
-    canManage: can(permissions, 'members.manage'),
-    canRemove: can(permissions, 'members.manage') && chat.visibility === 'private',
+    canManage,
     canLeave: participantIds.has(viewerId) && viewerId !== chat.ownerId,
     assignableRoles,
     invitableRoles: can(permissions, 'members.invite')
@@ -38,6 +53,10 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
           membership.removedAt === null &&
           !participantIds.has(membership.memberId),
       )
-      .map(({ memberId }) => ({ memberId, name: memberName(memberId) })),
+      .map(({ memberId }) => ({
+        memberId,
+        name: memberName(memberId),
+        isExternalGuest: externalGuestIds.has(memberId),
+      })),
   }
 }

@@ -1,0 +1,138 @@
+import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { createZeroStore } from '@spyria/db/zero-store'
+import { chatId, externalGuestRoleId, memberId, projectId } from '@spyria/kernel'
+import {
+  acme,
+  alice,
+  aliceInAcme,
+  bob,
+  createFakeHosts,
+  failedWith,
+  lee,
+  mcpCall,
+  missingPermission,
+  newChat,
+  openSharedTestApp,
+  openZeroStore,
+  rpcOf,
+  runtimeTurn,
+  sendTo,
+  succeeded,
+  textOf,
+} from './testing/testing.ts'
+
+setDefaultTimeout(30_000)
+const { database, port, resultOf } = await openSharedTestApp()
+const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port, database })
+afterEach(() => disconnectFakeHosts())
+afterAll(() => disconnectFakeHosts())
+
+const dana = memberId('user-dana')
+await database.$client`insert into users (id, email) values (${dana}, 'dana@example.com')`
+await database.$client`
+  insert into memberships (workspace_id, user_id, role, display_name) values (${acme}, ${dana}, 'member', 'Dana')`
+await database.$client`update memberships set role = ${externalGuestRoleId} where workspace_id = ${acme} and user_id = ${lee}`
+const leeAsGuest = { workspaceId: acme, userId: lee }
+
+const participantRoleOf = async (chatId: string, userId: string) =>
+  (
+    await database.$client<{ role_id: string }[]>`
+    select role_id from chat_participants where chat_id = ${chatId} and user_id = ${userId}`
+  )[0]?.role_id
+
+test('As an external guest, I sync only the chats I am in, their projects and the members I share a chat with', async () => {
+  const guestStore = await openZeroStore(createZeroStore, lee, [acme])
+  const guestChats = guestStore.read().chats.filter((chat) => chat.workspaceId === acme)
+  expect(guestChats.map((chat) => chat.id)).toEqual([chatId('chat-invoice-bug')])
+  const guestMembers = guestStore.read().memberships.filter((membership) => membership.workspaceId === acme)
+  expect(guestMembers.map((membership) => membership.memberId).toSorted()).toEqual([alice, bob, lee].toSorted())
+  expect(JSON.stringify(guestStore.read())).not.toContain('dana@example.com')
+  const guestProjects = guestStore.read().projects.filter((project) => project.workspaceId === acme)
+  expect(guestProjects.map((project) => project.id)).toEqual([projectId('project-billing')])
+
+  const memberStore = await openZeroStore(createZeroStore, bob, [acme])
+  expect(memberStore.read().chats.some((chat) => chat.id === 'chat-standup')).toBe(true)
+  expect(memberStore.read().memberships.map((membership) => membership.memberId)).toContain(dana)
+  expect(memberStore.read().projects.map((project) => project.id)).toContain(projectId('project-onboarding'))
+})
+
+test('As an external guest, I can neither post in nor join a public channel I am not in, and post in one I was added to', async () => {
+  expect(await sendTo(leeAsGuest, 'chat-standup', `message-${crypto.randomUUID()}`, 'Hello')).toEqual(
+    missingPermission('chat.post'),
+  )
+  expect(await resultOf(leeAsGuest, 'conversation.joinChat', { workspaceId: acme, chatId: 'chat-standup' })).toEqual(
+    missingPermission('chat.read'),
+  )
+  expect(await participantRoleOf('chat-standup', lee)).toBeUndefined()
+
+  const channel = await newChat({ type: 'channel', participants: [{ memberId: lee, roleId: 'prompter' }] })
+  expect(await sendTo(leeAsGuest, channel, `message-${crypto.randomUUID()}`, 'Hello')).toEqual(succeeded)
+})
+
+test('an external guest can be removed from a public channel, where a member stays open to everyone', async () => {
+  const channel = await newChat({
+    type: 'channel',
+    participants: [
+      { memberId: lee, roleId: 'prompter' },
+      { memberId: bob, roleId: 'prompter' },
+    ],
+  })
+  const remove = (memberId: string) =>
+    resultOf(aliceInAcme, 'conversation.removeMember', { workspaceId: acme, chatId: channel, memberId })
+  expect(await remove(lee)).toEqual(succeeded)
+  expect(await participantRoleOf(channel, lee)).toBeUndefined()
+  expect(await remove(bob)).toEqual(
+    failedWith('Everyone can read and post in a public chat; make it private to restrict someone'),
+  )
+})
+
+test('a role change never turns a member into an external guest or back, while an invite does', async () => {
+  const changeRole = (memberId: string, role: string) =>
+    resultOf(aliceInAcme, 'workspace.changeMemberRole', { workspaceId: acme, memberId, role })
+  const refusal = failedWith(
+    'An external guest becomes a member, or a member an external guest, only by being removed and invited again',
+  )
+  expect(await changeRole(lee, 'member')).toEqual(refusal)
+  expect(await changeRole(bob, externalGuestRoleId)).toEqual(refusal)
+  const workspaceRoleOf = async (userId: string) =>
+    (
+      await database.$client<{ role: string }[]>`
+      select role from memberships where workspace_id = ${acme} and user_id = ${userId}`
+    )[0]?.role
+  expect([await workspaceRoleOf(lee), await workspaceRoleOf(bob)]).toEqual([externalGuestRoleId, 'member'])
+
+  expect(
+    await resultOf(aliceInAcme, 'workspace.inviteMember', {
+      workspaceId: acme,
+      id: crypto.randomUUID(),
+      email: 'contractor@example.org',
+      role: externalGuestRoleId,
+    }),
+  ).toEqual(succeeded)
+  expect(
+    await database.$client`select role from invitations where email = 'contractor@example.org' and accepted_at is null`,
+  ).toEqual([{ role: externalGuestRoleId }] as never)
+})
+
+test("the public chat tools refuse an external guest's prompt", async () => {
+  const host = await fakeHost('External guest host')
+  const { token } = await runtimeTurn(host, lee)
+  for (const [name, input] of [
+    ['list_public_chats', {}],
+    ['search_public_chats', { query: 'standup' }],
+    ['read_public_chat', { chatId: 'chat-standup' }],
+  ] as const) {
+    const { result } = await mcpCall(
+      host,
+      token,
+      rpcOf('tools/call', { name, arguments: input }),
+      {},
+      undefined,
+      '/mcp/spyria',
+    )
+    expect({ text: textOf(result), isError: result.isError }).toEqual({
+      text: 'The member who prompted is an external guest, who reaches only the chats they are in, not the public ones',
+      isError: true,
+    })
+  }
+})

@@ -2,6 +2,10 @@
 
 There are two types of chats: channels and AI chats. A channel is where members talk with each other. An AI chat is where members work with an agent, which runs in the chat owner's runtime ([Agents](./agents.md)).
 
+## External guests
+
+An Admin invites someone outside the organization with the **External guest** role. They reach only the chats someone adds them to, and see only the people in those chats: public chats and channels stay closed to them, and they can be removed from a public chat like from a private one. To make an external guest a member, or a member an external guest, remove them and invite them again.
+
 ## Prompts from someone other than the owner
 
 The agent runs in the owner's runtime, but each prompt uses the **prompter's own key and accounts**, so it never does more than the prompter could:
