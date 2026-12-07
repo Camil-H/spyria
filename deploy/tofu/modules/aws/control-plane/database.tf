@@ -49,6 +49,9 @@ resource "aws_db_instance" "postgres" {
   allocated_storage         = 20
   max_allocated_storage     = 200
   storage_encrypted         = true
+  storage_type              = "gp3"
+  ca_cert_identifier        = "rds-ca-ecc384-g1"
+  copy_tags_to_snapshot     = true
   db_name                   = "spyria"
   username                  = "spyria"
   password                  = module.secrets.values.database_password

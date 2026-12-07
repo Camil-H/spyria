@@ -100,10 +100,14 @@ resource "aws_service_discovery_service" "service" {
 resource "aws_ecs_task_definition" "server" {
   family                   = "${var.name}-server"
   requires_compatibilities = ["FARGATE"]
-  network_mode             = "awsvpc"
-  cpu                      = local.size.cpu
-  memory                   = local.size.memory
-  execution_role_arn       = aws_iam_role.execution.arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  network_mode       = "awsvpc"
+  cpu                = local.size.cpu
+  memory             = local.size.memory
+  execution_role_arn = aws_iam_role.execution.arn
   volume {
     name = "database-ca"
   }
@@ -153,10 +157,14 @@ resource "aws_ecs_task_definition" "server" {
 resource "aws_ecs_task_definition" "zero" {
   family                   = "${var.name}-zero-cache"
   requires_compatibilities = ["FARGATE"]
-  network_mode             = "awsvpc"
-  cpu                      = local.size.zero_cpu
-  memory                   = local.size.zero_memory
-  execution_role_arn       = aws_iam_role.execution.arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  network_mode       = "awsvpc"
+  cpu                = local.size.zero_cpu
+  memory             = local.size.zero_memory
+  execution_role_arn = aws_iam_role.execution.arn
   ephemeral_storage {
     size_in_gib = 40
   }
@@ -195,10 +203,14 @@ resource "aws_ecs_task_definition" "zero" {
 resource "aws_ecs_task_definition" "gateway" {
   family                   = "${var.name}-gateway"
   requires_compatibilities = ["FARGATE"]
-  network_mode             = "awsvpc"
-  cpu                      = 512
-  memory                   = 1024
-  execution_role_arn       = aws_iam_role.execution.arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  network_mode       = "awsvpc"
+  cpu                = 512
+  memory             = 1024
+  execution_role_arn = aws_iam_role.execution.arn
   volume {
     name = "gateway-data"
   }
