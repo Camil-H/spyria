@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { externalGuestRoleId, MemberNotFound, memberId, workspaceId } from '@spyria/kernel'
-import { AdminOnly, ExternalGuestRoleChange, LastAdmin, OwnMembership } from './errors.ts'
+import { AdminOnly, ExternalGuestRoleChange, LastAdmin, NotAnExternalGuest, OwnMembership } from './errors.ts'
 import {
   isActive,
   type Member,
@@ -8,10 +8,17 @@ import {
   requireAdmin,
   requireAnotherAdmin,
   requireAnotherMember,
+  requireExternalGuest,
   requireSameSideOfTheWorkspace,
 } from './member.ts'
 
-const alice: Member = { workspaceId: workspaceId('acme'), id: memberId('alice'), role: 'admin', removedAt: null }
+const alice: Member = {
+  workspaceId: workspaceId('acme'),
+  id: memberId('alice'),
+  role: 'admin',
+  removedAt: null,
+  accessExpiresAt: null,
+}
 const bob: Member = { ...alice, id: memberId('bob'), role: 'member' }
 
 test('a removed or missing member is not active', () => {
@@ -47,4 +54,10 @@ test('a role change never turns a member into an external guest, nor an external
   expect(() => requireSameSideOfTheWorkspace(guest, 'member')).toThrow(ExternalGuestRoleChange)
   expect(() => requireSameSideOfTheWorkspace(bob, 'admin')).not.toThrow()
   expect(() => requireSameSideOfTheWorkspace(guest, externalGuestRoleId)).not.toThrow()
+})
+
+test('only an external guest has an end to their access', () => {
+  const guest: Member = { ...bob, role: externalGuestRoleId }
+  expect(requireExternalGuest(guest)).toBe(guest)
+  expect(() => requireExternalGuest(bob)).toThrow(NotAnExternalGuest)
 })

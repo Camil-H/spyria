@@ -42,6 +42,7 @@ type MembershipRow = {
   email: string
   role: string
   removedAt: string | null
+  accessExpiresAt: number | null
 }
 type InvitationRow = {
   workspaceId: WorkspaceId
@@ -49,6 +50,7 @@ type InvitationRow = {
   email: string
   role: string
   expiresAt: number
+  accessExpiresAt: number | null
 }
 export type RuntimeHostCapacity = {
   cpus: number

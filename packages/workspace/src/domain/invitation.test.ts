@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test'
-import { memberId, workspaceId } from '@spyria/kernel'
-import { InvalidEmail } from './errors.ts'
-import { displayNameFrom, Email, inviteLifetimeMilliseconds, isOpen, isPending, newInvitation } from './invitation.ts'
+import { externalGuestRoleId, memberId, memberRoleId, workspaceId } from '@spyria/kernel'
+import { AccessEndForExternalGuestsOnly, InvalidAccessDays, InvalidEmail } from './errors.ts'
+import {
+  accessEndOf,
+  displayNameFrom,
+  Email,
+  inviteLifetimeMilliseconds,
+  isOpen,
+  isPending,
+  newInvitation,
+} from './invitation.ts'
 
 const now = Date.parse('2026-10-17T12:00:00Z')
 const invitation = newInvitation(
@@ -11,6 +19,7 @@ const invitation = newInvitation(
     email: 'nina@example.com',
     role: 'member',
     invitedBy: memberId('alice'),
+    accessExpiresAt: null,
   },
   now,
 )
@@ -35,4 +44,13 @@ test('a display name comes from the name claim, else from the email’s local pa
   expect(displayNameFrom({ name: ' Nina Simone ', email: 'nina@example.com' })).toBe('Nina Simone')
   expect(displayNameFrom({ name: '  ', email: 'Nina.S@Example.com' })).toBe('nina.s')
   expect(displayNameFrom({ name: 42, email: 'nina@example.com' })).toBe('nina')
+})
+
+test("an external guest's access ends the given number of days after the invite, or never", () => {
+  expect(accessEndOf(externalGuestRoleId, 90, now)).toBe(Date.parse('2027-01-15T12:00:00Z'))
+  expect(accessEndOf(externalGuestRoleId, null, now)).toBeNull()
+  expect(accessEndOf(memberRoleId, null, now)).toBeNull()
+  expect(() => accessEndOf(memberRoleId, 90, now)).toThrow(AccessEndForExternalGuestsOnly)
+  for (const days of [0, -1, 1.5, 3651])
+    expect(() => accessEndOf(externalGuestRoleId, days, now)).toThrow(InvalidAccessDays)
 })

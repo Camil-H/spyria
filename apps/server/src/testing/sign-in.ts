@@ -31,7 +31,8 @@ export const fakeIdpSignInOf = ({
       insert into workspaces (workspace_id, name, created_by, created_at) values (${workspaceId}, ${workspaceId}, ${adminId}, now())`
     await database.$client`
       insert into workspace_roles (workspace_id, id, name, built_in)
-      values (${workspaceId}, 'admin', 'Admin', true), (${workspaceId}, 'member', 'Member', true)`
+      values (${workspaceId}, 'admin', 'Admin', true), (${workspaceId}, 'member', 'Member', true),
+        (${workspaceId}, 'external-guest', 'External guest', true)`
     await database.$client`
       insert into workspace_role_permissions (workspace_id, role_id, permission)
       select ${workspaceId}, 'admin', unnest(${database.$client.array([...workspacePermissions])}::text[])`

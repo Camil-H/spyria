@@ -185,6 +185,7 @@ export const createMockSnapshot = (): Snapshot => {
         email: aliceEmail,
         role: 'admin',
         removedAt: null,
+        accessExpiresAt: null,
       },
       {
         memberId: bob,
@@ -194,6 +195,7 @@ export const createMockSnapshot = (): Snapshot => {
         email: 'bob@example.com',
         role: 'member',
         removedAt: null,
+        accessExpiresAt: null,
       },
       {
         memberId: lee,
@@ -203,6 +205,7 @@ export const createMockSnapshot = (): Snapshot => {
         email: 'lee@example.com',
         role: 'member',
         removedAt: null,
+        accessExpiresAt: null,
       },
       {
         memberId: alice,
@@ -212,6 +215,7 @@ export const createMockSnapshot = (): Snapshot => {
         email: aliceEmail,
         role: 'admin',
         removedAt: null,
+        accessExpiresAt: null,
       },
     ],
     workspaceRoles: [acme, globex].flatMap((workspaceId) =>

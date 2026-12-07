@@ -124,6 +124,23 @@ test.describe('Team', () => {
     await olivePage.context().close()
   })
 
+  test("As a member who manages members, I change when an external guest's access ends", {
+    tag: ['@spec-36'],
+  }, async ({ page, workerStack }) => {
+    await giveWorkspaceRole(workerStack, 'member-lee', 'external-guest')
+    await expect(memberRowOf(page, 'Lee')).toContainText('Access never ends')
+
+    await chooseMemberAction(page, 'Lee', 'Change when access ends')
+    const form = page.getByRole('form', { name: 'Change when access ends' })
+    await form.getByRole('combobox', { name: 'Access ends after' }).selectOption('never')
+    await expect(form).toContainText('Their access never ends on its own')
+    await form.getByRole('combobox', { name: 'Access ends after' }).selectOption('30')
+    await expect(form).not.toContainText('Their access never ends on its own')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(toastOf(page).getByRole('status')).toHaveText("Lee's access ends in 30 days")
+    await expect(memberRowOf(page, 'Lee')).toContainText('Access ends in 30 days')
+  })
+
   test('As a member who can invite, I revoke a pending invite', {
     tag: ['@spec-36'],
   }, async ({ page }) => {

@@ -1,5 +1,5 @@
 import type { Transact } from '@spyria/db/zero-queries'
-import type { WorkspaceId, WorkspacePermission } from '@spyria/kernel'
+import { externalGuestRoleId, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import type { BudgetTransactor } from '../contracts/budgets.ts'
 import {
   type BudgetLimits,
@@ -20,7 +20,7 @@ const roleBudgetsStatement = `
       where budget.workspace_id = $1 and budget.role_id = role.id), '{}'::jsonb) as limits
   from workspace_roles role
   where role.workspace_id = $1
-  order by role.built_in desc, lower(role.name), role.id`
+  order by role.built_in desc, role.id = '${externalGuestRoleId}', lower(role.name), role.id`
 
 const hasBudgetStatement = `
   select 1 from memberships member join role_budgets budget

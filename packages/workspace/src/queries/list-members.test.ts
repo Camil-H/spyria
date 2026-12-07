@@ -12,13 +12,19 @@ const withLeeRemoved = {
 
 test('lists the active members of a workspace by name', () => {
   expect(listMembers(acme)(withLeeRemoved)).toEqual([
-    { id: alice, name: 'Alice', email: 'alice@example.com', role: 'admin' },
-    { id: bob, name: 'Bob', email: 'bob@example.com', role: 'member' },
+    { id: alice, name: 'Alice', email: 'alice@example.com', role: 'admin', accessExpiresAt: null },
+    { id: bob, name: 'Bob', email: 'bob@example.com', role: 'member', accessExpiresAt: null },
   ])
 })
 
 test('lists the open invitations of the workspace only', () => {
-  const invitation = { id: 'invite-nina', email: 'nina@example.com', role: 'member' as const, expiresAt: 1 }
+  const invitation = {
+    id: 'invite-nina',
+    email: 'nina@example.com',
+    role: 'member' as const,
+    expiresAt: 1,
+    accessExpiresAt: null,
+  }
   const withInvitations = {
     ...snapshot,
     invitations: [

@@ -1,11 +1,12 @@
 import { adminRoleId, isExternalGuestRole, type MemberId, MemberNotFound, type WorkspaceId } from '@spyria/kernel'
-import { AdminOnly, ExternalGuestRoleChange, LastAdmin, OwnMembership } from './errors.ts'
+import { AdminOnly, ExternalGuestRoleChange, LastAdmin, NotAnExternalGuest, OwnMembership } from './errors.ts'
 
 export type Member = Readonly<{
   workspaceId: WorkspaceId
   id: MemberId
   role: string
   removedAt: number | null
+  accessExpiresAt: number | null
 }>
 
 export const workspaceJobTypes = {
@@ -32,6 +33,11 @@ export const requireAnotherAdmin = (member: Member, activeAdminIds: readonly Mem
 
 export const requireSameSideOfTheWorkspace = (member: Member, role: string) => {
   if (isExternalGuestRole(member.role) !== isExternalGuestRole(role)) throw new ExternalGuestRoleChange()
+}
+
+export const requireExternalGuest = (member: Member) => {
+  if (!isExternalGuestRole(member.role)) throw new NotAnExternalGuest()
+  return member
 }
 
 export const requireAdmin = (member: Member | undefined) => {

@@ -216,11 +216,12 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
             avatar: null,
             role: 'member',
             removedAt: null,
+            accessExpiresAt: null,
           })),
           ...memberships,
         ],
         (membership) => `${membership.workspaceId}/${membership.userId}`,
-      ).map(({ workspaceId, userId, displayName, avatar, role, removedAt }) => ({
+      ).map(({ workspaceId, userId, displayName, avatar, role, removedAt, accessExpiresAt }) => ({
         workspaceId,
         memberId: userId,
         displayName,
@@ -228,6 +229,7 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
         email: emailByUserId.get(userId) ?? '',
         role,
         removedAt: isoOrNull(removedAt ?? null),
+        accessExpiresAt: accessExpiresAt ?? null,
       }))
     },
   )
@@ -307,13 +309,16 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
       (entry) => `${entry.workspaceId}/${entry.month}/${entry.chatId}/${entry.userId}/${entry.model}`,
     ),
   )
-  const invitationsOf = mappedRows(({ workspaceId, id, email, role, expiresAt }: ZeroRows['invitations'][number]) => ({
-    workspaceId,
-    id,
-    email,
-    role,
-    expiresAt,
-  }))
+  const invitationsOf = mappedRows(
+    ({ workspaceId, id, email, role, expiresAt, accessExpiresAt }: ZeroRows['invitations'][number]) => ({
+      workspaceId,
+      id,
+      email,
+      role,
+      expiresAt,
+      accessExpiresAt: accessExpiresAt ?? null,
+    }),
+  )
   const projectsOf = mappedRows(withoutCreatedAt<ZeroRows['projects'][number]>)
   const chatsOf = mappedRows(
     ({ ownerKind, ownerUserId, ownerServiceIdentityId, mode, createdAt, ...chat }: ZeroRows['chats'][number]) => ({

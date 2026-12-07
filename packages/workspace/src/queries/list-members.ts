@@ -6,6 +6,7 @@ export type WorkspaceMember = Readonly<{
   name: string
   email: string
   role: string
+  accessExpiresAt: number | null
 }>
 
 export const listMembers =
@@ -20,6 +21,7 @@ export const listMembers =
         name: membership.displayName,
         email: membership.email,
         role: membership.role,
+        accessExpiresAt: membership.accessExpiresAt,
       }))
       .toSorted((first, second) => first.name.localeCompare(second.name))
   }

@@ -25,6 +25,7 @@ import {
   useGuardedAction,
   useNotifiedRun,
 } from '@spyria/ui'
+import { TriangleAlert } from 'lucide-react'
 import { type SubmitEvent, useEffect, useState } from 'react'
 import type { SsoPreset } from '../domain/sso.ts'
 import { listInvitations, listMembers, type WorkspaceMember } from '../queries/list-members.ts'
@@ -39,6 +40,56 @@ const expiryLabelOf = (expiresAt: number) => {
   if (days <= 0) return 'Expired'
   return days === 1 ? 'Expires in 1 day' : `Expires in ${days} days`
 }
+
+const accessEndLabelOf = (accessExpiresAt: number | null) => {
+  if (accessExpiresAt === null) return 'Access never ends'
+  const days = Math.ceil((accessExpiresAt - Date.now()) / dayMilliseconds)
+  if (days <= 0) return 'Access ended'
+  return days === 1 ? 'Access ends in 1 day' : `Access ends in ${days} days`
+}
+
+const neverEnds = 'never'
+const accessChoices = [
+  { label: '30 days', days: 30 },
+  { label: '90 days', days: 90 },
+  { label: '1 year', days: 365 },
+  { label: 'Never', days: null },
+] as const
+const defaultAccessDays = 90
+
+const AccessEndFields = ({
+  accessDays,
+  isDisabled,
+  onChange,
+}: {
+  accessDays: number | null
+  isDisabled?: boolean
+  onChange: (accessDays: number | null) => void
+}) => (
+  <>
+    <label className={labelClass}>
+      Access ends after
+      <select
+        className={`${fieldClass} w-full`}
+        value={accessDays ?? neverEnds}
+        disabled={isDisabled}
+        onChange={(event) => onChange(event.target.value === neverEnds ? null : Number(event.target.value))}
+      >
+        {accessChoices.map(({ label, days }) => (
+          <option key={label} value={days ?? neverEnds}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+    {accessDays === null && (
+      <p className="flex items-start gap-1.5 text-xs text-muted">
+        <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+        Their access never ends on its own: they keep it until someone removes them.
+      </p>
+    )}
+  </>
+)
 
 const RoleSelect = ({
   label,
@@ -80,6 +131,7 @@ const InviteDialog = ({
   const commands = useWorkspaceCommands()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<string>(memberRoleId)
+  const [accessDays, setAccessDays] = useState<number | null>(defaultAccessDays)
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
   const [signInPreset, setSignInPreset] = useState<SsoPreset | null>(null)
@@ -89,7 +141,13 @@ const InviteDialog = ({
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const isInvited = await run(
-      () => commands.inviteMember({ workspaceId, email, role }),
+      () =>
+        commands.inviteMember({
+          workspaceId,
+          email,
+          role,
+          accessDays: isExternalGuestRole(role) ? accessDays : null,
+        }),
       `${email} is invited and gets in the next time they sign in`,
     )
     if (isInvited) onClose()
@@ -112,9 +170,12 @@ const InviteDialog = ({
           <RoleSelect label="Role" role={role} roles={roles} onChange={setRole} />
         </div>
         {isExternalGuestRole(role) && (
-          <p className="text-xs text-muted">
-            An external guest reaches only the chats they are added to, and sees only the people in them.
-          </p>
+          <>
+            <p className="text-xs text-muted">
+              An external guest reaches only the chats they are added to, and sees only the people in them.
+            </p>
+            <AccessEndFields accessDays={accessDays} onChange={setAccessDays} />
+          </>
         )}
         <p className="text-xs text-muted">
           {signInPreset === 'microsoft'
@@ -124,6 +185,41 @@ const InviteDialog = ({
         <ErrorMessage message={errorMessage} />
         <button type="submit" className={buttonClass} disabled={isPending || email.trim() === ''}>
           Invite
+        </button>
+      </form>
+    </Dialog>
+  )
+}
+
+const GuestAccessDialog = ({
+  workspaceId,
+  guest,
+  onClose,
+}: {
+  workspaceId: WorkspaceId
+  guest: WorkspaceMember
+  onClose: () => void
+}) => {
+  const commands = useWorkspaceCommands()
+  const [accessDays, setAccessDays] = useState<number | null>(defaultAccessDays)
+  const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
+  const run = useNotifiedRun(runGuarded)
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault()
+    const isChanged = await run(
+      () => commands.changeGuestAccess({ workspaceId, memberId: guest.id, accessDays }),
+      accessDays === null ? `${guest.name}'s access never ends` : `${guest.name}'s access ends in ${accessDays} days`,
+    )
+    if (isChanged) onClose()
+  }
+  return (
+    <Dialog label="Change when access ends" subject={guest.name} onClose={onClose}>
+      <form aria-label="Change when access ends" onSubmit={submit} className="flex flex-col gap-3">
+        <p className="text-sm text-muted">{accessEndLabelOf(guest.accessExpiresAt)}. The new end counts from today.</p>
+        <AccessEndFields accessDays={accessDays} isDisabled={isPending} onChange={setAccessDays} />
+        <ErrorMessage message={errorMessage} />
+        <button type="submit" className={buttonClass} disabled={isPending}>
+          Save
         </button>
       </form>
     </Dialog>
@@ -189,6 +285,7 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
   const [isInviting, setIsInviting] = useState(false)
   const [removing, setRemoving] = useState<WorkspaceMember | null>(null)
   const [signingOut, setSigningOut] = useState<WorkspaceMember | null>(null)
+  const [changingAccess, setChangingAccess] = useState<WorkspaceMember | null>(null)
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
   const remove = async (member: WorkspaceMember) => {
@@ -230,6 +327,9 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
                   {member.id === viewerId && <span className="font-normal text-muted"> (you)</span>}
                 </span>
                 <span className="truncate text-muted">{member.email}</span>
+                {isExternalGuestRole(member.role) && (
+                  <span className="truncate text-xs text-muted">{accessEndLabelOf(member.accessExpiresAt)}</span>
+                )}
               </span>
               <span className="w-44">
                 {canManage(member) && !isExternalGuestRole(member.role) ? (
@@ -254,6 +354,9 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
                   <RowMenu
                     label={`Actions for ${member.name}`}
                     items={[
+                      ...(isExternalGuestRole(member.role)
+                        ? [{ label: 'Change when access ends', onSelect: () => setChangingAccess(member) }]
+                        : []),
                       { label: 'Sign out everywhere', onSelect: () => setSigningOut(member) },
                       { label: 'Remove from workspace', onSelect: () => setRemoving(member) },
                     ]}
@@ -265,6 +368,9 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
         </ul>
       </div>
       {!removing && !signingOut && <ErrorMessage message={errorMessage} />}
+      {changingAccess && (
+        <GuestAccessDialog workspaceId={workspaceId} guest={changingAccess} onClose={() => setChangingAccess(null)} />
+      )}
       {invitations.length > 0 && (
         <PendingInvites workspaceId={workspaceId} invitations={invitations} roleNameOf={roleNameOf} />
       )}

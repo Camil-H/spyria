@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { createZeroStore } from '@spyria/db/zero-store'
 import { chatId, externalGuestRoleId, memberId, projectId } from '@spyria/kernel'
+import { findLiveSessions, openSessions } from './auth/sessions.ts'
 import {
   acme,
   alice,
@@ -19,6 +20,7 @@ import {
   sendTo,
   succeeded,
   textOf,
+  workspaceEventsOf,
 } from './testing/testing.ts'
 
 setDefaultTimeout(30_000)
@@ -135,4 +137,71 @@ test("the public chat tools refuse an external guest's prompt", async () => {
       isError: true,
     })
   }
+})
+
+test("a member who manages members changes when an external guest's access ends, and once it has ended the guest's sessions stop", async () => {
+  const changeAccess = (actor: { workspaceId: string; userId: string }, memberId: string, accessDays: number | null) =>
+    resultOf(actor, 'workspace.changeGuestAccess', { workspaceId: acme, memberId, accessDays })
+  const accessEndOf = async (userId: string) =>
+    (
+      await database.$client<{ accessExpiresAt: Date | null }[]>`
+      select access_expires_at as "accessExpiresAt" from memberships where workspace_id = ${acme} and user_id = ${userId}`
+    )[0]?.accessExpiresAt
+  expect(await changeAccess({ workspaceId: acme, userId: bob }, lee, 30)).toEqual(
+    failedWith('Your workspace role does not allow this: Change roles and remove members'),
+  )
+  expect(await changeAccess(aliceInAcme, bob, 30)).toEqual(
+    failedWith('Only an external guest has an end to their access'),
+  )
+  expect(await changeAccess(aliceInAcme, lee, 0)).toEqual(failedWith('Access ends after 1 to 3650 days, not 0'))
+
+  const before = Date.now()
+  expect(await changeAccess(aliceInAcme, lee, 30)).toEqual(succeeded)
+  const accessEnd = (await accessEndOf(lee))?.getTime() ?? 0
+  const thirtyDays = 30 * 24 * 60 * 60 * 1000
+  expect(accessEnd).toBeGreaterThanOrEqual(before + thirtyDays)
+  expect(accessEnd).toBeLessThanOrEqual(Date.now() + thirtyDays)
+  expect(await workspaceEventsOf(database)).toContainEqual({
+    type: 'member.access_changed',
+    actorId: alice,
+    payload: { memberId: lee, accessExpiresAt: accessEnd },
+  })
+
+  const guestSessions = await openSessions(database, lee, acme)
+  expect(guestSessions).toHaveLength(1)
+  await database.$client`
+    update memberships set access_expires_at = now() - interval '1 second' where workspace_id = ${acme} and user_id = ${lee}`
+  expect(await openSessions(database, lee, acme)).toHaveLength(0)
+  expect(
+    await findLiveSessions(
+      database,
+      guestSessions.map(({ workspaceId, sessionId }) => [workspaceId, sessionId]),
+    ),
+  ).toEqual([])
+  expect(await changeAccess(aliceInAcme, lee, null)).toEqual(succeeded)
+  expect(await accessEndOf(lee)).toBeNull()
+  expect(
+    await findLiveSessions(
+      database,
+      guestSessions.map(({ workspaceId, sessionId }) => [workspaceId, sessionId]),
+    ),
+  ).toHaveLength(1)
+})
+
+test('an invite sets an end to access only for an external guest', async () => {
+  const inviteWithAccess = (email: string, role: string) =>
+    resultOf(aliceInAcme, 'workspace.inviteMember', {
+      workspaceId: acme,
+      id: crypto.randomUUID(),
+      email,
+      role,
+      accessDays: 90,
+    })
+  expect(await inviteWithAccess('nina@example.com', 'member')).toEqual(
+    failedWith('Only an external guest has an end to their access'),
+  )
+  expect(await inviteWithAccess('nina@example.com', externalGuestRoleId)).toEqual(succeeded)
+  const [invitation] = await database.$client<{ days: number }[]>`
+    select extract(day from access_expires_at - created_at)::int as days from invitations where email = 'nina@example.com'`
+  expect(invitation).toEqual({ days: 90 })
 })

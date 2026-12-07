@@ -135,6 +135,7 @@ export const memberships = table(
     displayName: text().notNull(),
     avatar: text(),
     removedAt: instant(),
+    accessExpiresAt: instant(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.userId] }),
@@ -159,6 +160,7 @@ export const invitations = table(
     expiresAt: instant().notNull(),
     revokedAt: instant(),
     acceptedAt: instant(),
+    accessExpiresAt: instant(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),

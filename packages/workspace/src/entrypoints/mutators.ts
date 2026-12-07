@@ -6,6 +6,7 @@ import { Name } from '../domain/name.ts'
 import { createZeroTransactor } from '../integrations/zero-transactor.ts'
 import { archiveChat } from '../operations/archive-chat.ts'
 import { archiveProject } from '../operations/archive-project.ts'
+import { changeGuestAccess } from '../operations/change-guest-access.ts'
 import { changeMemberRole } from '../operations/change-member-role.ts'
 import { changeVisibility } from '../operations/change-visibility.ts'
 import { createChat } from '../operations/create-chat.ts'
@@ -143,7 +144,12 @@ export const workspaceMutators = defineMutators({
       }),
     ),
     inviteMember: defineMutator(
-      z.extend(workspaceArguments, { id, email: z.string().check(z.maxLength(320)), role: roleArgument }),
+      z.extend(workspaceArguments, {
+        id,
+        email: z.string().check(z.maxLength(320)),
+        role: roleArgument,
+        accessDays: z.optional(z.nullable(z.int())),
+      }),
       ({ tx, ctx, args }) =>
         inviteMember(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId, now: Date.now() }),
     ),
@@ -156,6 +162,11 @@ export const workspaceMutators = defineMutators({
     ),
     removeMember: defineMutator(z.extend(workspaceArguments, { memberId: memberIdArgument }), ({ tx, ctx, args }) =>
       removeMember(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId, now: Date.now() }),
+    ),
+    changeGuestAccess: defineMutator(
+      z.extend(workspaceArguments, { memberId: memberIdArgument, accessDays: z.nullable(z.int()) }),
+      ({ tx, ctx, args }) =>
+        changeGuestAccess(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId, now: Date.now() }),
     ),
     endMemberSessions: defineMutator(
       z.extend(workspaceArguments, { memberId: memberIdArgument }),
