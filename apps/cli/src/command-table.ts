@@ -31,7 +31,7 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
     'cloud-upgrade': () => {
       const [, cloud, version] = flags.positionals
       if (!clouds.includes(cloud as Cloud)) throw new Error('spyria cloud-upgrade takes aws, azure or gcp')
-      return cloudUpgrade(cloud as Cloud, version)
+      return cloudUpgrade(cloud as Cloud, version, flags.values.from)
     },
     backup: () => backup(installIn(folder), flags),
     restore: () => restore(installIn(folder), flags),

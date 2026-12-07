@@ -16,7 +16,8 @@ type Environment = Record<string, string | undefined>
 type Dependencies = {
   environment?: Environment
   fetchText?: (url: string) => Promise<string>
-  run?: (command: string[], folder: string, environment: Environment) => number
+  run?: (command: string[], folder: string, environment: Environment) => Promise<number>
+  fetchWith?: typeof fetch
   isPublished?: (version: string) => Promise<boolean>
   latest?: () => Promise<string>
 }
@@ -33,26 +34,64 @@ const fetchRelease = async (url: string) => {
 }
 
 const runTofu = (command: string[], folder: string, environment: Environment) =>
-  Bun.spawnSync(command, { cwd: folder, env: environment, stdout: 'inherit', stderr: 'inherit' }).exitCode
+  Bun.spawn(command, { cwd: folder, env: environment, stdout: 'inherit', stderr: 'inherit' }).exited
+
+export const startTokenBridge = (environment: Environment, fetchWith: typeof fetch = fetch) =>
+  Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: async (request) => {
+      const query = new URLSearchParams({
+        resource: new URL(request.url).searchParams.get('resource') ?? '',
+        'api-version': '2019-08-01',
+        ...(environment.ARM_CLIENT_ID && { client_id: environment.ARM_CLIENT_ID }),
+      })
+      const answer = await fetchWith(`${environment.IDENTITY_ENDPOINT}?${query}`, {
+        headers: { 'x-identity-header': environment.IDENTITY_HEADER ?? '' },
+      })
+      if (!answer.ok) return new Response(await answer.text(), { status: answer.status })
+      const token = (await answer.json()) as { expires_on?: string | number }
+      const expiresOn = Number(token.expires_on ?? 0)
+      return Response.json({
+        ...token,
+        expires_on: String(expiresOn),
+        expires_in: String(Math.max(0, expiresOn - Math.floor(Date.now() / 1000))),
+      })
+    },
+  })
 
 export const archiveSourceOf = (version: string) => (module: string) =>
   `https://github.com/${repository}/archive/refs/tags/v${version}.tar.gz//spyria-${version}/deploy/tofu/modules/${module}`
 
-export const jobBackendOf = (cloud: Cloud, backend: StateBackend, environment: Environment): StateBackend =>
-  cloud === 'azure' ? { ...backend, use_msi: 'true', client_id: environment.ARM_CLIENT_ID ?? '' } : backend
+export const jobBackendOf = (
+  cloud: Cloud,
+  backend: StateBackend,
+  environment: Environment,
+  msiEndpoint?: string,
+): StateBackend =>
+  cloud === 'azure'
+    ? {
+        ...backend,
+        use_msi: 'true',
+        client_id: environment.ARM_CLIENT_ID ?? '',
+        ...(msiEndpoint && { msi_endpoint: msiEndpoint }),
+      }
+    : backend
 
 export const cloudUpgrade = async (
   cloud: Cloud,
   requested: string | undefined,
+  runningVersion: string | undefined,
   {
     environment = process.env,
     fetchText = fetchRelease,
     run = runTofu,
     isPublished = isPublishedRelease,
     latest = latestVersion,
+    fetchWith = fetch,
   }: Dependencies = {},
 ) => {
-  const current = environment.TF_VAR_spyria_version ?? ''
+  const current = runningVersion ?? environment.TF_VAR_spyria_version ?? ''
   const version = requested ?? (await latest())
   if (!isStableVersion(version) || !isNewerVersion(version, current))
     throw new Error(`Spyria runs ${current}: it upgrades only to a newer release, not ${version}`)
@@ -62,21 +101,32 @@ export const cloudUpgrade = async (
   log('INFO', 'cloud_upgrade.started', 'Upgrading Spyria in the cloud', { 'spyria.version': version })
   const folder = mkdtempSync(join(tmpdir(), 'spyria-upgrade-'))
   const example = await fetchText(releaseFileUrlOf(version, `deploy/tofu/examples/${cloud}/main.tf`))
+  const bridge =
+    cloud === 'azure' && environment.IDENTITY_ENDPOINT ? startTokenBridge(environment, fetchWith) : undefined
+  const msiEndpoint = bridge && `http://127.0.0.1:${bridge.port}/metadata/identity/oauth2/token`
   writeFileSync(join(folder, 'main.tf'), withModuleSources(example, archiveSourceOf(version)))
-  writeFileSync(join(folder, stateFileName), backendFileOf(cloud, jobBackendOf(cloud, backend, environment)))
+  writeFileSync(
+    join(folder, stateFileName),
+    backendFileOf(cloud, jobBackendOf(cloud, backend, environment, msiEndpoint)),
+  )
   const tofuEnvironment = {
     ...environment,
     TF_VAR_spyria_version: version,
     TF_IN_AUTOMATION: '1',
     TF_DATA_DIR: join(folder, '.terraform'),
+    ...(msiEndpoint && { ARM_MSI_ENDPOINT: msiEndpoint }),
   }
-  for (const command of [
-    ['tofu', 'init', '-input=false'],
-    ['tofu', 'apply', '-input=false', '-auto-approve'],
-  ])
-    if (run(command, folder, tofuEnvironment) !== 0) {
-      log('ERROR', 'cloud_upgrade.failed', `tofu ${command[1]} failed`, { 'spyria.version': version })
-      throw new Error(`tofu ${command[1]} failed while upgrading to Spyria ${version}`)
-    }
+  try {
+    for (const command of [
+      ['tofu', 'init', '-input=false'],
+      ['tofu', 'apply', '-input=false', '-auto-approve'],
+    ])
+      if ((await run(command, folder, tofuEnvironment)) !== 0) {
+        log('ERROR', 'cloud_upgrade.failed', `tofu ${command[1]} failed`, { 'spyria.version': version })
+        throw new Error(`tofu ${command[1]} failed while upgrading to Spyria ${version}`)
+      }
+  } finally {
+    bridge?.stop(true)
+  }
   log('INFO', 'cloud_upgrade.succeeded', 'Spyria was upgraded in the cloud', { 'spyria.version': version })
 }
