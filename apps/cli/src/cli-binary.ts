@@ -60,16 +60,23 @@ export const replaceOwnBinary = async (
     download = (name: string) => downloaded(releaseAssetUrlOf(version, name)),
     hasCosign = () => Bun.which('cosign', { PATH: process.env.PATH ?? '' }) !== null,
     verify = verifiesSignature(version),
+    warn = (message: string) => console.log(message),
   }: {
     executable?: string
     download?: (name: string) => Promise<Uint8Array>
     hasCosign?: () => boolean
     verify?: (checksums: Uint8Array, bundle: Uint8Array) => Promise<boolean>
+    warn?: (message: string) => void
   } = {},
 ) => {
   const name = binaryNameOf(process.platform, process.arch)
   const checksums = await download('spyria-checksums.txt')
-  if (hasCosign() && !(await verify(checksums, await download('spyria-checksums.txt.sigstore.json'))))
+  const isSignatureChecked = hasCosign()
+  if (!isSignatureChecked)
+    warn(
+      `cosign is missing, so the signature of the spyria tool of ${version} is not checked, only its checksum: install cosign to have it checked`,
+    )
+  if (isSignatureChecked && !(await verify(checksums, await download('spyria-checksums.txt.sigstore.json'))))
     throw new Error(
       `The checksums of Spyria ${version} are not signed by its Publish workflow: the spyria tool is kept`,
     )

@@ -65,3 +65,19 @@ test('the spyria tool replaces itself only with a binary that matches the checks
   expect(readFileSync(executable, 'utf8')).toBe('new spyria')
   expect(statSync(executable).mode & 0o777).toBe(0o755)
 })
+
+test('without cosign the spyria tool still replaces itself after its checksum, and says its signature was not checked', async () => {
+  const executable = join(root, 'spyria-without-cosign')
+  writeFileSync(executable, 'old spyria', { mode: 0o755 })
+  const warnings: string[] = []
+  await replaceOwnBinary('1.4.0', {
+    executable,
+    download: assetsWith(`${sha256(newBinary)}  ${name}\n`),
+    hasCosign: () => false,
+    warn: (message) => void warnings.push(message),
+  })
+  expect(readFileSync(executable, 'utf8')).toBe('new spyria')
+  expect(warnings).toEqual([
+    'cosign is missing, so the signature of the spyria tool of 1.4.0 is not checked, only its checksum: install cosign to have it checked',
+  ])
+})
