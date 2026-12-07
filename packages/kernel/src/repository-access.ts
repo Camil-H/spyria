@@ -1,4 +1,5 @@
 import { ownValueOf } from './tool-access.ts'
+import { isExternalGuestRole } from './workspace-access.ts'
 
 export type RepositoryRestrictions = Readonly<Record<string, readonly string[]>>
 export type RepositoryAccessChange = Readonly<{ roleId: string; repositories: readonly string[]; isAllowed: boolean }>
@@ -16,11 +17,13 @@ export const repositoryRestrictionsFrom = (stored: unknown) =>
 
 const keyOf = (repository: string) => repository.toLowerCase()
 
-const refusedRoleIdsOf = (restrictions: RepositoryRestrictions | null, repository: string) =>
+const listedRoleIdsOf = (restrictions: RepositoryRestrictions | null, repository: string) =>
   ownValueOf(restrictions ?? {}, keyOf(repository)) ?? []
 
+const isListedWhenAllowed = isExternalGuestRole
+
 export const mayRoleUseRepository = (restrictions: RepositoryRestrictions | null, roleId: string, repository: string) =>
-  !refusedRoleIdsOf(restrictions, repository).includes(roleId)
+  listedRoleIdsOf(restrictions, repository).includes(roleId) === isListedWhenAllowed(roleId)
 
 export const repositoryRestrictionsWith = (
   restrictions: RepositoryRestrictions | null,
@@ -28,10 +31,10 @@ export const repositoryRestrictionsWith = (
 ): RepositoryRestrictions => {
   const changed = new Map(Object.entries(restrictions ?? {}))
   for (const repository of repositories) {
-    const otherRoleIds = refusedRoleIdsOf(restrictions, repository).filter((refused) => refused !== roleId)
-    const refusedRoleIds = isAllowed ? otherRoleIds : [...otherRoleIds, roleId]
-    if (refusedRoleIds.length === 0) changed.delete(keyOf(repository))
-    else changed.set(keyOf(repository), refusedRoleIds)
+    const otherRoleIds = listedRoleIdsOf(restrictions, repository).filter((listed) => listed !== roleId)
+    const listedRoleIds = isAllowed === isListedWhenAllowed(roleId) ? [...otherRoleIds, roleId] : otherRoleIds
+    if (listedRoleIds.length === 0) changed.delete(keyOf(repository))
+    else changed.set(keyOf(repository), listedRoleIds)
   }
   return Object.fromEntries(changed)
 }

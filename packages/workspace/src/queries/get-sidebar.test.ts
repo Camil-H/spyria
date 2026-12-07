@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { acme, alice, bob, createMockSnapshot, lee } from '@spyria/db'
-import { chatId, type MemberId } from '@spyria/kernel'
+import { chatId, externalGuestRoleId, type MemberId } from '@spyria/kernel'
 import { withChat } from '../domain/testing.ts'
 import { getSidebar } from './get-sidebar.ts'
 
@@ -64,4 +64,16 @@ test("the sidebar follows the viewer's own order, with the chats they never plac
     getSidebar(acme, viewerId)(placedByLee).looseChats.map(({ name }) => name)
   expect(looseChatNamesOf(lee)).toEqual(['Annex', 'Lounge', 'Backroom'])
   expect(looseChatNamesOf(bob)).toEqual(['Standup', 'Lounge', 'Backroom', 'Annex'])
+})
+
+test('members organize projects from the sidebar, external guests do not', () => {
+  const snapshot = createMockSnapshot()
+  const withLeeExternalGuest = {
+    ...snapshot,
+    memberships: snapshot.memberships.map((membership) =>
+      membership.memberId === lee ? { ...membership, role: externalGuestRoleId } : membership,
+    ),
+  }
+  expect(getSidebar(acme, bob)(withLeeExternalGuest).canOrganizeProjects).toBe(true)
+  expect(getSidebar(acme, lee)(withLeeExternalGuest).canOrganizeProjects).toBe(false)
 })

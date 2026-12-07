@@ -1,5 +1,6 @@
 import { type MemberId, type ProjectId, requireChatPermission } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
+import { requireProjectOrganizer } from '../domain/member.ts'
 import { archivedProject, type ChatsPolicy } from '../domain/project.ts'
 
 type Dependencies = { transactor: WorkspaceTransactor }
@@ -7,6 +8,7 @@ type Input = { projectId: ProjectId; chatsPolicy: ChatsPolicy; actorId: MemberId
 
 export const archiveProject = ({ transactor }: Dependencies, { projectId, chatsPolicy, actorId }: Input) =>
   transactor.run(async (unitOfWork) => {
+    requireProjectOrganizer(await unitOfWork.memberships.get(actorId), actorId)
     const project = await unitOfWork.projects.get(projectId)
     const chats = await unitOfWork.chats.listByProject(projectId)
     const archived = archivedProject(project, chats, chatsPolicy)

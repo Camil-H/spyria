@@ -16,12 +16,14 @@ export const ProjectGroup = ({
   workspaceId,
   project,
   projects,
+  canOrganize,
   chatAction,
   chatAdornment,
 }: {
   workspaceId: WorkspaceId
   project: Sidebar['projects'][number]
   projects: Sidebar['projects']
+  canOrganize: boolean
   chatAction: ChatAction
   chatAdornment?: ChatAdornment
 }) => {
@@ -55,22 +57,24 @@ export const ProjectGroup = ({
           </span>
           <span className="truncate">{project.name}</span>
         </button>
-        <Root>
-          <Trigger aria-label={`Project actions for ${project.name}`} className={menuTriggerClass}>
-            <Ellipsis aria-hidden className="size-4" />
-          </Trigger>
-          <Content align="start" className={menuContentClass}>
-            <Item className={menuItemClass} onSelect={() => setOpenDialog('chat')}>
-              New chat
-            </Item>
-            <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
-              Rename project
-            </Item>
-            <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
-              Archive project
-            </Item>
-          </Content>
-        </Root>
+        {canOrganize && (
+          <Root>
+            <Trigger aria-label={`Project actions for ${project.name}`} className={menuTriggerClass}>
+              <Ellipsis aria-hidden className="size-4" />
+            </Trigger>
+            <Content align="start" className={menuContentClass}>
+              <Item className={menuItemClass} onSelect={() => setOpenDialog('chat')}>
+                New chat
+              </Item>
+              <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
+                Rename project
+              </Item>
+              <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
+                Archive project
+              </Item>
+            </Content>
+          </Root>
+        )}
       </div>
       {openDialog === 'chat' && (
         <NewChatDialog

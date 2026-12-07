@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test'
 import { externalGuestRoleId, MemberNotFound, memberId, workspaceId } from '@spyria/kernel'
-import { AdminOnly, ExternalGuestRoleChange, LastAdmin, NotAnExternalGuest, OwnMembership } from './errors.ts'
+import {
+  AdminOnly,
+  ExternalGuestProjects,
+  ExternalGuestRoleChange,
+  LastAdmin,
+  NotAnExternalGuest,
+  OwnMembership,
+} from './errors.ts'
 import {
   isActive,
   type Member,
@@ -9,6 +16,7 @@ import {
   requireAnotherAdmin,
   requireAnotherMember,
   requireExternalGuest,
+  requireProjectOrganizer,
   requireSameSideOfTheWorkspace,
 } from './member.ts'
 
@@ -60,4 +68,10 @@ test('only an external guest has an end to their access', () => {
   const guest: Member = { ...bob, role: externalGuestRoleId }
   expect(requireExternalGuest(guest)).toBe(guest)
   expect(() => requireExternalGuest(bob)).toThrow(NotAnExternalGuest)
+})
+
+test('an active member organizes projects, an external guest does not', () => {
+  expect(requireProjectOrganizer(bob, bob.id)).toBe(bob)
+  expect(() => requireProjectOrganizer({ ...bob, role: externalGuestRoleId }, bob.id)).toThrow(ExternalGuestProjects)
+  expect(() => requireProjectOrganizer({ ...bob, removedAt: 1 }, bob.id)).toThrow(MemberNotFound)
 })

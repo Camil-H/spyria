@@ -1,7 +1,9 @@
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { schema } from '@spyria/db/zero'
 import { createZeroStore } from '@spyria/db/zero-store'
 import { chatId, externalGuestRoleId, memberId, projectId } from '@spyria/kernel'
-import { findLiveSessions, openSessions } from './auth/sessions.ts'
+import { findLiveSessions, openSessions, sessionJobs } from './auth/sessions.ts'
 import {
   acme,
   alice,
@@ -204,4 +206,60 @@ test('an invite sets an end to access only for an external guest', async () => {
   const [invitation] = await database.$client<{ days: number }[]>`
     select extract(day from access_expires_at - created_at)::int as days from invitations where email = 'nina@example.com'`
   expect(invitation).toEqual({ days: 90 })
+})
+
+test('an external guest neither creates, renames nor archives a project, nor puts a chat in one, while a member does', async () => {
+  const refusal = failedWith("An external guest cannot change the workspace's projects or put chats in them")
+  const projectNamesAndStates = async () => [
+    ...(await database.$client<{ id: string; name: string; archived: boolean }[]>`
+      select id, name, archived from projects where workspace_id = ${acme} order by id`),
+  ]
+  const before = await projectNamesAndStates()
+  const guestsChat = await newChat({ ownerId: lee })
+  const asGuest = (name: string, args: Record<string, unknown>) =>
+    resultOf(leeAsGuest, `workspace.${name}`, { workspaceId: acme, ...args })
+  expect(await asGuest('createProject', { id: 'project-guest', name: 'Guest project' })).toEqual(refusal)
+  expect(await asGuest('renameProject', { projectId: 'project-billing', name: 'Renamed' })).toEqual(refusal)
+  for (const chatsPolicy of ['release', 'archive'])
+    expect(await asGuest('archiveProject', { projectId: 'project-billing', chatsPolicy })).toEqual(refusal)
+  expect(await asGuest('moveChat', { chatId: guestsChat, projectId: 'project-billing' })).toEqual(refusal)
+  expect(
+    await asGuest('createChat', {
+      id: `chat-${crypto.randomUUID()}`,
+      name: 'Mine',
+      type: 'runtime',
+      projectId: 'project-billing',
+    }),
+  ).toEqual(refusal)
+  expect(await projectNamesAndStates()).toEqual(before)
+  expect((await database.$client`select project_id from chats where id = ${guestsChat}`)[0]).toEqual({
+    project_id: null,
+  })
+
+  expect(
+    await asGuest('createChat', { id: `chat-${crypto.randomUUID()}`, name: 'Loose', type: 'runtime', projectId: null }),
+  ).toEqual(succeeded)
+  expect(
+    await resultOf({ workspaceId: acme, userId: bob }, 'workspace.renameProject', {
+      workspaceId: acme,
+      projectId: 'project-billing',
+      name: 'Billing and invoices',
+    }),
+  ).toEqual(succeeded)
+})
+
+test('the daily session sweep deletes the sessions of a guest whose access ended, so extending it later asks for a new sign-in', async () => {
+  const [guestSession] = await openSessions(database, lee, acme)
+  const [memberSession] = await openSessions(database, alice, acme)
+  if (!guestSession || !memberSession) throw new Error('Lee and Alice need a session in Acme')
+  const sessionIdsOf = (userId: string) =>
+    database.$client<{ id: string }[]>`select id from sessions where workspace_id = ${acme} and user_id = ${userId}`
+  await database.$client`
+    update memberships set access_expires_at = now() - interval '1 second' where workspace_id = ${acme} and user_id = ${lee}`
+  await zeroDrizzle(schema, database).transaction((tx) => sessionJobs['sessions.sweep'](tx, acme))
+  expect(await sessionIdsOf(lee)).toHaveLength(0)
+  expect((await sessionIdsOf(alice)).map(({ id }) => id)).toContain(memberSession.sessionId)
+
+  await database.$client`update memberships set access_expires_at = null where workspace_id = ${acme} and user_id = ${lee}`
+  expect(await findLiveSessions(database, [[acme, guestSession.sessionId]])).toEqual([])
 })

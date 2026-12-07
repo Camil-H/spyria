@@ -70,6 +70,11 @@ export const InvalidAccessDays = errorKind(
   (days: number, maximumDays: number) => `Access ends after 1 to ${maximumDays} days, not ${days}`,
   WorkspaceError,
 )
+export const ExternalGuestProjects = errorKind(
+  'external_guest_projects',
+  () => "An external guest cannot change the workspace's projects or put chats in them",
+  WorkspaceError,
+)
 export const LastAdmin = errorKind(
   'last_admin',
   () => 'The last admin of a workspace can be neither demoted nor removed',

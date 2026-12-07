@@ -81,7 +81,8 @@ export const Sidebar = ({
   useShortcut('l', toggleLabel, toggleCollapsed)
   useShortcut('/', 'Search the workspace', () => setOpenDialog('search'), searchDialog !== undefined)
   useShortcut('c', 'New chat', () => setOpenDialog('chat'))
-  useShortcut('p', 'New project', () => setOpenDialog('project'))
+  useShortcut('p', 'New project', () => setOpenDialog('project'), sidebar.canOrganizeProjects)
+  const placeableProjects = sidebar.canOrganizeProjects ? sidebar.projects : []
   useShortcut('b', 'Browse public chats', () => setOpenDialog('chats'))
   useShortcut('s', 'Workspace settings', () => navigate(`/w/${workspaceId}/settings`), hasWorkspaceSettings)
   useShortcut('i', 'Profile', () => navigate(`/w/${workspaceId}/profile`))
@@ -96,7 +97,7 @@ export const Sidebar = ({
         />
       )}
       {openDialog === 'chat' && (
-        <NewChatDialog workspaceId={workspaceId} projects={sidebar.projects} onClose={closeDialog} />
+        <NewChatDialog workspaceId={workspaceId} projects={placeableProjects} onClose={closeDialog} />
       )}
       {openDialog === 'chats' && (
         <Suspense>
@@ -129,7 +130,9 @@ export const Sidebar = ({
           <IconButton label={toggleLabel} shortcut="l" icon={PanelLeftClose} onClick={toggleCollapsed} />
           <WorkspaceSwitcher workspaceId={workspaceId} />
           <div className="flex shrink-0 gap-1">
-            <IconButton label="New project" shortcut="p" icon={FolderPlus} onClick={() => setOpenDialog('project')} />
+            {sidebar.canOrganizeProjects && (
+              <IconButton label="New project" shortcut="p" icon={FolderPlus} onClick={() => setOpenDialog('project')} />
+            )}
             <IconButton label="New chat" shortcut="c" icon={SquarePen} onClick={() => setOpenDialog('chat')} />
           </div>
         </div>
@@ -155,7 +158,8 @@ export const Sidebar = ({
               key={project.id}
               workspaceId={workspaceId}
               project={project}
-              projects={sidebar.projects}
+              projects={placeableProjects}
+              canOrganize={sidebar.canOrganizeProjects}
               chatAction={chatAction}
               chatAdornment={chatAdornment}
             />
@@ -173,7 +177,7 @@ export const Sidebar = ({
                   workspaceId={workspaceId}
                   chat={chat}
                   group={looseGroup}
-                  projects={sidebar.projects}
+                  projects={placeableProjects}
                   chatAction={chatAction}
                   chatAdornment={chatAdornment}
                 />

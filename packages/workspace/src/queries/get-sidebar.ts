@@ -1,5 +1,5 @@
 import { type ChatRow, chatPermissionsIn, participantIn, type Snapshot } from '@spyria/db'
-import { type ChatId, can, type MemberId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, can, isExternalGuestRole, type MemberId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
 
 type ChatSummaryRow = Readonly<{
   id: ChatId
@@ -13,6 +13,7 @@ type ChatSummaryRow = Readonly<{
 export type Sidebar = Readonly<{
   projects: readonly Readonly<{ id: ProjectId; name: string; chats: readonly ChatSummaryRow[] }>[]
   looseChats: readonly ChatSummaryRow[]
+  canOrganizeProjects: boolean
 }>
 
 const sidebarPositionOf = (chat: ChatSummaryRow) => chat.sidebarPosition ?? Number.MAX_SAFE_INTEGER
@@ -45,5 +46,11 @@ export const getSidebar =
         .filter((project) => project.workspaceId === workspaceId && !project.archived)
         .map(({ id, name }) => ({ id, name, chats: inSidebarOrder(chatsByProjectId.get(id)) })),
       looseChats: inSidebarOrder(chatsByProjectId.get(null)),
+      canOrganizeProjects: !snapshot.memberships.some(
+        (membership) =>
+          membership.workspaceId === workspaceId &&
+          membership.memberId === viewerId &&
+          isExternalGuestRole(membership.role),
+      ),
     }
   }
