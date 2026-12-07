@@ -270,11 +270,28 @@ export const startStack = async (folder: string, environment: Environment) => {
   await awaitCertificate(folder, environment)
 }
 
+const liveContainerStates = ['running', 'restarting', 'paused']
+
 const stopEverythingButPostgres = (folder: string) => {
-  const listed = readCompose(folder, ['ps', '--services', '--status', 'running'])
-  mustSucceed(listed.exitCode, 'Listing the services of Spyria')
-  const services = listed.output.split('\n').filter((service) => service !== '' && service !== 'postgres')
-  if (services.length > 0) mustSucceed(runCompose(folder, ['stop', ...services]), 'Stopping the services of Spyria')
+  const listed = readCompose(folder, [
+    'ps',
+    '--format',
+    'json',
+    ...liveContainerStates.flatMap((state) => ['--status', state]),
+  ])
+  if (listed.exitCode !== 0) throw new Error(`Listing the services of Spyria failed: ${listed.errors.trim()}`)
+  const containers = serviceStatesOf(listed.output)
+    .filter((container) => container.Service !== 'postgres')
+    .map((container) => container.Name)
+  if (containers.length > 0)
+    mustSucceed(
+      Bun.spawnSync([dockerOf(), 'stop', ...containers], {
+        env: shellEnvironmentOf(process.env),
+        stdout: 'ignore',
+        stderr: 'inherit',
+      }).exitCode,
+      'Stopping the services of Spyria',
+    )
 }
 
 const keptBackupsOf = (flags: Flags) => {

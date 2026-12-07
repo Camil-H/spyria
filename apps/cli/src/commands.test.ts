@@ -32,7 +32,7 @@ case "$*" in
   *"up -d --remove-orphans"*)
     [ -f "$FAKE_DOCKER/up-fails" ] && { rm "$FAKE_DOCKER/up-fails"; exit 1; } ;;
   *"pull --quiet"*) [ -f "$FAKE_DOCKER/pull-fails" ] && exit 1 ;;
-  *"ps --services --status running"*) cat "$FAKE_DOCKER/services" 2>/dev/null ;;
+  *"ps --format json --status running --status restarting --status paused"*) cat "$FAKE_DOCKER/live.json" 2>/dev/null ;;
   *"exec -T caddy"*) cat "$FAKE_DOCKER/certificate.pem" 2>/dev/null ;;
   *pg_dump*)
     cp "$FAKE_INSTALL/compose.yml" "$FAKE_DOCKER/compose-at-backup"
@@ -131,8 +131,8 @@ test('spyria upgrade pulls the new release, stops Spyria, backs up both database
   })
   const dumps = calls().filter((call) => call.includes('pg_dump'))
   expect(dumps.map((call) => call.split(' -d ')[1]?.split(' ')[0])).toEqual(['spyria', 'bifrost'])
-  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall('ps --services --status running'))
-  expect(indexOfCall('ps --services --status running')).toBeLessThan(indexOfCall('pg_dump'))
+  expect(indexOfCall('pull --quiet')).toBeLessThan(indexOfCall('ps --format json --status running'))
+  expect(indexOfCall('ps --format json --status running')).toBeLessThan(indexOfCall('pg_dump'))
   expect(indexOfCall('pg_dump')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
 })
 
@@ -607,10 +607,21 @@ test('an upgrade whose new release answers but whose HTTPS address does not yet 
   )
 })
 
-test('before the backup an upgrade stops every running service of the install but Postgres', async () => {
-  writeFileSync(join(fakeDocker, 'services'), ['server', 'postgres', 'updater', ''].join('\n'))
+test('before the backup an upgrade stops every live container of the install but Postgres, restarting ones and those of services the new release dropped included', async () => {
+  writeFileSync(
+    join(fakeDocker, 'live.json'),
+    [
+      { Name: `${deployment}-server-1`, Service: 'server', State: 'restarting' },
+      { Name: `${deployment}-postgres-1`, Service: 'postgres', State: 'running' },
+      { Name: `${deployment}-updater`, Service: 'updater', State: 'paused' },
+      { Name: `${deployment}-dropped-1`, Service: 'dropped', State: 'running' },
+    ]
+      .map((container) => JSON.stringify(container))
+      .join('\n'),
+  )
   await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
-  const stop = calls().find((call) => / stop /.test(call))
-  expect(stop).toEndWith(' stop server updater')
+  expect(indexOfCall('ps --format json --status running --status restarting --status paused')).toBeGreaterThan(-1)
+  const stop = calls().find((call) => call.startsWith('stop '))
+  expect(stop).toBe(`stop ${deployment}-server-1 ${deployment}-updater ${deployment}-dropped-1`)
   expect(calls().indexOf(stop ?? '')).toBeLessThan(indexOfCall('pg_dump'))
 })
