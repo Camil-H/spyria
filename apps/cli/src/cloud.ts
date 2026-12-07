@@ -6,7 +6,14 @@ import gcpExample from '../../../deploy/tofu/examples/gcp/main.tf' with { type: 
 import { backendFileOf, hasOwnBackend, signedInPrincipalOf, stateBackendOf, stateFileName } from './cloud-state.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
-import { cliVersion, isNewerVersion, latestVersion, releaseFileUrlOf, repository } from './release.ts'
+import { cliVersion, isNewerVersion, latestVersion, repository } from './release.ts'
+import {
+  type AssetDownload,
+  cosignCheckOf,
+  downloadFrom,
+  type SignatureCheck,
+  verifiedAsset,
+} from './release-assets.ts'
 import { removal } from './setup-steps.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
@@ -266,11 +273,33 @@ export const isAtLeastTofu110 = (version: string) => {
   return major > 1 || (major === 1 && minor >= 10)
 }
 
-const releasedRootModuleOf = async (cloud: Cloud, version: string) => {
-  const response = await fetch(releaseFileUrlOf(version, `deploy/tofu/examples/${cloud}/main.tf`))
-  if (!response.ok) throw new Error(`Spyria ${version} has no root module for ${cloud} (${response.status})`)
+export const releasedRootModuleOf = async (
+  cloud: Cloud,
+  version: string,
+  {
+    download = downloadFrom(version),
+    verify = cosignCheckOf(version),
+    hasCosign = () => Bun.which('cosign', { PATH: process.env.PATH ?? '' }) !== null,
+    warn = (message: string) => console.log(message),
+  }: {
+    download?: AssetDownload
+    verify?: SignatureCheck
+    hasCosign?: () => boolean
+    warn?: (message: string) => void
+  } = {},
+) => {
+  const isSignatureChecked = hasCosign()
+  if (!isSignatureChecked)
+    warn(
+      `cosign is missing, so the signature of the root module of Spyria ${version} is not checked, only its checksum`,
+    )
+  const bundle = await verifiedAsset(version, 'spyria-tofu.json', { download, verify, isSignatureChecked })
+  const example = (JSON.parse(new TextDecoder().decode(bundle)) as { files: Record<string, string> }).files[
+    `examples/${cloud}/main.tf`
+  ]
+  if (!example) throw new Error(`Spyria ${version} has no root module for ${cloud}`)
   return withModuleSources(
-    await response.text(),
+    example,
     (module) => `github.com/${repository}//deploy/tofu/modules/${module}?ref=v${version}`,
   )
 }

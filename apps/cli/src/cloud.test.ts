@@ -6,6 +6,7 @@ import {
   type CommandRunner,
   hostUpdateStepsOf,
   isAtLeastTofu110,
+  releasedRootModuleOf,
   rootModuleOf,
   setupCloud,
   signInTo,
@@ -489,4 +490,36 @@ test('setup needs OpenTofu 1.10 or later, which locks the S3 state without a tab
   expect(isAtLeastTofu110('2.0.0')).toBe(true)
   expect(isAtLeastTofu110('1.9.1')).toBe(false)
   expect(isAtLeastTofu110('')).toBe(false)
+})
+
+test('following a version upgraded from the app takes its root module from the verified OpenTofu bundle of that release', async () => {
+  const bundle = new TextEncoder().encode(
+    JSON.stringify({
+      files: { 'examples/aws/main.tf': 'module "control_plane" {\n  source = "../../modules/aws/control-plane"\n}\n' },
+    }),
+  )
+  const sha256 = new Bun.CryptoHasher('sha256').update(bundle).digest('hex')
+  const assets: Record<string, Uint8Array> = {
+    'spyria-checksums.txt': new TextEncoder().encode(`${sha256}  spyria-tofu.json\n`),
+    'spyria-checksums.txt.sigstore.json': new TextEncoder().encode('bundle'),
+    'spyria-tofu.json': bundle,
+  }
+  const download = async (name: string) => assets[name] ?? new Uint8Array()
+  const root = await releasedRootModuleOf('aws', '1.4.0', { download, verify: async () => true, hasCosign: () => true })
+  expect(root).toContain('source = "github.com/Camil-H/spyria//deploy/tofu/modules/aws/control-plane?ref=v1.4.0"')
+  const refusal = await releasedRootModuleOf('aws', '1.4.0', {
+    download,
+    verify: async () => false,
+    hasCosign: () => true,
+  }).catch((error: Error) => error.message)
+  expect(refusal).toBe('The checksums of Spyria 1.4.0 are not signed by its Publish workflow')
+  const warnings: string[] = []
+  await releasedRootModuleOf('aws', '1.4.0', {
+    download,
+    hasCosign: () => false,
+    warn: (message) => void warnings.push(message),
+  })
+  expect(warnings).toEqual([
+    'cosign is missing, so the signature of the root module of Spyria 1.4.0 is not checked, only its checksum',
+  ])
 })
