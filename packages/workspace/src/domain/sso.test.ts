@@ -45,7 +45,7 @@ test.each([
   expect(() => ssoSettingsFrom({ ...base, ...input } as Parameters<typeof ssoSettingsFrom>[0])).toThrow(message)
 })
 
-test('Entra reads the user principal name before the mail attribute, which an account never falls back to; other presets read only a confirmed email', () => {
+test("Entra reads the user principal name before the mail attribute, which an account never falls back to; a generic OIDC provider's email counts unless it says the address is not confirmed, Google's only when confirmed", () => {
   expect(ssoEmailOf('microsoft', { preferred_username: 'pat@acme.com' }, 'workspace')).toEqual({
     email: 'pat@acme.com',
   })
@@ -61,7 +61,13 @@ test('Entra reads the user principal name before the mail attribute, which an ac
   expect(ssoEmailOf('oidc', { email: 'pat@acme.com', email_verified: true }, 'workspace')).toEqual({
     email: 'pat@acme.com',
   })
-  expect(ssoEmailOf('oidc', { email: 'pat@acme.com' }, 'workspace')).toEqual({ refusal: 'unconfirmed' })
+  expect(ssoEmailOf('oidc', { email: 'pat@acme.com' }, 'workspace')).toEqual({ email: 'pat@acme.com' })
+  expect(ssoEmailOf('oidc', { email: 'pat@acme.com' }, 'account')).toEqual({ email: 'pat@acme.com' })
+  expect(ssoEmailOf('oidc', { email: 'pat@acme.com', email_verified: false }, 'workspace')).toEqual({
+    refusal: 'unconfirmed',
+  })
+  expect(ssoEmailOf('oidc', {}, 'workspace')).toEqual({ refusal: 'untrusted' })
+  expect(ssoEmailOf('google', { email: 'pat@gmail.com' }, 'account')).toEqual({ refusal: 'unconfirmed' })
   expect(ssoEmailOf('oidc', { email: 'pat@acme.com', email_verified: false }, 'account')).toEqual({
     refusal: 'unconfirmed',
   })

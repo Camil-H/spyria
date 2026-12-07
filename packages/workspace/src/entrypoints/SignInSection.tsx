@@ -37,7 +37,7 @@ const ownAppGuides: Record<SsoPreset, string> = {
   google: 'Create an OAuth client of type Web application in Google Cloud › Credentials, with this redirect URI.',
   microsoft:
     'Create an app registration for accounts in this organizational directory only, with a client secret and this redirect URI.',
-  oidc: 'Create a web client (authorization code) that sends email_verified, with this redirect URI.',
+  oidc: 'Create a web client (authorization code) with the scopes openid, email and profile, and this redirect URI.',
 }
 export const emptyProvider = { preset: 'google' as SsoPreset, issuer: '', tenantId: '', clientId: '' }
 type ProviderField = keyof typeof emptyProvider

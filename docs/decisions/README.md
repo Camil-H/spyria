@@ -31,7 +31,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0025](0025-dev-loop.md) | Quality gates: server-run steps between the agent's turns |
 | [0026](0026-published-images-one-entry-point.md) | Published, signed images per version; the server is the one entry point and forwards `/zero` |
 | [0027](0027-join-by-invited-address.md) | Who can join: by email domain or by invited address (superseded by 0029) |
-| [0028](0028-generic-oidc-must-confirm-addresses.md) | A generic OIDC provider must confirm the address it returns, with no per-workspace exception |
+| [0028](0028-generic-oidc-must-confirm-addresses.md) | A generic OIDC provider must confirm the address it returns, with no per-workspace exception (amended by 0042) |
 | [0029](0029-account-sign-in-and-workspace-sso.md) | Sign in with an account; a workspace may enforce its own SSO (amended by 0035) |
 | [0030](0030-workspace-tools-catalogue.md) | Tools come from a per-workspace catalogue, signed in to by each member or through one shared login (access revised by 0031) |
 | [0031](0031-tool-access-levels-and-approvals.md) | Tools are granted per role at a level, after an admin confirms what each tool does, and members choose their approvals (approvals amended by 0033, access by 0036) |
@@ -42,6 +42,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0036](0036-tool-access-per-role-only.md) | Tool access is set per role only |
 | [0037](0037-a-browser-per-member-next-to-the-runtime.md) | Each member gets a real browser of their own, next to the chat's runtime |
 | [0038](0038-budgets-per-role-and-period.md) | AI budgets are set per role, for each day, week and month |
-| [0039](0039-known-identities-and-one-entry-per-sign-in-app.md) | A known identity signs in without a confirmed address, and workspaces sharing a sign-in app share one entry |
+| [0039](0039-known-identities-and-one-entry-per-sign-in-app.md) | Workspaces sharing a sign-in app share one entry (its known-identity rule replaced by 0042) |
 | [0040](0040-the-browser-is-the-agents-browser.md) | The streamed browser is the agent's browser, not a browser to watch videos in |
 | [0041](0041-cnsa-2-for-tls-and-hashes.md) | TLS and hashes follow CNSA 2.0 wherever Spyria chooses them |
+| [0042](0042-generic-oidc-trusts-an-unstated-confirmation.md) | A generic OIDC provider is trusted unless it says the address is not confirmed |

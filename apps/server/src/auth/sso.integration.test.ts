@@ -393,20 +393,39 @@ test('an account in no workspace hears so and creates one as its Admin, from thi
   expect((await queryWith(app, issued.token)).status).toBe(200)
 })
 
-test('a generic OIDC provider that does not confirm the address is refused with the reason, and the invite stays pending', async () => {
+test('a generic OIDC provider that says the address is not confirmed is refused with the reason, and the invite stays pending', async () => {
   await invite(acme, 'erin@example.com')
-  for (const unconfirmed of [{ email_verified: false }, { email_verified: undefined }]) {
-    const refused = await signInThrough(accountIdp, 'provider=oidc', {
-      sub: 'erin-account',
-      email: 'erin@example.com',
-      ...unconfirmed,
-    })
-    expect(refused.status).toBe(403)
-    expect(refused.page).toContain('Your provider did not confirm this address')
-    expect(refused.sessions).toEqual([])
-  }
+  const refused = await signInThrough(accountIdp, 'provider=oidc', {
+    sub: 'erin-account',
+    email: 'erin@example.com',
+    email_verified: false,
+  })
+  expect(refused.status).toBe(403)
+  expect(refused.page).toContain('Your provider did not confirm this address')
+  expect(refused.sessions).toEqual([])
   expect(await isInvitationPending(acme, 'erin@example.com')).toBe(true)
   expect(await userIdsOf('erin@example.com')).toEqual([])
+})
+
+test("a generic OIDC provider that does not say whether it confirmed the address is trusted, as the app of this Spyria and as a workspace's own provider", async () => {
+  await invite(acme, 'fay@example.com')
+  await invite('hooli', 'gus@example.com')
+  const throughAccount = await signInThrough(accountIdp, 'provider=oidc', {
+    sub: 'fay-account',
+    email: 'fay@example.com',
+    email_verified: undefined,
+  })
+  expect(throughAccount.page).toContain('"status":"signed_in"')
+  expect(workspaceIdsOf(throughAccount)).toEqual([acme])
+  expect(await isInvitationPending(acme, 'fay@example.com')).toBe(false)
+  const throughWorkspace = await signInThrough(hooliIdp, 'workspace=hooli', {
+    sub: 'gus-hooli',
+    email: 'gus@example.com',
+    email_verified: undefined,
+  })
+  expect(throughWorkspace.page).toContain('"status":"signed_in"')
+  expect(workspaceIdsOf(throughWorkspace)).toEqual(['hooli'])
+  expect(await isInvitationPending('hooli', 'gus@example.com')).toBe(false)
 })
 
 test('Microsoft personal and work accounts sign in through the common endpoint and are known by their tenant and object id', async () => {
@@ -1019,6 +1038,17 @@ test('the first person completing sign-in becomes the Admin of a workspace with 
   expect(await countsOf()).toEqual({ workspaces: 1, users: 1 })
 })
 
+test('the first workspace is created through its own generic OIDC provider when the provider does not say whether it confirmed the address', async () => {
+  const created = await callbackAfter(
+    firstWorkspaceIdp,
+    await startCreation(umbrellaForm()),
+    { sub: 'carol-subject', email: 'carol@umbrella.com', email_verified: undefined },
+    emptyInstanceApp,
+  )
+  expect(created.page).toContain('"status":"signed_in"')
+  expect(await countsOf()).toEqual({ workspaces: 1, users: 1 })
+})
+
 test('the first workspace is refused to a later account carrying the address of a person who kept their account', async () => {
   await emptyInstance.database.$client`insert into users (id, email) values ('member-owner', 'owner@gmail.com')`
   await emptyInstance.database.$client`
@@ -1171,32 +1201,34 @@ const shareHooliSignIn = (workspaceId: string) =>
     select ${workspaceId}, preset, issuer, client_id, encrypted_client_secret, uses_instance_app, now()
     from workspace_sso where workspace_id = 'hooli'`
 
-test('a member already bound to a provider identity signs in when the provider stops confirming the address, under the address Spyria keeps, which the token cannot change', async () => {
+test('a member already bound to a provider identity is refused when the provider says the address is not confirmed, keeping their account and membership', async () => {
   await bindAliceAccount()
   await addMemberWithIdentity('hooli', 'member-uma', 'uma@example.com', 'uma-hooli')
-  await invite('hooli', 'other@example.com')
-  for (const unconfirmed of [{ email_verified: false }, { email_verified: undefined }]) {
-    const signedIn = await signInThrough(hooliIdp, 'workspace=hooli', {
-      sub: 'uma-hooli',
-      email: 'other@example.com',
-      ...unconfirmed,
-    })
-    expect(signedIn.page).toContain('"status":"signed_in"')
-    expect(signedIn.userId).toBe('member-uma')
-    expect(workspaceIdsOf(signedIn)).toEqual(['hooli'])
-  }
+  const throughWorkspace = await signInThrough(hooliIdp, 'workspace=hooli', {
+    sub: 'uma-hooli',
+    email: 'uma@example.com',
+    email_verified: false,
+  })
+  expect(throughWorkspace.status).toBe(403)
+  expect(throughWorkspace.page).toContain('Your provider did not confirm this address')
+  expect(throughWorkspace.sessions).toEqual([])
   expect(await userIdsOf('uma@example.com')).toEqual(['member-uma'])
-  expect(await userIdsOf('other@example.com')).toEqual([])
-  expect(await isInvitationPending('hooli', 'other@example.com')).toBe(true)
 
   const throughAccount = await signInThrough(accountIdp, 'provider=oidc', {
     sub: 'alice-account',
-    email: 'other@example.com',
+    email: 'alice@example.com',
     email_verified: false,
   })
-  expect(throughAccount.page).toContain('"status":"signed_in"')
-  expect(throughAccount.userId).toBe(alice)
-  expect(await isInvitationPending('hooli', 'other@example.com')).toBe(true)
+  expect(throughAccount.status).toBe(403)
+  expect(throughAccount.page).toContain('Your provider did not confirm this address')
+  expect(throughAccount.sessions).toEqual([])
+
+  const confirmedAgain = await signInThrough(hooliIdp, 'workspace=hooli', {
+    sub: 'uma-hooli',
+    email: 'uma@example.com',
+  })
+  expect(confirmedAgain.userId).toBe('member-uma')
+  expect(workspaceIdsOf(confirmedAgain)).toEqual(['hooli'])
 })
 
 test('an unconfirmed address never binds a new identity, and the sign-in window shows why in plain words, ready to stay open without its opener', async () => {

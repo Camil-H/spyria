@@ -61,8 +61,8 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 
 ### "Your provider did not confirm this address"
 
-- Cause: the provider sent no `email_verified: true` for the address.
-- Fix: through a generic OIDC provider, add a claim mapping that sends it ([decision 0028](../decisions/0028-generic-oidc-must-confirm-addresses.md)). Through Google, the account is not a confirmed one.
+- Cause: a generic OIDC provider sent `email_verified: false` for the address, or Google did not confirm it ([decision 0042](../decisions/0042-generic-oidc-trusts-an-unstated-confirmation.md)).
+- Fix: confirm the address at the provider. Through Google, the account is not a confirmed one.
 
 ### "Sign-in through your provider did not complete"
 

@@ -73,6 +73,12 @@ const confirmedEmailOf = (claims: Record<string, unknown>): SsoEmail => {
   return claims.email_verified === true ? { email } : { refusal: 'unconfirmed' }
 }
 
+const notDeniedEmailOf = (claims: Record<string, unknown>): SsoEmail => {
+  const email = addressOf(claims.email)
+  if (email === undefined) return { refusal: 'untrusted' }
+  return claims.email_verified === false ? { refusal: 'unconfirmed' } : { email }
+}
+
 const googleEmailOf = (claims: Record<string, unknown>, scope: SignInScope): SsoEmail => {
   const confirmed = confirmedEmailOf(claims)
   if (confirmed.refusal || scope === 'account') return confirmed
@@ -83,7 +89,7 @@ const googleEmailOf = (claims: Record<string, unknown>, scope: SignInScope): Sso
 
 export const ssoEmailOf = (preset: SsoPreset, claims: Record<string, unknown>, scope: SignInScope): SsoEmail => {
   if (preset === 'google') return googleEmailOf(claims, scope)
-  if (preset === 'oidc') return confirmedEmailOf(claims)
+  if (preset === 'oidc') return notDeniedEmailOf(claims)
   const email = addressOf(scope === 'account' ? claims.preferred_username : (claims.preferred_username ?? claims.email))
   return email === undefined ? { refusal: 'untrusted' } : { email }
 }

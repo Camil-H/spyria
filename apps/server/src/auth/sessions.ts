@@ -135,12 +135,6 @@ export const confirmedEmailOf = ({ confirmedEmail }: VerifiedIdentity) => {
   return normalizedEmail(confirmedEmail)
 }
 
-const signInEmailOf = async (sql: Sql, identity: VerifiedIdentity, boundUserId: string | undefined) => {
-  const storedEmail =
-    identity.confirmedEmail === null && boundUserId ? await storedEmailOf(sql, boundUserId) : undefined
-  return storedEmail ?? confirmedEmailOf(identity)
-}
-
 export const claimedDomainsOf = async (sql: Sql, domain: string, workspaceId: string | null = null) =>
   sql<{ workspaceId: string; domain: string }[]>`
     select workspace_id as "workspaceId", domain from domain_claims
@@ -207,7 +201,7 @@ export const signInWithAccount = (database: Database, identity: VerifiedIdentity
     const [bound] = await sql<{ userId: string }[]>`
       select user_id as "userId" from account_identities
       where issuer = ${identity.issuer} and subject = ${identity.subject}`
-    const email = await signInEmailOf(sql, identity, bound?.userId)
+    const email = confirmedEmailOf(identity)
     if ((await claimedDomainsOf(sql, domainOfEmail(email))).length > 0) throw new SignInThroughClaimingProvider(email)
     const userId =
       bound?.userId ?? (identity.canBindByEmail ? await bindAccountByEmail(sql, identity, email) : undefined)
@@ -250,7 +244,7 @@ export const signInThroughWorkspace = (database: Database, signIn: WorkspaceSign
       select user_id as "userId" from identities
       where workspace_id = ${workspaceId} and issuer = ${issuer} and subject in (${subject}, ${legacySubject})
       order by subject = ${subject} desc limit 1`
-    const email = await signInEmailOf(sql, identity, bound?.userId)
+    const email = confirmedEmailOf(identity)
     const claims = await claimedDomainsOf(sql, domainOfEmail(email), workspaceId)
     const isTrusted = claims.some((claim) => claim.workspaceId === workspaceId && claim.domain === domainOfEmail(email))
     if (!isTrusted && claims.some((claim) => claim.workspaceId === workspaceId)) throw new OutsideClaimedDomains(email)
