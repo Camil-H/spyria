@@ -64,6 +64,16 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 - Cause: the provider sent no `email_verified: true` for the address.
 - Fix: through a generic OIDC provider, add a claim mapping that sends it ([decision 0028](../decisions/0028-generic-oidc-must-confirm-addresses.md)). Through Google, the account is not a confirmed one.
 
+### "Sign-in through your provider did not complete"
+
+- Cause: Spyria could not check the provider's answer. The server logs the reason as `auth.callback_failed`, for example a client secret the provider rejected, an issuer that does not match the provider's, or a sign-in started in another browser.
+- Fix: filter the server's logs on `auth.callback_failed` and correct what its message names, usually the issuer, client id or client secret of the sign-in app.
+
+### "Your provider gave no email address that Spyria can trust for this sign-in"
+
+- Cause: the provider's ID token carries no email address, or one from a domain the provider does not manage.
+- Fix: through a generic OIDC provider, ask for the `email` scope and send the `email` claim.
+
 ### Microsoft refuses personal accounts or accounts of other organizations
 
 - Cause: the deployment's Microsoft app is registered for one directory only.
