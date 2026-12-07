@@ -1,5 +1,6 @@
 import { replaceOwnBinary } from './cli-binary.ts'
 import { type Cloud, clouds, setupCloud } from './cloud.ts'
+import { cloudUpgrade } from './cloud-upgrade.ts'
 import { backup, doctor, installFolderOf, installIn, printSetupLink, restore, upgrade } from './commands.ts'
 import { runCompose } from './compose.ts'
 import { composeArgumentsOf, type Flags } from './flags.ts'
@@ -27,6 +28,11 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
     },
     upgrade: () => upgradeOnThisMachine(installIn(folder), flags),
     updater: () => serveUpdater(),
+    'cloud-upgrade': () => {
+      const [, cloud, version] = flags.positionals
+      if (!clouds.includes(cloud as Cloud)) throw new Error('spyria cloud-upgrade takes aws, azure or gcp')
+      return cloudUpgrade(cloud as Cloud, version)
+    },
     backup: () => backup(installIn(folder), flags),
     restore: () => restore(installIn(folder), flags),
     doctor: () => {

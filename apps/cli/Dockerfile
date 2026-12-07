@@ -12,12 +12,15 @@ FROM docker:29-cli AS docker
 
 FROM ghcr.io/sigstore/cosign/cosign:v2.6.1 AS cosign
 
+FROM ghcr.io/opentofu/opentofu:1.10.6 AS tofu
+
 FROM gcr.io/distroless/cc-debian12:nonroot
 ARG SPYRIA_IMAGES=
 COPY --from=build /build/rootfs/ /
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
+COPY --from=tofu /usr/local/bin/tofu /usr/local/bin/tofu
 ENV SPYRIA_IMAGES=${SPYRIA_IMAGES} HOME=/tmp DOCKER_CONFIG=/tmp/.docker
 ENTRYPOINT ["/usr/local/bin/spyria"]
 CMD ["updater"]
