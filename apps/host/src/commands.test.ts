@@ -1080,3 +1080,23 @@ test('a runtime the host fails to delete leaves the others, the snapshots and th
     ]),
   )
 })
+
+test('an update names a release version and nothing else', () => {
+  for (const version of ['0.1.0', '1.12.3', '0.1.0-rc.10'])
+    expect(parseCommand('update_host', { version })).toEqual({ op: 'update_host', version })
+  for (const version of [
+    'latest',
+    '0.1',
+    'v0.1.0',
+    '0.1.0-rc 1',
+    '0.1.0/../x',
+    '0.1.0\n',
+    '0.1.0@sha256:a',
+    1,
+    undefined,
+  ])
+    expect(() => parseCommand('update_host', { version })).toThrow('refused: invalid version')
+  expect(() => parseCommand('update_host', { version: '0.1.0', image: 'evil/host:1' })).toThrow(
+    'unexpected fields image',
+  )
+})

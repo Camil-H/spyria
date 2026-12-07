@@ -19,6 +19,7 @@ import { hostVersion, hostProtocolVersion as protocolVersion } from './protocol.
 import { proxyOf, takeProxySettings, webSocketThrough } from './proxy.ts'
 import { createRelay, type Frame, failureOf, frameTextOf, messageOf } from './relay.ts'
 import { readSecretFiles } from './secret-files.ts'
+import { HostUpdateRefused, pullerOf, removeReplacedContainer, replaceContainer } from './self-update.ts'
 import { freeMemoryBytes, systemOf } from './system.ts'
 import { contextOf, log, startTelemetry, withSpan } from './telemetry.ts'
 
@@ -222,6 +223,63 @@ const leaveRuntimesAfter = async (refusalCode: string | undefined) => {
     log.error({ event: 'host.runtimes_not_left', body: 'Stopping or deleting the runtimes of this host failed', error })
   }
 }
+const handOverMilliseconds = 5 * 60_000
+let isUpdating = false
+let isHandingOver = false
+const rollBackUpdate = async (rollBack: () => Promise<void>) => {
+  try {
+    await rollBack()
+    isHandingOver = false
+    log.warn({
+      event: 'host.update_rolled_back',
+      body: 'The updated host never connected, so this host took its place back',
+    })
+  } catch (error) {
+    log.error({ event: 'host.update_rollback_failed', body: 'Taking the place of the updated host back failed', error })
+  }
+}
+const updateHost = async (version: string) => {
+  if (isUpdating || isHandingOver) throw new HostUpdateRefused('This host is already updating')
+  isUpdating = true
+  log.info({ event: 'host.update_started', body: 'Updating this host', attributes: { 'host.version': version } })
+  try {
+    const replacement = await replaceContainer({
+      docker,
+      containerName: ownContainer,
+      images: publishedImages,
+      version,
+      runningVersion: hostVersion,
+      ownHostname: hostname(),
+      pull: pullerOf(docker),
+    })
+    if (!replacement) return
+    isHandingOver = true
+    setTimeout(() => void rollBackUpdate(replacement.rollBack), handOverMilliseconds)
+  } catch (error) {
+    log.error({ event: 'host.update_failed', body: 'Updating this host failed', error })
+    throw error
+  } finally {
+    isUpdating = false
+  }
+}
+const removeContainerReplacedByThisHost = () => {
+  if (!isInContainer) return
+  removeReplacedContainer(docker, ownContainer, hostname()).then(
+    (isRemoved) =>
+      isRemoved &&
+      log.info({ event: 'host.replaced_container_removed', body: 'Removed the container this host replaced' }),
+    (error) =>
+      log.warn({
+        event: 'host.replaced_container_not_removed',
+        body: 'Removing the container this host replaced failed',
+        error,
+      }),
+  )
+}
+const handOverAndExit = () => {
+  log.info({ event: 'host.handed_over', body: 'The updated host took over, so this host stops' })
+  void telemetry.shutdown().finally(() => process.exit(0))
+}
 type Carrier = Record<string, unknown>
 
 const connect = () => {
@@ -280,6 +338,7 @@ const connect = () => {
     heartbeatTimer = setInterval(() => sendHeartbeat().catch(() => {}), heartbeatMilliseconds)
     sendSignInsNow = sendHeartbeat
     log.info({ event: 'host.connected', body: 'Connected to Spyria', attributes: { 'server.address': socketUrl.host } })
+    removeContainerReplacedByThisHost()
   }
   const runCommand = (frame: { id?: unknown; op?: unknown; args?: unknown; runtimeId?: unknown } & Carrier) => {
     const startedAt = performance.now()
@@ -292,11 +351,9 @@ const connect = () => {
       {},
       async () => {
         try {
-          send({
-            type: 'res',
-            id: frame.id,
-            data: (await runner.run(parseCommand(frame.op, frame.args, publishedImages))) ?? null,
-          })
+          const command = parseCommand(frame.op, frame.args, publishedImages)
+          const data = command.op === 'update_host' ? await updateHost(command.version) : await runner.run(command)
+          send({ type: 'res', id: frame.id, data: data ?? null })
           log.info({
             event: 'host.command',
             body: 'Host command done',
@@ -342,6 +399,7 @@ const connect = () => {
     })
   }
   socket.onclose = (event) => {
+    if (isHandingOver) return handOverAndExit()
     clearInterval(heartbeatTimer)
     relay.closeAll()
     sendToSpyria = () => false

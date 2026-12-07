@@ -1,4 +1,13 @@
-import { addMachine, expect, machineSectionOf, hostTest as test, urlOf } from './fixtures'
+import {
+  addMachine,
+  expect,
+  hostsSectionOf,
+  machineSectionOf,
+  openSettings,
+  type Page,
+  hostTest as test,
+  urlOf,
+} from './fixtures'
 
 test.describe('Host versions', () => {
   test.use({ runtimeHost: false, signedInAs: 'member-bob' })
@@ -37,5 +46,85 @@ test.describe('Host versions', () => {
       await expect(machine).toContainText('e2e')
       await expect(machine.getByRole('button', { name: /^Update / })).toHaveCount(0)
     })
+  })
+})
+
+test.describe('Host updates from Spyria', () => {
+  test.use({ runtimeHost: false })
+
+  const outOfDateVersion = '0.9.0'
+  const hostRowOf = (page: Page, hostName: string) =>
+    hostsSectionOf(page).getByRole('listitem').filter({ hasText: hostName })
+  const addHost = async (page: Page, hostName: string) => {
+    await hostsSectionOf(page).getByRole('button', { name: 'Add runtime host' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add runtime host' })
+    await dialog.getByRole('textbox', { name: 'Host name' }).fill(hostName)
+    await dialog.getByRole('button', { name: 'Add' }).click()
+    const command = await dialog.getByRole('textbox', { name: 'Command' }).inputValue()
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    return urlOf(command)
+  }
+  const openUpdateDialog = async (page: Page, hostName: string) => {
+    await expect(hostRowOf(page, hostName)).toContainText('Online')
+    await hostRowOf(page, hostName).getByRole('button', { name: 'Update available' }).click()
+    return page.getByRole('dialog', { name: 'Update available' })
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/')
+    await openSettings(page, 'Runtimes')
+  })
+
+  test('As an Admin, I update an out-of-date runtime host from Spyria: Update now asks the host to update to this Spyria’s version and the badge goes away once it reconnects', {
+    tag: ['@spec-58'],
+  }, async ({ page, hosts }) => {
+    const host = hosts.fake(
+      await addHost(page, 'Updating box'),
+      {},
+      { hostVersion: outOfDateVersion, protocolVersion: 6 },
+    )
+    const dialog = await openUpdateDialog(page, 'Updating box')
+    await expect(dialog).toContainText(`This host runs ${outOfDateVersion} and Spyria is e2e`)
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Update now' }).click()
+    await expect(dialog.getByRole('button', { name: 'Updating…' })).toBeDisabled()
+    await expect.poll(() => host.updateRequests).toEqual(['e2e'])
+    host.finishUpdate()
+    await expect(dialog).toHaveCount(0)
+    await expect(hostRowOf(page, 'Updating box')).toContainText('e2e')
+    await expect(hostRowOf(page, 'Updating box').getByRole('button', { name: /^Update / })).toHaveCount(0)
+  })
+
+  test('As an Admin whose host cannot update itself, I see why and keep the command to run on that machine', {
+    tag: ['@spec-58'],
+  }, async ({ page, hosts }) => {
+    const reason = 'This host runs a local image: update it with the command in Spyria'
+    const host = hosts.fake(
+      await addHost(page, 'Local image box'),
+      {},
+      {
+        hostVersion: outOfDateVersion,
+        protocolVersion: 6,
+        updateRefusal: reason,
+      },
+    )
+    const dialog = await openUpdateDialog(page, 'Local image box')
+    await dialog.getByRole('button', { name: 'Update now' }).click()
+    await expect(dialog.getByRole('button', { name: 'Updating…' })).toBeDisabled()
+    host.finishUpdate()
+    await expect(dialog.getByRole('alert')).toHaveText(reason)
+    await expect(dialog.getByRole('button', { name: 'Update now' })).toBeEnabled()
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveValue(/docker rm -f spyria-/)
+  })
+
+  test('As an Admin with a host on an older protocol, I see only the command and that updating from Spyria comes with this update', {
+    tag: ['@spec-58'],
+  }, async ({ page, hosts }) => {
+    const host = hosts.fake(await addHost(page, 'Older box'), {}, { hostVersion: outOfDateVersion, protocolVersion: 5 })
+    const dialog = await openUpdateDialog(page, 'Older box')
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toBeVisible()
+    await expect(dialog).toContainText('After this update, you can update this host from here.')
+    await expect(dialog.getByRole('button', { name: 'Update now' })).toHaveCount(0)
+    expect(host.updateRequests).toEqual([])
   })
 })

@@ -111,3 +111,10 @@ export const RepositoryAccessMissing = errorKind(
   () => 'No GitHub App can clone the repository',
   RuntimeError,
 )
+export const HostOffline = errorKind('host_offline', () => 'This host is offline', RuntimeError)
+export const HostTooOldToUpdate = errorKind(
+  'host_too_old_to_update',
+  () => 'This host updates with the command: it is too old to update itself',
+  RuntimeError,
+)
+export const HostUpdateRefused = errorKind('host_update_refused', (reason: string) => reason, RuntimeError)
