@@ -134,7 +134,7 @@ test.describe('Conversation', () => {
       await expect(messageContaining(page, 'Read along')).toBeVisible()
       await expect(workingIndicatorOf(page)).toBeInViewport()
       await page.getByRole('list', { name: 'Messages' }).hover()
-      await page.mouse.wheel(0, -2000)
+      await page.mouse.wheel(0, -40)
       await expect(goToLastMessageOf(page)).toBeVisible()
       await expect(workingIndicatorOf(page)).toHaveCount(0)
       await expect(messageContaining(page, 'Last line.')).not.toBeInViewport()
