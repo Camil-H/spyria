@@ -57,6 +57,9 @@ variable "size" {
 
 provider "aws" {
   region = var.region
+  default_tags {
+    tags = { "spyria:deployment" = "spyria" }
+  }
 }
 
 module "control_plane" {

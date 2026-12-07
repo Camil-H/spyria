@@ -4,6 +4,8 @@ resource "aws_lb" "main" {
   subnets            = aws_subnet.public[*].id
   security_groups    = [aws_security_group.load_balancer.id]
   idle_timeout       = 3600
+
+  drop_invalid_header_fields = true
 }
 
 resource "aws_lb_target_group" "server" {

@@ -93,6 +93,23 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
     error_message = "Postgres 18, protected from deletion"
   }
   assert {
+    condition     = aws_db_instance.postgres.ca_cert_identifier == "rds-ca-ecc384-g1"
+    error_message = "Postgres serves a P-384 certificate (decision 0041), not the RSA one AWS picks by default"
+  }
+  assert {
+    condition     = aws_db_instance.postgres.storage_type == "gp3" && aws_db_instance.postgres.copy_tags_to_snapshot
+    error_message = "Postgres stores on gp3 and its snapshots carry its tags"
+  }
+  assert {
+    condition     = aws_lb.main.drop_invalid_header_fields
+    error_message = "The load balancer drops header fields that are not valid HTTP"
+  }
+  assert {
+    condition = alltrue([for definition in [aws_ecs_task_definition.server, aws_ecs_task_definition.zero, aws_ecs_task_definition.gateway] :
+    definition.runtime_platform[0].cpu_architecture == "ARM64"])
+    error_message = "Every task runs on Graviton"
+  }
+  assert {
     condition = alltrue([for definition in [aws_ecs_task_definition.server, aws_ecs_task_definition.zero, aws_ecs_task_definition.gateway] :
     !strcontains(definition.container_definitions, module.secrets.values.secrets_key) && !strcontains(definition.container_definitions, module.secrets.values.database_password)])
     error_message = "Secrets reach the tasks from Secrets Manager, never in a task definition"
