@@ -376,7 +376,6 @@ export const createRuntimeHostGateway = ({
       if (!sessionFrame) throw new HostNotRegistered()
       return identify(connection, sessionFrame)
     }
-    if (sessionFrame?.type === 'heartbeat' && identified.awaitsUpdate) return
     if (sessionFrame?.type === 'heartbeat')
       return inOrder(identified.token, () => identified.handlers.heartbeat(identified.host, sessionFrame))
     if (!isRelayFrame) return refuseFrame(connection, frame)

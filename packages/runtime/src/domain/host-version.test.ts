@@ -28,24 +28,13 @@ test('a host that never paired shows no update; a paired one below the minimum n
   ).toBeUndefined()
 })
 
-test('only an online host, or one that stays connected to be updated, on the self-update protocol or later updates from Spyria', () => {
-  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol, capacity: null })).toBe(true)
-  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol + 1, capacity: null })).toBe(true)
-  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol - 1, capacity: null })).toBe(false)
-  expect(canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol, capacity: null })).toBe(false)
-  expect(canUpdateFromSpyria({ status: 'waiting', protocolVersion: selfUpdateProtocol, capacity: null })).toBe(false)
-  expect(canUpdateFromSpyria({ status: 'expired', protocolVersion: selfUpdateProtocol, capacity: null })).toBe(false)
-})
-
-test('an offline host that stays connected to be updated can update from Spyria, and only on the self-update protocol', () => {
-  const awaitsUpdate = { awaitsUpdate: true }
-  expect(canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol, capacity: awaitsUpdate })).toBe(
-    true,
-  )
-  expect(
-    canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol - 1, capacity: awaitsUpdate }),
-  ).toBe(false)
-  expect(canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol, capacity: {} })).toBe(false)
+test('only an online host on the self-update protocol or later updates from Spyria', () => {
+  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol })).toBe(true)
+  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol + 1 })).toBe(true)
+  expect(canUpdateFromSpyria({ status: 'online', protocolVersion: selfUpdateProtocol - 1 })).toBe(false)
+  expect(canUpdateFromSpyria({ status: 'offline', protocolVersion: selfUpdateProtocol })).toBe(false)
+  expect(canUpdateFromSpyria({ status: 'waiting', protocolVersion: selfUpdateProtocol })).toBe(false)
+  expect(canUpdateFromSpyria({ status: 'expired', protocolVersion: selfUpdateProtocol })).toBe(false)
 })
 
 test('a host below the minimum protocol stays connected to be updated when it speaks the self-update protocol, and is refused otherwise', () => {

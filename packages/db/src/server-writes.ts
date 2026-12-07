@@ -7,6 +7,7 @@ import {
   allowedModelsOf,
   type HarnessId,
   type ListedModel,
+  minimumHostProtocol,
   providersOfGatewayRefs,
   reachableModelsOf,
   storedActorOf,
@@ -303,7 +304,7 @@ export const lockRuntimes = async (
   return rows.map((row) => row.id)
 }
 
-const hostLoads = `select id as "hostId", status = 'online' as online, coalesce((capacity->>'cap')::int, 0) as cap,
+const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol} as online, coalesce((capacity->>'cap')::int, 0) as cap,
     (select count(*)::int from runtimes where runtimes.workspace_id = runtime_hosts.workspace_id
        and runtimes.host_id = runtime_hosts.id and runtimes.state in ('creating', 'starting', 'installing', 'running', 'stopping')
     ) + (select count(*)::int from warm_runtimes where warm_runtimes.workspace_id = runtime_hosts.workspace_id
@@ -715,7 +716,7 @@ export const isWorkspaceHostOnline = async (tx: Transaction, workspaceId: string
     await firstOnServer<{ online: boolean }>(
       tx,
       `select exists (select from runtime_hosts where workspace_id = $1 and owner_id is null and removed_at is null
-         and status = 'online') as online`,
+         and status = 'online' and protocol_version >= ${minimumHostProtocol}) as online`,
       [workspaceId],
     )
   )?.online ?? false

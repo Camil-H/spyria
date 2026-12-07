@@ -12,7 +12,7 @@ const badgeClass = 'rounded-full border border-line px-2 py-0.5 text-xs'
 
 type VersionedHost = Pick<
   RuntimeHostRow,
-  'workspaceId' | 'id' | 'status' | 'hostVersion' | 'protocolVersion' | 'ownerId' | 'capacity'
+  'workspaceId' | 'id' | 'status' | 'hostVersion' | 'protocolVersion' | 'ownerId'
 >
 
 const UpdateNow = ({ host, onUpdated }: { host: VersionedHost; onUpdated: () => void }) => {

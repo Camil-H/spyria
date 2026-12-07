@@ -13,7 +13,6 @@ import {
   removalRefusalOf,
   signInsOf,
 } from '../domain/runtime-host.ts'
-import { takeHostOffline } from './mark-host-offline.ts'
 
 type Dependencies = { transactor: RuntimeTransactor }
 type ConnectedHost = { workspaceId: WorkspaceId; hostId: RuntimeHostId }
@@ -49,7 +48,7 @@ export const recordHostHello = async (
 ) => {
   const tokenHash = await hashSecret(token)
   return transactor.run(async (unitOfWork): Promise<HelloOutcome> => {
-    const { runtimeHosts, runtimes, jobs } = unitOfWork
+    const { runtimeHosts, runtimes, warmRuntimes, jobs } = unitOfWork
     const host = (await runtimeHosts.findBySecretHash('token', tokenHash))?.host
     if (!host) throw new HostNotRegistered()
     if (host.removedAt !== null) throw removalRefusalOf(host)
@@ -69,18 +68,12 @@ export const recordHostHello = async (
       ...(heartbeatMilliseconds !== undefined && { heartbeatMilliseconds }),
       ...(personal && { personal, ...signInsOf({ signedIn, credentialsChangedAt }, host.capacity?.expiredSignIns) }),
     }
+    await runtimeHosts.save({ ...host, status: 'online', ...versions, capacity, lastSeenAt: now })
     if (awaitsUpdate) {
-      await takeHostOffline(unitOfWork, host)
-      await runtimeHosts.save({
-        ...host,
-        status: 'offline',
-        ...versions,
-        capacity: { ...capacity, awaitsUpdate },
-        lastSeenAt: now,
-      })
+      await runtimes.setHostOnline(host.workspaceId, host.id, false)
+      for (const warm of await warmRuntimes.lockOnHost(host.workspaceId, host.id)) await warmRuntimes.delete(warm)
       return { awaitsUpdate: connected }
     }
-    await runtimeHosts.save({ ...host, status: 'online', ...versions, capacity, lastSeenAt: now })
     await runtimes.setHostOnline(host.workspaceId, host.id, true)
     if (!personal) await jobs.enqueue(host.workspaceId, runtimeJobTypes.warm, {})
     return connected

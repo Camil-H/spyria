@@ -92,19 +92,14 @@ const helloWithProtocol = async (protocolVersion: number) => {
   return { id: body.id, host }
 }
 
-test('a host too old for this Spyria that speaks the self-update protocol stays connected but offline, takes no work, and is updated from Spyria', async () => {
+test('a host too old for this Spyria that speaks the self-update protocol stays connected and online, gets no runtime work, and is updated from Spyria', async () => {
   const { id, host } = await helloWithProtocol(selfUpdateProtocol)
-  expect(await hostRow(id)).toMatchObject({
-    workspace_id: acme,
-    status: 'offline',
-    host_version: '1.3.0',
-    capacity: expect.objectContaining({ awaitsUpdate: true }),
-  })
+  expect(await hostRow(id)).toMatchObject({ workspace_id: acme, status: 'online', host_version: '1.3.0' })
   host.send({ type: 'heartbeat', memoryFreeBytes: 1, running: 0 })
   await Bun.sleep(300)
   expect(host.closeCode()).toBeUndefined()
+  expect((await hostRow(id)).status).toBe('online')
   expect(host.frames.filter((frame) => frame.type === 'cmd')).toEqual([])
-  expect((await hostRow(id)).status).toBe('offline')
 
   expect(await postAs(`/api/runtime-hosts/${id}/update`)).toEqual({ status: 200, body: null })
   expect(host.frames.filter((frame) => frame.type === 'cmd')).toEqual([
@@ -112,10 +107,10 @@ test('a host too old for this Spyria that speaks the self-update protocol stays 
   ])
 })
 
-test('once that host disconnects it no longer counts as waiting for an update, so an update is refused as offline', async () => {
+test('once that host disconnects it is offline, and an update is refused as offline', async () => {
   const { id, host } = await helloWithProtocol(selfUpdateProtocol)
   host.socket.close()
-  await waitFor(async () => (await hostRow(id)).capacity?.awaitsUpdate === false)
+  await waitFor(async () => (await hostRow(id)).status === 'offline')
   expect(await postAs(`/api/runtime-hosts/${id}/update`)).toMatchObject({
     status: 400,
     body: { error: 'host_offline' },
