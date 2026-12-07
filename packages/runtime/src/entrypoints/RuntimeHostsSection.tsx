@@ -35,20 +35,28 @@ type OpenDialog =
 const gibibyte = 1024 ** 3
 const badgeClass = 'rounded-full border border-line px-2 py-0.5 text-xs text-muted'
 const riskBadgeClass = 'rounded-full border border-callout-edge bg-callout px-2 py-0.5 text-xs text-ink'
-const statusLabels = { waiting: 'Waiting for the host', online: 'Online', offline: 'Offline', expired: 'Code expired' }
+const statusLabels = {
+  waiting: 'Waiting for the host',
+  online: 'Online',
+  offline: 'Offline',
+  awaits_update: 'Connected, needs its update',
+  expired: 'Code expired',
+}
 const statusTones: Record<keyof typeof statusLabels, StatusTone> = {
   waiting: 'off',
   online: 'ok',
   offline: 'attention',
+  awaits_update: 'attention',
   expired: 'attention',
 }
 const machineUsageOf = ({ machines, claudeCode, codex }: Omit<MachineCountsRow, 'workspaceId'>) =>
   `${machines === 1 ? '1 member uses' : `${machines} members use`} their machine: ${claudeCode} signed in to Claude Code, ${codex} to Codex`
 
-export const hostStatusOf = (host: RuntimeHostRow) =>
-  host.status === 'waiting' && host.claimExpiresAt !== null && isClaimExpired(host.claimExpiresAt, Date.now())
-    ? 'expired'
-    : host.status
+export const hostStatusOf = (host: RuntimeHostRow): keyof typeof statusLabels => {
+  if (host.status === 'waiting' && host.claimExpiresAt !== null && isClaimExpired(host.claimExpiresAt, Date.now()))
+    return 'expired'
+  return host.status === 'offline' && host.capacity?.awaitsUpdate ? 'awaits_update' : host.status
+}
 
 export const statusLabelOf = (host: RuntimeHostRow) => statusLabels[hostStatusOf(host)]
 
