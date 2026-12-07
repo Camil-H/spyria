@@ -141,7 +141,9 @@ test('an upgrade whose images cannot be pulled puts back the release files and t
   const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf }).catch(
     (error: Error) => error.message,
   )
-  expect(refusal).toBe('Pulling the images of Spyria 1.3.0 failed: Spyria 1.2.0 keeps running')
+  expect(refusal).toBe(
+    'Pulling the images of Spyria 1.3.0 failed (docker compose pull failed): Spyria 1.2.0 keeps running',
+  )
   expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe(oldCompose)
   expect(environment().SPYRIA_VERSION).toBe('1.2.0')
   expect(calls().filter((call) => /pg_dump|com.docker.compose.project|up -d/.test(call))).toEqual([])
