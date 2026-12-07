@@ -6,7 +6,7 @@ import {
   type CommandRunner,
   hostUpdateStepsOf,
   isAtLeastTofu110,
-  releasedRootModuleOf,
+  releasedModulesOf,
   rootModuleOf,
   setupCloud,
   signInTo,
@@ -17,6 +17,44 @@ import { parseFlags } from './flags.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
+
+const encoded = (text: string) => new TextEncoder().encode(text)
+const sha256Of = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+const bundleOf = (files: Record<string, string>) => encoded(JSON.stringify({ files }))
+const exampleOf = (cloud: string) =>
+  readFileSync(new URL(`../../../deploy/tofu/examples/${cloud}/main.tf`, import.meta.url), 'utf8')
+const releasedBundle = bundleOf({
+  ...Object.fromEntries(['aws', 'azure', 'gcp'].map((cloud) => [`examples/${cloud}/main.tf`, exampleOf(cloud)])),
+  'modules/gcp/control-plane/main.tf': 'locals {}',
+})
+const releaseWith = (assets: Record<string, Uint8Array>, checksummed = assets) => {
+  const checksums = Object.entries(checksummed)
+    .map(([name, bytes]) => `${sha256Of(bytes)}  ${name}\n`)
+    .join('')
+  const published: Record<string, Uint8Array> = {
+    ...assets,
+    'spyria-checksums.txt': encoded(checksums),
+    'spyria-checksums.txt.sigstore.json': encoded('bundle'),
+  }
+  const downloaded: string[] = []
+  const warnings: string[] = []
+  return {
+    downloaded,
+    warnings,
+    checks: {
+      download: (version: string) => async (name: string) => {
+        downloaded.push(`${version} ${name}`)
+        const asset = published[name]
+        if (!asset) throw new Error(`Downloading ${name} of ${version} failed (404)`)
+        return asset
+      },
+      verify: () => async () => true,
+      hasCosign: () => true,
+      warn: (message: string) => void warnings.push(message),
+    },
+  }
+}
+const release = releaseWith({ 'spyria-tofu.json': releasedBundle }).checks
 
 test('the root module uses the modules of the chosen release from GitHub', () => {
   const module = rootModuleOf('aws', '1.2.0')
@@ -51,9 +89,11 @@ test('spyria setup --cloud writes the configuration and private variables of the
       ...['--hostname', 'Spyria.Example.com', '--project', 'acme-prod'],
     ]),
     'gcp',
-    { environment: {} },
+    { environment: {}, release },
   )
-  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toContain('deploy/tofu/modules/gcp/control-plane?ref=v1.2.0')
+  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toMatch(/source +=\s"\.\/tofu\/modules\/gcp\/control-plane"/)
+  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).not.toContain('github.com')
+  expect(readFileSync(join(folder, 'tofu/modules/gcp/control-plane/main.tf'), 'utf8')).toBe('locals {}')
   expect(readFileSync(join(folder, 'terraform.tfvars'), 'utf8')).toBe(
     [
       'hostname = "spyria.example.com"',
@@ -82,7 +122,7 @@ test('spyria setup --cloud run again with only a new version upgrades and keeps 
     setupCloud(
       parseFlags(['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', folder, ...extra]),
       'gcp',
-      { environment },
+      { environment, release },
     )
   await setupGcp([
     ...['--version', '1.2.0', '--hostname', 'spyria.example.com', '--project', 'acme-prod'],
@@ -94,7 +134,7 @@ test('spyria setup --cloud run again with only a new version upgrades and keeps 
     ...before,
     spyria_version: '1.3.0',
   })
-  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toContain('deploy/tofu/modules/gcp/control-plane?ref=v1.3.0')
+  expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toContain('"./tofu/modules/gcp/control-plane"')
 })
 
 test('the variables file is read after tofu fmt aligned it, with comments, and keeps variables setup does not ask', () => {
@@ -131,6 +171,7 @@ test('run again by hand, empty keeps an answer and - removes it', async () => {
     const setupAzure = (extra: string[] = []) =>
       setupCloud(parseFlags(['setup', '--cloud', 'azure', '--no-start', '--folder', azureFolder, ...extra]), 'azure', {
         environment: {},
+        release,
       })
     await setupAzure([
       ...['--version', '1.2.0', '--hostname', 'spyria.example.com', '--subscription', 'subscription-1'],
@@ -175,7 +216,7 @@ test('on AWS, setup asks for an ACM certificate only when no Route 53 zone is gi
           ...['--version', '1.2.0', '--hostname', 'spyria.example.com'],
         ]),
         'aws',
-        { environment: {} },
+        { environment: {}, release },
       )
     const saved = () => tfVariablesFrom(readFileSync(join(awsFolder, 'terraform.tfvars'), 'utf8'))
     await setupAws()
@@ -207,7 +248,7 @@ test.each(['aws', 'azure', 'gcp'] as const)(
             ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--subscription', 'subscription-1'],
           ]),
           cloud,
-          { environment: {} },
+          { environment: {}, release },
         )
       await setupAgain()
       const variablesFile = join(cloudFolder, 'terraform.tfvars')
@@ -251,7 +292,7 @@ test('- never becomes an answer, even with nothing saved, and --bind-hostname ta
           ...['--hostname', 'spyria.example.com', '--subscription', 'subscription-1', ...extra],
         ]),
         'azure',
-        { environment },
+        { environment, release },
       )
     const saved = () => tfVariablesFrom(readFileSync(join(freshFolder, 'terraform.tfvars'), 'utf8'))
     await setupAzure(['--dns-zone', '-', '--bind-hostname', 'no'])
@@ -276,6 +317,7 @@ test('run from inside a cloud configuration without --folder, setup --cloud keep
       'gcp',
       {
         environment: {},
+        release,
       },
     )
     expect(tfVariablesFrom(readFileSync(join(folder, 'terraform.tfvars'), 'utf8')).spyria_version).toBe('1.4.0')
@@ -298,7 +340,7 @@ test('the configuration folder, where OpenTofu keeps its state with every secret
           ...['--hostname', 'spyria.example.com', '--project', 'acme-prod'],
         ]),
         'gcp',
-        { environment: {} },
+        { environment: {}, release },
       )
       expect(statSync(target).mode & 0o777).toBe(0o700)
     }
@@ -317,7 +359,7 @@ test('setup --cloud marks the folders it makes, and writes only into a new or em
           ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--certificate-arn', 'arn:aws:acm:x'],
         ]),
         cloud,
-        { environment: {} },
+        { environment: {}, release },
       ).catch((error: Error) => error.message)
 
     const onAws = join(parent, 'aws')
@@ -355,7 +397,7 @@ test('setup --cloud marks the folders it makes, and writes only into a new or em
           '1.2.0',
         ]),
         'aws',
-        { environment: {} },
+        { environment: {}, release },
       ).catch((error: Error) => error.message),
     ).toBe('--hostname is required')
     expect(readdirSync(abandoned)).toEqual([])
@@ -411,7 +453,7 @@ test('a one-line list of texts in terraform.tfvars, such as the Azure secret adm
           ...['--hostname', 'spyria.example.com', '--subscription', 'subscription-1'],
         ]),
         'azure',
-        { environment: {} },
+        { environment: {}, release },
       )
     await setupAzure()
     const variablesFile = join(azureFolder, 'terraform.tfvars')
@@ -492,34 +534,75 @@ test('setup needs OpenTofu 1.10 or later, which locks the S3 state without a tab
   expect(isAtLeastTofu110('')).toBe(false)
 })
 
-test('following a version upgraded from the app takes its root module from the verified OpenTofu bundle of that release', async () => {
-  const bundle = new TextEncoder().encode(
-    JSON.stringify({
-      files: { 'examples/aws/main.tf': 'module "control_plane" {\n  source = "../../modules/aws/control-plane"\n}\n' },
-    }),
-  )
-  const sha256 = new Bun.CryptoHasher('sha256').update(bundle).digest('hex')
-  const assets: Record<string, Uint8Array> = {
-    'spyria-checksums.txt': new TextEncoder().encode(`${sha256}  spyria-tofu.json\n`),
-    'spyria-checksums.txt.sigstore.json': new TextEncoder().encode('bundle'),
-    'spyria-tofu.json': bundle,
-  }
-  const download = async (name: string) => assets[name] ?? new Uint8Array()
-  const root = await releasedRootModuleOf('aws', '1.4.0', { download, verify: async () => true, hasCosign: () => true })
-  expect(root).toContain('source = "github.com/Camil-H/spyria//deploy/tofu/modules/aws/control-plane?ref=v1.4.0"')
-  const refusal = await releasedRootModuleOf('aws', '1.4.0', {
-    download,
-    verify: async () => false,
-    hasCosign: () => true,
+test('the modules of a release come from its verified OpenTofu bundle, with local sources; a release published before the bundle falls back to GitHub with a warning; a bundle that does not match its checksum, or a release that cannot be downloaded, is refused', async () => {
+  const verified = releaseWith({ 'spyria-tofu.json': releasedBundle })
+  const modules = await releasedModulesOf('aws', '1.4.0', verified.checks)
+  expect(modules.rootModule).toMatch(/source +=\s"\.\/tofu\/modules\/aws\/control-plane"/)
+  expect(modules.rootModule).not.toContain('github.com')
+  expect(modules.bundle?.['modules/gcp/control-plane/main.tf']).toBe('locals {}')
+  expect(verified.downloaded).toContain('1.4.0 spyria-tofu.json')
+  expect(verified.warnings).toEqual([])
+
+  const unsigned = await releasedModulesOf('aws', '1.4.0', {
+    ...verified.checks,
+    verify: () => async () => false,
   }).catch((error: Error) => error.message)
-  expect(refusal).toBe('The checksums of Spyria 1.4.0 are not signed by its Publish workflow')
-  const warnings: string[] = []
-  await releasedRootModuleOf('aws', '1.4.0', {
-    download,
-    hasCosign: () => false,
-    warn: (message) => void warnings.push(message),
-  })
-  expect(warnings).toEqual([
-    'cosign is missing, so the signature of the root module of Spyria 1.4.0 is not checked, only its checksum',
+  expect(unsigned).toBe('The checksums of Spyria 1.4.0 are not signed by its Publish workflow')
+
+  const withoutCosign = releaseWith({ 'spyria-tofu.json': releasedBundle })
+  await releasedModulesOf('aws', '1.4.0', { ...withoutCosign.checks, hasCosign: () => false })
+  expect(withoutCosign.warnings).toEqual([
+    'cosign is missing, so the signature of the modules of Spyria 1.4.0 is not checked, only their checksum',
   ])
+
+  const beforeTheBundle = releaseWith({ 'spyria-linux-x64': encoded('binary') })
+  const fallback = await releasedModulesOf('aws', '0.1.0-rc.10', beforeTheBundle.checks)
+  expect(fallback).toEqual({ rootModule: rootModuleOf('aws', '0.1.0-rc.10') })
+  expect(beforeTheBundle.downloaded).not.toContain('0.1.0-rc.10 spyria-tofu.json')
+  expect(beforeTheBundle.warnings).toEqual([
+    'Spyria 0.1.0-rc.10 was published without its OpenTofu bundle, so main.tf takes its modules from GitHub at v0.1.0-rc.10, which nothing verifies',
+  ])
+
+  const tampered = releaseWith(
+    { 'spyria-tofu.json': bundleOf({ 'examples/aws/main.tf': 'module "x" {}' }) },
+    { 'spyria-tofu.json': releasedBundle },
+  )
+  expect(await releasedModulesOf('aws', '1.4.0', tampered.checks).catch((error: Error) => error.message)).toBe(
+    'The spyria-tofu.json of Spyria 1.4.0 does not match its checksum',
+  )
+
+  const unreachable = releaseWith({})
+  const download = () => async (name: string) => {
+    throw new Error(`Downloading ${name} failed (503)`)
+  }
+  expect(
+    await releasedModulesOf('aws', '1.4.0', { ...unreachable.checks, download }).catch((error: Error) => error.message),
+  ).toBe('Downloading spyria-checksums.txt failed (503)')
+})
+
+test('setup writes the verified bundle into tofu/ of the folder, replacing what an earlier release left there, and a release without the bundle leaves none', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (version: string, checks: typeof release) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', cloudFolder, '--version', version],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod'],
+        ]),
+        'gcp',
+        { environment: {}, release: checks },
+      )
+    await Bun.write(join(cloudFolder, '.spyria-cloud'), 'gcp\n')
+    await Bun.write(join(cloudFolder, 'tofu/modules/gcp/control-plane/removed.tf'), 'resource "x" "y" {}')
+    await setupGcp('1.4.0', release)
+    expect(readdirSync(join(cloudFolder, 'tofu/modules/gcp/control-plane'))).toEqual(['main.tf'])
+    expect(statSync(cloudFolder).mode & 0o777).toBe(0o700)
+
+    const beforeTheBundle = releaseWith({ 'spyria-linux-x64': encoded('binary') })
+    await setupGcp('0.1.0-rc.10', beforeTheBundle.checks)
+    expect(readdirSync(cloudFolder)).not.toContain('tofu')
+    expect(readFileSync(join(cloudFolder, 'main.tf'), 'utf8')).toBe(rootModuleOf('gcp', '0.1.0-rc.10'))
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
 })

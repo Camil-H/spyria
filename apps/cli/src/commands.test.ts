@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { doctor, restore, upgrade } from './commands.ts'
+import { doctor, releaseFilesOf, restore, upgrade } from './commands.ts'
 import { parseEnvironment, serializeEnvironment, withSecrets } from './environment.ts'
 import { parseFlags } from './flags.ts'
 import { setup } from './setup.ts'
@@ -32,7 +32,9 @@ case "$*" in
   *"up -d --remove-orphans"*)
     [ -f "$FAKE_DOCKER/up-fails" ] && { rm "$FAKE_DOCKER/up-fails"; exit 1; } ;;
   *"pull --quiet"*) [ -f "$FAKE_DOCKER/pull-fails" ] && exit 1 ;;
-  *"ps --format json --status running --status restarting --status paused"*) cat "$FAKE_DOCKER/live.json" 2>/dev/null ;;
+  *"ps --format json --status running --status restarting --status paused"*)
+    [ -f "$FAKE_DOCKER/ps-fails" ] && { echo "unknown flag: --status" >&2; exit 1; }
+    cat "$FAKE_DOCKER/live.json" 2>/dev/null ;;
   *"exec -T caddy"*) cat "$FAKE_DOCKER/certificate.pem" 2>/dev/null ;;
   *pg_dump*)
     cp "$FAKE_INSTALL/compose.yml" "$FAKE_DOCKER/compose-at-backup"
@@ -62,12 +64,44 @@ const release = Bun.serve({
   port: 0,
   fetch: (request) => {
     const { pathname } = new URL(request.url)
-    if (pathname === '/v1.3.0/deploy/compose.prod.yml') return new Response('new compose')
-    if (pathname === '/v1.3.0/deploy/bifrost.json') return new Response('{"release":"1.3.0"}')
+    if (pathname === '/v0.1.0/deploy/compose.prod.yml') return new Response('compose from the tag')
+    if (pathname === '/v0.1.0/deploy/bifrost.json') return new Response('{"release":"0.1.0"}')
     return new Response('not found', { status: 404 })
   },
 })
-const fileUrlOf = (version: string, path: string) => `${release.url.origin}/v${version}/${path}`
+const encoded = (text: string) => new TextEncoder().encode(text)
+const sha256Of = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+const publishedOf = (assets: Record<string, Uint8Array>, checksummed = assets) => ({
+  ...assets,
+  'spyria-checksums.txt': encoded(
+    Object.entries(checksummed)
+      .map(([name, bytes]) => `${sha256Of(bytes)}  ${name}\n`)
+      .join(''),
+  ),
+  'spyria-checksums.txt.sigstore.json': encoded('bundle'),
+})
+const releaseFiles = {
+  'spyria-compose.yml': encoded('new compose'),
+  'spyria-bifrost.json': encoded('{"release":"1.3.0"}'),
+  'spyria-Caddyfile': encoded('new caddyfile'),
+}
+const published: Record<string, Record<string, Uint8Array>> = {
+  '1.3.0': publishedOf(releaseFiles),
+  '0.1.0': publishedOf({ 'spyria-linux-x64': encoded('binary') }),
+  '1.4.0': publishedOf({ ...releaseFiles, 'spyria-compose.yml': encoded('tampered compose') }, releaseFiles),
+}
+const sourcesWarning = (warnings: string[]) => ({
+  download: (version: string) => async (name: string) => {
+    const asset = published[version]?.[name]
+    if (!asset) throw new Error(`Downloading ${name} of Spyria ${version} failed (404)`)
+    return asset
+  },
+  verify: () => async () => true,
+  hasCosign: () => true,
+  warn: (message: string) => void warnings.push(message),
+  fileUrlOf: (version: string, path: string) => `${release.url.origin}/v${version}/${path}`,
+})
+const sources = sourcesWarning([])
 const originalPath = process.env.PATH
 process.env.PATH = `${fakeBin}:${originalPath}`
 process.env.FAKE_DOCKER = fakeDocker
@@ -94,20 +128,24 @@ beforeEach(() => {
   writeFileSync(join(install, 'compose.yml'), oldCompose)
   writeFileSync(join(install, 'bifrost.json'), '{"release":"1.2.0"}')
   writeFileSync(join(install, '.env'), serializeEnvironment(installed), { mode: 0o600 })
-  rmSync(join(fakeDocker, 'calls'), { force: true })
-  rmSync(join(fakeDocker, 'stdin'), { force: true })
-  rmSync(join(fakeDocker, 'compose-at-backup'), { force: true })
-  rmSync(join(fakeDocker, 'env-at-backup'), { force: true })
-  rmSync(join(fakeDocker, 'host-container'), { force: true })
-  rmSync(join(fakeDocker, 'caddy-container'), { force: true })
-  rmSync(join(fakeDocker, 'certificate.pem'), { force: true })
-  rmSync(join(fakeDocker, 'runtimes'), { force: true })
-  rmSync(join(fakeDocker, 'volume-in-use'), { force: true })
-  rmSync(join(fakeDocker, 'volumes'), { force: true })
-  rmSync(join(fakeDocker, 'daemon-down'), { force: true })
-  rmSync(join(fakeDocker, 'up-fails'), { force: true })
-  rmSync(join(fakeDocker, 'pull-fails'), { force: true })
-  rmSync(join(fakeDocker, 'live.json'), { force: true })
+  for (const fixture of [
+    'calls',
+    'compose-at-backup',
+    'env-at-backup',
+    'up-fails',
+    'pull-fails',
+    'ps-fails',
+    'live.json',
+    'certificate.pem',
+    'ps.json',
+    'host-container',
+    'caddy-container',
+    'daemon-down',
+    'volumes',
+    'volume-in-use',
+    'runtimes',
+  ])
+    rmSync(join(fakeDocker, fixture), { force: true })
   writeFileSync(join(fakeDocker, 'has-workspace'), 'no\n')
   writeFileSync(join(fakeDocker, 'database-exists'), '1\n')
 })
@@ -117,7 +155,7 @@ const indexOfCall = (part: string) => calls().findIndex((call) => call.includes(
 const environment = () => parseEnvironment(readFileSync(join(install, '.env'), 'utf8'))
 
 test('spyria upgrade pulls the new release, stops Spyria, backs up both databases before the new release ever starts, then starts it', async () => {
-  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { sources })
   expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe('new compose')
   expect(readFileSync(join(install, 'bifrost.json'), 'utf8')).toBe('{"release":"1.3.0"}')
   const upgraded = environment()
@@ -138,7 +176,7 @@ test('spyria upgrade pulls the new release, stops Spyria, backs up both database
 
 test('an upgrade whose images cannot be pulled puts back the release files and the version, and stops and backs up nothing', async () => {
   writeFileSync(join(fakeDocker, 'pull-fails'), '')
-  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf }).catch(
+  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { sources }).catch(
     (error: Error) => error.message,
   )
   expect(refusal).toBe(
@@ -150,10 +188,10 @@ test('an upgrade whose images cannot be pulled puts back the release files and t
 })
 
 test('spyria upgrade to a version without release files changes nothing and backs nothing up', async () => {
-  const refusal = await upgrade(install, parseFlags(['upgrade', '9.9.9', '--folder', install]), { fileUrlOf }).catch(
+  const refusal = await upgrade(install, parseFlags(['upgrade', '9.9.9', '--folder', install]), { sources }).catch(
     (error: Error) => error.message,
   )
-  expect(refusal).toBe('Version 9.9.9 has no deploy/compose.prod.yml (404)')
+  expect(refusal).toBe('Downloading spyria-checksums.txt of Spyria 9.9.9 failed (404)')
   expect(calls()).toEqual([])
   expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe(oldCompose)
   expect(environment()).toEqual(installed)
@@ -535,7 +573,7 @@ test('spyria doctor in direct mode expects a healthy Caddy publishing 80 and 443
 
 test('starting a deployment no longer in direct mode removes the Caddy container and keeps its certificates volume', async () => {
   writeFileSync(join(fakeDocker, 'caddy-container'), 'caddy-container-id\n')
-  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { sources })
   expect(indexOfCall('--profile direct rm --stop --force caddy')).toBeGreaterThan(-1)
   expect(indexOfCall('--profile direct rm --stop --force caddy')).toBeLessThan(indexOfCall('up -d --remove-orphans'))
   expect(calls().some((call) => call.includes('volume rm'))).toBe(false)
@@ -543,11 +581,11 @@ test('starting a deployment no longer in direct mode removes the Caddy container
 
 test('an upgrade whose new release does not start puts back the release files, the version and both databases, then starts the old release', async () => {
   writeFileSync(join(fakeDocker, 'up-fails'), '')
-  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf }).catch(
+  const refusal = await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { sources }).catch(
     (error: Error) => error.message,
   )
   expect(refusal).toBe(
-    'Spyria 1.3.0 did not start (Starting Spyria failed): Spyria 1.2.0 runs again, with the databases as they were before the upgrade',
+    "Spyria 1.3.0 did not start (its database migration or one of its services failed; the upgrade's output shows the migration log): Spyria 1.2.0 runs again, with the databases as they were before the upgrade",
   )
   expect(readFileSync(join(install, 'compose.yml'), 'utf8')).toBe(oldCompose)
   expect(readFileSync(join(install, 'bifrost.json'), 'utf8')).toBe('{"release":"1.2.0"}')
@@ -559,6 +597,10 @@ test('an upgrade whose new release does not start puts back the release files, t
   expect(upCalls).toHaveLength(2)
   expect(indexOfCall('pg_restore')).toBeGreaterThan(upCalls[0] ?? -1)
   expect(indexOfCall('pg_restore')).toBeLessThan(upCalls[1] ?? -1)
+  const migrationLog = indexOfCall('logs --no-log-prefix --tail 200 migrate')
+  expect(migrationLog).toBeGreaterThan(upCalls[0] ?? -1)
+  expect(migrationLog).toBeLessThan(indexOfCall('up -d postgres'))
+  expect(calls().filter((call) => call.includes(' logs '))).toHaveLength(1)
 })
 
 test('an upgrade run by the updater takes the release files of its own image and reports each state in the status file', async () => {
@@ -568,7 +610,7 @@ test('an upgrade run by the updater takes the release files of its own image and
   writeFileSync(join(releaseFolder, 'bifrost.json'), '{"release":"image"}')
   const statusFile = join(root, 'status.json')
   await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), {
-    fileUrlOf: () => 'http://127.0.0.1:9/unreachable',
+    sources: { ...sources, download: () => async () => Promise.reject(new Error('unreachable')) },
     releaseFilesFolder: releaseFolder,
     statusFile,
   })
@@ -595,7 +637,7 @@ test('an upgrade whose new release answers but whose HTTPS address does not yet 
   writeFileSync(join(install, '.env'), serializeEnvironment(directInstall), { mode: 0o600 })
   const statusFile = join(root, 'certificate-status.json')
   await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), {
-    fileUrlOf,
+    sources,
     statusFile,
     certificateWaitMilliseconds: 0,
   })
@@ -619,9 +661,60 @@ test('before the backup an upgrade stops every live container of the install but
       .map((container) => JSON.stringify(container))
       .join('\n'),
   )
-  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { fileUrlOf })
+  await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { sources })
   expect(indexOfCall('ps --format json --status running --status restarting --status paused')).toBeGreaterThan(-1)
   const stop = calls().find((call) => call.startsWith('stop '))
   expect(stop).toBe(`stop ${deployment}-server-1 ${deployment}-updater ${deployment}-dropped-1`)
   expect(calls().indexOf(stop ?? '')).toBeLessThan(indexOfCall('pg_dump'))
+})
+
+test("an upgrade that cannot list the services leaves Compose's own message on the terminal and reports a plain reason in the status", async () => {
+  writeFileSync(join(fakeDocker, 'ps-fails'), '')
+  const statusFile = join(root, 'listing-status.json')
+  const errors = spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    await upgrade(install, parseFlags(['upgrade', '1.3.0', '--folder', install]), { sources, statusFile }).catch(
+      () => undefined,
+    )
+    expect(errors.mock.calls.flat().join('')).toContain('unknown flag: --status')
+  } finally {
+    errors.mockRestore()
+  }
+  const failed = JSON.parse(readFileSync(statusFile, 'utf8'))
+  expect(failed.message).toStartWith('Stopping Spyria failed (Listing the services of Spyria failed): ')
+  expect(failed.message).not.toContain('unknown flag')
+})
+
+test('the release files of an upgrade are the assets its signed checksums cover; a release published before them comes from its tag with a warning, and one that does not match its checksum is refused', async () => {
+  const warnings: string[] = []
+  expect(await releaseFilesOf('1.3.0', sourcesWarning(warnings))).toEqual({
+    compose: 'new compose',
+    bifrost: '{"release":"1.3.0"}',
+    caddyfile: 'new caddyfile',
+  })
+  expect(warnings).toEqual([])
+
+  expect(await releaseFilesOf('0.1.0', sourcesWarning(warnings))).toEqual({
+    compose: 'compose from the tag',
+    bifrost: '{"release":"0.1.0"}',
+    caddyfile: undefined,
+  })
+  expect(warnings).toEqual([
+    'Spyria 0.1.0 was published without its release files as assets, so they come from GitHub at v0.1.0, which nothing verifies',
+  ])
+
+  expect(await releaseFilesOf('1.4.0', sources).catch((error: Error) => error.message)).toBe(
+    'The spyria-compose.yml of Spyria 1.4.0 does not match its checksum',
+  )
+  expect(
+    await releaseFilesOf('1.3.0', { ...sources, verify: () => async () => false }).catch(
+      (error: Error) => error.message,
+    ),
+  ).toBe('The checksums of Spyria 1.3.0 are not signed by its Publish workflow')
+
+  const withoutCosign: string[] = []
+  await releaseFilesOf('1.3.0', { ...sourcesWarning(withoutCosign), hasCosign: () => false })
+  expect(withoutCosign).toEqual([
+    'cosign is missing, so the signature of the release files of Spyria 1.3.0 is not checked, only their checksums',
+  ])
 })

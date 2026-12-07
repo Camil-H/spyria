@@ -83,8 +83,9 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
     setupCommandsFrom((await tx.run(zql.workspaces.where('workspaceId', workspaceId).one()))?.setupCommands)
   const chatOf = (workspaceId: string, id: string) =>
     tx.run(zql.chats.where('workspaceId', workspaceId).where('id', id).one())
-  const hostLoadsOf = (loads: { hostId: string; online: boolean; cap: number; running: number }[]) =>
-    loads.map((load) => ({ ...load, hostId: runtimeHostId(load.hostId) }))
+  const hostLoadsOf = (
+    loads: { hostId: string; online: boolean; outOfDate: boolean; cap: number; running: number }[],
+  ) => loads.map((load) => ({ ...load, hostId: runtimeHostId(load.hostId) }))
   const hostOrUndefined = async (workspaceId: string, id: string) => {
     const row = await tx.run(zql.runtimeHosts.where('workspaceId', workspaceId).where('id', id).one())
     return row && hostOf(row)

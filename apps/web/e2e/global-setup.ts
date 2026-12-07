@@ -23,6 +23,8 @@ import {
   testGatewayAdmin,
 } from '@spyria/db/testing'
 import {
+  e2eNewerSpyriaVersion,
+  e2eSpyriaVersion,
   fakeMcpUrl,
   gatewayPort,
   gatewayUrl,
@@ -148,6 +150,8 @@ export default async function globalSetup() {
         SPYRIA_GATEWAY_ADMIN_USER: testGatewayAdmin.user,
         SPYRIA_GATEWAY_ADMIN_PASSWORD: testGatewayAdmin.password,
         SPYRIA_FAKE_MCP_PORT: new URL(fakeMcpUrl).port,
+        SPYRIA_E2E_VERSION: e2eSpyriaVersion,
+        SPYRIA_E2E_NEWER_VERSION: e2eNewerSpyriaVersion,
       },
       `${serverUrl}/health`,
     ),

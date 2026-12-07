@@ -3,7 +3,7 @@ import { useSession } from '@spyria/session'
 import { buttonClass, Dialog, ErrorMessage, useGuardedAction } from '@spyria/ui'
 import { useState } from 'react'
 import { hostCommandOf } from '../domain/host-command.ts'
-import { canUpdateFromSpyria, hostUpdateOf } from '../domain/host-version.ts'
+import { canUpdateFromSpyria, hostUpdateOf, updateMessageOf } from '../domain/host-version.ts'
 import { CommandBox } from './HostCommandDialog.tsx'
 import { useRuntimeCommands } from './providers.tsx'
 
@@ -37,32 +37,23 @@ export const HostVersion = ({ host }: { host: VersionedHost }) => {
   const [isDialogOpen, setDialogOpen] = useState(false)
   const update = hostUpdateOf(host, version)
   if (host.hostVersion === null && !update) return null
-  const label = update && updateLabels[update]
   const closeDialog = () => setDialogOpen(false)
   const updatesFromSpyria = canUpdateFromSpyria(host)
   return (
     <>
       {host.hostVersion !== null && <span className="text-muted">{host.hostVersion}</span>}
-      {label && (
+      {update && (
         <button
           type="button"
           className={`${badgeClass} ${update === 'needed' ? 'font-medium text-ink' : 'text-muted'}`}
           onClick={() => setDialogOpen(true)}
         >
-          {label}
+          {updateLabels[update]}
         </button>
       )}
-      {label && isDialogOpen && (
-        <Dialog label={label} closeLabel="Close" onClose={closeDialog}>
-          <p className="text-sm text-muted">
-            {update === 'needed' && updatesFromSpyria
-              ? 'This host is too old for this Spyria and takes no work until it is updated. Updating keeps its sign-ins and token.'
-              : update === 'needed'
-                ? 'This host is too old for this Spyria and is refused until it is updated. Run this on that machine; its sign-ins and token are kept:'
-                : updatesFromSpyria
-                  ? `This host runs ${host.hostVersion} and Spyria is ${version}. Updating keeps its sign-ins and token.`
-                  : `This host runs ${host.hostVersion} and Spyria is ${version}. To update it, run this on that machine; its sign-ins and token are kept:`}
-          </p>
+      {update && isDialogOpen && (
+        <Dialog label={updateLabels[update]} closeLabel="Close" onClose={closeDialog}>
+          <p className="text-sm text-muted">{updateMessageOf(host, update, version)}</p>
           {updatesFromSpyria && <UpdateNow host={host} onUpdated={closeDialog} />}
           <CommandBox
             command={hostCommandOf({

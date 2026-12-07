@@ -3,6 +3,7 @@ import {
   type AssetDownload,
   cosignCheckOf,
   downloadFrom,
+  isCosignInstalled,
   type SignatureCheck,
   verifiedAsset,
 } from './release-assets.ts'
@@ -15,7 +16,7 @@ export const replaceOwnBinary = async (
   {
     executable = process.execPath,
     download = downloadFrom(version),
-    hasCosign = () => Bun.which('cosign', { PATH: process.env.PATH ?? '' }) !== null,
+    hasCosign = isCosignInstalled,
     verify = cosignCheckOf(version),
     warn = (message: string) => console.log(message),
   }: {

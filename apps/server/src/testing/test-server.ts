@@ -200,8 +200,8 @@ const chatKeyOfPrompt = async (prompt = '') => {
 }
 
 startTelemetry()
-const e2eSpyriaVersion = '1.0.0'
-const fakeUpgrades = createFakeUpgrades(e2eSpyriaVersion, '1.1.0')
+const e2eSpyriaVersion = process.env.SPYRIA_E2E_VERSION ?? ''
+const fakeUpgrades = createFakeUpgrades(e2eSpyriaVersion, process.env.SPYRIA_E2E_NEWER_VERSION ?? '')
 const app = createApp({
   database: createDatabase(databaseUrlOf('postgres')),
   ...testAuthSettings,

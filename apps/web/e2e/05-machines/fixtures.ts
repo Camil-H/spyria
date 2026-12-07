@@ -6,6 +6,7 @@ import { expect, type Page } from '@playwright/test'
 import {
   machineTest as base,
   chipOf,
+  e2eSpyriaVersion,
   machineSectionOf,
   machineToolOf,
   newRuntimeChat,
@@ -55,7 +56,6 @@ export const addMachine = async (page: Page) => {
 
 const hostProgram = new URL('../../../host/src/main.ts', import.meta.url).pathname
 export const gibibyte = 1024 ** 3
-export const e2eSpyriaVersion = '1.0.0'
 export const fakeHostVersions = { hostVersion: e2eSpyriaVersion, protocolVersion: 5 }
 
 type HostSystem = { cpus: number; memoryBytes: number; rootless: boolean; limitsEnforced: boolean }

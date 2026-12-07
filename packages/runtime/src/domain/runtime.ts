@@ -14,6 +14,7 @@ export type RuntimeState =
 const installFailedPrefix = 'install_failed: '
 export type RuntimeFailure =
   | 'no_host'
+  | 'host_out_of_date'
   | 'no_capacity'
   | 'no_image'
   | 'create_failed'
@@ -42,7 +43,7 @@ export type Runtime = Readonly<{
   stateChangedAt: number
 }>
 
-export type HostLoad = { hostId: RuntimeHostId; online: boolean; cap: number; running: number }
+export type HostLoad = { hostId: RuntimeHostId; online: boolean; outOfDate: boolean; cap: number; running: number }
 
 export const runtimeJobTypes = {
   create: 'runtime.create',
@@ -100,6 +101,7 @@ export const ensureStepOf = (runtime: Runtime | undefined) => {
     !runtime ||
     runtime.state === 'removed' ||
     runtime.failure === 'no_host' ||
+    runtime.failure === 'host_out_of_date' ||
     runtime.failure === 'no_capacity' ||
     runtime.failure === 'no_image' ||
     runtime.failure === 'outdated'
@@ -114,7 +116,7 @@ type Placement = { hostId: RuntimeHostId; failure?: undefined } | { hostId?: und
 
 export const placementOf = (hosts: readonly HostLoad[]): Placement => {
   const online = hosts.filter((host) => host.online)
-  if (online.length === 0) return { failure: 'no_host' }
+  if (online.length === 0) return { failure: hosts.some((host) => host.outOfDate) ? 'host_out_of_date' : 'no_host' }
   const [leastLoaded] = online
     .filter((host) => host.running < host.cap)
     .toSorted((first, second) => first.running / first.cap - second.running / second.cap)

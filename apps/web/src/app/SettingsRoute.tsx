@@ -3,7 +3,7 @@ import { useQuery, useScoped } from '@spyria/db/react'
 import { holdsEveryWorkspacePermission, isAnyRuleOn, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import { ChecklistBlock } from '@spyria/onboarding'
 import { AiProvidersSection, WorkspaceConnectionsSection } from '@spyria/profile'
-import { hostStatusOf, MemberLocalRuntimesSection, RuntimeHostsSection } from '@spyria/runtime'
+import { hostStatusOf, MemberLocalRuntimesSection, RuntimeHostsSection, runtimeHostsStatusOf } from '@spyria/runtime'
 import { formatCost, LabelledSection } from '@spyria/ui'
 import { AuditLogSection, countBudgetAlerts, UsageSection } from '@spyria/usage'
 import {
@@ -149,14 +149,8 @@ const aiProvidersStatusOf = (workspace: Snapshot['workspaces'][number] | undefin
   return allowList === null ? 'Every provider allowed' : countLabelOf(allowList.length, 'allowed provider')
 }
 
-const runtimeStatusOf = (hosts: readonly Snapshot['runtimeHosts'][number][]): CardStatus => {
-  const notConnectedCount = hosts.filter((host) => hostStatusOf(host) !== 'online').length
-  const label = countLabelOf(hosts.length, 'runtime host')
-  if (hosts.length === 0) return { label, tone: 'off' }
-  return notConnectedCount > 0
-    ? { label: `${label} · ${notConnectedCount} not connected`, tone: 'attention' }
-    : { label, tone: 'ok' }
-}
+const runtimeStatusOf = (hosts: readonly Snapshot['runtimeHosts'][number][]): CardStatus =>
+  runtimeHostsStatusOf(hosts.map((host) => ({ status: hostStatusOf(host), protocolVersion: host.protocolVersion })))
 
 const cardStatusesOf =
   (workspaceId: WorkspaceId, isDexSignIn: boolean) =>

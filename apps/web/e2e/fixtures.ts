@@ -4,7 +4,14 @@ import { serverUrl } from './stack-ports.ts'
 
 export * from '@playwright/test'
 export { test } from './stack.ts'
-export { serverUrl, ssoProviderIssuer, ssoServerUrl, ssoViteUrl } from './stack-ports.ts'
+export {
+  e2eNewerSpyriaVersion,
+  e2eSpyriaVersion,
+  serverUrl,
+  ssoProviderIssuer,
+  ssoServerUrl,
+  ssoViteUrl,
+} from './stack-ports.ts'
 
 type Machine = {
   id: string

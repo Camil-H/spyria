@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { type Cloud, withModuleSources } from './cloud.ts'
+import { join } from 'node:path'
+import type { Cloud } from './cloud.ts'
 import { backendFileOf, type StateBackend, stateFileName } from './cloud-state.ts'
 import { isNewerVersion, isPublishedRelease, isStableVersion, latestVersion } from './release.ts'
 import {
@@ -11,6 +11,7 @@ import {
   type SignatureCheck,
   verifiedAsset,
 } from './release-assets.ts'
+import { bundledRootModuleOf, tofuBundleFilesOf, tofuBundleName, writeTofuBundle } from './tofu-bundle.ts'
 
 type Environment = Record<string, string | undefined>
 type Dependencies = {
@@ -27,18 +28,6 @@ const log = (severity: 'INFO' | 'ERROR', event: string, body: string, attributes
   process.stdout.write(
     `${JSON.stringify({ timestamp: new Date().toISOString(), severity, body, 'event.name': event, ...attributes })}\n`,
   )
-
-const bundleName = 'spyria-tofu.json'
-const bundlePathPattern = /^(examples|modules)\/[A-Za-z0-9_./-]+$/
-
-const writeBundle = (folder: string, files: Record<string, string>) => {
-  for (const [path, content] of Object.entries(files)) {
-    if (!bundlePathPattern.test(path) || path.split('/').includes('..'))
-      throw new Error(`The OpenTofu bundle holds a file outside its folders: ${path}`)
-    mkdirSync(dirname(join(folder, 'tofu', path)), { recursive: true })
-    writeFileSync(join(folder, 'tofu', path), content)
-  }
-}
 
 const runTofu = (command: string[], folder: string, environment: Environment) =>
   Bun.spawn(command, { cwd: folder, env: environment, stdout: 'inherit', stderr: 'inherit' }).exited
@@ -105,22 +94,19 @@ export const cloudUpgrade = async (
   if (Object.keys(backend).length === 0) throw new Error('SPYRIA_STATE_BACKEND names no state backend')
   log('INFO', 'cloud_upgrade.started', 'Upgrading Spyria in the cloud', { 'spyria.version': version })
   const folder = mkdtempSync(join(tmpdir(), 'spyria-upgrade-'))
-  const bundle = await verifiedAsset(version, bundleName, {
-    download: download(version),
-    verify: verify(version),
-    isSignatureChecked: true,
-  })
-  const { files } = JSON.parse(new TextDecoder().decode(bundle)) as { files: Record<string, string> }
-  const example = files[`examples/${cloud}/main.tf`]
-  if (!example) throw new Error(`The OpenTofu bundle of Spyria ${version} has no root module for ${cloud}`)
-  writeBundle(folder, files)
+  const files = tofuBundleFilesOf(
+    await verifiedAsset(version, tofuBundleName, {
+      download: download(version),
+      verify: verify(version),
+      isSignatureChecked: true,
+    }),
+  )
+  const rootModule = bundledRootModuleOf(files, cloud, version)
+  writeTofuBundle(folder, files)
   const bridge =
     cloud === 'azure' && environment.IDENTITY_ENDPOINT ? startTokenBridge(environment, fetchWith) : undefined
   const msiEndpoint = bridge && `http://127.0.0.1:${bridge.port}/metadata/identity/oauth2/token`
-  writeFileSync(
-    join(folder, 'main.tf'),
-    withModuleSources(example, (module) => `./tofu/modules/${module}`),
-  )
+  writeFileSync(join(folder, 'main.tf'), rootModule)
   writeFileSync(
     join(folder, stateFileName),
     backendFileOf(cloud, jobBackendOf(cloud, backend, environment, msiEndpoint)),
