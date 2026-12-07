@@ -94,6 +94,38 @@ test.describe('Conversation', () => {
     await expect(messageItemsOf(page).nth(3)).toContainText(agentReplyText)
   })
 
+  test('As a prompter, I keep the bottom of the chat in view while the agent stops working and starts again', async ({
+    page,
+    agentScript,
+    release,
+  }) => {
+    const longAnswer = Array.from({ length: 40 }, (_, index) => `Line ${index + 1} of the answer.`).join('\n\n')
+    const wordDelayMilliseconds = 1
+    await agentScript(research, {
+      text: longAnswer,
+      wordDelayMilliseconds,
+      whenPrompted: [
+        {
+          includes: 'Second question',
+          script: { text: `${longAnswer}\n\nLast line.`, wordDelayMilliseconds, hold: 'second' },
+        },
+      ],
+    })
+    await page.setViewportSize({ width: 1280, height: 500 })
+    await openChat(page, 'Research')
+    await sendMessage(page, 'First question')
+    await expect(workingIndicatorOf(page)).toBeVisible()
+    await composerOf(page).fill('Second question')
+    await composerOf(page).press('ControlOrMeta+Enter')
+
+    await expect(messageContaining(page, 'Line 40 of the answer.')).toHaveCount(1)
+    await expect(workingIndicatorOf(page)).toBeInViewport()
+    await release('second')
+    await expect(workingIndicatorOf(page)).toHaveCount(0)
+    await expect(messageContaining(page, 'Last line.')).toBeInViewport()
+    await expect(mainOf(page).getByRole('button', { name: 'Go to last message' })).toHaveCount(0)
+  })
+
   test('As a prompter, I see the working directory, then the branch once the agent switches to one, also after a reload', {
     tag: ['@spec-25', '@stage-e'],
   }, async ({ page }) => {

@@ -13,6 +13,7 @@ const scrollIntoView = (element: HTMLElement | null) => element?.scrollIntoView(
 const isSentByViewer = (item: ConversationItem | undefined) =>
   item?.type === 'message' && item.message.kind === 'member' && item.message.canEdit
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const keysScrollingUp = new Set(['ArrowUp', 'PageUp', 'Home'])
 
 const FoldedSteps = ({
   fold,
@@ -118,7 +119,11 @@ export const MessageList = ({
 }) => {
   const previousScrollTop = useRef(0)
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const isFollowingNewest = useRef(true)
+  const isScrollingUpByHand = useRef(false)
+  const touchStartY = useRef(0)
+  const knownScrollHeight = useRef(0)
   const [isAwayFromNewest, setIsAwayFromNewest] = useState(false)
   const { isStopping, stopFailure, stop } = useTurnStop(conversation.activeTurnId)
   const linkedMessageId = use(LinkedMessageContext)
@@ -134,12 +139,38 @@ export const MessageList = ({
   })
   useEffect(() => {
     const scroller = scrollerRef.current
-    if (!scroller) return
+    const content = contentRef.current
+    if (!scroller || !content) return
     const observer = new ResizeObserver(() => {
+      knownScrollHeight.current = scroller.scrollHeight
       if (isFollowingNewest.current) scroller.scrollTop = scroller.scrollHeight
     })
     observer.observe(scroller)
-    return () => observer.disconnect()
+    observer.observe(content)
+    const handListeners = new AbortController()
+    const options = { passive: true, signal: handListeners.signal }
+    const noteScrollingUpByHand = (isScrollingUp: boolean) => {
+      if (isScrollingUp) isScrollingUpByHand.current = true
+    }
+    scroller.addEventListener('wheel', (event) => noteScrollingUpByHand(event.deltaY < 0), options)
+    scroller.addEventListener(
+      'touchstart',
+      (event) => {
+        touchStartY.current = event.touches[0]?.clientY ?? 0
+      },
+      options,
+    )
+    scroller.addEventListener(
+      'touchmove',
+      (event) => noteScrollingUpByHand((event.touches[0]?.clientY ?? 0) > touchStartY.current),
+      options,
+    )
+    scroller.addEventListener('keydown', (event) => noteScrollingUpByHand(keysScrollingUp.has(event.key)), options)
+    scroller.addEventListener('pointerdown', (event) => noteScrollingUpByHand(event.target === scroller), options)
+    return () => {
+      observer.disconnect()
+      handListeners.abort()
+    }
   }, [])
   const renderedItems = useDeferredValue(items)
   const shownItems =
@@ -159,84 +190,96 @@ export const MessageList = ({
       <div
         ref={scrollerRef}
         className="min-h-0 flex-1 overflow-y-auto pr-3 scrollbar-thin"
-        onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
+        onScroll={({ currentTarget: scroller }) => {
+          const { scrollTop, scrollHeight, clientHeight } = scroller
           if (scrollTop < previousScrollTop.current && scrollTop < earlierThresholdPixels) onLoadEarlier?.()
           previousScrollTop.current = scrollTop
-          isFollowingNewest.current = scrollHeight - scrollTop - clientHeight <= bottomSlackPixels
+          const isContentResized = scrollHeight !== knownScrollHeight.current
+          knownScrollHeight.current = scrollHeight
+          if (scrollHeight - scrollTop - clientHeight <= bottomSlackPixels) {
+            isFollowingNewest.current = true
+            isScrollingUpByHand.current = false
+          } else if (isFollowingNewest.current && isContentResized && !isScrollingUpByHand.current) {
+            scroller.scrollTop = scrollHeight
+          } else {
+            isFollowingNewest.current = false
+          }
           setIsAwayFromNewest(!isFollowingNewest.current)
         }}
       >
-        {onLoadEarlier && (
-          <button
-            type="button"
-            onClick={onLoadEarlier}
-            className={`mx-auto mb-2 block rounded-full px-3 py-1 text-xs text-muted hover:bg-hover hover:text-ink ${focusRing}`}
-          >
-            Show earlier messages
-          </button>
-        )}
-        {shownItems.length === 0 ? (
-          isComplete && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
-        ) : (
-          <ol aria-label="Messages" className="flex flex-col gap-1">
-            {shownItems.map((item, index) => {
-              const ref =
-                index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollIntoView : followNewest
-              return item.type === 'fold' ? (
-                <FoldedSteps
-                  key={`fold-${item.id}`}
-                  fold={item}
-                  targetMessageId={linkedMessageId ?? findTargetId}
-                  hasMenu
-                  ref={ref}
-                />
-              ) : (
-                <MessageItem
-                  key={item.message.id}
-                  message={item.message}
-                  hasMenu={!item.message.isStreamed}
-                  isChannel={conversation.type === 'channel'}
-                  forkAction={forkAction}
-                  ref={ref}
-                />
-              )
-            })}
-          </ol>
-        )}
-        {conversation.isAgentWorking && (
-          <div ref={followNewest} className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
-            <span
-              role="status"
-              aria-label={
-                isStopping
-                  ? 'Stopping the agent'
-                  : conversation.isSettingUp
-                    ? 'Setting up the repository'
-                    : 'Agent is working'
-              }
-              className="flex items-center gap-2"
+        <div ref={contentRef}>
+          {onLoadEarlier && (
+            <button
+              type="button"
+              onClick={onLoadEarlier}
+              className={`mx-auto mb-2 block rounded-full px-3 py-1 text-xs text-muted hover:bg-hover hover:text-ink ${focusRing}`}
             >
-              <span aria-hidden className="size-2 animate-pulse rounded-full bg-accent" />
-              {isStopping
-                ? 'Stopping the agent…'
-                : conversation.isSettingUp
-                  ? 'Setting up the repository…'
-                  : 'Agent is working…'}
-            </span>
-            {conversation.activeTurnId !== null && onStop && (
-              <button
-                type="button"
-                onClick={() => stop(onStop)}
-                disabled={isStopping}
-                className={`flex items-center gap-1.5 ${smallGhostButtonClass}`}
+              Show earlier messages
+            </button>
+          )}
+          {shownItems.length === 0 ? (
+            isComplete && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
+          ) : (
+            <ol aria-label="Messages" className="flex flex-col gap-1">
+              {shownItems.map((item, index) => {
+                const ref =
+                  index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollIntoView : followNewest
+                return item.type === 'fold' ? (
+                  <FoldedSteps
+                    key={`fold-${item.id}`}
+                    fold={item}
+                    targetMessageId={linkedMessageId ?? findTargetId}
+                    hasMenu
+                    ref={ref}
+                  />
+                ) : (
+                  <MessageItem
+                    key={item.message.id}
+                    message={item.message}
+                    hasMenu={!item.message.isStreamed}
+                    isChannel={conversation.type === 'channel'}
+                    forkAction={forkAction}
+                    ref={ref}
+                  />
+                )
+              })}
+            </ol>
+          )}
+          {conversation.isAgentWorking && (
+            <div ref={followNewest} className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
+              <span
+                role="status"
+                aria-label={
+                  isStopping
+                    ? 'Stopping the agent'
+                    : conversation.isSettingUp
+                      ? 'Setting up the repository'
+                      : 'Agent is working'
+                }
+                className="flex items-center gap-2"
               >
-                {isStopping && <Spinner />}
-                {isStopping ? 'Stopping…' : 'Stop'}
-              </button>
-            )}
-            <ErrorMessage message={stopFailure} />
-          </div>
-        )}
+                <span aria-hidden className="size-2 animate-pulse rounded-full bg-accent" />
+                {isStopping
+                  ? 'Stopping the agent…'
+                  : conversation.isSettingUp
+                    ? 'Setting up the repository…'
+                    : 'Agent is working…'}
+              </span>
+              {conversation.activeTurnId !== null && onStop && (
+                <button
+                  type="button"
+                  onClick={() => stop(onStop)}
+                  disabled={isStopping}
+                  className={`flex items-center gap-1.5 ${smallGhostButtonClass}`}
+                >
+                  {isStopping && <Spinner />}
+                  {isStopping ? 'Stopping…' : 'Stop'}
+                </button>
+              )}
+              <ErrorMessage message={stopFailure} />
+            </div>
+          )}
+        </div>
       </div>
       {isAwayFromNewest && (
         <button
