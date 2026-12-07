@@ -25,7 +25,7 @@ Setup asks for no sign-in app of the whole Spyria, so the first workspace uses i
 
 Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--subscription`, `--region`, `--dns-zone`, `--dns-zone-resource-group`, `--bind-hostname yes|no`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
 
-The folder also holds the OpenTofu state, which contains the deployment's passwords and keys: keep it private and backed up. To keep the state elsewhere, such as in an encrypted storage account, declare that backend in a file of its own like `backend.tf`, since setup rewrites `main.tf` on every run.
+Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a storage account of the subscription reached with Entra ID only (resource group `spyria-state`), written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
 
 ## After setup
 
@@ -35,7 +35,10 @@ The folder also holds the OpenTofu state, which contains the deployment's passwo
 
 ## Upgrades
 
-- `spyria setup --cloud azure --version <new version>` upgrades the control plane and keeps every other answer.
+- A workspace admin upgrades from **Workspace settings › Spyria version**: the server starts the upgrade job, a Container Apps job of the `spyria-updater` image whose identity is Owner of the subscription, which applies the new release's modules on the same state. Spyria is unavailable for a few minutes; a failed job leaves the old release running, and its log is in the Log Analytics workspace of Spyria.
+- The server may start that job, through Contributor on that job. A server that is taken over could start it with another command or image and act with its rights ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
+- Migrations only go forward: to go back after a migration that broke data, restore the database to a point in time before the upgrade.
+- `spyria setup --cloud azure --version <new version>` upgrades the control plane and keeps every other answer. Run without `--version`, setup follows a version upgraded from Workspace settings.
 - Running `spyria setup --cloud azure` again uses the folder's `terraform.tfvars` as defaults (`-` removes an optional answer) and applies the changes, keeping your own variables there.
 
 ### Updating runtime host VMs

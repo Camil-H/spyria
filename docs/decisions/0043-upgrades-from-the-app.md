@@ -11,7 +11,7 @@ An upgrade needs rights the server does not have and should not get: the Docker 
 - **The server asks; what already holds the rights does the work.**
   - A **runtime host** replaces itself with **Update now**: it already holds the Docker socket, pulls this Spyria's version of its own image and hands its connection to the replacement, or takes over again if the replacement does not connect.
   - On a **Compose install**, an `updater` service holds the Docker socket and listens only to the server on the internal network.
-  - On a **cloud install**, an upgrade job in the cloud holds the deployment rights and runs `spyria setup --cloud`. The server may only start it.
+  - On a **cloud install**, an upgrade job in the cloud holds the deployment rights and applies the new release's modules on the install's state, which setup keeps in a bucket of that cloud. The server starts it directly, with the version to apply.
 - **Only official, newer releases.**
   - A host updates only to the version of the Spyria it is connected to, from the namespace its own image came from.
   - The control plane upgrades only to a stable release newer than the one running, never down. The images and release files it runs are signed by the Publish workflow and checked before use.
@@ -25,3 +25,4 @@ An upgrade needs rights the server does not have and should not get: the Docker 
 - Offline hosts, hosts from before **Update now** and hosts started by an install's Compose file still update with the command, or with the install.
 - An admin of any workspace on an instance can upgrade the instance, so the operator cannot hold back an upgrade an admin starts.
 - A cloud install keeps its OpenTofu state in a bucket of its own cloud, so the upgrade job and the operator's workstation apply the same state.
+- On a cloud, the permission to start the job also lets its caller change what the job runs: its command and environment on AWS, its whole template on Azure and Google Cloud. A server that is taken over can therefore act with the job's rights, admin of the account, subscription or project. This was accepted to keep the start direct; a queue the cloud reads, with the job unchanged, would close it.
