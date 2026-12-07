@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { acme, alice, bob, createMockSnapshot, lee, type Snapshot } from '@spyria/db'
-import { chatId, defaultDevLoopRules, messageId, runtimeHostId, runtimeId } from '@spyria/kernel'
+import { chatId, defaultDevLoopRules, messageId, minimumHostProtocol, runtimeHostId, runtimeId } from '@spyria/kernel'
 import { cancelledTaskOf, stillRunningOf, taskProgressOf } from '../domain/delegation.ts'
 import { type DevLoopStep, newDevLoop, restarted, stopped } from '../domain/dev-loop.ts'
 import type { RunsOn } from '../domain/session-routing.ts'
@@ -666,12 +666,13 @@ type RunsOnSetup = {
   spyriaRuntimeAvailable?: boolean
   isTurnActive?: boolean
   machineSession?: 'online' | 'offline'
-  workspaceHost?: 'online' | 'offline'
-  machine?: 'online' | 'offline'
+  workspaceHost?: HostState
+  machine?: HostState
   signedIn?: string[]
   isSwitchOff?: boolean
   reply?: 'agent' | 'step'
 }
+type HostState = 'online' | 'offline' | 'needs update'
 const runsOnChoicesOf = ({
   viewer = alice,
   isOwner = true,
@@ -685,11 +686,11 @@ const runsOnChoicesOf = ({
   reply,
 }: RunsOnSetup) => {
   const snapshot = snapshotWith({ turn: isTurnActive, waiting: false })
-  const hostRow = (id: string, status: 'online' | 'offline', ownerId: typeof alice | null) => ({
+  const hostRow = (id: string, state: HostState, ownerId: typeof alice | null) => ({
     workspaceId: acme,
     id: runtimeHostId(id),
     name: id,
-    status,
+    status: state === 'offline' ? ('offline' as const) : ('online' as const),
     claimExpiresAt: null,
     capacity: {
       cpus: 4,
@@ -703,7 +704,7 @@ const runsOnChoicesOf = ({
     },
     runningRuntimes: 0,
     hostVersion: null,
-    protocolVersion: 1,
+    protocolVersion: state === 'needs update' ? minimumHostProtocol - 1 : minimumHostProtocol,
     ownerId,
   })
   return getConversation(
@@ -800,6 +801,16 @@ test.each<[string, RunsOnSetup, readonly RunsOn[] | null]>([
     ['runtime'],
   ],
   ['an agent message', { reply: 'agent' }, null],
+  [
+    'admin owner, workspace host connected only to receive its update, Claude signed in',
+    { workspaceHost: 'needs update', machine: 'online', signedIn: ['claude-code'] },
+    ['claude-code'],
+  ],
+  [
+    'admin owner, workspace host and machine connected only to receive their update',
+    { workspaceHost: 'needs update', machine: 'needs update', signedIn: ['claude-code'] },
+    ['runtime'],
+  ],
 ])('Runs on choices: %s', (_, setup, expected) => {
   expect(runsOnChoicesOf(setup)).toEqual(expected)
 })

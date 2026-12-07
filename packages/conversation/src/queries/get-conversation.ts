@@ -19,6 +19,7 @@ import {
   type MemberId,
   type MessageId,
   messageId,
+  takesRuntimeWork,
   type WorkspaceId,
 } from '@spyria/kernel'
 import { isRunningSetupStep, stoppedByPrefix } from '../domain/agent-events.ts'
@@ -400,11 +401,11 @@ export const getConversation =
       ? snapshot.runtimeHosts.find((host) => host.workspaceId === workspaceId && host.ownerId === viewerId)
       : undefined
     const connectedHarnesses = harnessIds.filter(
-      (harness) => machine?.status === 'online' && machine.capacity?.signedIn?.includes(harness),
+      (harness) => machine !== undefined && takesRuntimeWork(machine) && machine.capacity?.signedIn?.includes(harness),
     )
     const hasWorkspaceHost = workspacePermissionsIn(snapshot, workspaceId, viewerId).includes('runtimes.manage')
       ? snapshot.runtimeHosts.some(
-          (host) => host.workspaceId === workspaceId && host.ownerId === null && host.status === 'online',
+          (host) => host.workspaceId === workspaceId && host.ownerId === null && takesRuntimeWork(host),
         )
       : spyriaRuntimeAvailable
     const hasMachineSession = snapshot.runtimes.some((runtime) => runtime.chatId === chatId && runtime.hostOnline)

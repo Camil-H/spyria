@@ -7,6 +7,7 @@ import { llmCredentials } from '@spyria/db/postgres'
 import { createTestDatabase, databaseDropTimeoutMilliseconds } from '@spyria/db/testing'
 import { schema } from '@spyria/db/zero'
 import { queries } from '@spyria/db/zero-queries'
+import { minimumHostProtocol } from '@spyria/kernel'
 import { llmCredentialsPath } from '@spyria/profile/server'
 import { createApp } from './app.ts'
 import { issueSessionToken } from './auth/session-tokens.ts'
@@ -445,7 +446,7 @@ test('with test hooks, the database claim of a token selects the database the se
   expect((await queryWith(app)).status).toBe(403)
 })
 
-test('the routing read tells a member whether a workspace host of their workspace is online, without host details', async () => {
+test('the routing read tells a member whether a workspace host of their workspace takes work, without host details', async () => {
   const spyriaRuntimeAvailableFor = async (user: string) =>
     (
       (await (
@@ -456,14 +457,18 @@ test('the routing read tells a member whether a workspace host of their workspac
     ).spyriaRuntimeAvailable
   const addHost = (workspace: string, id: string, status: string, ownerId: string | null) =>
     testDatabase.database.$client`
-      insert into runtime_hosts (workspace_id, id, name, status, running_runtimes, created_by, owner_id, created_at)
-      values (${workspace}, ${id}, ${id}, ${status}, 0, ${alice}, ${ownerId}, now())`
+      insert into runtime_hosts (workspace_id, id, name, status, protocol_version, running_runtimes, created_by, owner_id, created_at)
+      values (${workspace}, ${id}, ${id}, ${status}, ${minimumHostProtocol}, 0, ${alice}, ${ownerId}, now())`
   try {
     await addHost(acme, 'host-acme-offline', 'offline', null)
     await addHost(acme, 'host-bob-machine', 'online', bob)
     await addHost(globex, 'host-globex-online', 'online', null)
     expect(await spyriaRuntimeAvailableFor(bob)).toBe(false)
-    await testDatabase.database.$client`update runtime_hosts set status = 'online' where id = 'host-acme-offline'`
+    await testDatabase.database.$client`
+      update runtime_hosts set status = 'online', protocol_version = ${minimumHostProtocol - 1} where id = 'host-acme-offline'`
+    expect(await spyriaRuntimeAvailableFor(bob)).toBe(false)
+    await testDatabase.database.$client`
+      update runtime_hosts set protocol_version = ${minimumHostProtocol} where id = 'host-acme-offline'`
     expect(await spyriaRuntimeAvailableFor(bob)).toBe(true)
     expect(await spyriaRuntimeAvailableFor(alice)).toBe(true)
   } finally {
