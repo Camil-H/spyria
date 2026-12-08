@@ -136,10 +136,14 @@ export const MessageList = ({
     isFollowingNewest.current = false
     linked.scrollIntoView({ block: 'center' })
   })
+  const pinToNewest = (scroller: HTMLElement) => {
+    scroller.scrollTop = scroller.scrollHeight
+    previousScrollTop.current = scroller.scrollTop
+  }
   const keepNewestInView = () => {
     const scroller = scrollerRef.current
     if (!scroller) return
-    if (isFollowingNewest.current) scroller.scrollTop = scroller.scrollHeight
+    if (isFollowingNewest.current) pinToNewest(scroller)
     else setIsAwayFromNewest(distanceToNewestOf(scroller) > bottomSlackPixels)
   }
   const followSizeOf = (element: HTMLElement | null) => {
@@ -161,7 +165,7 @@ export const MessageList = ({
     const scroller = scrollerRef.current
     if (!element || !scroller) return
     isFollowingNewest.current = true
-    scroller.scrollTop = scroller.scrollHeight
+    pinToNewest(scroller)
   }
   const goToNewest = () =>
     scrollerRef.current?.scrollTo({
