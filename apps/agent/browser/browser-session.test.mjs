@@ -238,3 +238,40 @@ test('a watched page is drawn and streamed at the density of the screen the memb
   expect(scales.at(-1)).toBe(2)
   expect(sizesOf().at(-1)).toMatchObject({ maxWidth: 2560, maxHeight: 1600 })
 })
+
+test("a page shown in a narrow panel lays out at the panel's size even when the window cannot shrink to it", async () => {
+  const page = fakePage({ size: { width: 1280, height: 800 } })
+  const cdpCalls = []
+  const context = {
+    on: () => {},
+    pages: () => [page],
+    newPage: async () => page,
+    newCDPSession: async () => ({
+      on: () => {},
+      detach: async () => {},
+      send: async (method, parameters) => {
+        cdpCalls.push([method, parameters])
+        return method === 'Browser.getWindowForTarget' ? { windowId: 1 } : {}
+      },
+    }),
+  }
+  const session = createBrowserSession({
+    context,
+    send: () => {},
+    settings: () => ({}),
+    filesDirectory: filesDirectoryOf(),
+  })
+  await session.start()
+  await session.receive({ type: 'watch' })
+  await session.receive({ type: 'resize', width: 390, height: 700, scale: 2 })
+  const lastCallOf = (wanted) => cdpCalls.findLast(([method]) => method === wanted)?.[1]
+  expect(lastCallOf('Emulation.setDeviceMetricsOverride')).toEqual({
+    width: 390,
+    height: 700,
+    deviceScaleFactor: 2,
+    mobile: false,
+  })
+  expect(lastCallOf('Page.startScreencast')).toMatchObject({ maxWidth: 780, maxHeight: 1400 })
+  await session.receive({ type: 'resize', width: 100, height: 100, scale: 1 })
+  expect(lastCallOf('Emulation.setDeviceMetricsOverride')).toMatchObject({ width: 320, height: 240 })
+})

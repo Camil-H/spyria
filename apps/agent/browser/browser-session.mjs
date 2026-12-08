@@ -79,6 +79,7 @@ export const createBrowserSession = ({
   let activePage
   let screencast
   let screenScale = 1
+  let memberViewport
   let isWatched = false
   let fileChooser
   const titleOf = async (page) => (await page.title().catch(() => '')).slice(0, maximumTitleCharacters)
@@ -106,11 +107,12 @@ export const createBrowserSession = ({
       current.pendingAcknowledgement = sessionId
       send({ type: 'frame', data, width: metadata.deviceWidth, height: metadata.deviceHeight })
     })
-    const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const { width, height } =
+      memberViewport ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
     const scale = screenScaleOf(screenScale, width)
     await session.send('Emulation.setDeviceMetricsOverride', {
-      width: 0,
-      height: 0,
+      width,
+      height,
       deviceScaleFactor: scale,
       mobile: false,
     })
@@ -321,6 +323,7 @@ export const createBrowserSession = ({
     },
     resize: async ({ width, height, scale }) => {
       screenScale = Number(scale) || 1
+      memberViewport = { width: clamp(width, viewportRange.width), height: clamp(height, viewportRange.height) }
       const page = await pageNow()
       const session = await context.newCDPSession(page)
       const { windowId } = await session.send('Browser.getWindowForTarget')
@@ -332,8 +335,8 @@ export const createBrowserSession = ({
         windowId,
         bounds: {
           windowState: 'normal',
-          width: clamp(width, viewportRange.width) + frame.width,
-          height: clamp(height, viewportRange.height) + frame.height,
+          width: memberViewport.width + frame.width,
+          height: memberViewport.height + frame.height,
         },
       })
       await session.detach().catch(() => {})
