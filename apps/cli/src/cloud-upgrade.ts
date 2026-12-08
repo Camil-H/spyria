@@ -11,7 +11,14 @@ import {
   type SignatureCheck,
   verifiedAsset,
 } from './release-assets.ts'
-import { bundledRootModuleOf, tofuBundleFilesOf, tofuBundleName, writeTofuBundle } from './tofu-bundle.ts'
+import {
+  bundledLockfileOf,
+  bundledRootModuleOf,
+  tofuBundleFilesOf,
+  tofuBundleName,
+  writeLockfile,
+  writeTofuBundle,
+} from './tofu-bundle.ts'
 
 type Environment = Record<string, string | undefined>
 type Dependencies = {
@@ -103,6 +110,8 @@ export const cloudUpgrade = async (
   )
   const rootModule = bundledRootModuleOf(files, cloud, version)
   writeTofuBundle(folder, files)
+  const lockfile = bundledLockfileOf(files, cloud)
+  if (lockfile !== undefined) writeLockfile(folder, lockfile)
   const bridge =
     cloud === 'azure' && environment.IDENTITY_ENDPOINT ? startTokenBridge(environment, fetchWith) : undefined
   const msiEndpoint = bridge && `http://127.0.0.1:${bridge.port}/metadata/identity/oauth2/token`

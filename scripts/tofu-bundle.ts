@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-const skippedNames = ['tests', '.terraform', '.terraform.lock.hcl']
+const skippedNames = ['tests', '.terraform']
 
 const filesUnder = (root: string, directory = root): string[] =>
   readdirSync(directory, { withFileTypes: true })

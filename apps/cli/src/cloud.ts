@@ -17,12 +17,14 @@ import {
 } from './release-assets.ts'
 import { removal } from './setup-steps.ts'
 import {
+  bundledLockfileOf,
   bundledRootModuleOf,
   removeTofuBundle,
   type TofuBundleFiles,
   tofuBundleFilesOf,
   tofuBundleName,
   withModuleSources,
+  writeLockfile,
   writeTofuBundle,
 } from './tofu-bundle.ts'
 
@@ -283,7 +285,14 @@ export type ReleaseChecks = {
   hasCosign?: () => boolean
   warn?: (message: string) => void
 }
-type ReleasedModules = { rootModule: string; bundle?: TofuBundleFiles }
+type ReleasedModules = { rootModule: string; bundle?: TofuBundleFiles; lockfile?: string }
+
+export const initCommandFollowing = ({ lockfile }: ReleasedModules) => [
+  'tofu',
+  'init',
+  '-input=false',
+  ...(lockfile === undefined ? ['-upgrade'] : []),
+]
 
 export const releasedModulesOf = async (
   cloud: Cloud,
@@ -310,12 +319,17 @@ export const releasedModulesOf = async (
     return { rootModule: rootModuleOf(cloud, version) }
   }
   const bundle = tofuBundleFilesOf(await assets.verified(tofuBundleName))
-  return { rootModule: bundledRootModuleOf(bundle, cloud, version), bundle }
+  return {
+    rootModule: bundledRootModuleOf(bundle, cloud, version),
+    bundle,
+    lockfile: bundledLockfileOf(bundle, cloud),
+  }
 }
 
-const writeReleasedModules = (folder: string, { rootModule, bundle }: ReleasedModules) => {
+const writeReleasedModules = (folder: string, { rootModule, bundle, lockfile }: ReleasedModules) => {
   if (bundle) writeTofuBundle(folder, bundle)
   else removeTofuBundle(folder)
+  if (lockfile !== undefined) writeLockfile(folder, lockfile)
   writeFileSync(join(folder, 'main.tf'), rootModule)
 }
 
@@ -420,9 +434,10 @@ export const setupCloud = async (
   if (!flags.values.version && isNewerVersion(deployedVersion, version)) {
     console.log(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
     variables = { ...variables, spyria_version: deployedVersion }
-    writeReleasedModules(folder, await releasedModulesOf(cloud, deployedVersion, release))
+    const deployedModules = await releasedModulesOf(cloud, deployedVersion, release)
+    writeReleasedModules(folder, deployedModules)
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
-    if (run(folder, ['tofu', 'init', '-input=false', '-upgrade']) !== 0) throw new Error('tofu init failed')
+    if (run(folder, initCommandFollowing(deployedModules)) !== 0) throw new Error('tofu init failed')
   }
   if (run(folder, ['tofu', 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
     throw new Error(

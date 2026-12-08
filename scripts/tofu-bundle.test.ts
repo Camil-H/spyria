@@ -1,14 +1,15 @@
 import { expect, test } from 'bun:test'
 import { tofuBundleOf } from './tofu-bundle.ts'
 
-test('the OpenTofu bundle of a release holds every example and module file, without tests or local state', () => {
+test('the OpenTofu bundle of a release holds every example and module file with its provider lockfile, without tests or local state', () => {
   const { files } = tofuBundleOf(new URL('../deploy/tofu', import.meta.url).pathname)
   const paths = Object.keys(files)
   for (const cloud of ['aws', 'azure', 'gcp']) {
     expect(paths).toContain(`examples/${cloud}/main.tf`)
     expect(paths).toContain(`modules/${cloud}/control-plane/upgrade.tf`)
+    expect(files[`examples/${cloud}/.terraform.lock.hcl`]).toContain('provider "registry.opentofu.org/hashicorp/')
   }
   expect(paths).toContain('modules/shared/settings/main.tf')
-  expect(paths.some((path) => path.includes('/tests/') || path.includes('.terraform'))).toBe(false)
+  expect(paths.some((path) => path.split('/').some((part) => part === 'tests' || part === '.terraform'))).toBe(false)
   expect(files['examples/aws/main.tf']).toContain('module "control_plane"')
 })

@@ -72,7 +72,7 @@ if (formatted.exitCode !== 0) failures.push(`tofu fmt: run tofu fmt -recursive d
 for (const directory of configurationsIn(tofuRoot)) {
   const name = directory.slice(repositoryRoot.length)
   const steps = [
-    ['init', '-backend=false', '-input=false', '-no-color'],
+    ['init', '-backend=false', '-input=false', '-lockfile=readonly', '-no-color'],
     ['validate', '-no-color'],
     ...(existsSync(join(directory, 'tests')) ? [['test', '-no-color']] : []),
   ]
