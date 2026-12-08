@@ -155,7 +155,7 @@ test.describe('SSO', () => {
   test('As the first person installing Spyria, I need the setup link, then create the first workspace with my own account, which does not enforce SSO', {
     tag: ['@spec-51', '@spec-53'],
   }, async ({ page, workerStack }) => {
-    await workerStack.database.$client`truncate workspaces cascade`
+    await workerStack.removeAllWorkspaces()
 
     await test.step('without the setup link, or with a wrong one, the instance is being set up', async () => {
       await page.goto('/')
@@ -186,7 +186,7 @@ test.describe('SSO', () => {
   test("As the first person installing Spyria, I create the first workspace with my organization's provider, which then enforces SSO; a provider whose discovery fails creates nothing", {
     tag: ['@spec-51', '@spec-53'],
   }, async ({ page, workerStack }) => {
-    await workerStack.database.$client`truncate workspaces cascade`
+    await workerStack.removeAllWorkspaces()
     await page.goto(`/?setup=${e2eSetupToken}`)
     const form = creationFormOf(page)
     await form.getByLabel('Workspace name').fill('Umbrella')

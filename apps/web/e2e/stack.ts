@@ -45,6 +45,7 @@ export type WorkerStack = {
   zeroCacheURL: string
   zeroCacheLogPath: string
   database: Database
+  removeAllWorkspaces: () => Promise<void>
   reset: (options: ResetOptions) => Promise<void>
   stopRuntimeHost: () => Promise<void>
   startRuntimeHost: () => Promise<void>
@@ -75,8 +76,20 @@ const aliceMemberId = 'member-alice'
 const barrierMemberId = memberId('member-e2e-barrier')
 const barrierWorkspaceId = workspaceId('workspace-e2e-barrier')
 const barrierTimeoutMilliseconds = 15_000
-const maximumResetAttempts = 5
+const maximumDeadlockAttempts = 5
 const deadlockCode = '40P01'
+const isDeadlock = (error: unknown) => {
+  const { code, cause } = error as { code?: string; cause?: { code?: string } }
+  return code === deadlockCode || cause?.code === deadlockCode
+}
+const retryingDeadlocks = async <Result>(run: () => Promise<Result>): Promise<Result> => {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await run()
+    } catch (error) {
+      if (attempt === maximumDeadlockAttempts || !isDeadlock(error)) throw error
+    }
+}
 const barrierSessionMilliseconds = 24 * 60 * 60 * 1000
 const workerDatabaseNameOf = (workerIndex: number) => `spyria_e2e_w${workerIndex}`
 const warmChatIds = ['chat-research', 'chat-setup-helper']
@@ -331,17 +344,8 @@ export const test = base.extend<TestOptions, { workerStack: WorkerStack }>({
                 .values({ ...runtime, hostOnline: true, agentConversationId: null, lastActiveAt: new Date() })
             }
           })
-        for (let attempt = 1; ; attempt++)
-          try {
-            await reset()
-            return epoch
-          } catch (error) {
-            if (
-              attempt === maximumResetAttempts ||
-              (error as { cause?: { code?: string } }).cause?.code !== deadlockCode
-            )
-              throw error
-          }
+        await retryingDeadlocks(reset)
+        return epoch
       }
       const firstEpoch = await writeReset()
       const zeroCache = await startZeroCache({
@@ -382,6 +386,9 @@ export const test = base.extend<TestOptions, { workerStack: WorkerStack }>({
           zeroCacheURL: zeroCache.url,
           zeroCacheLogPath: zeroCache.logPath,
           database: testDatabase.database,
+          removeAllWorkspaces: async () => {
+            await retryingDeadlocks(() => testDatabase.database.$client`truncate workspaces cascade`)
+          },
           reset: async (options) => {
             await keepWarmRuntimes()
             pairedHost ??= await pairFakeHost(testDatabase.database, testDatabase.name)
