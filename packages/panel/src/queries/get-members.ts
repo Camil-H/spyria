@@ -14,6 +14,11 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
   const isOwner = (memberId: MemberId) => Number(memberId === chat.ownerId)
   const participants = chatParticipantsIn(snapshot, workspaceId, chatId)
   const participantIds = new Set(participants.map((participant) => participant.memberId))
+  const avatarByMemberId = new Map(
+    snapshot.memberships
+      .filter((membership) => membership.workspaceId === workspaceId)
+      .map((membership) => [membership.memberId, membership.avatar]),
+  )
   return {
     members: participants
       .toSorted((first, second) => isOwner(second.memberId) - isOwner(first.memberId))
@@ -22,6 +27,7 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
         roleId,
         role: roles.find((role) => role.id === roleId)?.name ?? roleId,
         name: memberName(memberId),
+        avatar: avatarByMemberId.get(memberId) ?? null,
         isOwner: memberId === chat.ownerId,
       })),
     canManage: can(permissions, 'members.manage'),

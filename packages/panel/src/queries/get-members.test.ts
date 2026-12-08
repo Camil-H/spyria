@@ -16,6 +16,21 @@ test('members lists the owner first, then the participants with their role names
   expect(getMembers(acme, research, alice)(snapshot)?.members.map((member) => member.role)).toEqual(['Owner'])
 })
 
+test('members carry their profile picture, or none when they have not set one', () => {
+  const picture = 'data:image/png;base64,AAAA'
+  const withAlicePicture = {
+    ...snapshot,
+    memberships: snapshot.memberships.map((membership) =>
+      membership.memberId === alice ? { ...membership, avatar: picture } : membership,
+    ),
+  }
+  expect(getMembers(acme, invoiceBug, alice)(withAlicePicture)?.members.map((member) => member.avatar)).toEqual([
+    picture,
+    null,
+    null,
+  ])
+})
+
 test('the controls follow the viewer’s permissions on the chat', () => {
   const withBobEditorOfResearch = {
     ...snapshot,
