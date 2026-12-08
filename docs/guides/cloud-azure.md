@@ -68,6 +68,8 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 - **zero-cache waits for the migrations** to create its publication and let its role replicate: a first container waits up to 10 minutes for both.
 - **Health checks:** the platform uses `GET /health/live` (the process and its database), not `/health`, which also fails while zero-cache rebuilds or the gateway restarts ([operations](./operations.md#health)).
 - **Client addresses:** `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` makes rate limits key on the client's address, not the load balancer's.
+- **Region and capacity.** A new subscription may be offered no Postgres Flexible Server in some regions (`ParameterOutOfRange: The value of the 'Version' should be in: []`): `az postgres flexible-server list-skus --location <region>` lists the versions a region offers you. When a region is out of capacity for the runtime host's VM (`SkuNotAvailable`), set another size of 2, 4 or 8 vCPUs, such as `runtime_host_vm_size = "Standard_D2as_v5"`, in `terraform.tfvars` and run setup again.
+- **Replication slot:** Azure does not let `max_slot_wal_keep_size` be set, so zero-cache's slot keeps its WAL without a cap; the database's storage grows by itself instead of filling up.
 
 ## Without the spyria tool
 

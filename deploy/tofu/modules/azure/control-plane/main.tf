@@ -127,7 +127,7 @@ resource "azurerm_postgresql_flexible_server" "postgres" {
 }
 
 resource "azurerm_postgresql_flexible_server_configuration" "setting" {
-  for_each  = { wal_level = "logical", max_slot_wal_keep_size = "10240", ssl_min_protocol_version = "TLSv1.3" }
+  for_each  = { wal_level = "logical", ssl_min_protocol_version = "TLSv1.3" }
   name      = each.key
   server_id = azurerm_postgresql_flexible_server.postgres.id
   value     = each.value

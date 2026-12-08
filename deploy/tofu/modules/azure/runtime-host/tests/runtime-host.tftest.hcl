@@ -51,3 +51,14 @@ run "a_second_host_takes_its_own_name" {
     error_message = "Each runtime host has its own resources"
   }
 }
+
+run "a_vm_size_replaces_the_one_size_picks" {
+  command = apply
+  variables {
+    vm_size = "Standard_D2as_v5"
+  }
+  assert {
+    condition     = azurerm_linux_virtual_machine.host.size == "Standard_D2as_v5"
+    error_message = "A region out of capacity for the size's VM takes another VM size"
+  }
+}
