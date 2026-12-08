@@ -7,6 +7,7 @@ export { MembersAndRolesSection } from './entrypoints/MembersAndRolesSection.tsx
 export { NoChatSelected } from './entrypoints/NoChatSelected.tsx'
 export { WorkspaceProvider } from './entrypoints/providers.tsx'
 export { reloadOnceWhenAppFileIsGone } from './entrypoints/reloadAfterUpgrade.ts'
+export { ServerRefusedScreen } from './entrypoints/ServerRefusedScreen.tsx'
 export { ServerUnreachableScreen } from './entrypoints/ServerUnreachableScreen.tsx'
 export { SetupCommandsSection } from './entrypoints/SetupCommandsSection.tsx'
 export { SignInScreen } from './entrypoints/SignInScreen.tsx'

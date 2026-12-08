@@ -1,6 +1,8 @@
+import { reconnectDelayOf } from '@spyria/ui'
 import {
   AppUpdatedScreen,
   reloadOnceWhenAppFileIsGone,
+  ServerRefusedScreen,
   ServerUnreachableScreen,
   SignInScreen,
   WorkspaceLoadingScreen,
@@ -10,11 +12,11 @@ import {
   createWorkspaceOfAccount,
   loadAuthMode,
   loadSessions,
+  ServerRefused,
   ServerUnreachable,
   signInWithEmail,
   signInWithPopup,
   submitInPopup,
-  whenServerAnswers,
 } from './app/auth.ts'
 import './app/styles.css'
 
@@ -110,10 +112,17 @@ const boot = async () => {
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }
 
-await boot().catch(async (error: unknown) => {
-  if (!(error instanceof ServerUnreachable)) throw error
-  console.error(error)
-  root.render(<ServerUnreachableScreen />)
-  await whenServerAnswers()
-  location.reload()
-})
+const bootUntilAnswered = async (failedAttempts = 0): Promise<void> => {
+  try {
+    await boot()
+  } catch (error) {
+    if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
+    if (!(error instanceof ServerUnreachable)) throw error
+    console.error(error)
+    root.render(<ServerUnreachableScreen />)
+    await new Promise((resolve) => setTimeout(resolve, reconnectDelayOf(failedAttempts)))
+    return bootUntilAnswered(failedAttempts + 1)
+  }
+}
+
+await bootUntilAnswered()
