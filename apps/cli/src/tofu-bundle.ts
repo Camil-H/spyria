@@ -22,6 +22,12 @@ export const bundledRootModuleOf = (files: TofuBundleFiles, cloud: string, versi
   return withModuleSources(example, (module) => `./${bundleFolder}/modules/${module}`)
 }
 
+export const bundledLockfileOf = (files: TofuBundleFiles, cloud: string) =>
+  files[`examples/${cloud}/.terraform.lock.hcl`]
+
+export const writeLockfile = (folder: string, lockfile: string) =>
+  writeFileSync(join(folder, '.terraform.lock.hcl'), lockfile)
+
 export const removeTofuBundle = (folder: string) => rmSync(join(folder, bundleFolder), { recursive: true, force: true })
 
 export const writeTofuBundle = (folder: string, files: TofuBundleFiles) => {

@@ -11,6 +11,7 @@ const example = `module "control_plane" {
 const bundleOf = (files: Record<string, string>) => new TextEncoder().encode(JSON.stringify({ files }))
 const defaultBundle = bundleOf({
   'examples/aws/main.tf': example,
+  'examples/aws/.terraform.lock.hcl': 'provider "registry.opentofu.org/hashicorp/aws" {}',
   'examples/gcp/main.tf': example,
   'examples/azure/main.tf': example,
   'modules/aws/control-plane/main.tf': 'locals {}',
@@ -71,7 +72,7 @@ const outcome = (promise: Promise<unknown>) =>
     (error: Error) => error.message,
   )
 
-test('the upgrade job applies the root module and modules of the signed OpenTofu bundle of the new release, on the state of the install', async () => {
+test('the upgrade job applies the root module, modules and provider lockfile of the signed OpenTofu bundle of the new release, on the state of the install', async () => {
   const { runs, fetched, upgrade } = upgradeWith()
   await upgrade
   expect(fetched).toEqual([
@@ -86,6 +87,9 @@ test('the upgrade job applies the root module and modules of the signed OpenTofu
   const folder = runs[0]?.folder ?? ''
   expect(readFileSync(join(folder, 'main.tf'), 'utf8')).toContain('source         = "./tofu/modules/aws/control-plane"')
   expect(readFileSync(join(folder, 'tofu/modules/aws/control-plane/main.tf'), 'utf8')).toBe('locals {}')
+  expect(readFileSync(join(folder, '.terraform.lock.hcl'), 'utf8')).toBe(
+    'provider "registry.opentofu.org/hashicorp/aws" {}',
+  )
   expect(JSON.parse(readFileSync(join(folder, 'state.tf.json'), 'utf8')).terraform.backend.s3.bucket).toBe(
     'spyria-state',
   )

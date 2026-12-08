@@ -26,6 +26,7 @@ const exampleOf = (cloud: string) =>
 const releasedBundle = bundleOf({
   ...Object.fromEntries(['aws', 'azure', 'gcp'].map((cloud) => [`examples/${cloud}/main.tf`, exampleOf(cloud)])),
   'modules/gcp/control-plane/main.tf': 'locals {}',
+  'examples/gcp/.terraform.lock.hcl': 'provider "registry.opentofu.org/hashicorp/google" {}',
 })
 const releaseWith = (assets: Record<string, Uint8Array>, checksummed = assets) => {
   const checksums = Object.entries(checksummed)
@@ -580,7 +581,7 @@ test('the modules of a release come from its verified OpenTofu bundle, with loca
   ).toBe('Downloading spyria-checksums.txt failed (503)')
 })
 
-test('setup writes the verified bundle into tofu/ of the folder, replacing what an earlier release left there, and a release without the bundle leaves none', async () => {
+test('setup writes the verified bundle into tofu/ of the folder and its provider lockfile beside main.tf, replacing what an earlier release left there, and a release without the bundle leaves none', async () => {
   const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
   try {
     const setupGcp = (version: string, checks: typeof release) =>
@@ -596,6 +597,9 @@ test('setup writes the verified bundle into tofu/ of the folder, replacing what 
     await Bun.write(join(cloudFolder, 'tofu/modules/gcp/control-plane/removed.tf'), 'resource "x" "y" {}')
     await setupGcp('1.4.0', release)
     expect(readdirSync(join(cloudFolder, 'tofu/modules/gcp/control-plane'))).toEqual(['main.tf'])
+    expect(readFileSync(join(cloudFolder, '.terraform.lock.hcl'), 'utf8')).toBe(
+      'provider "registry.opentofu.org/hashicorp/google" {}',
+    )
     expect(statSync(cloudFolder).mode & 0o777).toBe(0o700)
 
     const beforeTheBundle = releaseWith({ 'spyria-linux-x64': encoded('binary') })
