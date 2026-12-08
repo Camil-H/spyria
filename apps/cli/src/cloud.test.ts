@@ -7,6 +7,7 @@ import {
   hostUpdateStepsOf,
   initCommandFollowing,
   isAtLeastTofu110,
+  preparedAzureSubscription,
   releasedModulesOf,
   rootModuleOf,
   setupCloud,
@@ -623,5 +624,65 @@ test('setup writes the verified bundle into tofu/ of the folder and its provider
     expect(readFileSync(join(cloudFolder, 'main.tf'), 'utf8')).toBe(rootModuleOf('gcp', '0.1.0-rc.10'))
   } finally {
     rmSync(cloudFolder, { recursive: true, force: true })
+  }
+})
+
+const azureRunnerOf = (subscriptionByName: Record<string, string>) => {
+  const commands: string[] = []
+  const runner: CommandRunner = {
+    isInstalled: () => true,
+    succeeds: (command) => commands.push(command.join(' ')) > 0,
+    runInTerminal: (command) => commands.push(command.join(' ')) > 0,
+    read: (command) => {
+      const subscription = command[command.indexOf('--subscription') + 1] ?? ''
+      return command.includes('--subscription') ? subscriptionByName[subscription] : 'active-subscription-id'
+    },
+  }
+  return { runner, commands }
+}
+
+test('on Azure, setup takes a subscription name or id, keeps its id, and registers the resource providers before it creates anything', () => {
+  const { runner, commands } = azureRunnerOf({ 'Azure subscription 1': 'subscription-id' })
+  expect(preparedAzureSubscription('Azure subscription 1', runner)).toBe('subscription-id')
+  const registrations = commands.filter((command) => command.startsWith('az provider register'))
+  expect(registrations).toContain('az provider register --subscription subscription-id --namespace Microsoft.Storage')
+  expect(registrations).toContain(
+    'az provider register --subscription subscription-id --namespace Microsoft.App --wait',
+  )
+  expect(registrations).toHaveLength(16)
+  expect(() => preparedAzureSubscription('Unknown', azureRunnerOf({}).runner)).toThrow(
+    "The Azure CLI's sign-in has no subscription Unknown: az account list shows yours, then run this again",
+  )
+})
+
+test('on Azure, the subscription question offers the signed-in subscription', async () => {
+  const azureFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  const questions: string[] = []
+  const originalPrompt = globalThis.prompt
+  globalThis.prompt = (question?: string) => {
+    questions.push(question ?? '')
+    return ''
+  }
+  try {
+    await setupCloud(
+      parseFlags([
+        'setup',
+        '--cloud',
+        'azure',
+        '--no-start',
+        '--folder',
+        azureFolder,
+        '--version',
+        '1.2.0',
+        '--hostname',
+        'spyria.example.com',
+      ]),
+      'azure',
+      { environment: {}, release, runner: azureRunnerOf({}).runner },
+    )
+    expect(questions).toContain('Azure subscription id or name [active-subscription-id]')
+  } finally {
+    globalThis.prompt = originalPrompt
+    rmSync(azureFolder, { recursive: true, force: true })
   }
 })
