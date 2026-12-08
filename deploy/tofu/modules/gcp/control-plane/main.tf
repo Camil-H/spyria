@@ -197,10 +197,11 @@ resource "google_sql_database" "spyria" {
 }
 
 resource "google_sql_user" "spyria" {
-  project  = var.project
-  name     = "spyria"
-  instance = google_sql_database_instance.postgres.name
-  password = module.secrets.values.database_password
+  project         = var.project
+  name            = "spyria"
+  instance        = google_sql_database_instance.postgres.name
+  password        = module.secrets.values.database_password
+  deletion_policy = "ABANDON"
 }
 
 resource "google_artifact_registry_repository" "ghcr" {
