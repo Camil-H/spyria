@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { reachableModelsOf } from '@spyria/kernel'
 import {
   chipLabelOf,
+  hasAdaptiveThinking,
   runsOnFieldsOf,
   runsOnOf,
   sessionChoiceOf,
@@ -96,6 +97,24 @@ test('the classifier reads the chat mode, non-dev by default; Pi gets only its t
   expect(thoughtLevelOf('xhigh')).toBe('xhigh')
   expect(thoughtLevelOf('extreme')).toBeUndefined()
   expect(thoughtLevelOf(null)).toBeUndefined()
+})
+
+test.each([
+  ['anthropic/claude-opus-5-5', true],
+  ['anthropic/claude-sonnet-5-5', true],
+  ['anthropic/claude-haiku-5-5', true],
+  ['anthropic/claude-fable-5-2', true],
+  ['anthropic/claude-opus-5', true],
+  ['anthropic/claude-opus-4-8', true],
+  ['anthropic/claude-sonnet-4-6', true],
+  ['anthropic/claude-haiku-4-5', false],
+  ['anthropic/claude-haiku-4-5-20251001', false],
+  ['anthropic/claude-sonnet-4-20250514', false],
+  ['anthropic/claude-opus-4-1', false],
+  ['anthropic/claude-3-7-sonnet-latest', false],
+  ['openai/gpt-5', false],
+] as const)('%s thinks adaptively: %p', (id, adaptive) => {
+  expect(hasAdaptiveThinking(id)).toBe(adaptive)
 })
 
 test.each([
