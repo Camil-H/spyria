@@ -14,7 +14,7 @@ import {
 import type { AgentEvent } from '../domain/agent-events.ts'
 import { delegateTimeoutSeconds } from '../domain/delegation.ts'
 import { githubToolsPath } from '../domain/github-tools.ts'
-import { piModelOf } from '../domain/session-routing.ts'
+import { hasAdaptiveThinking, piModelOf } from '../domain/session-routing.ts'
 import { catalogueToolsPath, spyriaToolsPath } from '../domain/spyria-tools.ts'
 import { spyriaToolTimeoutSeconds } from '../domain/tool-calls.ts'
 import { webSearchTimeoutSeconds, webToolsPath } from '../domain/web-search.ts'
@@ -125,6 +125,10 @@ const piSettings = {
   extensions: ['/usr/local/lib/spyria/pi/spyria-compaction.ts', '/usr/local/lib/spyria/pi/spyria-tools.ts'],
   skills: ['/usr/local/lib/spyria/skills'],
 }
+const adaptiveThinkingSettings = {
+  thinkingLevelMap: { off: null },
+  compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+}
 const piProviderOf = (baseUrl: string, api: string, models: readonly PiModel[]) => ({
   baseUrl,
   api,
@@ -138,6 +142,7 @@ const piProviderOf = (baseUrl: string, api: string, models: readonly PiModel[]) 
     ...(api === 'openai-completions' && {
       compat: { supportsLongCacheRetention: false, ...(!id.startsWith('openai/') && { supportsDeveloperRole: false }) },
     }),
+    ...(api === 'anthropic-messages' && hasAdaptiveThinking(id) && adaptiveThinkingSettings),
   })),
 })
 const piMcpServerOf = (gatewayUrl: string, path: string, exposure: 'direct' | 'codemode' = 'direct') => ({

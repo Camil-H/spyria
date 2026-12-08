@@ -274,6 +274,8 @@ test('Pi lists Anthropic models on the Anthropic route without /v1 and the other
             reasoning: true,
             input: ['text', 'image'],
             contextWindow: 200000,
+            thinkingLevelMap: { off: null },
+            compat: { forceAdaptiveThinking: true, supportsTemperature: false },
           },
         ],
       },
@@ -313,6 +315,19 @@ test.each([
     }),
   })
   expect(command).toContain(`SPYRIA_COMPACTION_MODEL=spyria/${id}`)
+})
+
+test('Pi keeps thinking budgets and thinking off for a Claude model older than adaptive thinking', () => {
+  const id = 'anthropic/claude-haiku-4-5'
+  const command = piCommandOf(
+    'http://spyria-gateway-relay:4000/v1',
+    { models: [{ id, name: id, reasoning: true, readsImages: false }], compactionModel: id },
+    { sub: false },
+  )
+  const models = JSON.parse(
+    command.find((part) => part.startsWith('SPYRIA_PI_MODELS='))?.slice('SPYRIA_PI_MODELS='.length) ?? '{}',
+  )
+  expect(models.providers['spyria-anthropic'].models).toEqual([{ id, name: id, reasoning: true, input: ['text'] }])
 })
 
 test('a parent Pi reaches Spyria tools, web search and the router directly and the catalogue from codemode scripts, with its LLM token; a sub reaches all but the router with its own token from its own directory, on the default 5-minute cache', async () => {

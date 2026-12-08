@@ -56,6 +56,12 @@ export const piThoughtLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhig
 export const piModelOf = (id: string) => `${id.startsWith('anthropic/') ? 'spyria-anthropic' : 'spyria'}/${id}`
 export const thoughtLevelOf = (effort: string | null) =>
   effort && piThoughtLevels.includes(effort) ? effort : undefined
+const claudeVersionPattern = /claude-(?:opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)/
+const firstAdaptiveThinkingVersion = 406
+export const hasAdaptiveThinking = (id: string) => {
+  const [, major, minor = '0'] = id.match(claudeVersionPattern) ?? []
+  return major !== undefined && Number(major) * 100 + Number(minor) >= firstAdaptiveThinkingVersion
+}
 
 const unreachableSessionNoticePrefix = 'Your keys cannot reach '
 export const unreachableSessionNoticeOf = (model: string) =>

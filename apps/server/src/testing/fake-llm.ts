@@ -27,6 +27,7 @@ export type FakeLlmScript = {
 }
 type CompletionRequest = {
   model?: string
+  temperature?: number
   stream?: boolean
   response_format?: object
   messages?: { role: string; content?: unknown }[]
@@ -95,6 +96,8 @@ const toolCallOf = (step: FakeLlmStep | undefined, offeredTools: readonly string
 type AnthropicBlock = { type: string; text?: string }
 type AnthropicRequest = {
   stream?: boolean
+  temperature?: number
+  thinking?: { type?: string }
   system?: unknown
   messages?: { role: string; content: string | AnthropicBlock[] }[]
   tools?: { name: string; type?: string }[]
@@ -280,6 +283,14 @@ const routeOf = async (route: FakeRoute = unsureRoute) => {
   if (route === 'slow') await Bun.sleep(slowRouteMilliseconds)
   return route === 'slow' ? unsureRoute : route
 }
+const currentClaudeRejectionOf = ({ temperature, thinking }: { temperature?: number; thinking?: { type?: string } }) =>
+  temperature !== undefined
+    ? 'temperature is not supported on this model'
+    : thinking?.type === 'enabled' || thinking?.type === 'disabled'
+      ? `thinking.type ${thinking.type} is not supported on this model, use adaptive thinking and effort`
+      : undefined
+const invalidRequestOf = (message: string) =>
+  Response.json({ type: 'error', error: { type: 'invalid_request_error', message } }, { status: 400 })
 const classifierDownOf = { error: { message: 'Classifier down', type: 'server_error' } }
 const scriptedRouteOf = (script: FakeLlmScript | undefined, request: object) =>
   JSON.stringify(request).includes('Subagent task') ? script?.delegateRoute : script?.route
@@ -316,6 +327,8 @@ export const createFakeLlm = (
     )
     .post('/v1/messages', async (context) => {
       const request = await context.req.json<AnthropicRequest>()
+      const rejection = currentClaudeRejectionOf(request)
+      if (rejection) return invalidRequestOf(rejection)
       const prompt = request.messages?.findLast((message) => message.role === 'user' && promptTextOf(message.content))
       if (request.tools?.some((tool) => tool.type?.startsWith('web_search')))
         return webSearchReplyOf(prompt ? promptTextOf(prompt.content) : '')
@@ -340,6 +353,8 @@ export const createFakeLlm = (
       const key = context.req.header('authorization')?.replace(/^Bearer /, '') ?? ''
       if (key.includes('refused')) return context.json(refusedKeyOf(key), 401)
       const request = await context.req.json<CompletionRequest>()
+      const rejection = request.model?.startsWith('anthropic/') && currentClaudeRejectionOf(request)
+      if (rejection) return invalidRequestOf(rejection)
       if (JSON.stringify(request.messages).includes('$too-long'))
         return context.json(
           {

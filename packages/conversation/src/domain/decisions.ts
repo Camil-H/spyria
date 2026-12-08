@@ -24,7 +24,6 @@ export const decisionRequestOf = (model: Model, state: string, questions: Questi
     : {
         model: model.id,
         max_tokens: 200,
-        temperature: 0,
         messages: [
           {
             role: 'system',
