@@ -52,7 +52,7 @@ const openApp = async () => {
   const { userId, sessions, ...instance } = loaded
   const [defaultSession] = sessions
   if (!defaultSession) return 'signed_out'
-  const [{ createApp }, { App }] = await (earlyAppModules ?? appModules())
+  const [{ createApp }, { App }] = await (earlyAppModules?.catch(appModules) ?? appModules())
   rememberSignedIn()
   const slowLoadTimer = setTimeout(() => root.render(<WorkspaceLoadingScreen />), slowWorkspaceLoadMilliseconds)
   const app = await createApp(userId, defaultSession.workspaceId, sessions, instance).finally(() =>

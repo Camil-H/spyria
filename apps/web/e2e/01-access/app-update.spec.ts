@@ -1,6 +1,7 @@
 import { expect, mainOf, type Page, sidebarOf, test } from '../fixtures'
 
 const settingsChunk = '**/assets/SettingsRoute-*.js'
+const shellChunk = '**/assets/Shell-*.js'
 
 const countReloads = (page: Page) => {
   const reloads = { count: 0 }
@@ -21,6 +22,24 @@ test.describe('Upgrade', () => {
     await sidebarOf(page).getByRole('link', { name: 'Workspace settings' }).click()
     await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Workspace settings' })).toBeVisible()
     expect(reloads.count).toBe(1)
+  })
+
+  test('As a member opening Spyria while it restarts, my workspace opens by itself once it is back, even though its app files failed to load meanwhile', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await expect(sidebarOf(page).getByRole('link', { name: 'Workspace settings' })).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('spyria.reloaded-after-upgrade-at', String(Date.now())))
+    let isServerDown = true
+    await page.route('**/auth/sessions', (route) =>
+      isServerDown ? route.fulfill({ status: 503, body: 'Service unavailable' }) : route.fallback(),
+    )
+    await page.route(shellChunk, (route) => (isServerDown ? route.fulfill({ status: 503 }) : route.fallback()))
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
+
+    isServerDown = false
+    await expect(sidebarOf(page).getByRole('link', { name: 'Workspace settings' })).toBeVisible()
   })
 
   test('As a member whose updated Spyria still cannot load, I am told to reload', async ({ page }) => {
