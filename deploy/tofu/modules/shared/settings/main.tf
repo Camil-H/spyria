@@ -174,7 +174,7 @@ output "gateway_environment" {
   value = {
     SPYRIA_GATEWAY_OAUTH_BASE = "${local.origin}/gateway-oauth"
     PGSSLROOTCERT             = local.database_ca_file
-    BIFROST_CONFIG = jsonencode(merge(jsondecode(file("${path.module}/../../../../bifrost.json")), {
+    BIFROST_CONFIG = jsonencode(merge(jsondecode(file("${path.module}/bifrost.json")), {
       config_store = { enabled = true, type = "postgres", config = local.gateway_store }
       logs_store   = { enabled = true, type = "postgres", config = local.gateway_store }
     }))
