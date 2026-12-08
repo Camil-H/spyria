@@ -39,6 +39,12 @@ variable "size" {
   }
 }
 
+variable "vm_size" {
+  description = "VM size instead of the one size picks, for a region out of capacity for it"
+  type        = string
+  default     = ""
+}
+
 variable "subnet_id" {
   description = "Subnet for the host, for example the runtime_host_subnet_id of the control plane"
   type        = string
@@ -102,7 +108,7 @@ resource "azurerm_linux_virtual_machine" "host" {
   name                            = "${var.name}-${var.host_name}"
   location                        = var.location
   resource_group_name             = var.resource_group_name
-  size                            = local.vm_sizes[var.size]
+  size                            = coalesce(var.vm_size, local.vm_sizes[var.size])
   admin_username                  = "spyria"
   disable_password_authentication = true
   network_interface_ids           = [azurerm_network_interface.host.id]

@@ -63,6 +63,10 @@ variable "size" {
   type    = string
   default = "small"
 }
+variable "runtime_host_vm_size" {
+  type    = string
+  default = ""
+}
 
 variable "state_backend" {
   description = "Where spyria setup keeps the OpenTofu state, as JSON, so the upgrade job applies the same state; empty leaves the job out"
@@ -119,6 +123,7 @@ module "runtime_host" {
   resource_group_name = module.control_plane.resource_group_name
   location            = var.location
   size                = var.size
+  vm_size             = var.runtime_host_vm_size
 }
 
 output "origin_url" { value = module.control_plane.origin_url }

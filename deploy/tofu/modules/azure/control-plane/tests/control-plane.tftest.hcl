@@ -78,7 +78,7 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
     error_message = "Only the server is public: the gateway and zero-cache answer inside the environment"
   }
   assert {
-    condition     = azurerm_postgresql_flexible_server_configuration.setting["wal_level"].value == "logical" && azurerm_postgresql_flexible_server.postgres.version == "18" && !azurerm_postgresql_flexible_server.postgres.public_network_access_enabled
+    condition     = azurerm_postgresql_flexible_server_configuration.setting["wal_level"].value == "logical" && !contains(keys(azurerm_postgresql_flexible_server_configuration.setting), "max_slot_wal_keep_size") && azurerm_postgresql_flexible_server.postgres.version == "18" && !azurerm_postgresql_flexible_server.postgres.public_network_access_enabled
     error_message = "Postgres 18 with logical replication, reachable from the network alone"
   }
   assert {
