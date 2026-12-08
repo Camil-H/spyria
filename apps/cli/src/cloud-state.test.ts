@@ -77,7 +77,7 @@ test('on Azure the state goes to a storage account named after the subscription,
     'az storage account': '/subscriptions/s/resourceGroups/spyria-state/providers/Microsoft.Storage/storageAccounts/x',
     'az ad signed-in-user': 'my-object-id',
   }
-  const { read, run, ran } = commandLine(answers, ['az storage account show'])
+  const { read, run, ran } = commandLine(answers, ['az group show', 'az storage account show'])
   expect(
     stateBackendOf(
       'azure',
@@ -95,6 +95,22 @@ test('on Azure the state goes to a storage account named after the subscription,
   expect(azureStateAccountOf('sub')).toMatch(/^[a-z0-9]{3,24}$/)
   expect(ran.some((command) => command.includes('--allow-shared-key-access false'))).toBe(true)
   expect(ran.some((command) => command.includes('Storage Blob Data Contributor'))).toBe(true)
+  expect(ran.some((command) => command.startsWith('az group create'))).toBe(true)
+})
+
+test('on Azure an existing state resource group is kept where it is, even when the deployment moves to another region', () => {
+  const answers = {
+    'az account show': 'user',
+    'az storage account': '/subscriptions/s/resourceGroups/spyria-state/providers/Microsoft.Storage/storageAccounts/x',
+    'az ad signed-in-user': 'my-object-id',
+  }
+  const existing = commandLine(answers)
+  stateBackendOf(
+    'azure',
+    { subscription_id: 'sub', location: 'centralus', hostname: 'h' },
+    { ...existing, wait: () => {} },
+  )
+  expect(existing.ran.some((command) => command.startsWith('az group create'))).toBe(false)
 })
 
 test('on Google Cloud the state goes to a bucket of the project, and a failed creation stops setup', () => {

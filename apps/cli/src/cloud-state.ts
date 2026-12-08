@@ -105,11 +105,12 @@ const azureBackendOf = (settings: Record<string, unknown>, { read, run, check, w
   const group = 'spyria-state'
   const account = azureStateAccountOf(subscription)
   const container = 'tofu-state'
-  mustRun(
-    run,
-    ['az', 'group', 'create', '--subscription', subscription, '-n', group, '-l', location, '-o', 'none'],
-    `Creating the resource group ${group}`,
-  )
+  if (!check(['az', 'group', 'show', '--subscription', subscription, '-n', group, '-o', 'none']))
+    mustRun(
+      run,
+      ['az', 'group', 'create', '--subscription', subscription, '-n', group, '-l', location, '-o', 'none'],
+      `Creating the resource group ${group}`,
+    )
   if (
     !check([
       'az',
