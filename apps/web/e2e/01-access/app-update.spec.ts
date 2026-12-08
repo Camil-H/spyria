@@ -24,7 +24,7 @@ test.describe('Upgrade', () => {
     expect(reloads.count).toBe(1)
   })
 
-  test('As a member opening Spyria while it restarts, my workspace opens by itself once it is back, even though its app files failed to load meanwhile', async ({
+  test('As a member opening Spyria while it restarts, whose app files fail to load just after a reload, I am told to reload once it is back instead of waiting forever', async ({
     page,
   }) => {
     await page.goto('/')
@@ -39,6 +39,9 @@ test.describe('Upgrade', () => {
     await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
 
     isServerDown = false
+    await expect(page.getByRole('heading', { name: 'Spyria was updated and could not finish loading' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Reload' }).click()
     await expect(sidebarOf(page).getByRole('link', { name: 'Workspace settings' })).toBeVisible()
   })
 
