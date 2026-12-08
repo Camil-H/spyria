@@ -86,7 +86,7 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
     error_message = "Streamed model calls from the gateway, which leave through Cloud NAT, get enough ports for many at once"
   }
   assert {
-    condition     = google_sql_database_instance.postgres.settings[0].ip_configuration[0].server_ca_mode == "GOOGLE_MANAGED_CAS_CA" && google_dns_record_set.database.name == "a1b2c3.europe-west1.sql.goog." && google_dns_record_set.database.rrdatas == tolist(["10.50.0.3"]) && jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.host == "a1b2c3.europe-west1.sql.goog"
+    condition     = google_sql_database_instance.postgres.settings[0].ip_configuration[0].server_ca_mode == "GOOGLE_MANAGED_CAS_CA" && google_dns_record_set.database.name == "a1b2c3.europe-west1.sql.goog." && google_dns_record_set.database.rrdatas == tolist(["10.50.0.3"]) && jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.host == "a1b2c3.europe-west1.sql.goog."
     error_message = "Clients reach Cloud SQL by the DNS name its shared-CA certificate carries, resolved privately to its address, so they can check that name"
   }
   assert {
