@@ -6,7 +6,7 @@ mock_provider "google" {
     defaults = { id = "projects/project/regions/europe-west1/subnetworks/spyria" }
   }
   mock_resource "google_sql_database_instance" {
-    defaults = { private_ip_address = "10.50.0.3", dns_name = "a1b2c3.europe-west1.sql.goog.", server_ca_cert = [{ cert = "-----BEGIN CERTIFICATE-----\nCAS\n-----END CERTIFICATE-----\n", common_name = "Google Cloud SQL Server CA", create_time = "2026-01-01T00:00:00Z", expiration_time = "2036-01-01T00:00:00Z", sha1_fingerprint = "00" }] }
+    defaults = { private_ip_address = "10.50.0.3", dns_name = "", dns_names = [{ connection_type = "PRIVATE_SERVICES_ACCESS", dns_scope = "INSTANCE", name = "a1b2c3.europe-west1.sql.goog." }], server_ca_cert = [{ cert = "-----BEGIN CERTIFICATE-----\nCAS\n-----END CERTIFICATE-----\n", common_name = "Google Cloud SQL Server CA", create_time = "2026-01-01T00:00:00Z", expiration_time = "2036-01-01T00:00:00Z", sha1_fingerprint = "00" }] }
   }
   mock_resource "google_compute_global_address" {
     defaults = { address = "203.0.113.10" }

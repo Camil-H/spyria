@@ -20,6 +20,10 @@ locals {
   ghcr_mirror  = "${var.region}-docker.pkg.dev/${var.project}/${google_artifact_registry_repository.ghcr.repository_id}"
   images_path  = trimprefix(var.images, "ghcr.io/")
   server_image = startswith(var.images, "ghcr.io/") ? "${local.ghcr_mirror}/${local.images_path}/spyria-server:${var.spyria_version}" : module.settings.server_image
+  database_dns_name = trimsuffix(try(coalesce(
+    one([for entry in google_sql_database_instance.postgres.dns_names : entry.name if entry.connection_type == "PRIVATE_SERVICES_ACCESS"]),
+    google_sql_database_instance.postgres.dns_name,
+  ), ""), ".")
 }
 
 resource "google_project_service" "api" {
@@ -48,7 +52,7 @@ module "settings" {
   oidc_client_secret      = var.oidc_client_secret
   secrets                 = module.secrets.values
   database = {
-    host              = trimsuffix(google_sql_database_instance.postgres.dns_name, ".")
+    host              = local.database_dns_name
     port              = 5432
     user              = "spyria"
     ca_certificates   = google_sql_database_instance.postgres.server_ca_cert[0].cert
@@ -161,7 +165,7 @@ resource "google_sql_database_instance" "postgres" {
 resource "google_dns_managed_zone" "database" {
   project    = var.project
   name       = "${var.name}-database"
-  dns_name   = "${trimsuffix(google_sql_database_instance.postgres.dns_name, ".")}."
+  dns_name   = "${local.database_dns_name}."
   visibility = "private"
   private_visibility_config {
     networks {
@@ -170,7 +174,7 @@ resource "google_dns_managed_zone" "database" {
   }
   lifecycle {
     precondition {
-      condition     = google_sql_database_instance.postgres.dns_name != ""
+      condition     = local.database_dns_name != ""
       error_message = "Cloud SQL gave the instance no DNS name, which its shared-CA certificate needs to be checked"
     }
   }
