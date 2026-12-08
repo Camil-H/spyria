@@ -47,6 +47,7 @@ resource "google_compute_ssl_policy" "tls13" {
   name            = var.name
   profile         = "RESTRICTED"
   min_tls_version = "TLS_1_3"
+  depends_on      = [google_project_service.api]
 }
 
 resource "google_compute_target_https_proxy" "https" {
@@ -73,6 +74,7 @@ resource "google_compute_url_map" "redirect" {
     https_redirect = true
     strip_query    = false
   }
+  depends_on = [google_project_service.api]
 }
 
 resource "google_compute_target_http_proxy" "redirect" {
