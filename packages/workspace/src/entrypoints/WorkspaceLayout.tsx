@@ -3,6 +3,7 @@ import { useSession } from '@spyria/session'
 import { Outlet, useParams } from 'react-router'
 import { listWorkspaces } from '../queries/list-workspaces.ts'
 import type { ChatAdornment } from './ChatRow.tsx'
+import { ConnectionLostBanner } from './ConnectionLostBanner.tsx'
 import { NoAccessScreen } from './NoAccessScreen.tsx'
 import { type SearchDialog, Sidebar, type SidebarItem } from './Sidebar.tsx'
 import { SignedOutScreen } from './SignedOutScreen.tsx'
@@ -25,6 +26,7 @@ export const WorkspaceLayout = ({
     return <SignedOutScreen workspaceId={workspaceId} workspaces={workspaces} />
   return (
     <div className="flex h-screen">
+      <ConnectionLostBanner key={workspaceId} workspaceId={workspaceId} />
       <Sidebar
         workspaceId={workspaceId}
         chatAdornment={chatAdornment}

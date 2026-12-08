@@ -46,6 +46,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 
 - Cause: the proxy forwards to `https://`, but the server speaks plain HTTP on the Compose network.
 - Fix: forward to `http://server:3000`.
+- With the `direct` profile, Caddy shows the "Spyria is briefly unavailable" page instead, while the server is stopped or restarting; `spyria compose logs server` says why it is not up.
 
 ### The app loads but never syncs
 

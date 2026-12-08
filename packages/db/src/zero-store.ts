@@ -610,6 +610,7 @@ export const createZeroStore = ({
     zero.connection.state.subscribe((state) => {
       noteConnection(workspaceId, 'reason' in state ? `${state.name} ${JSON.stringify(state.reason)}` : state.name)
       if (state.name === 'needs-auth') renewNow(workspaceId)
+      publish()
     })
     scheduleRenewal(session)
   }
@@ -670,6 +671,8 @@ export const createZeroStore = ({
     whenLoaded: (workspaceId: WorkspaceId) => loadedOf(workspaceId).promise,
     whenReadable: (workspaceId: WorkspaceId) => readableOf(workspaceId).promise,
     isLoaded,
+    isConnected: (workspaceId: WorkspaceId) =>
+      zeroByWorkspace.get(workspaceId)?.connection.state.current.name === 'connected',
     diagnostics: () => ({
       cacheURL,
       connectionEvents,

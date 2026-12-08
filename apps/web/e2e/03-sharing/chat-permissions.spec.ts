@@ -52,7 +52,7 @@ test.describe('Chat permissions', () => {
       await expect(chatLinkOf(bobPage, 'Alice only')).toHaveCount(0)
       await expect(chatLinkOf(bobPage, 'Research')).toHaveCount(0)
       await bobPage.goto(privateChatUrl)
-      await expect(mainOf(bobPage)).toContainText('Select a chat')
+      await expect(mainOf(bobPage)).toContainText("This chat doesn't exist or you don't have access")
       await expect(mainOf(bobPage).getByRole('heading', { level: 1 })).toHaveCount(0)
       await bobPage.context().close()
     })

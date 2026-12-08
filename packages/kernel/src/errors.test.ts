@@ -8,6 +8,7 @@ import {
   domainErrorOf,
   errorKind,
   errorSummaryOf,
+  httpFailureMessageOf,
   nonBlank,
   refusalOf,
 } from './errors.ts'
@@ -51,7 +52,25 @@ test('a refusal read back from its code and message is its own kind again, and a
   expect(domainErrorOf('chat_not_found', 'Chat chat-1 was not found')).toBeInstanceOf(ChatNotFound)
   const unknown = domainErrorOf('not_a_known_code', 'Refused')
   expect([unknown.constructor, unknown.code, unknown.message]).toEqual([DomainError, 'not_a_known_code', 'Refused'])
-  expect(refusalOf(502, {})).toMatchObject({ code: 'internal', message: 'The request was refused with 502' })
+  expect(refusalOf(503, {})).toMatchObject({
+    code: 'internal',
+    message: 'Spyria is briefly unavailable, probably restarting. Try again in a moment.',
+  })
+  expect(refusalOf(403, { message: 'Only the chat owner may do this' }).message).toBe('Only the chat owner may do this')
+})
+
+test.each([
+  [401, 'Your session ended. Sign in again.'],
+  [403, "You don't have permission to do this. Ask a workspace admin for access."],
+  [404, 'This could not be found. It may have been deleted.'],
+  [413, 'This is too large to send.'],
+  [429, 'Too many requests. Wait a minute, then try again.'],
+  [500, 'Something went wrong in Spyria. Try again, and tell your workspace admin if it keeps happening.'],
+  [502, 'Spyria is briefly unavailable, probably restarting. Try again in a moment.'],
+  [504, 'Spyria is briefly unavailable, probably restarting. Try again in a moment.'],
+  [418, 'The request failed (error 418). Try again.'],
+])('a %i answered without a message reads in plain words', (status, message) => {
+  expect(httpFailureMessageOf(status)).toBe(message)
 })
 
 test('every error code is declared once across the packages, so a code read back names one kind', async () => {

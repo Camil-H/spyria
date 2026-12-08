@@ -64,8 +64,11 @@ test.describe('Links to messages', () => {
     const link = await copiedLinkTo(page, messageContaining(page, 'Set up the dev environment.'))
     const leePage = await openPageAs(browser, workerStack, 'member-lee')
     await leePage.goto(link)
-    await expect(mainOf(leePage)).toContainText('Select a chat')
-    await expect(leePage).toHaveURL(/\/w\/workspace-acme\/?$/)
+    await expect(mainOf(leePage)).toContainText("This chat doesn't exist or you don't have access")
+    await expect(mainOf(leePage).getByRole('link', { name: 'Back to the workspace' })).toHaveAttribute(
+      'href',
+      '/w/workspace-acme',
+    )
     await expect(mainOf(leePage)).not.toContainText('Set up the dev environment.')
     await leePage.context().close()
   })

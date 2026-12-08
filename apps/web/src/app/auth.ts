@@ -1,5 +1,5 @@
 import type { WorkspaceSession } from '@spyria/db/zero-store'
-import type { MemberId, WorkspaceId } from '@spyria/kernel'
+import { type MemberId, refusalOf, type WorkspaceId } from '@spyria/kernel'
 
 type SignInProvider = { id: string; kind: 'google' | 'microsoft' | 'oidc'; isWorkspaceSso: boolean }
 type SignInResult =
@@ -19,15 +19,16 @@ const postAuth = (path: string, workspaceId: WorkspaceId, headers: Record<string
   fetch(path, { method: 'POST', headers: { ...csrfHeaders, ...headers }, body: JSON.stringify({ workspaceId }) })
 
 export class ServerUnreachable extends Error {}
+export class ServerRefused extends Error {}
 
 const authJsonOf = async (path: string) => {
-  try {
-    const response = await fetch(path)
-    if (!response.ok) throw new Error(`answered ${response.status}`)
-    return await response.json()
-  } catch (error) {
-    throw new ServerUnreachable(`${new URL(path, location.origin).pathname} could not be read`, { cause: error })
+  const unreachable = (cause: unknown) => {
+    throw new ServerUnreachable(`${new URL(path, location.origin).pathname} could not be read`, { cause })
   }
+  const response = await fetch(path).catch(unreachable)
+  if (response.status >= 500) return unreachable(response.status)
+  if (!response.ok) throw new ServerRefused(refusalOf(response.status, await response.json().catch(() => ({}))).message)
+  return response.json().catch(unreachable)
 }
 
 export const loadSessions = async (): Promise<
@@ -126,3 +127,9 @@ export const createWorkspaceOfAccount = async (name: string): Promise<WorkspaceS
   if (!response.ok) throw new Error(body.message ?? 'The workspace could not be created. Try again.')
   return body
 }
+
+export const isServerUp = () =>
+  fetch('/health/live', { cache: 'no-store' }).then(
+    ({ ok }) => ok,
+    () => false,
+  )

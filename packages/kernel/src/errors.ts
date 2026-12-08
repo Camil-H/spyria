@@ -32,8 +32,26 @@ export const errorKind = <Details extends unknown[]>(
 export const domainErrorOf = (code: string, message: string): DomainError =>
   Reflect.construct(DomainError, [code, message], kindByCode.get(code) ?? DomainError)
 
+const unavailableMessage = 'Spyria is briefly unavailable, probably restarting. Try again in a moment.'
+const failureMessageByStatus = new Map([
+  [401, 'Your session ended. Sign in again.'],
+  [403, "You don't have permission to do this. Ask a workspace admin for access."],
+  [404, 'This could not be found. It may have been deleted.'],
+  [413, 'This is too large to send.'],
+  [429, 'Too many requests. Wait a minute, then try again.'],
+  [500, 'Something went wrong in Spyria. Try again, and tell your workspace admin if it keeps happening.'],
+  [502, unavailableMessage],
+  [503, unavailableMessage],
+  [504, unavailableMessage],
+])
+
+export const httpFailureMessageOf = (status: number) =>
+  failureMessageByStatus.get(status) ?? `The request failed (error ${status}). Try again.`
+
+export const unreachableMessage = 'Spyria could not be reached. Check your connection, then try again.'
+
 export const refusalOf = (status: number, { error, message }: { error?: string; message?: string }) =>
-  domainErrorOf(error ?? 'internal', message ?? `The request was refused with ${status}`)
+  domainErrorOf(error ?? 'internal', message ?? httpFailureMessageOf(status))
 
 export const ForeignWorkspace = errorKind(
   'foreign_workspace',

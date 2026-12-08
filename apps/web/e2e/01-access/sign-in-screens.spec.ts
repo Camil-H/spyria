@@ -1,4 +1,15 @@
-import { type Browser, expect, test } from '../fixtures'
+import { type Browser, expect, type Page, test } from '../fixtures'
+
+const countNavigations = (page: Page) => {
+  const navigations = { count: 0 }
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations.count += 1
+  })
+  return navigations
+}
+
+const failedStartupsIn = (page: Page) =>
+  page.evaluate(() => sessionStorage.getItem('spyria.failed-startups')).catch(() => 'reloading')
 
 type AuthMode = {
   isBeingSetUp: boolean
@@ -63,7 +74,7 @@ test.describe('Sign-in screens', () => {
     await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled()
   })
 
-  test('As a visitor opening Spyria while its server cannot answer, I am told it could not be reached and try again', {
+  test('As a visitor opening Spyria while its server cannot answer, I am told it is briefly unavailable and Spyria opens by itself once it is back', {
     tag: ['@spec-37'],
   }, async ({ browser }) => {
     const page = await browser.newPage({ reducedMotion: 'reduce' })
@@ -84,13 +95,63 @@ test.describe('Sign-in screens', () => {
         },
       }),
     )
+    const navigations = countNavigations(page)
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Spyria could not be reached' })).toBeVisible()
-    await expect(page.getByText('Check your connection, then try again.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
+    await expect(
+      page.getByText('It is probably restarting. This page opens Spyria by itself as soon as it is back.'),
+    ).toBeVisible()
+    await expect.poll(() => failedStartupsIn(page), { timeout: 10_000 }).toBe('3')
+    expect(navigations.count).toBe(3)
 
     isServerDown = false
-    await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByRole('heading', { name: 'Sign in to Spyria' })).toBeVisible()
+    expect(await failedStartupsIn(page)).toBeNull()
+  })
+
+  test('As a visitor whose browser keeps no site data, opening Spyria while its server cannot answer, I am asked to try again and the page does not reload by itself', {
+    tag: ['@spec-37'],
+  }, async ({ browser }) => {
+    const page = await browser.newPage({ reducedMotion: 'reduce' })
+    await page.addInitScript(() =>
+      Object.defineProperty(window, 'sessionStorage', {
+        get: () => {
+          throw new DOMException('Site data is blocked', 'SecurityError')
+        },
+      }),
+    )
+    await page.clock.install()
+    await page.route('**/auth/sessions', (route) => route.fulfill({ status: 503, body: 'Service unavailable' }))
+    let serverChecks = 0
+    await page.route('**/health/live', (route) => {
+      serverChecks++
+      return route.fulfill({ json: { status: 'ok' } })
+    })
+    const navigations = countNavigations(page)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
+    await expect(page.getByText('It is probably restarting. Try again in a moment.')).toBeVisible()
+    await page.clock.runFor(60_000)
+    await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
+    expect([serverChecks, navigations.count]).toEqual([0, 1])
+  })
+
+  test('As a visitor whose opening of Spyria is refused, I am told why and Spyria does not keep asking', {
+    tag: ['@spec-37'],
+  }, async ({ browser }) => {
+    const page = await browser.newPage({ reducedMotion: 'reduce' })
+    await page.route('**/auth/sessions', (route) => route.fulfill({ json: { sessions: [] } }))
+    let modeReads = 0
+    await page.route('**/auth/mode**', (route) => {
+      modeReads++
+      return route.fulfill({ status: 429, body: 'Too many requests' })
+    })
+    await page.goto('/?setup=setup-token')
+    await expect(page.getByRole('heading', { name: 'Spyria could not open' })).toBeVisible()
+    await expect(page.getByText('Too many requests. Wait a minute, then try again.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toHaveCount(0)
+    await page.waitForTimeout(2500)
+    expect(modeReads).toBe(1)
   })
 
   test("As the first person on an empty Spyria, I create the workspace with an account of this Spyria or switch to my organization's provider", {

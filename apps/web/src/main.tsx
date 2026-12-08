@@ -1,6 +1,9 @@
 import {
   AppUpdatedScreen,
+  forgetFailedStartups,
+  reloadAfterFailedStartup,
   reloadOnceWhenAppFileIsGone,
+  ServerRefusedScreen,
   ServerUnreachableScreen,
   SignInScreen,
   WorkspaceLoadingScreen,
@@ -8,8 +11,10 @@ import {
 import { createRoot } from 'react-dom/client'
 import {
   createWorkspaceOfAccount,
+  isServerUp,
   loadAuthMode,
   loadSessions,
+  ServerRefused,
   ServerUnreachable,
   signInWithEmail,
   signInWithPopup,
@@ -109,8 +114,14 @@ const boot = async () => {
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }
 
-await boot().catch((error: unknown) => {
-  if (!(error instanceof ServerUnreachable)) throw error
-  console.error(error)
-  root.render(<ServerUnreachableScreen />)
-})
+await boot().then(
+  () => forgetFailedStartups(),
+  async (error: unknown) => {
+    if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
+    if (!(error instanceof ServerUnreachable)) throw error
+    console.error(error)
+    const reloadWhenServerAnswers = reloadAfterFailedStartup({ isServerUp })
+    root.render(<ServerUnreachableScreen opensByItself={reloadWhenServerAnswers !== undefined} />)
+    await reloadWhenServerAnswers?.()
+  },
+)
