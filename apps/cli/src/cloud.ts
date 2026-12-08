@@ -122,6 +122,27 @@ export const preparedAzureSubscription = (subscription: string, runner: CommandR
   return id
 }
 
+export const removeGoogleDefaultNetwork = (project: string, runner: CommandRunner = commandRunner) => {
+  const gcloud = (...command: string[]) => ['gcloud', 'compute', ...command, '--project', project]
+  const onDefaultNetwork = '--filter=network~/networks/default$'
+  if (!runner.read(gcloud('networks', 'list', '--filter=name=default', '--format=value(name)'))) return
+  if (
+    runner.read(
+      gcloud('instances', 'list', '--filter=networkInterfaces.network~/networks/default$', '--format=value(name)'),
+    )
+  )
+    return console.log('Kept the default network of the project, which Google created: a VM uses it.')
+  const firewallRules = runner.read(gcloud('firewall-rules', 'list', onDefaultNetwork, '--format=value(name)'))
+  const removed =
+    (!firewallRules || runner.succeeds(gcloud('firewall-rules', 'delete', ...firewallRules.split('\n'), '--quiet'))) &&
+    runner.succeeds(gcloud('networks', 'delete', 'default', '--quiet'))
+  console.log(
+    removed
+      ? 'Removed the default network Google created with the Compute API, and its firewall rules open to the internet: Spyria uses its own.'
+      : 'The default network Google created could not be removed: delete it in the console, Spyria does not use it.',
+  )
+}
+
 export const rootModuleOf = (cloud: Cloud, version: string) =>
   withModuleSources(
     examples[cloud],
@@ -483,6 +504,7 @@ export const setupCloud = async (
     throw new Error(
       'tofu apply failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
     )
+  if (cloud === 'gcp') removeGoogleDefaultNetwork(String(variables.project), runner)
   const outputs = JSON.parse(
     Bun.spawnSync(['tofu', 'output', '-json'], { cwd: folder, stdout: 'pipe' }).stdout.toString() || '{}',
   ) as Record<string, { value: unknown }>

@@ -9,6 +9,7 @@ import {
   isAtLeastTofu110,
   preparedAzureSubscription,
   releasedModulesOf,
+  removeGoogleDefaultNetwork,
   rootModuleOf,
   setupCloud,
   signInTo,
@@ -685,4 +686,30 @@ test('on Azure, the subscription question offers the signed-in subscription', as
     globalThis.prompt = originalPrompt
     rmSync(azureFolder, { recursive: true, force: true })
   }
+})
+
+const googleRunnerOf = (answers: Record<string, string>) => {
+  const deletions: string[] = []
+  const runner: CommandRunner = {
+    isInstalled: () => true,
+    succeeds: (command) => deletions.push(command.join(' ')) > 0,
+    runInTerminal: () => true,
+    read: (command) => answers[command[2] ?? ''],
+  }
+  return { runner, deletions }
+}
+
+test('on Google Cloud, setup removes the default network Google creates and its open firewall rules, unless a VM uses it', () => {
+  const unused = googleRunnerOf({ networks: 'default', 'firewall-rules': 'default-allow-ssh\ndefault-allow-rdp' })
+  removeGoogleDefaultNetwork('acme', unused.runner)
+  expect(unused.deletions).toEqual([
+    'gcloud compute firewall-rules delete default-allow-ssh default-allow-rdp --quiet --project acme',
+    'gcloud compute networks delete default --quiet --project acme',
+  ])
+  const used = googleRunnerOf({ networks: 'default', instances: 'my-vm' })
+  removeGoogleDefaultNetwork('acme', used.runner)
+  expect(used.deletions).toEqual([])
+  const absent = googleRunnerOf({})
+  removeGoogleDefaultNetwork('acme', absent.runner)
+  expect(absent.deletions).toEqual([])
 })
