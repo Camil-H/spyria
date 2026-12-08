@@ -104,7 +104,7 @@ test('forkChat gives the forker a private runtime chat seeded with the source’
       seq: 1,
       type: 'chat.created',
       actor: bob,
-      payload: { name: 'Runtime chat (fork)', type: 'runtime', projectId: null, originChatId: source },
+      payload: { name: 'Runtime chat (fork)', type: 'runtime', originChatId: source },
     },
     {
       seq: 2,

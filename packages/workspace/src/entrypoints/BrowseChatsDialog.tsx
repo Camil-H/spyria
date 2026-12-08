@@ -18,9 +18,7 @@ const BrowseChatsDialog = ({
   const { errorMessage, isPending, run } = useGuardedAction()
   const [search, setSearch] = useState('')
   const searched = search.trim().toLowerCase()
-  const matchingChats = chats.filter((chat) =>
-    [chat.name, chat.projectName ?? ''].some((text) => text.toLowerCase().includes(searched)),
-  )
+  const matchingChats = chats.filter((chat) => chat.name.toLowerCase().includes(searched))
   return (
     <Dialog label="Browse public chats" closeLabel="Close" onClose={onClose}>
       {chats.length === 0 ? (
@@ -54,9 +52,7 @@ const BrowseChatsDialog = ({
                     <span className="truncate">{chat.name}</span>
                   </span>
                   <span className="block truncate text-xs text-muted">
-                    {[chat.projectName, `${chat.memberCount} ${chat.memberCount === 1 ? 'member' : 'members'}`]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {`${chat.memberCount} ${chat.memberCount === 1 ? 'member' : 'members'}`}
                   </span>
                 </Link>
                 <button

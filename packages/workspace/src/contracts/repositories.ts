@@ -37,6 +37,8 @@ export type ChatRepository = {
   removeParticipant(change: { chatId: ChatId; memberId: MemberId; actorId: MemberId }): Promise<void>
   transfer(change: { chat: Chat; ownerId: MemberId; actorId: MemberId }): Promise<void>
   placeInSidebar(placement: { memberId: MemberId; chatIds: readonly ChatId[] }): Promise<void>
+  file(filing: { chatId: ChatId; memberId: MemberId; projectId: ProjectId | null }): Promise<void>
+  projectOf(placement: { chatId: ChatId; memberId: MemberId }): Promise<ProjectId | null>
 }
 
 export type ChatRoleRepository = {

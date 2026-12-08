@@ -8,11 +8,6 @@ export const ProjectNotFound = errorKind(
   (projectId: string) => `Project ${projectId} was not found`,
   WorkspaceError,
 )
-export const CrossWorkspaceMove = errorKind(
-  'cross_workspace_move',
-  () => 'A chat can only move to a project of its own workspace',
-  WorkspaceError,
-)
 export const SourceChatArchived = errorKind(
   'source_chat_archived',
   () => 'A runtime chat cannot start from an archived chat',

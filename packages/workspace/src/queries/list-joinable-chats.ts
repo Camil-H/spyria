@@ -5,7 +5,6 @@ export type JoinableChat = Readonly<{
   id: ChatId
   type: 'channel' | 'runtime'
   name: string
-  projectName: string | null
   memberCount: number
 }>
 
@@ -13,7 +12,6 @@ export const listJoinableChats =
   (workspaceId: WorkspaceId, viewerId: MemberId) =>
   (snapshot: Snapshot): readonly JoinableChat[] => {
     const isParticipant = participantIn(snapshot, workspaceId, viewerId)
-    const projectNameById = new Map(snapshot.projects.map((project) => [project.id, project.name]))
     return snapshot.chats
       .filter(
         (chat) =>
@@ -23,7 +21,6 @@ export const listJoinableChats =
         id: chat.id,
         type: chat.type,
         name: chat.name,
-        projectName: chat.projectId ? (projectNameById.get(chat.projectId) ?? null) : null,
         memberCount: chatParticipantsIn(snapshot, workspaceId, chat.id).length,
       }))
   }

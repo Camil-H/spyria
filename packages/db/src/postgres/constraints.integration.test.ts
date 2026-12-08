@@ -1,9 +1,8 @@
 import { afterAll, expect, test } from 'bun:test'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import {
   chatParticipants,
   chatRoles,
-  chats,
   events,
   messages,
   readMarkers,
@@ -82,19 +81,16 @@ const crossTenantWrites = {
       messageId: 'message-welcome-1',
       startedBy: 'member-alice',
     }),
-  'a chat in a project of another workspace': () =>
-    database.insert(chats).values({
-      workspaceId: 'workspace-acme',
-      id: 'chat-cross-tenant',
-      projectId: 'project-launch',
-      type: 'channel',
-      visibility: 'public',
-      ownerKind: 'user',
-      ownerUserId: 'member-alice',
-      name: 'Cross tenant',
-      archived: false,
-      createdAt: new Date(),
-    }),
+  'a participant filing a chat in a project of another workspace': () =>
+    database
+      .update(chatParticipants)
+      .set({ projectId: 'project-launch' })
+      .where(and(eq(chatParticipants.chatId, 'chat-welcome'), eq(chatParticipants.userId, 'member-alice'))),
+  "a participant filing a chat in another member's project": () =>
+    database
+      .update(chatParticipants)
+      .set({ projectId: 'project-support' })
+      .where(and(eq(chatParticipants.chatId, 'chat-standup'), eq(chatParticipants.userId, 'member-alice'))),
   'a read marker on a chat of another workspace': () =>
     database
       .insert(readMarkers)

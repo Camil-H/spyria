@@ -105,11 +105,10 @@ type RuntimeRow = {
   failure: RuntimeFailure | null
   hostOnline: boolean
 }
-type ProjectRow = { id: ProjectId; workspaceId: WorkspaceId; name: string; archived: boolean }
+type ProjectRow = { id: ProjectId; workspaceId: WorkspaceId; ownerId: MemberId; name: string; archived: boolean }
 export type ChatRow = {
   id: ChatId
   workspaceId: WorkspaceId
-  projectId: ProjectId | null
   type: 'channel' | 'runtime'
   visibility: ChatVisibility
   name: string
@@ -227,6 +226,7 @@ type ChatMemberRow = {
   memberId: MemberId
   roleId: string
   sidebarPosition: number | null
+  projectId: ProjectId | null
 }
 type ChatRoleRow = {
   workspaceId: WorkspaceId

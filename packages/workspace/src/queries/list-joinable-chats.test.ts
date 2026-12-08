@@ -22,20 +22,17 @@ test.each<[string, MemberId, Omit<JoinableChat, 'id'>[]]>([
     'Lee',
     lee,
     [
-      { type: 'channel', name: 'Welcome', projectName: 'Onboarding', memberCount: 2 },
-      { type: 'channel', name: 'Standup', projectName: null, memberCount: 2 },
-      { type: 'channel', name: 'Lounge', projectName: null, memberCount: 2 },
-      { type: 'runtime', name: 'Forecasts', projectName: null, memberCount: 1 },
+      { type: 'channel', name: 'Welcome', memberCount: 2 },
+      { type: 'channel', name: 'Standup', memberCount: 2 },
+      { type: 'channel', name: 'Lounge', memberCount: 2 },
+      { type: 'runtime', name: 'Forecasts', memberCount: 1 },
     ],
   ],
-  ['Alice', alice, [{ type: 'runtime', name: 'Forecasts', projectName: null, memberCount: 1 }]],
+  ['Alice', alice, [{ type: 'runtime', name: 'Forecasts', memberCount: 1 }]],
   ['Bob', bob, []],
-])(
-  'Browse lists the public chats %s has not joined, AI chats included, with project and member count',
-  (_, viewerId, chats) => {
-    expect(listJoinableChats(acme, viewerId)(withArchived).map(({ id, ...chat }) => chat)).toEqual(chats)
-  },
-)
+])('Browse lists the public chats %s has not joined, AI chats included, with member count', (_, viewerId, chats) => {
+  expect(listJoinableChats(acme, viewerId)(withArchived).map(({ id, ...chat }) => chat)).toEqual(chats)
+})
 
 test('Browse lists only the chats of the given workspace', () => {
   expect(listJoinableChats(globex, lee)(withArchived).map(({ name }) => name)).toEqual(['General'])

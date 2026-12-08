@@ -518,19 +518,15 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     },
     publicChats: {
       chats: async () => {
-        const [rows, projects] = await Promise.all([
-          tx.run(
-            publicChatsQuery().related('messages', (messages) =>
-              conversationMessages(messages).orderBy('seq', 'desc').limit(1),
-            ),
+        const rows = await tx.run(
+          publicChatsQuery().related('messages', (messages) =>
+            conversationMessages(messages).orderBy('seq', 'desc').limit(1),
           ),
-          tx.run(zql.projects.where('workspaceId', contextWorkspaceId)),
-        ])
+        )
         return rows.map((row) => ({
           id: chatId(row.id),
           name: row.name,
           type: row.type,
-          projectName: projects.find(({ id }) => id === row.projectId)?.name ?? null,
           lastMessageAt: dateOrNull(row.messages[0]?.createdAt ?? null),
         }))
       },

@@ -248,38 +248,59 @@ test('posting in a public channel through the client joins the member as Prompte
 
 test('archiving a project whose chats the member cannot all administer is applied on the client, refused by the server and rolled back', async () => {
   const store = await openZeroStore(createZeroStore, bob, [acme])
-  const sharedProject = `project-${crypto.randomUUID()}`
+  const bobsProject = `project-${crypto.randomUUID()}`
   await (
     await store.mutate(
       acme,
-      workspaceMutators.workspace.createProject({ workspaceId: acme, id: sharedProject, name: 'Shared' }),
+      workspaceMutators.workspace.createProject({ workspaceId: acme, id: bobsProject, name: 'Mine' }),
     )
   ).confirmation
   const bobsChannel = await newChat({ type: 'channel', ownerId: bob })
-  const alicesPrivateChat = await newChat({ ownerId: alice })
+  const alicesChat = await newChat({ ownerId: alice, participants: [{ memberId: bob, roleId: 'reader' }] })
   await database.$client`
-    update chats set project_id = ${sharedProject} where id in (${bobsChannel}, ${alicesPrivateChat})`
-  const sharedProjectOf = () => store.read().projects.find((project) => project.id === sharedProject)
+    update chat_participants set project_id = ${bobsProject}
+    where user_id = ${bob} and chat_id in (${bobsChannel}, ${alicesChat})`
+  const bobsProjectOf = () => store.read().projects.find((project) => project.id === bobsProject)
   await waitFor(
-    () =>
-      store.read().chats.some((row) => row.id === bobsChannel && row.projectId === sharedProject) &&
-      store
-        .read()
-        .chatMembers.some((row) => row.chatId === bobsChannel && row.memberId === bob && row.roleId === 'owner'),
+    () => store.read().chatMembers.filter((row) => row.memberId === bob && row.projectId === bobsProject).length === 2,
   )
   const { confirmation } = await store.mutate(
     acme,
     workspaceMutators.workspace.archiveProject({
       workspaceId: acme,
-      projectId: sharedProject,
+      projectId: bobsProject,
       chatsPolicy: 'archive',
     }),
   )
   expect((await rejectionOf(confirmation)).message).toContain('You need the chat.admin permission on this chat')
-  await waitFor(() => sharedProjectOf()?.archived === false)
-  expect(await database.query.projects.findFirst({ where: { id: sharedProject } })).toMatchObject({
+  await waitFor(() => bobsProjectOf()?.archived === false)
+  expect(await database.query.projects.findFirst({ where: { id: bobsProject } })).toMatchObject({
     archived: false,
   })
+})
+
+test("a member's projects never reach the replica of another member who shares the chats filed in them", async () => {
+  const aliceStore = await openZeroStore(createZeroStore, alice, [acme])
+  const bobStore = await openZeroStore(createZeroStore, bob, [acme])
+  const alicesProject = `project-${crypto.randomUUID()}`
+  const sharedChat = await newChat({ ownerId: alice, participants: [{ memberId: bob, roleId: 'reader' }] })
+  await (
+    await aliceStore.mutate(
+      acme,
+      workspaceMutators.workspace.createProject({ workspaceId: acme, id: alicesProject, name: 'Private plans' }),
+    )
+  ).confirmation
+  await (
+    await aliceStore.mutate(
+      acme,
+      workspaceMutators.workspace.moveChat({ workspaceId: acme, chatId: sharedChat, projectId: alicesProject }),
+    )
+  ).confirmation
+  await waitFor(() =>
+    bobStore.read().chatMembers.some((row) => row.chatId === sharedChat && row.memberId === alice && row.projectId),
+  )
+  expect(bobStore.read().projects.some((project) => project.id === alicesProject)).toBe(false)
+  expect(aliceStore.read().projects.some((project) => project.id === alicesProject)).toBe(true)
 })
 
 test('a member invited through the client gets the chat in his replica, and loses it when removed', async () => {

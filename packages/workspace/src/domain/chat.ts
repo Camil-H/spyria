@@ -1,12 +1,11 @@
-import type { ChatId, ChatVisibility, MemberId, ProjectId, WorkspaceId } from '@spyria/kernel'
-import { CrossWorkspaceMove, SourceChatArchived } from './errors.ts'
+import type { ChatId, ChatVisibility, MemberId, WorkspaceId } from '@spyria/kernel'
+import { SourceChatArchived } from './errors.ts'
 import { workingBranchOf } from './github.ts'
 import type { Name } from './name.ts'
 
 export type Chat = Readonly<{
   id: ChatId
   workspaceId: WorkspaceId
-  projectId: ProjectId | null
   type: 'channel' | 'runtime'
   visibility: ChatVisibility
   name: Name
@@ -22,15 +21,10 @@ export type Chat = Readonly<{
 }>
 
 export type ChatChange = Readonly<{
-  type: 'chat.created' | 'chat.renamed' | 'chat.moved' | 'chat.archived' | 'chat.visibility_changed'
+  type: 'chat.created' | 'chat.renamed' | 'chat.archived' | 'chat.visibility_changed'
   chat: Chat
   actorId: MemberId
 }>
-
-export const movedChat = (chat: Chat, project: { id: ProjectId; workspaceId: WorkspaceId } | null): Chat => {
-  if (project && project.workspaceId !== chat.workspaceId) throw new CrossWorkspaceMove()
-  return { ...chat, projectId: project?.id ?? null }
-}
 
 export const archivedChat = (chat: Chat): Chat => ({ ...chat, archived: true })
 
@@ -55,7 +49,6 @@ export const startRuntimeChat = (source: Chat, fields: StartedChatFields, keepsB
   return {
     ...fields,
     workspaceId: source.workspaceId,
-    projectId: source.projectId,
     type: 'runtime',
     visibility: 'private',
     model: null,

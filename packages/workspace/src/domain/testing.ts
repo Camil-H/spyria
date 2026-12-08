@@ -9,6 +9,7 @@ export const globex = workspaceId('globex')
 
 export const projectIn = (workspace: typeof acme): Project => ({
   id: projectId(`project-${workspace}`),
+  ownerId: memberId('alice'),
   workspaceId: workspace,
   name: Name('Billing'),
   archived: false,
@@ -17,7 +18,6 @@ export const projectIn = (workspace: typeof acme): Project => ({
 export const chatInAcme: Chat = {
   id: chatId('chat'),
   workspaceId: acme,
-  projectId: projectId('project-acme'),
   type: 'runtime',
   visibility: 'private',
   name: Name('Invoice bug'),
@@ -45,16 +45,24 @@ export const withChat = (
   const id = chatId(`chat-${name.toLowerCase()}`)
   return {
     ...snapshot,
-    chats: [...snapshot.chats, { ...welcome, id, name, type, visibility, ownerId: bob, projectId: null }],
+    chats: [...snapshot.chats, { ...welcome, id, name, type, visibility, ownerId: bob }],
     chatMembers: [
       ...snapshot.chatMembers,
-      { workspaceId: welcome.workspaceId, chatId: id, memberId: bob, roleId: 'owner', sidebarPosition: null },
+      {
+        workspaceId: welcome.workspaceId,
+        chatId: id,
+        memberId: bob,
+        roleId: 'owner',
+        sidebarPosition: null,
+        projectId: null,
+      },
       ...participantIds.map((memberId) => ({
         workspaceId: welcome.workspaceId,
         chatId: id,
         memberId,
         roleId: 'prompter',
         sidebarPosition: null,
+        projectId: null,
       })),
     ],
   }

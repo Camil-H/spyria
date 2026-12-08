@@ -50,7 +50,6 @@ const periodLabels: Record<SpendPeriod, string> = {
 const granularityLabels: Record<SpendGranularity, string> = { day: 'Day', week: 'Week', month: 'Month' }
 const dimensionLabels: Record<SpendDimension, string> = {
   member: 'Member',
-  project: 'Project',
   chat: 'Chat',
   model: 'Model',
 }

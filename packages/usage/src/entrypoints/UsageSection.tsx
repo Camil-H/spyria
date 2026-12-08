@@ -19,8 +19,8 @@ const CostsSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
       workspaceId={workspaceId}
       readReport={commands.readWorkspaceSpend}
       readTrend={commands.readWorkspaceSpendTrend}
-      chartDimensions={['member', 'project', 'model']}
-      tableDimensions={['member', 'project', 'chat', 'model']}
+      chartDimensions={['member', 'model']}
+      tableDimensions={['member', 'chat', 'model']}
     />
   )
 }
