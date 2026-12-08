@@ -37,10 +37,14 @@ export const browsedPageOf = (typed: string): BrowserPage | undefined => {
   return { url: `${searchUrl}${encodeURIComponent(text)}`, title: text }
 }
 
-export const pagePointOf = (point: { x: number; y: number }, shown: Size, page: Size) => ({
-  x: shown.width > 0 ? Math.round((point.x * page.width) / shown.width) : 0,
-  y: shown.height > 0 ? Math.round((point.y * page.height) / shown.height) : 0,
-})
+export const pagePointOf = (point: { x: number; y: number }, shown: Size, page: Size) => {
+  const shownScale = Math.min(shown.width / page.width, shown.height / page.height)
+  if (!(shownScale > 0)) return { x: 0, y: 0 }
+  return {
+    x: Math.min(page.width, Math.round(point.x / shownScale)),
+    y: Math.min(page.height, Math.round(point.y / shownScale)),
+  }
+}
 
 export const mouseButtonOf = (button: number) => mouseButtons[button] ?? 'left'
 

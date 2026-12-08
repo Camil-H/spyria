@@ -288,7 +288,7 @@ const BrowserView = ({
           src={`data:image/jpeg;base64,${frame.data}`}
           alt={live.page?.title || 'The page in your browser'}
           draggable={false}
-          className="pointer-events-none h-full w-full select-none"
+          className="pointer-events-none h-full w-full object-contain object-left-top select-none"
         />
       )}
       <BrowserStatus live={live} onReconnect={onReconnect} />

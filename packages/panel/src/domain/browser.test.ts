@@ -47,6 +47,16 @@ test('a point on the shown stream maps to the same point of the page, whatever s
     y: 300,
   })
   expect(pagePointOf({ x: 10, y: 10 }, { width: 0, height: 0 }, { width: 800, height: 600 })).toEqual({ x: 0, y: 0 })
+  expect(pagePointOf({ x: 10, y: 10 }, { width: 400, height: 300 }, { width: 0, height: 0 })).toEqual({ x: 0, y: 0 })
+})
+
+test('a stream of another shape than the area keeps its proportions, so points map at one scale from the top left', () => {
+  const wideArea = { width: 800, height: 300 }
+  const page = { width: 400, height: 300 }
+  expect(pagePointOf({ x: 200, y: 150 }, wideArea, page)).toEqual({ x: 200, y: 150 })
+  expect(pagePointOf({ x: 700, y: 150 }, wideArea, page)).toEqual({ x: 400, y: 150 })
+  const tallArea = { width: 200, height: 600 }
+  expect(pagePointOf({ x: 100, y: 75 }, tallArea, page)).toEqual({ x: 200, y: 150 })
 })
 
 test("mouse buttons keep their names, and on a Mac the command key acts as the page's control key", () => {
