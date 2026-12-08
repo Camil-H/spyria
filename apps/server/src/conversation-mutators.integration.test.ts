@@ -138,6 +138,27 @@ test('markChatRead that read the marker before a newer one committed keeps the n
   expect((await database.query.readMarkers.findFirst({ where: { chatId: chat, userId: alice } }))?.lastReadSeq).toBe(99)
 })
 
+test('markChatRead waiting on a message being posted marks that message read once it commits, so a chat left right after it is not unread', async () => {
+  const chat = await newChat({ type: 'channel' })
+  await sendTo(aliceInAcme, chat, `message-${chat}`, 'Hello')
+  let read: ReturnType<typeof resultOf> | undefined
+  try {
+    await database.$client.begin(async (posting) => {
+      const [blocking] = await posting<{ pid: number }[]>`select pg_backend_pid() as pid`
+      await posting`select 1 from chats where workspace_id = ${acme} and id = ${chat} for update`
+      await posting`
+        insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, created_at)
+        values (${acme}, ${chat}, ${`message-reply-${chat}`}, 99, 'member', ${bob}, 'Reply', now())`
+      read = resultOf(aliceInAcme, 'conversation.markChatRead', { workspaceId: acme, chatId: chat })
+      await waitFor(() => isBlockedBy(database, blocking?.pid))
+    })
+  } finally {
+    await read?.catch(() => undefined)
+  }
+  expect(await read).toEqual(succeeded)
+  expect((await database.query.readMarkers.findFirst({ where: { chatId: chat, userId: alice } }))?.lastReadSeq).toBe(99)
+})
+
 test('a new runtime chat has no model before its first prompt and the auto policy, stored per chat, with no default model', async () => {
   const routing = (fields: Record<string, unknown>) =>
     resultOf(aliceInAcme, 'conversation.updateChatRouting', { workspaceId: acme, chatId: 'chat-routed', ...fields })

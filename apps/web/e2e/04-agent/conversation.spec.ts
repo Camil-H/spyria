@@ -2,6 +2,7 @@ import { openPageAs } from '../stack'
 import {
   addParticipant,
   agentReplyText,
+  boundingBoxOf,
   composerOf,
   expect,
   forEachHarness,
@@ -92,6 +93,61 @@ test.describe('Conversation', () => {
     await expect(messageItemsOf(page).nth(1)).toContainText('Agent')
     await expect(messageItemsOf(page).nth(2)).toContainText('Second question')
     await expect(messageItemsOf(page).nth(3)).toContainText(agentReplyText)
+  })
+
+  test.describe(() => {
+    const longAnswer = Array.from({ length: 40 }, (_, index) => `Line ${index + 1} of the answer.`).join('\n\n')
+    const goToLastMessageOf = (page: Page) => mainOf(page).getByRole('button', { name: 'Go to last message' })
+    test.beforeEach(async ({ page, agentScript }) => {
+      await agentScript(research, {
+        text: longAnswer,
+        wordDelayMilliseconds: 1,
+        whenPrompted: [
+          {
+            includes: 'Second question',
+            script: { text: `${longAnswer}\n\nLast line.`, wordDelayMilliseconds: 1, hold: 'second' },
+          },
+          { includes: 'Read along', script: { text: `${longAnswer}\n\nLast line.`, wordDelayMilliseconds: 20 } },
+        ],
+      })
+      await page.setViewportSize({ width: 1280, height: 500 })
+      await openChat(page, 'Research')
+      await sendMessage(page, 'First question')
+      await expect(messageContaining(page, 'Line 40 of the answer.')).toHaveCount(1)
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
+    })
+
+    test('As a prompter, I keep the bottom of the chat in view while the agent stops working and starts again', async ({
+      page,
+      release,
+    }) => {
+      const workingRow = page.getByRole('list', { name: 'Messages' }).locator('xpath=following-sibling::div[1]')
+      const { height: idleHeight } = await boundingBoxOf(workingRow)
+
+      await sendMessage(page, 'Second question')
+      await expect(messageContaining(page, 'Second question')).toBeVisible()
+      await expect(workingIndicatorOf(page)).toBeInViewport()
+      await expect(mainOf(page).getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      expect((await boundingBoxOf(workingRow)).height).toBe(idleHeight)
+
+      await release('second')
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
+      expect((await boundingBoxOf(workingRow)).height).toBe(idleHeight)
+      await expect(messageContaining(page, 'Last line.')).toBeInViewport()
+      await expect(goToLastMessageOf(page)).toHaveCount(0)
+    })
+
+    test('As a prompter, I scroll up while the agent answers and stay on what I read', async ({ page }) => {
+      await sendMessage(page, 'Read along')
+      await expect(messageContaining(page, 'Read along')).toBeVisible()
+      await expect(workingIndicatorOf(page)).toBeInViewport()
+      await messageContaining(page, 'Read along').hover()
+      await page.mouse.wheel(0, -2000)
+      await expect(goToLastMessageOf(page)).toBeVisible()
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
+      await expect(messageContaining(page, 'Last line.')).not.toBeInViewport()
+      await expect(goToLastMessageOf(page)).toBeVisible()
+    })
   })
 
   test('As a prompter, I see the working directory, then the branch once the agent switches to one, also after a reload', {

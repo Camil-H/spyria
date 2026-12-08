@@ -14,8 +14,10 @@ test.describe('Upgrade', () => {
   test('As a member with a tab open across an upgrade, I keep working after one automatic reload', async ({ page }) => {
     await page.goto('/')
     await expect(sidebarOf(page).getByRole('link', { name: 'Workspace settings' })).toBeVisible()
-    await page.route(settingsChunk, (route) => route.fulfill({ status: 404 }), { times: 1 })
     const reloads = countReloads(page)
+    await page.route(settingsChunk, (route) =>
+      reloads.count === 0 ? route.fulfill({ status: 404 }) : route.fallback(),
+    )
     await sidebarOf(page).getByRole('link', { name: 'Workspace settings' }).click()
     await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Workspace settings' })).toBeVisible()
     expect(reloads.count).toBe(1)

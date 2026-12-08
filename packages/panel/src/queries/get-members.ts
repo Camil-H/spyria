@@ -27,6 +27,11 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
       .filter((membership) => membership.workspaceId === workspaceId && isExternalGuestRole(membership.role))
       .map((membership) => membership.memberId),
   )
+  const avatarByMemberId = new Map(
+    snapshot.memberships
+      .filter((membership) => membership.workspaceId === workspaceId)
+      .map((membership) => [membership.memberId, membership.avatar]),
+  )
   const canManage = can(permissions, 'members.manage')
   return {
     members: participants
@@ -36,6 +41,7 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
         roleId,
         role: roles.find((role) => role.id === roleId)?.name ?? roleId,
         name: memberName(memberId),
+        avatar: avatarByMemberId.get(memberId) ?? null,
         isOwner: memberId === chat.ownerId,
         isExternalGuest: externalGuestIds.has(memberId),
         canRemove: canManage && (chat.visibility === 'private' || externalGuestIds.has(memberId)),

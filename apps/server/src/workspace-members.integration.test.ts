@@ -11,6 +11,7 @@ import {
   failedWith,
   globex,
   inviteToAcme,
+  isBlockedBy,
   issueTestSession,
   jobDone,
   lee,
@@ -23,7 +24,6 @@ import {
   succeeded,
   testAuthSettings,
   waitFor,
-  waitingOnLock,
   workspaceEventsOf,
 } from './testing/testing.ts'
 
@@ -167,11 +167,16 @@ test('a role change waiting on a removal in progress is refused once it commits,
   await database.$client`
     insert into memberships (workspace_id, user_id, role, display_name) values (${acme}, ${dana}, 'member', 'Dana')`
   let roleChange: ReturnType<typeof changeRole> | undefined
-  await database.$client.begin(async (removal) => {
-    await removal`update memberships set removed_at = now() where workspace_id = ${acme} and user_id = ${dana}`
-    roleChange = changeRole(aliceInAcme, dana, 'admin')
-    await waitFor(() => waitingOnLock(database))
-  })
+  try {
+    await database.$client.begin(async (removal) => {
+      const [blocking] = await removal<{ pid: number }[]>`select pg_backend_pid() as pid`
+      await removal`update memberships set removed_at = now() where workspace_id = ${acme} and user_id = ${dana}`
+      roleChange = changeRole(aliceInAcme, dana, 'admin')
+      await waitFor(() => isBlockedBy(database, blocking?.pid))
+    })
+  } finally {
+    await roleChange?.catch(() => undefined)
+  }
 
   expect(await roleChange).toEqual(failedWith(`${dana} is not a member of this workspace`))
   expect((await membershipOf(dana))?.removed_at).not.toBeNull()
@@ -181,13 +186,18 @@ test('a revoke waiting on an acceptance in progress is refused once it commits, 
   expect(await inviteToAcme(app, database, 'pia@example.com')).toEqual(succeeded)
   const invitationId = String((await invitationsOf('pia@example.com'))[0]?.id)
   let revoke: ReturnType<typeof resultOf> | undefined
-  await database.$client.begin(async (acceptance) => {
-    await acceptance`
-      select 1 from invitations where workspace_id = ${acme} and id = ${invitationId} and revoked_at is null for update`
-    await acceptance`update invitations set accepted_at = now() where workspace_id = ${acme} and id = ${invitationId}`
-    revoke = resultOf(aliceInAcme, 'workspace.revokeInvite', { workspaceId: acme, invitationId })
-    await waitFor(() => waitingOnLock(database))
-  })
+  try {
+    await database.$client.begin(async (acceptance) => {
+      const [blocking] = await acceptance<{ pid: number }[]>`select pg_backend_pid() as pid`
+      await acceptance`
+        select 1 from invitations where workspace_id = ${acme} and id = ${invitationId} and revoked_at is null for update`
+      await acceptance`update invitations set accepted_at = now() where workspace_id = ${acme} and id = ${invitationId}`
+      revoke = resultOf(aliceInAcme, 'workspace.revokeInvite', { workspaceId: acme, invitationId })
+      await waitFor(() => isBlockedBy(database, blocking?.pid))
+    })
+  } finally {
+    await revoke?.catch(() => undefined)
+  }
 
   expect(await revoke).toEqual(failedWith(`Invite ${invitationId} is not pending`))
   const [invitation] = await invitationsOf('pia@example.com')
