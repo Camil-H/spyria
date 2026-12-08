@@ -1,5 +1,7 @@
 import {
   AppUpdatedScreen,
+  countFailedStartup,
+  forgetFailedStartups,
   reloadOnceWhenAppFileIsGone,
   ServerRefusedScreen,
   ServerUnreachableScreen,
@@ -39,24 +41,6 @@ const rememberSignedIn = () => {
   } catch {}
 }
 const earlyAppModules = hasSignedInBefore() ? appModules() : undefined
-const failedStartupsKey = 'spyria.failed-startups'
-const failedStartupsBefore = () => {
-  try {
-    return Number(sessionStorage.getItem(failedStartupsKey)) || 0
-  } catch {
-    return 0
-  }
-}
-const rememberFailedStartups = (count: number) => {
-  try {
-    sessionStorage.setItem(failedStartupsKey, String(count))
-  } catch {}
-}
-const forgetFailedStartups = () => {
-  try {
-    sessionStorage.removeItem(failedStartupsKey)
-  } catch {}
-}
 const slowWorkspaceLoadMilliseconds = 10_000
 const sessionEndedNotice = 'Your session ended while your workspace was opening. Sign in again.'
 const sessionMissing = {
@@ -130,13 +114,16 @@ const boot = async () => {
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }
 
-await boot().then(forgetFailedStartups, async (error: unknown) => {
-  if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
-  if (!(error instanceof ServerUnreachable)) throw error
-  console.error(error)
-  root.render(<ServerUnreachableScreen />)
-  const failedStartups = failedStartupsBefore()
-  rememberFailedStartups(failedStartups + 1)
-  await whenServerAnswers(failedStartups)
-  location.reload()
-})
+await boot().then(
+  () => forgetFailedStartups(),
+  async (error: unknown) => {
+    if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
+    if (!(error instanceof ServerUnreachable)) throw error
+    console.error(error)
+    const failedStartupsBefore = countFailedStartup()
+    root.render(<ServerUnreachableScreen opensByItself={failedStartupsBefore !== undefined} />)
+    if (failedStartupsBefore === undefined) return
+    await whenServerAnswers(failedStartupsBefore)
+    location.reload()
+  },
+)
