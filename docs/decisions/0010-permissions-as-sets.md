@@ -1,6 +1,6 @@
 # 0010. Permissions are checked; roles are stored sets of them
 
-Amended by [decision 0044](0044-external-guests.md): External guest is a third built-in workspace role, and the one role Spyria checks by its id, as it says who a person is rather than what they may do.
+Amended by [decision 0045](0045-external-guests.md): External guest is a third built-in workspace role, and the one role Spyria checks by its id, as it says who a person is rather than what they may do.
 
 ## Context
 

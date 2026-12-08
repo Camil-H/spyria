@@ -62,10 +62,11 @@ import { type Member, workspaceJobTypes } from '../domain/member.ts'
 import { Name } from '../domain/name.ts'
 import type { Project } from '../domain/project.ts'
 
-const toProject = ({ createdAt, ...row }: ProjectRow): Project => ({
+const toProject = ({ createdAt, ownerUserId, ...row }: ProjectRow): Project => ({
   ...row,
   id: projectId(row.id),
   workspaceId: workspaceId(row.workspaceId),
+  ownerId: memberId(ownerUserId),
   name: Name(row.name),
 })
 
@@ -73,7 +74,6 @@ const toChat = ({ createdAt, ownerKind, ownerUserId, ownerServiceIdentityId, ...
   ...row,
   id: chatId(row.id),
   workspaceId: workspaceId(row.workspaceId),
-  projectId: row.projectId === null ? null : projectId(row.projectId),
   originChatId: row.originChatId === null ? null : chatId(row.originChatId),
   ownerId: memberId(ownerUserId ?? ''),
   name: Name(row.name),
@@ -99,15 +99,13 @@ const toInvitation = (row: InvitationRow): Invitation => ({
 })
 
 const eventPayloadOf: Record<ChatChange['type'], (chat: Chat) => object> = {
-  'chat.created': ({ name, type, projectId, originChatId, repository, baseBranch }) => ({
+  'chat.created': ({ name, type, originChatId, repository, baseBranch }) => ({
     name,
     type,
-    projectId,
     ...(originChatId && { originChatId }),
     ...(repository && { repository, baseBranch }),
   }),
   'chat.renamed': ({ name }) => ({ name }),
-  'chat.moved': ({ projectId }) => ({ projectId }),
   'chat.archived': () => ({}),
   'chat.visibility_changed': ({ visibility }) => ({ visibility }),
 }
@@ -121,6 +119,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
   const membershipsInContext = zql.memberships.where('workspaceId', context.workspaceId)
   const invitationsInContext = zql.invitations.where('workspaceId', context.workspaceId)
   const chatsInContext = zql.chats.where('workspaceId', context.workspaceId)
+  const participantsInContext = zql.chatParticipants.where('workspaceId', context.workspaceId)
   const chatRolesInContext = zql.chatRoles.where('workspaceId', context.workspaceId)
   const workspaceRolesInContext = zql.workspaceRoles.where('workspaceId', context.workspaceId)
   const workspaceRoleOf = (row: {
@@ -317,8 +316,9 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
         if (!row) throw new ProjectNotFound(id)
         return toProject(row)
       },
-      add: (project) => tx.mutate.projects.insert({ ...inContextWorkspace(project), createdAt: Date.now() }),
-      save: (project) => tx.mutate.projects.update(inContextWorkspace(project)),
+      add: ({ ownerId, ...project }) =>
+        tx.mutate.projects.insert({ ...inContextWorkspace(project), ownerUserId: ownerId, createdAt: Date.now() }),
+      save: ({ ownerId, ...project }) => tx.mutate.projects.update(inContextWorkspace(project)),
     },
     chats: {
       get: async (id) => {
@@ -356,7 +356,9 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           })
       },
       listByProject: async (id) =>
-        (await tx.run(zql.chats.where('workspaceId', context.workspaceId).where('projectId', id))).map(toChat),
+        (
+          await tx.run(chatsInContext.whereExists('participants', (participant) => participant.where('projectId', id)))
+        ).map(toChat),
       listRuntimeChats: async () => (await tx.run(chatsInContext.where('type', 'runtime'))).map(toChat),
       ...chatPermissionsOf(tx, context.workspaceId),
       participantRoles: async (id) =>
@@ -425,6 +427,20 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
             sidebarPosition,
           })
         }
+      },
+      file: async ({ chatId: id, memberId: member, projectId: filedProjectId }) => {
+        if (!(await tx.run(participantsInContext.where('chatId', id).where('userId', member).one())))
+          throw new ChatNotFound(id)
+        await tx.mutate.chatParticipants.update({
+          workspaceId: context.workspaceId,
+          chatId: id,
+          userId: member,
+          projectId: filedProjectId,
+        })
+      },
+      projectOf: async ({ chatId: id, memberId: member }) => {
+        const participant = await tx.run(participantsInContext.where('chatId', id).where('userId', member).one())
+        return participant?.projectId ? projectId(participant.projectId) : null
       },
     },
     chatRoles: {

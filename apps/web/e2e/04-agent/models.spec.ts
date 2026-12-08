@@ -205,7 +205,7 @@ test.describe('Models', () => {
     tag: ['@spec-15'],
   }, async ({ browser, workerStack }) => {
     const bobPage = await openPageAs(browser, workerStack, 'member-bob')
-    await addLlmKey(bobPage, 'Typesafe')
+    await addLlmKey(bobPage, 'TypeSafe')
     await newRuntimeChat(bobPage, 'Bob decides')
     await openSession(bobPage)
     await expect(sessionOf(bobPage).getByRole('option', { name: 'Jev' })).toHaveCount(0)

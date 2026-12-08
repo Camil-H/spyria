@@ -2,7 +2,7 @@
 
 Amends [decision 0029](0029-account-sign-in-and-workspace-sso.md) (its safety rule and "no domain claim") and the parts of [decision 0012](0012-per-workspace-sso.md) it kept: a workspace may own an email domain again, proven by DNS only.
 
-Amended by [decision 0044](0044-external-guests.md): a workspace enforcing SSO with a claim admits external guests, at addresses outside every claimed domain, through account sign-in.
+Amended by [decision 0045](0045-external-guests.md): a workspace enforcing SSO with a claim admits external guests, at addresses outside every claimed domain, through account sign-in.
 
 ## Context
 

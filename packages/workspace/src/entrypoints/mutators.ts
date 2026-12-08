@@ -98,7 +98,7 @@ const dependenciesOf = (tx: Transaction, context: ZeroContext, args: { workspace
 export const workspaceMutators = defineMutators({
   workspace: {
     createProject: defineMutator(z.extend(workspaceArguments, { id, name }), ({ tx, ctx, args }) =>
-      createProject(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId }),
+      createProject(dependenciesOf(tx, ctx, args), { ...args, ownerId: ctx.userId }),
     ),
     createChat: defineMutator(
       z.extend(workspaceArguments, {

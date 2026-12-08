@@ -45,7 +45,7 @@ test.describe('Spend', () => {
       await page.goto('/')
     })
 
-    test('As a member who can view costs, I analyze this month by day: the chart and the member, project, chat and model tables match the seed, and by model restacks the chart', {
+    test('As a member who can view costs, I analyze this month by day: the chart and the member, chat and model tables match the seed, and by model restacks the chart', {
       tag: ['@spec-45', '@smoke'],
     }, async ({ page }) => {
       await openSettings(page, 'Costs and AI budgets')
@@ -64,11 +64,6 @@ test.describe('Spend', () => {
           ['Alice', ['4,000', '$0.04', '4', '50%']],
           ['Bob', ['2,000', '$0.02', '2', '25%']],
           ['Lee', ['2,000', '$0.02', '2', '25%']],
-        ],
-        'Usage by project': [
-          ['Billing', ['4,000', '$0.04', '4', '50%']],
-          ['No project', ['2,000', '$0.02', '2', '25%']],
-          ['Onboarding', ['2,000', '$0.02', '2', '25%']],
         ],
         'Usage by chat': [
           ['Invoice bug', ['4,000', '$0.04', '4', '50%']],
@@ -265,7 +260,7 @@ test.describe('Spend', () => {
 
     const usageSectionOf = (page: Page) => mainOf(page).getByRole('region', { name: 'Usage' })
     const memberTableOf = (page: Page) => usageSectionOf(page).getByRole('table', { name: 'Usage by member' })
-    const projectTableOf = (page: Page) => usageSectionOf(page).getByRole('table', { name: 'Usage by project' })
+    const chatTableOf = (page: Page) => usageSectionOf(page).getByRole('table', { name: 'Usage by chat' })
     const rowOf = (table: Locator, name: string) => table.getByRole('row', { name: new RegExp(`^${name}\\b`) })
     const periodPickerOf = (page: Page) => usageSectionOf(page).getByRole('combobox', { name: 'Period' })
 
@@ -319,7 +314,7 @@ test.describe('Spend', () => {
       await page.goto('/')
     })
 
-    test('As a member who can view costs, I see each prompter’s row in a chat’s Usage tab summing to the total, and the workspace total, each member and each project in settings', {
+    test('As a member who can view costs, I see each prompter’s row in a chat’s Usage tab summing to the total, and the workspace total, each member and each chat in settings', {
       tag: ['@spec-13'],
     }, async ({ page, browser, workerStack }) => {
       const bobPage = await openPrompterWithKey(browser, workerStack, 'chat-research')
@@ -348,9 +343,9 @@ test.describe('Spend', () => {
 
       await openUsageSettings(page)
       await expect(periodPickerOf(page)).toHaveValue('this_month')
-      await expect(rowOf(projectTableOf(page), 'No project')).toBeVisible()
-      expect(await cellsOf(rowOf(projectTableOf(page), 'No project'))).toEqual(research)
-      await expect(rowOf(projectTableOf(page), 'Billing')).toHaveCount(0)
+      await expect(rowOf(chatTableOf(page), 'Research')).toBeVisible()
+      expect(await cellsOf(rowOf(chatTableOf(page), 'Research'))).toEqual(research)
+      await expect(rowOf(chatTableOf(page), 'Invoice bug')).toHaveCount(0)
       expect((await cellsOf(rowOf(memberTableOf(page), 'Alice'))).tokens).toBe(aliceInResearch.tokens)
       expect((await cellsOf(rowOf(memberTableOf(page), 'Bob'))).tokens).toBe(bobInResearch.tokens)
       const workspaceTotal = await cellsOf(rowOf(memberTableOf(page), 'Total'))
@@ -380,10 +375,10 @@ test.describe('Spend', () => {
       await openUsageSettings(page)
       await expect(usageSectionOf(page).getByText('No usage in this period')).toBeVisible()
       await periodPickerOf(page).selectOption('last_month')
-      await expect(rowOf(projectTableOf(page), 'No project')).toContainText('4,321')
+      await expect(rowOf(chatTableOf(page), 'Research')).toContainText('4,321')
       await expect(rowOf(memberTableOf(page), 'Alice')).toContainText('4,321')
       await expect(rowOf(memberTableOf(page), 'Total')).toContainText('$0.07')
-      await expect(projectTableOf(page)).not.toContainText('15,500')
+      await expect(chatTableOf(page)).not.toContainText('15,500')
     })
 
     test.describe(() => {

@@ -67,7 +67,6 @@ const materializedTables = Object.keys(queries).filter(
 const isoOf = (time: number) => new Date(time).toISOString()
 const isoOrNull = (time: number | null) => (time === null ? null : isoOf(time))
 const withMemberId = <Row extends { userId: string }>({ userId, ...row }: Row) => ({ ...row, memberId: userId })
-const withoutCreatedAt = <Row extends { createdAt: number }>({ createdAt, ...row }: Row) => row
 const uniqueBy = <Row>(rows: readonly Row[], keyOf: (row: Row) => string) => [
   ...new Map(rows.map((row) => [keyOf(row), row])).values(),
 ]
@@ -319,7 +318,10 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
       accessExpiresAt: accessExpiresAt ?? null,
     }),
   )
-  const projectsOf = mappedRows(withoutCreatedAt<ZeroRows['projects'][number]>)
+  const projectsOf = mappedRows(({ createdAt, ownerUserId, ...project }: ZeroRows['projects'][number]) => ({
+    ...project,
+    ownerId: ownerUserId,
+  }))
   const chatsOf = mappedRows(
     ({ ownerKind, ownerUserId, ownerServiceIdentityId, mode, createdAt, ...chat }: ZeroRows['chats'][number]) => ({
       ...chat,

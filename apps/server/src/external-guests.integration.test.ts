@@ -45,7 +45,7 @@ const participantRoleOf = async (chatId: string, userId: string) =>
     select role_id from chat_participants where chat_id = ${chatId} and user_id = ${userId}`
   )[0]?.role_id
 
-test('As an external guest, I sync only the chats I am in, their projects and the members I share a chat with', async () => {
+test('As an external guest, I sync only the chats I am in, my own projects and the members I share a chat with', async () => {
   const guestStore = await openZeroStore(createZeroStore, lee, [acme])
   const guestChats = guestStore.read().chats.filter((chat) => chat.workspaceId === acme)
   expect(guestChats.map((chat) => chat.id)).toEqual([chatId('chat-invoice-bug')])
@@ -53,12 +53,12 @@ test('As an external guest, I sync only the chats I am in, their projects and th
   expect(guestMembers.map((membership) => membership.memberId).toSorted()).toEqual([alice, bob, lee].toSorted())
   expect(JSON.stringify(guestStore.read())).not.toContain('dana@example.com')
   const guestProjects = guestStore.read().projects.filter((project) => project.workspaceId === acme)
-  expect(guestProjects.map((project) => project.id)).toEqual([projectId('project-billing')])
+  expect(guestProjects).toEqual([])
 
   const memberStore = await openZeroStore(createZeroStore, bob, [acme])
   expect(memberStore.read().chats.some((chat) => chat.id === 'chat-standup')).toBe(true)
   expect(memberStore.read().memberships.map((membership) => membership.memberId)).toContain(dana)
-  expect(memberStore.read().projects.map((project) => project.id)).toContain(projectId('project-onboarding'))
+  expect(memberStore.read().projects.map((project) => project.id)).toContain(projectId('project-support'))
 })
 
 test('As an external guest, I can neither post in nor join a public channel I am not in, and post in one I was added to', async () => {
@@ -224,44 +224,30 @@ test('an invite sets an end to access only for an external guest', async () => {
   expect(invitation).toEqual({ days: 90 })
 })
 
-test('an external guest neither creates, renames nor archives a project, nor puts a chat in one, while a member does', async () => {
-  const refusal = failedWith("An external guest cannot change the workspace's projects or put chats in them")
-  const projectNamesAndStates = async () => [
-    ...(await database.$client<{ id: string; name: string; archived: boolean }[]>`
-      select id, name, archived from projects where workspace_id = ${acme} order by id`),
-  ]
-  const before = await projectNamesAndStates()
+test("an external guest organizes their own projects, and neither renames nor files a chat in a member's", async () => {
   const guestsChat = await newChat({ ownerId: lee })
   const asGuest = (name: string, args: Record<string, unknown>) =>
     resultOf(leeAsGuest, `workspace.${name}`, { workspaceId: acme, ...args })
-  expect(await asGuest('createProject', { id: 'project-guest', name: 'Guest project' })).toEqual(refusal)
-  expect(await asGuest('renameProject', { projectId: 'project-billing', name: 'Renamed' })).toEqual(refusal)
-  for (const chatsPolicy of ['release', 'archive'])
-    expect(await asGuest('archiveProject', { projectId: 'project-billing', chatsPolicy })).toEqual(refusal)
-  expect(await asGuest('moveChat', { chatId: guestsChat, projectId: 'project-billing' })).toEqual(refusal)
+  const guestProject = `project-${crypto.randomUUID()}`
+  expect(await asGuest('createProject', { id: guestProject, name: 'My clients' })).toEqual(succeeded)
+  expect(await asGuest('moveChat', { chatId: guestsChat, projectId: guestProject })).toEqual(succeeded)
+  expect(await asGuest('renameProject', { projectId: guestProject, name: 'Clients' })).toEqual(succeeded)
   expect(
-    await asGuest('createChat', {
-      id: `chat-${crypto.randomUUID()}`,
-      name: 'Mine',
-      type: 'runtime',
-      projectId: 'project-billing',
-    }),
-  ).toEqual(refusal)
-  expect(await projectNamesAndStates()).toEqual(before)
-  expect((await database.$client`select project_id from chats where id = ${guestsChat}`)[0]).toEqual({
-    project_id: null,
-  })
+    (
+      await database.$client`
+      select project_id from chat_participants where chat_id = ${guestsChat} and user_id = ${lee}`
+    )[0],
+  ).toEqual({ project_id: guestProject })
 
-  expect(
-    await asGuest('createChat', { id: `chat-${crypto.randomUUID()}`, name: 'Loose', type: 'runtime', projectId: null }),
-  ).toEqual(succeeded)
-  expect(
-    await resultOf({ workspaceId: acme, userId: bob }, 'workspace.renameProject', {
-      workspaceId: acme,
-      projectId: 'project-billing',
-      name: 'Billing and invoices',
-    }),
-  ).toEqual(succeeded)
+  expect(await asGuest('renameProject', { projectId: 'project-billing', name: 'Renamed' })).toEqual(
+    failedWith('Project project-billing was not found'),
+  )
+  expect(await asGuest('moveChat', { chatId: guestsChat, projectId: 'project-billing' })).toEqual(
+    failedWith('Project project-billing was not found'),
+  )
+  expect((await database.$client`select name from projects where id = 'project-billing'`)[0]).toEqual({
+    name: 'Billing',
+  })
 })
 
 test('the daily session sweep deletes the sessions of a guest whose access ended, so extending it later asks for a new sign-in', async () => {
@@ -278,24 +264,6 @@ test('the daily session sweep deletes the sessions of a guest whose access ended
 
   await database.$client`update memberships set access_expires_at = null where workspace_id = ${acme} and user_id = ${lee}`
   expect(await findLiveSessions(database, [[acme, guestSession.sessionId]])).toEqual([])
-})
-
-test("a chat an external guest forks starts outside the source's project, a member's fork stays in it", async () => {
-  const forkAs = async (member: { workspaceId: string; userId: string }) => {
-    const forked = `chat-${crypto.randomUUID()}`
-    expect(
-      await resultOf(member, 'conversation.forkChat', {
-        workspaceId: acme,
-        id: `message-${crypto.randomUUID()}`,
-        chatId: forked,
-        sourceChatId: 'chat-invoice-bug',
-        keepsBranch: false,
-      }),
-    ).toEqual(succeeded)
-    return (await database.$client`select project_id from chats where id = ${forked}`)[0]
-  }
-  expect(await forkAs(leeAsGuest)).toEqual({ project_id: null })
-  expect(await forkAs({ workspaceId: acme, userId: bob })).toEqual({ project_id: 'project-billing' })
 })
 
 test("once a guest's access ends, a turn they started acts no more for them and the chats they own freeze, until their access is extended", async () => {

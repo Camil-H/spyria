@@ -187,17 +187,7 @@ export const queries = defineQueries({
   ),
   serviceIdentities: defineQuery(({ ctx }) => zql.serviceIdentities.where('workspaceId', ctx.workspaceId)),
   projects: defineQuery(({ ctx }) =>
-    zql.projects
-      .where('workspaceId', ctx.workspaceId)
-      .where(({ or, exists }) =>
-        or(
-          exists('memberships', activeInsider(ctx.userId)),
-          exists('chats', (chat) =>
-            chat.whereExists('participants', (participant) => participant.where('userId', ctx.userId)),
-          ),
-        ),
-      )
-      .orderBy('createdAt', 'asc'),
+    zql.projects.where('workspaceId', ctx.workspaceId).where('ownerUserId', ctx.userId).orderBy('createdAt', 'asc'),
   ),
   chats: defineQuery(({ ctx }) =>
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId)).orderBy('createdAt', 'asc'),

@@ -48,7 +48,13 @@ const insertSnapshot = async (transaction: Transaction, snapshot: Snapshot) => {
       accessExpiresAt: accessExpiresAt === null ? null : new Date(accessExpiresAt),
     })),
   )
-  await transaction.insert(tables.projects).values(snapshot.projects.map(createdInOrder))
+  await transaction
+    .insert(tables.projects)
+    .values(
+      snapshot.projects.map(({ ownerId, ...project }, index) =>
+        createdInOrder({ ...project, ownerUserId: ownerId }, index),
+      ),
+    )
   const chats = snapshot.chats.map(createdInOrder)
   await transaction.insert(tables.chats).values(
     chats.map(({ ownerId, ...chat }) => ({
@@ -60,14 +66,14 @@ const insertSnapshot = async (transaction: Transaction, snapshot: Snapshot) => {
     })),
   )
   await transaction.insert(tables.events).values(
-    chats.map(({ workspaceId, id, ownerId, name, type, projectId, createdAt }) => ({
+    chats.map(({ workspaceId, id, ownerId, name, type, createdAt }) => ({
       workspaceId,
       chatId: id,
       id: `${id}-created`,
       seq: seededChatCreatedSeq,
       type: 'chat.created',
       actor: ownerId,
-      payload: { name, type, projectId },
+      payload: { name, type },
       createdAt,
     })),
   )

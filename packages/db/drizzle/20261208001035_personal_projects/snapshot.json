@@ -1,8 +1,8 @@
 {
-  "id": "7df5d6c9-acba-49cd-a0b4-11e2ecea5fc3",
-  "prevIds": ["4c223d5d-c02c-4ae3-bef4-6b718367ed18"],
   "version": "8",
   "dialect": "postgres",
+  "id": "f14cef97-c9cc-460d-b776-a3f9fda61a4a",
+  "prevIds": ["4c223d5d-c02c-4ae3-bef4-6b718367ed18"],
   "ddl": [
     {
       "isRlsEnabled": false,
@@ -605,6 +605,19 @@
     {
       "type": "text",
       "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "project_id",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "chat_participants"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
       "notNull": true,
       "dimensions": 0,
       "default": null,
@@ -689,19 +702,6 @@
       "generated": null,
       "identity": null,
       "name": "id",
-      "entityType": "columns",
-      "schema": "public",
-      "table": "chats"
-    },
-    {
-      "type": "text",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "name": "project_id",
       "entityType": "columns",
       "schema": "public",
       "table": "chats"
@@ -3120,6 +3120,19 @@
       "generated": null,
       "identity": null,
       "name": "id",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "projects"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "owner_user_id",
       "entityType": "columns",
       "schema": "public",
       "table": "projects"
@@ -6187,6 +6200,41 @@
           "opclass": null
         },
         {
+          "value": "owner_user_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "projects_owner_index",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "projects"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "workspace_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
           "value": "owner_id",
           "isExpression": false,
           "asc": true,
@@ -6702,6 +6750,19 @@
     },
     {
       "nameExplicit": false,
+      "columns": ["workspace_id", "user_id", "project_id"],
+      "schemaTo": "public",
+      "tableTo": "projects",
+      "columnsTo": ["workspace_id", "owner_user_id", "id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "name": "chat_participants_OkW7xKMx4rkI_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "chat_participants"
+    },
+    {
+      "nameExplicit": false,
       "columns": ["workspace_id"],
       "schemaTo": "public",
       "tableTo": "workspaces",
@@ -6712,19 +6773,6 @@
       "entityType": "fks",
       "schema": "public",
       "table": "chat_roles"
-    },
-    {
-      "nameExplicit": false,
-      "columns": ["workspace_id", "project_id"],
-      "schemaTo": "public",
-      "tableTo": "projects",
-      "columnsTo": ["workspace_id", "id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "name": "chats_workspace_id_project_id_projects_workspace_id_id_fkey",
-      "entityType": "fks",
-      "schema": "public",
-      "table": "chats"
     },
     {
       "nameExplicit": false,
@@ -7164,6 +7212,19 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "projects_workspace_id_workspaces_workspace_id_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "projects"
+    },
+    {
+      "nameExplicit": false,
+      "columns": ["workspace_id", "owner_user_id"],
+      "schemaTo": "public",
+      "tableTo": "memberships",
+      "columnsTo": ["workspace_id", "user_id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "name": "projects_hSrKR8Lq0H7a_fkey",
       "entityType": "fks",
       "schema": "public",
       "table": "projects"

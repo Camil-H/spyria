@@ -43,7 +43,7 @@ test('the controls follow the viewer’s permissions on the chat', () => {
     ...snapshot,
     chatMembers: [
       ...snapshot.chatMembers,
-      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null },
+      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null, projectId: null },
     ],
   }
   const controlsOf = (members: ReturnType<ReturnType<typeof getMembers>>) =>
@@ -120,7 +120,7 @@ test('custom roles are assignable within the actor’s own permissions, never as
     ],
     chatMembers: [
       ...snapshot.chatMembers,
-      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null },
+      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null, projectId: null },
     ],
   }
   const rolesOf = (chat: ChatId, viewerId: MemberId) => {
@@ -158,7 +158,7 @@ test('an external guest is marked, and can be removed even from a public channel
     ),
     chatMembers: [
       ...snapshot.chatMembers,
-      { workspaceId: acme, chatId: welcome, memberId: lee, roleId: 'prompter', sidebarPosition: null },
+      { workspaceId: acme, chatId: welcome, memberId: lee, roleId: 'prompter', sidebarPosition: null, projectId: null },
     ],
   }
   const members = getMembers(acme, welcome, alice)(withLeeExternalGuestInWelcome)?.members

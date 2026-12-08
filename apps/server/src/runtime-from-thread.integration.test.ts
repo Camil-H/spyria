@@ -31,15 +31,14 @@ test('startRuntimeFromMessage creates the runtime chat, its wrapped seed message
     type: 'runtime',
     name: 'Welcome to the team!',
     originChatId: 'chat-welcome',
-    projectId: 'project-onboarding',
     ownerUserId: alice,
     visibility: 'private',
   })
   expect(
-    await database.$client`select user_id, role_id from chat_participants where chat_id = 'chat-started' order by role_id`,
+    await database.$client`select user_id, role_id, project_id from chat_participants where chat_id = 'chat-started' order by role_id`,
   ).toEqual([
-    { user_id: alice, role_id: 'owner' },
-    { user_id: bob, role_id: 'reader' },
+    { user_id: alice, role_id: 'owner', project_id: 'project-onboarding' },
+    { user_id: bob, role_id: 'reader', project_id: null },
   ] as never)
   const wrapper =
     'Conversation so far, from the channel thread in #Welcome:\n\nBob (member, human) · 2026-09-30 09:00 UTC\nWelcome to the team!'
@@ -64,7 +63,6 @@ test('startRuntimeFromMessage creates the runtime chat, its wrapped seed message
       payload: {
         name: 'Welcome to the team!',
         type: 'runtime',
-        projectId: 'project-onboarding',
         originChatId: 'chat-welcome',
       },
     },

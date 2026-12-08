@@ -136,6 +136,7 @@ const expectedCount = async (table: string, workspace: string, user: string) => 
   const readableChats = `select id from chats where workspace_id = '${workspace}' and (visibility = 'public'
     or id in (${participatedChats}))`
   const userCondition = memberPrivateTables.includes(table) ? `and user_id = '${user}'` : ''
+  const ownerCondition = table === 'projects' ? `and owner_user_id = '${user}'` : ''
   const chatCondition =
     table === 'chats'
       ? `and id in (${readableChats})`
@@ -145,7 +146,7 @@ const expectedCount = async (table: string, workspace: string, user: string) => 
           ? `and user_id = '${user}'`
           : ''
   const [{ count }] = await testDatabase.database.$client.unsafe<[{ count: number }]>(
-    `select count(*)::int as count from "${table}" where workspace_id = '${workspace}' ${userCondition} ${chatCondition}`,
+    `select count(*)::int as count from "${table}" where workspace_id = '${workspace}' ${userCondition} ${ownerCondition} ${chatCondition}`,
   )
   return count
 }

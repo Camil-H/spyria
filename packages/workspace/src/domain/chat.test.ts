@@ -1,19 +1,9 @@
 import { expect, test } from 'bun:test'
-import { chatId, memberId, projectId } from '@spyria/kernel'
-import { archivedChat, type Chat, devChat, movedChat, startRuntimeChat } from './chat.ts'
-import { CrossWorkspaceMove, SourceChatArchived } from './errors.ts'
+import { chatId, memberId } from '@spyria/kernel'
+import { archivedChat, type Chat, devChat, startRuntimeChat } from './chat.ts'
+import { SourceChatArchived } from './errors.ts'
 import { Name } from './name.ts'
-import { acme, chatInAcme, globex, projectIn } from './testing.ts'
-
-test('movedChat rejects a project of another workspace', () => {
-  expect(() => movedChat(chatInAcme, projectIn(globex))).toThrow(CrossWorkspaceMove)
-})
-
-test('movedChat sets and clears the project', () => {
-  const otherProject = { ...projectIn(acme), id: projectId('other') }
-  expect(movedChat(chatInAcme, otherProject).projectId).toBe(otherProject.id)
-  expect(movedChat(chatInAcme, null).projectId).toBeNull()
-})
+import { acme, chatInAcme } from './testing.ts'
 
 const runtimeFields = {
   id: chatId('new'),
@@ -21,7 +11,7 @@ const runtimeFields = {
   ownerId: memberId('bob'),
 }
 
-test('startRuntimeChat creates a runtime chat in the source workspace and project, linked to the source', () => {
+test('startRuntimeChat creates a runtime chat in the source workspace, linked to the source', () => {
   const channel: Chat = {
     ...chatInAcme,
     type: 'channel',
@@ -35,7 +25,6 @@ test('startRuntimeChat creates a runtime chat in the source workspace and projec
     model: null,
     reasoningEffort: null,
     workspaceId: acme,
-    projectId: channel.projectId,
     type: 'runtime',
     visibility: 'private',
     mode: null,
@@ -75,10 +64,6 @@ test('startRuntimeChat continues a dev chat on its repository and base, on its b
       gitBranch: 'spyria/fix-totals-fork-0b1c2d',
     })
   }
-})
-
-test('startRuntimeChat keeps a loose source loose', () => {
-  expect(startRuntimeChat({ ...chatInAcme, projectId: null }, runtimeFields, false).projectId).toBeNull()
 })
 
 test('startRuntimeChat rejects an archived source', () => {

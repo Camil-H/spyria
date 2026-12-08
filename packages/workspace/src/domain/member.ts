@@ -2,7 +2,6 @@ import { adminRoleId, isExternalGuestRole, type MemberId, MemberNotFound, type W
 import {
   AccessEndForExternalGuestsOnly,
   AdminOnly,
-  ExternalGuestProjects,
   ExternalGuestRoleChange,
   LastAdmin,
   OwnMembership,
@@ -45,14 +44,6 @@ export const requireSameSideOfTheWorkspace = (member: Member, role: string) => {
 export const requireExternalGuest = (member: Member) => {
   if (!isExternalGuestRole(member.role)) throw new AccessEndForExternalGuestsOnly()
   return member
-}
-
-export const organizesProjects = (member: Member | undefined) => isActive(member) && !isExternalGuestRole(member.role)
-
-export const requireProjectOrganizer = (member: Member | undefined, memberId: MemberId) => {
-  const active = requireActiveMember(member, memberId)
-  if (!organizesProjects(active)) throw new ExternalGuestProjects()
-  return active
 }
 
 export const requireAdmin = (member: Member | undefined) => {

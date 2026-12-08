@@ -29,7 +29,7 @@ const expectGapFreeSeqs = async () => {
     )
 }
 
-test('every chat change appends exactly one chat event at the next seq of the chat', async () => {
+test("every chat change appends exactly one chat event at the next seq of the chat; filing it in the member's own project appends none", async () => {
   await succeeds('workspace.createChat', {
     id: 'chat-events',
     name: 'Events',
@@ -45,21 +45,19 @@ test('every chat change appends exactly one chat event at the next seq of the ch
       seq: 1,
       type: 'chat.created',
       actor: alice,
-      payload: { name: 'Events', type: 'channel', projectId: 'project-billing' },
+      payload: { name: 'Events', type: 'channel' },
     },
     { seq: 2, type: 'message.posted', actor: alice, payload: expect.objectContaining({ body: 'Hello' }) },
     { seq: 3, type: 'chat.renamed', actor: alice, payload: { name: 'Renamed' } },
-    { seq: 4, type: 'chat.moved', actor: alice, payload: { projectId: null } },
-    { seq: 5, type: 'chat.archived', actor: alice, payload: {} },
+    { seq: 4, type: 'chat.archived', actor: alice, payload: {} },
   ])
   expect(await database.query.chats.findFirst({ where: { id: 'chat-events' } })).toMatchObject({
-    projectId: null,
     name: 'Renamed',
     archived: true,
   })
 })
 
-test('deleting a project appends chat.archived or chat.moved for each of its chats', async () => {
+test('archiving a project appends chat.archived for each chat it archives, and nothing for the chats it releases', async () => {
   for (const [projectId, chatsPolicy] of [
     ['project-archived-chats', 'archive'],
     ['project-released-chats', 'release'],
@@ -71,9 +69,7 @@ test('deleting a project appends chat.archived or chat.moved for each of its cha
   expect((await changesOf('chat-in-project-archived-chats')).slice(1)).toEqual([
     { seq: 2, type: 'chat.archived', actor: alice, payload: {} },
   ])
-  expect((await changesOf('chat-in-project-released-chats')).slice(1)).toEqual([
-    { seq: 2, type: 'chat.moved', actor: alice, payload: { projectId: null } },
-  ])
+  expect((await changesOf('chat-in-project-released-chats')).slice(1)).toEqual([])
 })
 
 describe('a history of every kind of change, rebuilt and then drifted', () => {

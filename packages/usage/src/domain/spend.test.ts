@@ -33,19 +33,15 @@ type Call = SpendTotals & {
   prompterName: string
   chatId: string
   chatName: string
-  projectId: string | null
-  projectName: string | null
   model: string
 }
 const call = (overrides: Partial<Call>): SpendDimensionRow[] => {
-  const { bucket, prompterId, prompterName, chatId, chatName, projectId, projectName, model, ...totals }: Call = {
+  const { bucket, prompterId, prompterName, chatId, chatName, model, ...totals }: Call = {
     bucket: '2026-10-02',
     prompterId: 'member-alice',
     prompterName: 'Alice',
     chatId: 'chat-invoice-bug',
     chatName: 'Invoice bug',
-    projectId: 'project-billing',
-    projectName: 'Billing',
     model: 'anthropic/claude',
     costMicros: 10_000,
     tokens: 1000,
@@ -54,7 +50,6 @@ const call = (overrides: Partial<Call>): SpendDimensionRow[] => {
   }
   return [
     { dimension: 'member', bucket, key: prompterId, name: prompterName, ...totals },
-    { dimension: 'project', bucket, key: projectId ?? 'none', name: projectName ?? 'No project', ...totals },
     { dimension: 'chat', bucket, key: chatId, name: chatName, ...totals },
     { dimension: 'model', bucket, key: model, name: model, ...totals },
   ]
@@ -91,14 +86,14 @@ test.each([
   })
 })
 
-test('a scope narrows the filter to some members, projects, chats or models, keys kept as given once each', () => {
+test('a scope narrows the filter to some members, chats or models, keys kept as given once each', () => {
   expect(spendFilterFrom({ scope: 'model', scopeKeys: 'openai/gpt-5' }, now).scope).toEqual({
     dimension: 'model',
     keys: ['openai/gpt-5'],
   })
-  expect(spendFilterFrom({ scope: 'project', scopeKeys: 'none' }, now).scope).toEqual({
-    dimension: 'project',
-    keys: ['none'],
+  expect(spendFilterFrom({ scope: 'chat', scopeKeys: 'chat-research' }, now).scope).toEqual({
+    dimension: 'chat',
+    keys: ['chat-research'],
   })
   const members = scopeKeysParameterOf(['member-alice', 'member-bob', 'member-alice'])
   expect(spendFilterFrom({ scope: 'member', scopeKeys: members }, now).scope).toEqual({
@@ -194,18 +189,12 @@ test('rows per dimension sum their calls, carry their share and sort by cost', (
     call({
       prompterId: 'member-bob',
       prompterName: 'Bob',
-      projectId: null,
-      projectName: null,
       chatId: 'chat-research',
     }),
   ].flat()
   expect(spendRowsOf(calls, 'member')).toEqual([
     { key: 'member-alice', name: 'Alice', costMicros: 30_000, tokens: 3000, requests: 2, share: 0.75 },
     { key: 'member-bob', name: 'Bob', costMicros: 10_000, tokens: 1000, requests: 1, share: 0.25 },
-  ])
-  expect(spendRowsOf(calls, 'project').map((row) => [row.key, row.name])).toEqual([
-    ['project-billing', 'Billing'],
-    ['none', 'No project'],
   ])
   expect(spendRowsOf(call({ costMicros: 0 }), 'model')[0]?.share).toBe(0)
 })

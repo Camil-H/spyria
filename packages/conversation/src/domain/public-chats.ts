@@ -9,7 +9,6 @@ export type PublicChat = Readonly<{
   id: ChatId
   name: string
   type: ChatKind
-  projectName: string | null
   lastMessageAt: Date | null
 }>
 
@@ -46,7 +45,7 @@ const chatIdProperty = { type: 'string', description: 'The id of a public chat, 
 export const listPublicChatsTool = {
   name: 'list_public_chats',
   description:
-    "List the workspace's public chats, to find where its members discuss something: channels where members talk, and public AI chats where they work with an agent. Gives each chat's id, name, kind, project and latest message date, most recently active first. Private chats are never listed.",
+    "List the workspace's public chats, to find where its members discuss something: channels where members talk, and public AI chats where they work with an agent. Gives each chat's id, name, kind and latest message date, most recently active first. Private chats are never listed.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -129,8 +128,8 @@ export const authorIdsOf = (messages: readonly PublicChatMessage[]) => [
   ...new Set(messages.flatMap(({ authorId }) => (authorId ? [authorId] : []))),
 ]
 
-const chatLabelOf = (chat: Pick<PublicChat, 'id' | 'name' | 'type' | 'projectName'>) =>
-  `${chat.name} (${kindNames[chat.type]}${chat.projectName ? `, project ${chat.projectName}` : ''}, id ${chat.id})`
+const chatLabelOf = (chat: Pick<PublicChat, 'id' | 'name' | 'type'>) =>
+  `${chat.name} (${kindNames[chat.type]}, id ${chat.id})`
 
 const cappedBodyOf = (body: string) =>
   body.length > maximumMessageCharacters ? `${body.slice(0, maximumMessageCharacters)}… [cut]` : body

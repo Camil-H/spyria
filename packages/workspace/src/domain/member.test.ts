@@ -3,7 +3,6 @@ import { externalGuestRoleId, MemberNotFound, memberId, workspaceId } from '@spy
 import {
   AccessEndForExternalGuestsOnly,
   AdminOnly,
-  ExternalGuestProjects,
   ExternalGuestRoleChange,
   LastAdmin,
   OwnMembership,
@@ -11,13 +10,11 @@ import {
 import {
   isActive,
   type Member,
-  organizesProjects,
   requireActiveMember,
   requireAdmin,
   requireAnotherAdmin,
   requireAnotherMember,
   requireExternalGuest,
-  requireProjectOrganizer,
   requireSameSideOfTheWorkspace,
 } from './member.ts'
 
@@ -69,13 +66,4 @@ test('only an external guest has an end to their access', () => {
   const guest: Member = { ...bob, role: externalGuestRoleId }
   expect(requireExternalGuest(guest)).toBe(guest)
   expect(() => requireExternalGuest(bob)).toThrow(AccessEndForExternalGuestsOnly)
-})
-
-test('an active member organizes projects, an external guest does not', () => {
-  expect(requireProjectOrganizer(bob, bob.id)).toBe(bob)
-  expect(
-    [bob, { ...bob, role: externalGuestRoleId }, { ...bob, removedAt: 1 }, undefined].map(organizesProjects),
-  ).toEqual([true, false, false, false])
-  expect(() => requireProjectOrganizer({ ...bob, role: externalGuestRoleId }, bob.id)).toThrow(ExternalGuestProjects)
-  expect(() => requireProjectOrganizer({ ...bob, removedAt: 1 }, bob.id)).toThrow(MemberNotFound)
 })

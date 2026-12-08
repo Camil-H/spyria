@@ -25,6 +25,7 @@ const aliceEmail = 'alice@example.com'
 const onboarding = projectId('project-onboarding')
 const billing = projectId('project-billing')
 const launch = projectId('project-launch')
+const support = projectId('project-support')
 
 const invoiceChat = chatId('chat-invoice-bug')
 const welcomeChat = chatId('chat-welcome')
@@ -34,14 +35,12 @@ const invoiceBug = { workspaceId: acme, chatId: invoiceChat }
 const chat = (
   id: string,
   workspace: WorkspaceId,
-  project: ProjectId | null,
   name: string,
   ownerId: MemberId,
   runtime?: { model: string | null; reasoningEffort: string | null; gitBranch: string | null },
 ): ChatRow => ({
   id: chatId(id),
   workspaceId: workspace,
-  projectId: project,
   type: runtime ? 'runtime' : 'channel',
   visibility: visibilityOf(runtime ? 'runtime' : 'channel'),
   name,
@@ -62,13 +61,19 @@ const chat = (
   contextWindow: null,
   toolServersOff: [],
 })
-const participant = (chat: string, memberId: MemberId, roleId: string) => ({
+const participant = (chat: string, memberId: MemberId, roleId: string, project: ProjectId | null = null) => ({
   workspaceId: acme,
   chatId: chatId(chat),
   memberId,
   roleId,
   sidebarPosition: null,
+  projectId: project,
 })
+const ownersProjectByChat = new Map<string, ProjectId>([
+  ['chat-welcome', onboarding],
+  ['chat-invoice-bug', billing],
+  ['chat-launch-plan', launch],
+])
 
 export const seededChatCreatedSeq = 1
 
@@ -126,29 +131,29 @@ const withReplyTargets = (messages: readonly MessageRow[]) => {
 }
 
 const createChats = () => [
-  chat('chat-welcome', acme, onboarding, 'Welcome', alice),
-  chat('chat-setup-helper', acme, onboarding, 'Setup helper', bob, {
+  chat('chat-welcome', acme, 'Welcome', alice),
+  chat('chat-setup-helper', acme, 'Setup helper', bob, {
     model: 'openai/gpt-5',
     reasoningEffort: 'medium',
     gitBranch: 'main',
   }),
-  chat('chat-invoice-bug', acme, billing, 'Invoice bug', alice, {
+  chat('chat-invoice-bug', acme, 'Invoice bug', alice, {
     model: 'anthropic/claude-sonnet-5-5',
     reasoningEffort: 'high',
     gitBranch: 'fix/invoice-tax',
   }),
-  chat('chat-standup', acme, null, 'Standup', bob),
-  chat('chat-research', acme, null, 'Research', alice, {
+  chat('chat-standup', acme, 'Standup', bob),
+  chat('chat-research', acme, 'Research', alice, {
     model: null,
     reasoningEffort: null,
     gitBranch: null,
   }),
-  chat('chat-launch-plan', globex, launch, 'Launch plan', alice, {
+  chat('chat-launch-plan', globex, 'Launch plan', alice, {
     model: null,
     reasoningEffort: null,
     gitBranch: null,
   }),
-  chat('chat-general', globex, null, 'General', alice),
+  chat('chat-general', globex, 'General', alice),
 ]
 
 export const createMockSnapshot = (): Snapshot => {
@@ -223,9 +228,10 @@ export const createMockSnapshot = (): Snapshot => {
     ),
     invitations: [],
     projects: [
-      { id: onboarding, workspaceId: acme, name: 'Onboarding', archived: false },
-      { id: billing, workspaceId: acme, name: 'Billing', archived: false },
-      { id: launch, workspaceId: globex, name: 'Launch', archived: false },
+      { id: onboarding, workspaceId: acme, ownerId: alice, name: 'Onboarding', archived: false },
+      { id: billing, workspaceId: acme, ownerId: alice, name: 'Billing', archived: false },
+      { id: support, workspaceId: acme, ownerId: bob, name: 'Support', archived: false },
+      { id: launch, workspaceId: globex, ownerId: alice, name: 'Launch', archived: false },
     ],
     chats,
     messages: withReplyTargets([
@@ -293,10 +299,11 @@ export const createMockSnapshot = (): Snapshot => {
         memberId: chat.ownerId,
         roleId: 'owner',
         sidebarPosition: null,
+        projectId: ownersProjectByChat.get(chat.id) ?? null,
       })),
-      participant('chat-invoice-bug', bob, 'prompter'),
+      participant('chat-invoice-bug', bob, 'prompter', support),
       participant('chat-welcome', bob, 'prompter'),
-      participant('chat-setup-helper', alice, 'prompter'),
+      participant('chat-setup-helper', alice, 'prompter', onboarding),
       participant('chat-standup', alice, 'prompter'),
       participant('chat-invoice-bug', lee, 'reader'),
     ],

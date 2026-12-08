@@ -334,11 +334,16 @@ export const projects = table(
       .notNull()
       .references(() => workspaces.workspaceId),
     id: text().notNull(),
+    ownerUserId: text().notNull(),
     name: text().notNull(),
     archived: boolean().notNull(),
     createdAt: instant().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.workspaceId, table.id] })],
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.id] }),
+    memberReference(table, table.ownerUserId),
+    uniqueIndex('projects_owner_index').on(table.workspaceId, table.ownerUserId, table.id),
+  ],
 )
 
 export const chats = table(
@@ -346,7 +351,6 @@ export const chats = table(
   {
     ...tenant,
     id: text().notNull(),
-    projectId: text(),
     type: text().$type<'channel' | 'runtime'>().notNull(),
     visibility: text().$type<ChatVisibility>().notNull(),
     mode: text().$type<'dev' | 'non-dev'>(),
@@ -377,7 +381,6 @@ export const chats = table(
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
-    tenantReference([table.workspaceId, table.projectId], [projects.workspaceId, projects.id]),
     memberReference(table, table.ownerUserId),
     tenantReference(
       [table.workspaceId, table.ownerServiceIdentityId],
@@ -415,12 +418,22 @@ export const chatRoles = table(
 
 export const chatParticipants = table(
   'chat_participants',
-  { ...chatScoped, userId: text().notNull(), roleId: text().notNull(), sidebarPosition: integer() },
+  {
+    ...chatScoped,
+    userId: text().notNull(),
+    roleId: text().notNull(),
+    sidebarPosition: integer(),
+    projectId: text(),
+  },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.chatId, table.userId] }),
     chatReference(table),
     memberReference(table, table.userId),
     tenantReference([table.workspaceId, table.roleId], [chatRoles.workspaceId, chatRoles.id]),
+    foreignKey({
+      columns: [table.workspaceId, table.userId, table.projectId],
+      foreignColumns: [projects.workspaceId, projects.ownerUserId, projects.id],
+    }),
     index().on(table.workspaceId, table.userId),
   ],
 )
@@ -1072,13 +1085,6 @@ export const relations = defineRelations(
       },
       runtimeHosts: {
         memberships: r.many.memberships({ from: r.runtimeHosts.workspaceId, to: r.memberships.workspaceId }),
-      },
-      projects: {
-        memberships: r.many.memberships({ from: r.projects.workspaceId, to: r.memberships.workspaceId }),
-        chats: r.many.chats({
-          from: [r.projects.workspaceId, r.projects.id],
-          to: [r.chats.workspaceId, r.chats.projectId],
-        }),
       },
       budgetAlerts: {
         memberships: r.many.memberships({ from: r.budgetAlerts.workspaceId, to: r.memberships.workspaceId }),

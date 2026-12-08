@@ -8,11 +8,6 @@ export const ProjectNotFound = errorKind(
   (projectId: string) => `Project ${projectId} was not found`,
   WorkspaceError,
 )
-export const CrossWorkspaceMove = errorKind(
-  'cross_workspace_move',
-  () => 'A chat can only move to a project of its own workspace',
-  WorkspaceError,
-)
 export const SourceChatArchived = errorKind(
   'source_chat_archived',
   () => 'A runtime chat cannot start from an archived chat',
@@ -63,11 +58,6 @@ export const AccessEndForExternalGuestsOnly = errorKind(
 export const InvalidAccessDays = errorKind(
   'invalid_access_days',
   (days: number, maximumDays: number) => `Access ends after 1 to ${maximumDays} days, not ${days}`,
-  WorkspaceError,
-)
-export const ExternalGuestProjects = errorKind(
-  'external_guest_projects',
-  () => "An external guest cannot change the workspace's projects or put chats in them",
   WorkspaceError,
 )
 export const LastAdmin = errorKind(

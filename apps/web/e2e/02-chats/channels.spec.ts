@@ -175,7 +175,7 @@ test.describe('Channels', () => {
     await bobPage.context().close()
   })
 
-  test('As a member, I search the joinable chats in Browse by name and by project, with a message when none match', {
+  test('As a member, I search the joinable chats in Browse by name, never by the project another member filed them in, with a message when none match', {
     tag: ['@spec-42'],
   }, async ({ page, browser, workerStack }) => {
     await newChannel(page, 'Lounge', 'Public')
@@ -190,6 +190,8 @@ test.describe('Channels', () => {
     await expect(browsedChatOf(bobPage, 'Lounge')).toBeVisible()
     await expect(browsedChatOf(bobPage, 'Invoices')).toHaveCount(0)
     await search.fill('billing')
+    await expect(browseOf(bobPage).getByRole('listitem')).toHaveCount(0)
+    await search.fill('voic')
     await expect(browsedChatOf(bobPage, 'Invoices')).toBeVisible()
     await expect(browsedChatOf(bobPage, 'Lounge')).toHaveCount(0)
     await search.fill('zzz')

@@ -16,19 +16,17 @@ export const ProjectGroup = ({
   workspaceId,
   project,
   projects,
-  canOrganize,
   chatAction,
   chatAdornment,
 }: {
   workspaceId: WorkspaceId
   project: Sidebar['projects'][number]
   projects: Sidebar['projects']
-  canOrganize: boolean
   chatAction: ChatAction
   chatAdornment?: ChatAdornment
 }) => {
   const [isExpanded, setIsExpanded] = useState(true)
-  const group = { projectId: project.id, chatIds: project.chats.map((chat) => chat.id), takesMovedChats: canOrganize }
+  const group = { projectId: project.id, chatIds: project.chats.map((chat) => chat.id) }
   const chatDrop = useChatDrop({ workspaceId, group, chatAction })
   const commands = useWorkspaceCommands()
   const [openDialog, setOpenDialog] = useState<'chat' | 'rename' | 'archive' | null>(null)
@@ -57,24 +55,22 @@ export const ProjectGroup = ({
           </span>
           <span className="truncate">{project.name}</span>
         </button>
-        {canOrganize && (
-          <Root>
-            <Trigger aria-label={`Project actions for ${project.name}`} className={menuTriggerClass}>
-              <Ellipsis aria-hidden className="size-4" />
-            </Trigger>
-            <Content align="start" className={menuContentClass}>
-              <Item className={menuItemClass} onSelect={() => setOpenDialog('chat')}>
-                New chat
-              </Item>
-              <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
-                Rename project
-              </Item>
-              <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
-                Archive project
-              </Item>
-            </Content>
-          </Root>
-        )}
+        <Root>
+          <Trigger aria-label={`Project actions for ${project.name}`} className={menuTriggerClass}>
+            <Ellipsis aria-hidden className="size-4" />
+          </Trigger>
+          <Content align="start" className={menuContentClass}>
+            <Item className={menuItemClass} onSelect={() => setOpenDialog('chat')}>
+              New chat
+            </Item>
+            <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
+              Rename project
+            </Item>
+            <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
+              Archive project
+            </Item>
+          </Content>
+        </Root>
       </div>
       {openDialog === 'chat' && (
         <NewChatDialog

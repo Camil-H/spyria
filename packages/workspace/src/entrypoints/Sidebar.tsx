@@ -71,9 +71,8 @@ export const Sidebar = ({
   const navigate = useNavigate()
   const hasWorkspaceSettings = useWorkspacePermissions(workspaceId).length > 0
   const chatAction = useGuardedAction()
-  const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id), takesMovedChats: true }
+  const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id) }
   const looseChatDrop = useChatDrop({ workspaceId, group: looseGroup, chatAction })
-  const placeableProjects = sidebar.canOrganizeProjects ? sidebar.projects : []
   const [openDialog, setOpenDialog] = useState<'project' | 'chat' | 'chats' | 'search' | null>(null)
   const closeDialog = () => setOpenDialog(null)
   const { isCollapsed, toggleCollapsed } = useCollapsed()
@@ -82,7 +81,7 @@ export const Sidebar = ({
   useShortcut('l', toggleLabel, toggleCollapsed)
   useShortcut('/', 'Search the workspace', () => setOpenDialog('search'), searchDialog !== undefined)
   useShortcut('c', 'New chat', () => setOpenDialog('chat'))
-  useShortcut('p', 'New project', () => setOpenDialog('project'), sidebar.canOrganizeProjects)
+  useShortcut('p', 'New project', () => setOpenDialog('project'))
   useShortcut('b', 'Browse public chats', () => setOpenDialog('chats'))
   useShortcut('s', 'Workspace settings', () => navigate(`/w/${workspaceId}/settings`), hasWorkspaceSettings)
   useShortcut('i', 'Profile', () => navigate(`/w/${workspaceId}/profile`))
@@ -97,7 +96,7 @@ export const Sidebar = ({
         />
       )}
       {openDialog === 'chat' && (
-        <NewChatDialog workspaceId={workspaceId} projects={placeableProjects} onClose={closeDialog} />
+        <NewChatDialog workspaceId={workspaceId} projects={sidebar.projects} onClose={closeDialog} />
       )}
       {openDialog === 'chats' && (
         <Suspense>
@@ -130,9 +129,7 @@ export const Sidebar = ({
           <IconButton label={toggleLabel} shortcut="l" icon={PanelLeftClose} onClick={toggleCollapsed} />
           <WorkspaceSwitcher workspaceId={workspaceId} />
           <div className="flex shrink-0 gap-1">
-            {sidebar.canOrganizeProjects && (
-              <IconButton label="New project" shortcut="p" icon={FolderPlus} onClick={() => setOpenDialog('project')} />
-            )}
+            <IconButton label="New project" shortcut="p" icon={FolderPlus} onClick={() => setOpenDialog('project')} />
             <IconButton label="New chat" shortcut="c" icon={SquarePen} onClick={() => setOpenDialog('chat')} />
           </div>
         </div>
@@ -158,8 +155,7 @@ export const Sidebar = ({
               key={project.id}
               workspaceId={workspaceId}
               project={project}
-              projects={placeableProjects}
-              canOrganize={sidebar.canOrganizeProjects}
+              projects={sidebar.projects}
               chatAction={chatAction}
               chatAdornment={chatAdornment}
             />
@@ -177,7 +173,7 @@ export const Sidebar = ({
                   workspaceId={workspaceId}
                   chat={chat}
                   group={looseGroup}
-                  projects={placeableProjects}
+                  projects={sidebar.projects}
                   chatAction={chatAction}
                   chatAdornment={chatAdornment}
                 />

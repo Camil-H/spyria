@@ -1,7 +1,9 @@
+import { useQuery } from '@spyria/db/react'
 import type { WorkspaceId } from '@spyria/kernel'
 import { buttonClass, Dialog, ErrorMessage, fieldClass, labelClass, useGuardedAction } from '@spyria/ui'
 import { type SubmitEvent, useState } from 'react'
 import { Secret } from '../domain/secret.ts'
+import { getAiProviders } from '../queries/get-ai-providers.ts'
 import { useProfileCommands } from './providers.tsx'
 
 const isFilledIn = (form: HTMLFormElement) =>
@@ -9,6 +11,7 @@ const isFilledIn = (form: HTMLFormElement) =>
 
 export const AddCredentialDialog = ({ workspaceId, onClose }: { workspaceId: WorkspaceId; onClose: () => void }) => {
   const commands = useProfileCommands()
+  const allowedProviders = useQuery(getAiProviders, workspaceId).providers.filter(({ isAllowed }) => isAllowed)
   const { errorMessage, isPending, run } = useGuardedAction()
   const [isComplete, setIsComplete] = useState(false)
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -27,12 +30,19 @@ export const AddCredentialDialog = ({ workspaceId, onClose }: { workspaceId: Wor
     <Dialog label="Add LLM key" onClose={onClose}>
       <form
         onSubmit={submit}
-        onInput={(event) => setIsComplete(isFilledIn(event.currentTarget))}
+        onChange={(event) => setIsComplete(isFilledIn(event.currentTarget))}
         className="flex flex-col gap-3"
       >
         <label className={labelClass}>
           Provider
-          <input name="provider" placeholder="Anthropic, OpenAI…" className={fieldClass} data-initial-focus />
+          <select name="provider" defaultValue="" required className={fieldClass} data-initial-focus>
+            <option value="">Choose a provider</option>
+            {allowedProviders.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
         </label>
         <label className={labelClass}>
           Secret

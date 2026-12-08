@@ -4,7 +4,7 @@ Amended by [decision 0039](0039-known-identities-and-one-entry-per-sign-in-app.m
 
 Amended by [decision 0035](0035-domain-claims.md): a workspace may claim email domains proven by DNS; its provider is then trusted for those addresses in every workspace they belong to, and addresses at a claimed domain can neither create nor join other workspaces.
 
-Amended by [decision 0044](0044-external-guests.md): a workspace enforcing SSO that claims a domain admits external guests through account sign-in.
+Amended by [decision 0045](0045-external-guests.md): a workspace enforcing SSO that claims a domain admits external guests through account sign-in.
 
 ## Context
 

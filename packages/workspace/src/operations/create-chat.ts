@@ -7,10 +7,10 @@ import {
   type WorkspaceId,
 } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
-import { type Chat, devChat, movedChat, visibleChat } from '../domain/chat.ts'
+import { type Chat, devChat, visibleChat } from '../domain/chat.ts'
 import { requireRepositoryForMember } from '../domain/github.ts'
-import { requireProjectOrganizer } from '../domain/member.ts'
 import type { Name } from '../domain/name.ts'
+import { ownedProject } from '../domain/project.ts'
 
 type Dependencies = { transactor: WorkspaceTransactor }
 type Input = {
@@ -29,17 +29,15 @@ export const createChat = (
   { id, workspaceId, ownerId, type, visibility, name, projectId, repository }: Input,
 ) =>
   transactor.run(async (unitOfWork) => {
-    if (projectId) requireProjectOrganizer(await unitOfWork.memberships.get(ownerId), ownerId)
     if (repository)
       requireRepositoryForMember(
         await unitOfWork.workspaces.repositoryRestrictions(),
         await unitOfWork.memberships.get(ownerId),
         repository.fullName,
       )
-    const looseChat: Chat = {
+    const newChat: Chat = {
       id: chatId(id),
       workspaceId,
-      projectId: null,
       type,
       visibility: visibilityOf(type),
       name,
@@ -53,11 +51,12 @@ export const createChat = (
       baseBranch: null,
       originChatId: null,
     }
-    const project = projectId ? await unitOfWork.projects.get(projectId) : null
-    const chat = visibility ? visibleChat(looseChat, visibility) : looseChat
+    const project = projectId && ownedProject(await unitOfWork.projects.get(projectId), ownerId)
+    const chat = visibility ? visibleChat(newChat, visibility) : newChat
     await unitOfWork.chats.record({
       type: 'chat.created',
-      chat: movedChat(repository ? devChat(chat, repository.fullName, repository.baseBranch) : chat, project),
+      chat: repository ? devChat(chat, repository.fullName, repository.baseBranch) : chat,
       actorId: ownerId,
     })
+    if (project) await unitOfWork.chats.file({ chatId: chat.id, memberId: ownerId, projectId: project.id })
   })
