@@ -36,11 +36,18 @@ export const workspacePermissionLabels: Record<WorkspacePermission, string> = {
 
 export const adminRoleId = 'admin'
 export const memberRoleId = 'member'
+export const externalGuestRoleId = 'external-guest'
 
 export const builtInWorkspaceRoles: readonly WorkspaceRole[] = [
   { id: adminRoleId, name: 'Admin', permissions: workspacePermissions },
   { id: memberRoleId, name: 'Member', permissions: [] },
+  { id: externalGuestRoleId, name: 'External guest', permissions: [] },
 ]
+
+export const isExternalGuestRole = (roleId: string) => roleId === externalGuestRoleId
+
+export const hasAccessAt = ({ accessExpiresAt }: { accessExpiresAt?: number | null }, now: number) =>
+  accessExpiresAt === null || accessExpiresAt === undefined || accessExpiresAt > now
 
 export const canGrantWorkspaceRole = (
   ownPermissions: readonly WorkspacePermission[],

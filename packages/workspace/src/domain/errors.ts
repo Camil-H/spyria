@@ -34,6 +34,32 @@ export const OwnMembership = errorKind(
   () => 'You can neither change your own role nor remove yourself',
   WorkspaceError,
 )
+export const ExternalGuestRoleChange = errorKind(
+  'external_guest_role_change',
+  () => 'An external guest becomes a member, or a member an external guest, only by being removed and invited again',
+  WorkspaceError,
+)
+export const InsiderAsExternalGuest = errorKind(
+  'insider_as_external_guest',
+  (domain: string) => `Addresses at ${domain} belong to this workspace's organization: invite them as members`,
+  WorkspaceError,
+)
+export const ExternalGuestsNeedClaimedDomain = errorKind(
+  'external_guests_need_claimed_domain',
+  () =>
+    'A workspace that enforces single sign-on admits external guests once it has claimed its domain in Single sign-on',
+  WorkspaceError,
+)
+export const AccessEndForExternalGuestsOnly = errorKind(
+  'access_end_for_external_guests_only',
+  () => 'Only an external guest has an end to their access',
+  WorkspaceError,
+)
+export const InvalidAccessDays = errorKind(
+  'invalid_access_days',
+  (days: number, maximumDays: number) => `Access ends after 1 to ${maximumDays} days, not ${days}`,
+  WorkspaceError,
+)
 export const LastAdmin = errorKind(
   'last_admin',
   () => 'The last admin of a workspace can be neither demoted nor removed',

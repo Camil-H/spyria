@@ -309,6 +309,7 @@ export const createApp = async (
       changeMemberRole: mutateConfirmed(workspaceMutators.workspace.changeMemberRole),
       removeMember: mutateConfirmed(workspaceMutators.workspace.removeMember),
       endMemberSessions: mutateConfirmed(workspaceMutators.workspace.endMemberSessions),
+      changeGuestAccess: mutateConfirmed(workspaceMutators.workspace.changeGuestAccess),
       transferChat: mutateConfirmed(workspaceMutators.workspace.transferChat),
       setDevLoop: mutateConfirmed(workspaceMutators.workspace.setDevLoop),
       setSetupCommands: mutateConfirmed(workspaceMutators.workspace.setSetupCommands),

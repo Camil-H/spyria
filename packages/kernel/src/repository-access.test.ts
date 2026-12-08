@@ -5,6 +5,7 @@ import {
   repositoryRestrictionsFrom,
   repositoryRestrictionsWith,
 } from './repository-access.ts'
+import { externalGuestRoleId } from './workspace-access.ts'
 
 test('every role may use every repository until a role is refused one', () => {
   expect(mayRoleUseRepository(null, 'member', 'acme/app')).toBe(true)
@@ -52,4 +53,23 @@ test('a repository is restricted whatever the case of its name, as GitHub matche
   expect(
     repositoryRestrictionsWith(restrictions, { roleId: 'guest', repositories: ['acme/APP'], isAllowed: true }),
   ).toEqual({})
+})
+
+test('an external guest may use no repository until one is granted to them', () => {
+  expect(mayRoleUseRepository(null, externalGuestRoleId, 'acme/app')).toBe(false)
+  const granted = repositoryRestrictionsWith(
+    { 'acme/app': ['member'] },
+    { roleId: externalGuestRoleId, repositories: ['Acme/App', 'acme/api'], isAllowed: true },
+  )
+  expect(granted).toEqual({ 'acme/app': ['member', externalGuestRoleId], 'acme/api': [externalGuestRoleId] })
+  expect(mayRoleUseRepository(granted, externalGuestRoleId, 'acme/app')).toBe(true)
+  expect(mayRoleUseRepository(granted, 'member', 'acme/app')).toBe(false)
+  expect(mayRoleUseRepository(granted, 'member', 'acme/api')).toBe(true)
+  expect(
+    repositoryRestrictionsWith(granted, {
+      roleId: externalGuestRoleId,
+      repositories: ['acme/app', 'acme/api'],
+      isAllowed: false,
+    }),
+  ).toEqual({ 'acme/app': ['member'] })
 })

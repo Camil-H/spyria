@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { ChatId } from '@spyria/kernel'
 import { fakeGitHubLogin, fakeGitHubUserId } from './testing/fake-github.ts'
 import { gitIn, startGitHubStack } from './testing/github-stack.ts'
-import { alice, bob, lee, waitFor } from './testing/testing.ts'
+import { acme, alice, bob, lee, waitFor } from './testing/testing.ts'
 
 setDefaultTimeout(60_000)
 const {
@@ -266,7 +266,7 @@ test('the agent fetches a branch into origin/<branch> from a thin bundle of that
   ])
 })
 
-test('the agent copies the files of another granted repository into the runtime and refreshes them, with a read-only token for that repository alone that never reaches the runtime; a repository the App was not granted is refused', async () => {
+test("the agent copies the files of another granted repository into the runtime and refreshes them, with a read-only token for that repository alone that never reaches the runtime; a repository the App was not granted, or the prompter's role may not use, is refused", async () => {
   const { relay } = await stack.agentHost('Repository read host', { routesModelCalls: true })
   const { id } = await newDevChat(baseBranchOf('repository-read'))
   const { workspace } = await runtimeWorkspaceOf(id)
@@ -320,6 +320,16 @@ test('the agent copies the files of another granted repository into the runtime 
   expect(readFileSync(join(docsCopy, 'guides/start.md'), 'utf8')).toBe('second\n')
   expect(readFileSync(join(docsCopy, 'README.md'), 'utf8')).toBe('# acme docs\n')
 
+  await database.$client`
+    update workspaces set repository_restrictions = '{"acme/docs": ["admin"]}'::jsonb where workspace_id = ${acme}`
+  try {
+    expect(await readOnce([{ tool: 'read_repository', arguments: { repository: 'acme/docs' } }])).toEqual([
+      'The role of the member who prompted may not use acme/docs',
+    ])
+  } finally {
+    await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  }
+
   const readTokens = [...fakeGitHub.installationTokens.keys()].filter((token) => !issuedBefore.has(token))
   expect(readTokens.map((token) => fakeGitHub.installationTokens.get(token))).toEqual(
     Array.from({ length: 3 }, () =>
@@ -336,5 +346,6 @@ test('the agent copies the files of another granted repository into the runtime 
     { tool: 'read_repository', read_only: true, status: 'succeeded' },
     { tool: 'read_repository', read_only: true, status: 'refused' },
     { tool: 'read_repository', read_only: true, status: 'succeeded' },
+    { tool: 'read_repository', read_only: true, status: 'refused' },
   ])
 })

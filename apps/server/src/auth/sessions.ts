@@ -16,6 +16,8 @@ import type { FindMember, SessionClaims } from './session-tokens.ts'
 type LiveSession = SessionClaims & { createdAt: Date }
 export type Sql = Parameters<Parameters<Database['$client']['begin']>[1]>[0]
 
+const externalGuestSignInLifetime = '12 hours'
+
 export const openSessions = (
   database: Database,
   userId: string,
@@ -31,7 +33,11 @@ export const openSessions = (
         created_at, expires_at)
       select workspace_id, gen_random_uuid()::text, user_id, ${providerWorkspaceId}, ${userAgent},
         coalesce(${signedInAt ?? null}::timestamptz, now()), now(),
-        coalesce(${expiresAt ?? null}::timestamptz, now() + interval '7 days')
+        least(
+          coalesce(${expiresAt ?? null}::timestamptz, now() + interval '7 days'),
+          case when ${providerWorkspaceId}::text is null
+            and exists(select 1 from workspace_sso where workspace_sso.workspace_id = memberships.workspace_id)
+          then coalesce(${signedInAt ?? null}::timestamptz, now()) + ${externalGuestSignInLifetime}::interval end)
       from memberships where user_id = ${userId} and workspace_id = coalesce(${workspaceId ?? null}::text, workspace_id)
         and removed_at is null
         and provider_opens_workspace(${providerWorkspaceId}::text, memberships.workspace_id, memberships.user_id)
@@ -160,17 +166,19 @@ const joinInvitedWorkspaces = async (
     providerWorkspaceId,
   }: { userId: string; email: string; name?: unknown; providerWorkspaceId: string | null },
 ) => {
-  const invitations = await sql<{ workspaceId: string; id: string; role: string }[]>`
-    select workspace_id as "workspaceId", id, role from invitations
+  const invitations = await sql<{ workspaceId: string; id: string; role: string; accessExpiresAt: Date | null }[]>`
+    select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt" from invitations
     where email = ${email} and revoked_at is null and accepted_at is null and expires_at > now()
       and workspace_id in (select workspace_id from workspaces where deleted_at is null)
       and provider_opens_workspace(${providerWorkspaceId}::text, invitations.workspace_id, ${userId})
     for update`
   for (const invitation of invitations) {
     const joined = await sql`
-      insert into memberships (workspace_id, user_id, role, display_name)
-      values (${invitation.workspaceId}, ${userId}, ${invitation.role}, ${displayNameFrom({ name, email })})
-      on conflict (workspace_id, user_id) do update set role = excluded.role, removed_at = null
+      insert into memberships (workspace_id, user_id, role, display_name, access_expires_at)
+      values (${invitation.workspaceId}, ${userId}, ${invitation.role}, ${displayNameFrom({ name, email })},
+        ${invitation.accessExpiresAt})
+      on conflict (workspace_id, user_id) do update set role = excluded.role, removed_at = null,
+        access_expires_at = excluded.access_expires_at
         where memberships.removed_at is not null
       returning user_id`
     await sql`update invitations set accepted_at = now() where workspace_id = ${invitation.workspaceId} and id = ${invitation.id}`
@@ -277,7 +285,11 @@ export const enqueueSweeps = (database: Database, workspaceId: string | null = n
 
 export const sessionJobs = {
   'sessions.sweep': async (tx: ServerTransaction, workspaceId: WorkspaceId) => {
-    await tx.dbTransaction.query('delete from sessions where workspace_id = $1 and expires_at < now()', [workspaceId])
+    await tx.dbTransaction.query(
+      `delete from sessions where workspace_id = $1
+       and (expires_at < now() or not provider_opens_workspace(provider_workspace_id, workspace_id, user_id))`,
+      [workspaceId],
+    )
     await tx.dbTransaction.query(
       `delete from jobs where workspace_id = $1 and state = 'done' and coalesce(finished_at, run_at) < now() - interval '1 day'`,
       [workspaceId],

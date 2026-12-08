@@ -2,6 +2,12 @@
 
 There are two types of chats: channels and AI chats. A channel is where members talk with each other. An AI chat is where members work with an agent, which runs in the chat owner's runtime ([Agents](./agents.md)).
 
+## External guests
+
+An Admin invites someone outside the organization with the **External guest** role. They reach only the chats someone adds them to, and see only the people in those chats: public chats and channels stay closed to them, and they can be removed from a public chat like from a private one. Like everyone, they file chats in their own projects. They use only the GitHub repositories granted to the External guest role in **GitHub**. Their agent has the same tools as a member's, and reaches only what they reach. To make an external guest a member, or a member an external guest, remove them and invite them again.
+
+The invite sets when their access ends: after 30 days, 90 days or a year, or never. **Members and roles** shows when it ends, and **Change when access ends** in the guest's row sets a new end from today. A workspace that enforces its own single sign-on admits external guests once it has claimed its domain: they sign in with their own Google, Microsoft or other account, and sign in again every 12 hours.
+
 ## Prompts from someone other than the owner
 
 The agent runs in the owner's runtime, but each prompt uses the **prompter's own key and accounts**, so it never does more than the prompter could:

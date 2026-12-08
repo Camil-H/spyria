@@ -34,11 +34,12 @@ export type WorkspaceCommands = {
   leaveChat: Command<{ chatId: ChatId }>
   renameProject: Command<{ projectId: ProjectId; name: Name }>
   createWorkspace: Command<{ name: Name }>
-  inviteMember: Command<{ email: string; role: string }>
+  inviteMember: Command<{ email: string; role: string; accessDays?: number | null }>
   revokeInvite: Command<{ invitationId: string }>
   changeMemberRole: Command<{ memberId: MemberId; role: string }>
   removeMember: Command<{ memberId: MemberId }>
   endMemberSessions: Command<{ memberId: MemberId }>
+  changeGuestAccess: Command<{ memberId: MemberId; accessDays: number | null }>
   transferChat: Command<{ chatId: ChatId; ownerId: MemberId }>
   createChatRole: Command<{ name: string; permissions: readonly ChatPermission[] }>
   updateChatRole: Command<{ roleId: string; name: string; permissions: readonly ChatPermission[] }>

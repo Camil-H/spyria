@@ -112,6 +112,7 @@ test('an admin sets a role’s budgets per member, audited once as budget.change
   expect(body.roles).toEqual([
     { roleId: 'admin', name: 'Admin', memberCount: 1, limits: noLimits },
     { roleId: 'member', name: 'Member', memberCount: 2, limits: { day: 1_000_000, week: null, month: 10_000_000 } },
+    { roleId: 'external-guest', name: 'External guest', memberCount: 0, limits: noLimits },
   ])
   expect(body.overAlertLine).toEqual([])
   await saveMemberRoleBudget({ day: 1, month: 10 })

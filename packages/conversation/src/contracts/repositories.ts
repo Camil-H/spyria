@@ -117,6 +117,8 @@ export type MemberDirectory = {
   displayNamesOf(memberIds: readonly MemberId[]): Promise<(memberId: MemberId) => string>
   hasLlmCredential(memberId: MemberId): Promise<boolean>
   isMember(memberId: MemberId): Promise<boolean>
+  activeRoleOf(memberId: MemberId): Promise<string | undefined>
+  mayUseRepository(memberId: MemberId, repository: string): Promise<boolean>
 }
 
 export type AgentEventRepository = {
@@ -149,8 +151,8 @@ export type DevLoopRepository = {
 }
 
 export type PublicChatDirectory = {
-  chats(): Promise<readonly PublicChat[]>
-  search(search: PublicChatSearch, limit: number): Promise<readonly PublicChatMessage[]>
+  chats(readerId: MemberId): Promise<readonly PublicChat[]>
+  search(readerId: MemberId, search: PublicChatSearch, limit: number): Promise<readonly PublicChatMessage[]>
   messages(reading: PublicChatReading, limit: number): Promise<readonly PublicChatMessage[] | undefined>
 }
 

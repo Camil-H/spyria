@@ -48,6 +48,7 @@ import {
   chatPermissionsOf,
   isOwnerRemoved,
   likeEscaped,
+  readableBy,
   type Transact,
   transactingTransactor,
   transactorOver,
@@ -64,12 +65,15 @@ import {
   ForeignWorkspace,
   githubConnectionId,
   type HarnessId,
+  hasAccessAt,
   isAllowedModel,
   type MemberId,
   type MessageId,
+  mayRoleUseRepository,
   memberActor,
   memberId,
   messageId,
+  repositoryRestrictionsFrom,
   setupCommandOf,
   setupCommandsFrom,
   type WorkspaceId,
@@ -224,8 +228,17 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     )
     return (id: MemberId) => nameByMemberId.get(id) ?? 'a member'
   }
-  const publicChatsQuery = () =>
-    zql.chats.where('workspaceId', contextWorkspaceId).where('visibility', 'public').where('archived', false)
+  const activeMembershipOf = async (id: MemberId) => {
+    const membership = await tx.run(
+      zql.memberships.where('workspaceId', contextWorkspaceId).where('userId', id).where('removedAt', 'IS', null).one(),
+    )
+    return membership && hasAccessAt(membership, Date.now()) ? membership : undefined
+  }
+  const publicChatsReadableBy = (readerId: MemberId) => (chats: Query<'chats', Schema>) =>
+    readableBy(readerId)(chats.where('workspaceId', contextWorkspaceId).where('visibility', 'public')).where(
+      'archived',
+      false,
+    )
   const messageRow = (id: string) => tx.run(zql.messages.where('workspaceId', contextWorkspaceId).where('id', id).one())
   const enqueue = (type: string, payload: object, delayMilliseconds = 0, serialKey?: string) =>
     enqueueJob(tx, {
@@ -394,14 +407,22 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       hasLlmCredential: async (id) =>
         (await tx.run(zql.llmCredentials.where('workspaceId', contextWorkspaceId).where('userId', id).one())) !==
         undefined,
-      isMember: async (id) =>
-        (await tx.run(
-          zql.memberships
-            .where('workspaceId', contextWorkspaceId)
-            .where('userId', id)
-            .where('removedAt', 'IS', null)
-            .one(),
-        )) !== undefined,
+      isMember: async (id) => (await activeMembershipOf(id)) !== undefined,
+      activeRoleOf: async (id) => (await activeMembershipOf(id))?.role,
+      mayUseRepository: async (id, repository) => {
+        const [membership, workspace] = await Promise.all([
+          activeMembershipOf(id),
+          tx.run(zql.workspaces.where('workspaceId', contextWorkspaceId).one()),
+        ])
+        return (
+          membership !== undefined &&
+          mayRoleUseRepository(
+            repositoryRestrictionsFrom(workspace?.repositoryRestrictions),
+            membership.role,
+            repository,
+          )
+        )
+      },
     },
     agentTurns: {
       lock: async (id) => {
@@ -517,9 +538,9 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       },
     },
     publicChats: {
-      chats: async () => {
+      chats: async (readerId) => {
         const rows = await tx.run(
-          publicChatsQuery().related('messages', (messages) =>
+          publicChatsReadableBy(readerId)(zql.chats).related('messages', (messages) =>
             conversationMessages(messages).orderBy('seq', 'desc').limit(1),
           ),
         )
@@ -530,12 +551,12 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           lastMessageAt: dateOrNull(row.messages[0]?.createdAt ?? null),
         }))
       },
-      search: async ({ needle, chatId: searchedChatId }, limit) => {
+      search: async (readerId, { needle, chatId: searchedChatId }, limit) => {
         const matching = conversationMessages(zql.messages.where('workspaceId', contextWorkspaceId))
           .where(({ or, cmp }) =>
             or(...caseVariantsOf(needle).map((variant) => cmp('body', 'ILIKE', `%${likeEscaped(variant)}%`))),
           )
-          .whereExists('chat', (chat) => chat.where('visibility', 'public').where('archived', false))
+          .whereExists('chat', publicChatsReadableBy(readerId))
         const rows = await tx.run(
           (searchedChatId ? matching.where('chatId', searchedChatId) : matching)
             .orderBy('createdAt', 'desc')
@@ -594,13 +615,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         await insertToolCall(tx, { workspaceId: contextWorkspaceId, ...call })
       },
       githubAccessOf: async (memberOfChat) => {
-        const membership = await tx.run(
-          zql.memberships
-            .where('workspaceId', contextWorkspaceId)
-            .where('userId', memberOfChat)
-            .where('removedAt', 'IS', null)
-            .one(),
-        )
+        const membership = await activeMembershipOf(memberOfChat)
         const accessRows = await tx.run(
           zql.connectionAccess.where('workspaceId', contextWorkspaceId).where('connectionId', githubConnectionId),
         )

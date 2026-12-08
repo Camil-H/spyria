@@ -111,6 +111,18 @@ const inviteAs = async (workspaceId: string, userId: string, email: string) =>
     email,
     role: 'member',
   })
+const inviteExternalGuestAs = async (workspaceId: string, userId: string, email: string) =>
+  requestMutationWith(app, await tokenThrough(workspaceId, userId, workspaceId), 'workspace.inviteMember', {
+    workspaceId,
+    id: crypto.randomUUID(),
+    email,
+    role: 'external-guest',
+    accessDays: null,
+  })
+const userIdOf = async (email: string) =>
+  (await database.$client<{ id: string }[]>`select id from users where email = ${email}`)[0]?.id ?? ''
+const signInGusWithAccount = () =>
+  signInThrough(accountIdp, 'provider=oidc', { sub: 'gus-account', email: 'gus@gmail.com' })
 const refusal = (message: string) =>
   expect.objectContaining({ error: 'app', message: expect.stringContaining(message) })
 
@@ -416,4 +428,53 @@ test('claiming and checking domains answer 429 past their budget per address', a
     })
   for (let sent = 0; sent < rateBudgets.domainClaims.count; sent++) expect((await check()).status).toBe(400)
   expect((await check()).status).toBe(429)
+})
+
+test('a workspace enforcing SSO admits an external guest through their own account once it claims a domain, for 12 hours, and never through its provider', async () => {
+  expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual(
+    refusal('admits external guests once it has claimed its domain'),
+  )
+  expect((await claimUmbrella()).status).toBe(200)
+  expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
+  expect(await providersOf('gus@gmail.com')).toEqual([accountProvider])
+
+  expect((await signInGusWithAccount()).workspaceIds).toEqual(['umbrella'])
+  const gus = await userIdOf('gus@gmail.com')
+  const [session] = await database.$client<{ providerWorkspaceId: string | null; lifetime: string }[]>`
+    select provider_workspace_id as "providerWorkspaceId", (expires_at - signed_in_at)::text as lifetime
+    from sessions where user_id = ${gus}`
+  expect(session).toEqual({ providerWorkspaceId: null, lifetime: '12:00:00' })
+
+  const throughProvider = await signInThrough(umbrellaIdp, 'workspace=umbrella', {
+    sub: 'gus-umbrella',
+    email: 'gus@gmail.com',
+  })
+  expect(throughProvider.workspaceIds).toEqual([])
+  expect(await openSessions(database, carl, 'umbrella', null)).toHaveLength(0)
+})
+
+test("an address at the workspace's own claimed domain is never an external guest, and a guest's sessions end with the workspace's last claim or their access", async () => {
+  expect((await claimUmbrella()).status).toBe(200)
+  expect(await inviteExternalGuestAs('umbrella', ana, 'ben@umbrella.com')).toEqual(
+    refusal("Addresses at umbrella.com belong to this workspace's organization: invite them as members"),
+  )
+  expect((await claimAndVerify('tyrell', dee, 'tyrell.com')).status).toBe(200)
+  expect(await inviteExternalGuestAs('umbrella', ana, 'dee@tyrell.com')).toEqual(
+    refusal('tyrell.com belongs to another workspace'),
+  )
+
+  expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
+  expect((await signInGusWithAccount()).workspaceIds).toEqual(['umbrella'])
+  const gus = await userIdOf('gus@gmail.com')
+  const guestToken = await tokenThrough('umbrella', gus, null)
+  await database.$client`
+    update memberships set access_expires_at = now() - interval '1 second' where workspace_id = 'umbrella' and user_id = ${gus}`
+  expect((await requestAs(guestToken, '/api/workspace-creation')).status).toBe(401)
+  expect(await openSessions(database, gus, 'umbrella', null)).toHaveLength(0)
+
+  await database.$client`update memberships set access_expires_at = null where workspace_id = 'umbrella' and user_id = ${gus}`
+  await tokenThrough('umbrella', gus, null)
+  expect((await claimAs('umbrella', ana, '/release', 'umbrella.com')).status).toBe(200)
+  expect(await sessionRowsOf(gus)).toEqual([])
+  expect((await signInGusWithAccount()).workspaceIds).toEqual([])
 })

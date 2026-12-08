@@ -16,6 +16,7 @@ import {
   type ChatId,
   can,
   harnessIds,
+  hasAccessAt,
   type MemberId,
   type MessageId,
   messageId,
@@ -534,7 +535,9 @@ export const getConversation =
         type: chat.type,
         isOwnerRemoved: snapshot.memberships.some(
           (member) =>
-            member.workspaceId === workspaceId && member.memberId === chat.ownerId && member.removedAt !== null,
+            member.workspaceId === workspaceId &&
+            member.memberId === chat.ownerId &&
+            (member.removedAt !== null || !hasAccessAt(member, Date.now())),
         ),
       }),
       canPost,

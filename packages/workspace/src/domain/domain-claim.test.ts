@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { workspaceId } from '@spyria/kernel'
+import { externalGuestRoleId, memberRoleId, workspaceId } from '@spyria/kernel'
 import {
   ClaimableDomain,
   hasVerificationRecord,
@@ -42,20 +42,41 @@ test('the verification record is found among TXT records, split into chunks or n
   expect(hasVerificationRecord([], 'token-1')).toBe(false)
 })
 
-test('an address at a domain claimed by another workspace cannot be invited', () => {
-  expect(() => requireInvitable(acme, 'bob@globex.com', { claimingWorkspaceId: globex, workspaceDomains: [] })).toThrow(
-    'globex.com belongs to another workspace',
-  )
+const asMember = (email: string) => ({ email, role: memberRoleId })
+const asExternalGuest = (email: string) => ({ email, role: externalGuestRoleId })
+
+test('an address at a domain claimed by another workspace cannot be invited, not even as an external guest', () => {
+  const claims = { claimingWorkspaceId: globex, workspaceDomains: [], enforcesSso: true }
+  for (const invitee of [asMember('bob@globex.com'), asExternalGuest('bob@globex.com')])
+    expect(() => requireInvitable(acme, invitee, claims)).toThrow('globex.com belongs to another workspace')
 })
 
 test('a workspace with claimed domains invites only addresses at them', () => {
-  const claims = { claimingWorkspaceId: undefined, workspaceDomains: ['acme.com', 'acme.fr'] }
-  expect(() => requireInvitable(acme, 'carol@gmail.com', claims)).toThrow('carol@gmail.com is not one of them')
-  expect(() => requireInvitable(acme, 'dan@acme.fr', { ...claims, claimingWorkspaceId: acme })).not.toThrow()
+  const claims = { claimingWorkspaceId: undefined, workspaceDomains: ['acme.com', 'acme.fr'], enforcesSso: true }
+  expect(() => requireInvitable(acme, asMember('carol@gmail.com'), claims)).toThrow(
+    'carol@gmail.com is not one of them',
+  )
+  expect(() => requireInvitable(acme, asMember('dan@acme.fr'), { ...claims, claimingWorkspaceId: acme })).not.toThrow()
 })
 
 test('a workspace without claims invites any address at an unclaimed domain', () => {
-  expect(() => requireInvitable(acme, 'carol@gmail.com', { workspaceDomains: [] })).not.toThrow()
+  expect(() =>
+    requireInvitable(acme, asMember('carol@gmail.com'), { workspaceDomains: [], enforcesSso: false }),
+  ).not.toThrow()
+})
+
+test('an external guest is invited from outside the claimed domains, and into a workspace enforcing SSO only once it claims one', () => {
+  const claims = { claimingWorkspaceId: undefined, workspaceDomains: ['acme.com'], enforcesSso: true }
+  expect(() => requireInvitable(acme, asExternalGuest('carol@gmail.com'), claims)).not.toThrow()
+  expect(() =>
+    requireInvitable(acme, asExternalGuest('dan@acme.com'), { ...claims, claimingWorkspaceId: acme }),
+  ).toThrow("Addresses at acme.com belong to this workspace's organization: invite them as members")
+  expect(() =>
+    requireInvitable(acme, asExternalGuest('carol@gmail.com'), { workspaceDomains: [], enforcesSso: true }),
+  ).toThrow('admits external guests once it has claimed its domain')
+  expect(() =>
+    requireInvitable(acme, asExternalGuest('carol@gmail.com'), { workspaceDomains: [], enforcesSso: false }),
+  ).not.toThrow()
 })
 
 test("an Admin's change keeps their own address inside the claimed domains, or no domain claimed at all", () => {

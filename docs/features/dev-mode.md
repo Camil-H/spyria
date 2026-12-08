@@ -15,7 +15,7 @@ A member's GitHub token never enters a runtime or a browser. The runtime hands t
 
 ## Repositories
 
-A workspace uses exactly the repositories granted to its GitHub App's installations; to add one, change the installation on GitHub. In **Workspace settings > GitHub**, each repository has a checkbox per workspace role (all ticked by default) deciding who may start a dev chat on it.
+A workspace uses exactly the repositories granted to its GitHub App's installations; to add one, change the installation on GitHub. In **Workspace settings > GitHub**, each repository has a checkbox per workspace role deciding who may start a dev chat on it: ticked by default for every role but External guest, which uses no repository until one is ticked for it.
 
 The App needs **Contents**, **Pull requests** and **Workflows** write, and **Issues**, **Checks**, **Actions** and **Metadata** read.
 

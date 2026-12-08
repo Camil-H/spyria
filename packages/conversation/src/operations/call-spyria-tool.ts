@@ -167,7 +167,7 @@ const listPublicChats = async ({ transactor }: Dependencies, { memberId, input }
   if ('refusal' in filter) return refused(filter.refusal)
   return transactor.run(async ({ members, publicChats }) => {
     if (!(await members.isMember(memberId))) return refused(notAMember)
-    return answered(publicChatListOf(await publicChats.chats(), filter))
+    return answered(publicChatListOf(await publicChats.chats(memberId), filter))
   })
 }
 
@@ -176,9 +176,9 @@ const searchPublicChats = async ({ transactor }: Dependencies, { memberId, input
   if ('refusal' in search) return refused(search.refusal)
   return transactor.run(async ({ members, publicChats }) => {
     if (!(await members.isMember(memberId))) return refused(notAMember)
-    const chats = await publicChats.chats()
+    const chats = await publicChats.chats(memberId)
     if (search.chatId && !chats.some(({ id }) => id === search.chatId)) return refused(noPublicChatRefusal)
-    const hits = await publicChats.search(search, publicChatHitsListed)
+    const hits = await publicChats.search(memberId, search, publicChatHitsListed)
     const memberName = await members.displayNamesOf(authorIdsOf(hits))
     return answered(publicChatHitsOf(hits, chats, search.needle, memberName))
   })
@@ -189,7 +189,7 @@ const readPublicChat = async ({ transactor }: Dependencies, { memberId, input }:
   if ('refusal' in reading) return refused(reading.refusal)
   return transactor.run(async ({ members, publicChats }) => {
     if (!(await members.isMember(memberId))) return refused(notAMember)
-    const chat = (await publicChats.chats()).find(({ id }) => id === reading.chatId)
+    const chat = (await publicChats.chats(memberId)).find(({ id }) => id === reading.chatId)
     if (!chat) return refused(noPublicChatRefusal)
     const messages = await publicChats.messages(reading, publicChatMessagesFetched)
     if (!messages) return refused('No message of this chat has the id given in before')

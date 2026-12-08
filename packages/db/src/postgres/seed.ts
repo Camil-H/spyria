@@ -41,10 +41,11 @@ const insertSnapshot = async (transaction: Transaction, snapshot: Snapshot) => {
       ),
     )
   await transaction.insert(tables.memberships).values(
-    snapshot.memberships.map(({ memberId, email, removedAt, ...membership }) => ({
+    snapshot.memberships.map(({ memberId, email, removedAt, accessExpiresAt, ...membership }) => ({
       ...membership,
       userId: memberId,
       removedAt: removedAt === null ? null : new Date(removedAt),
+      accessExpiresAt: accessExpiresAt === null ? null : new Date(accessExpiresAt),
     })),
   )
   await transaction

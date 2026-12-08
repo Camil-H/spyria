@@ -4,6 +4,7 @@ import {
   adminRoleId,
   builtInChatRoles,
   builtInWorkspaceRoles,
+  externalGuestRoleId,
   log,
   MissingWorkspacePermission,
   memberActor,
@@ -103,10 +104,10 @@ export const workspaceProvidersForEmail = (database: Database, email: string) =>
       claimed.is_claiming
       or exists(select 1 from invitations where invitations.workspace_id = workspace_sso.workspace_id
         and invitations.email = ${normalizedEmail(email)} and revoked_at is null and accepted_at is null
-        and expires_at > now())
+        and expires_at > now() and invitations.role <> ${externalGuestRoleId})
       or exists(select 1 from memberships join users on users.id = memberships.user_id
         where memberships.workspace_id = workspace_sso.workspace_id and memberships.removed_at is null
-          and users.email = ${normalizedEmail(email)}))
+          and users.email = ${normalizedEmail(email)} and memberships.role <> ${externalGuestRoleId}))
     order by claimed.is_claiming desc, workspaces.created_at, workspace_id`
 
 export const requireMemberPermission = async (

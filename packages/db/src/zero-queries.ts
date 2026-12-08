@@ -9,7 +9,10 @@ import {
 import {
   type ChatId,
   DomainError,
+  externalGuestRoleId,
+  hasAccessAt,
   type MemberId,
+  memberRoleId,
   permissionsOf,
   type SignedInThrough,
   type Transactor,
@@ -63,11 +66,31 @@ declare module '@rocicorp/zero' {
   }
 }
 
-const readableBy = (userId: MemberId) => (chat: Query<'chats', Schema>) =>
-  chat.where(({ or, cmp, exists }) =>
+const activeMember = (userId: MemberId) => (membership: Query<'memberships', Schema>) =>
+  membership.where('userId', userId).where('removedAt', 'IS', null)
+
+const activeInsider = (userId: MemberId) => (membership: Query<'memberships', Schema>) =>
+  activeMember(userId)(membership).where('role', '!=', externalGuestRoleId)
+
+export const readableBy = (userId: MemberId) => (chat: Query<'chats', Schema>) =>
+  chat.where(({ or, and, cmp, exists }) =>
     or(
-      cmp('visibility', 'public'),
       exists('participants', (participant) => participant.where('userId', userId)),
+      and(cmp('visibility', 'public'), exists('memberships', activeInsider(userId))),
+    ),
+  )
+
+const sharingAChatWith = (userId: MemberId) => (participation: Query<'chatParticipants', Schema>) =>
+  participation.whereExists('chat', (chat) =>
+    chat.whereExists('participants', (participant) => participant.where('userId', userId)),
+  )
+
+const visibleTo = (userId: MemberId) => (membership: Query<'memberships', Schema>) =>
+  membership.where(({ or, cmp, exists }) =>
+    or(
+      cmp('userId', userId),
+      exists('workspaceMemberships', activeInsider(userId)),
+      exists('participations', sharingAChatWith(userId)),
     ),
   )
 
@@ -96,9 +119,6 @@ const repliesBy = (authorId: MemberId) => (reply: Query<'messages', Schema>) => 
 const repliesOfOthers = (userId: MemberId) => (reply: Query<'messages', Schema>) =>
   reply.where('deletedAt', 'IS', null).where('authorId', '!=', userId)
 
-const activeMember = (userId: MemberId) => (membership: Query<'memberships', Schema>) =>
-  membership.where('userId', userId).where('removedAt', 'IS', null)
-
 const activeMemberWith =
   (userId: MemberId, permission: WorkspacePermission) => (membership: Query<'memberships', Schema>) =>
     activeMember(userId)(membership).whereExists('workspaceRole', (role) =>
@@ -117,11 +137,11 @@ export const workspacePermissionsOf = async (tx: Transaction, workspaceId: Works
 export const isActiveMember = async (tx: Transaction, workspaceId: WorkspaceId, userId: MemberId) =>
   (await tx.run(activeMember(userId)(zql.memberships.where('workspaceId', workspaceId)).one())) !== undefined
 
-export const isOwnerRemoved = async (tx: Transaction, workspaceId: WorkspaceId, ownerId: string | null) =>
-  ownerId !== null &&
-  (await tx.run(
-    zql.memberships.where('workspaceId', workspaceId).where('userId', ownerId).where('removedAt', 'IS NOT', null).one(),
-  )) !== undefined
+export const isOwnerRemoved = async (tx: Transaction, workspaceId: WorkspaceId, ownerId: string | null) => {
+  if (ownerId === null) return false
+  const owner = await tx.run(zql.memberships.where('workspaceId', workspaceId).where('userId', ownerId).one())
+  return owner !== undefined && (owner.removedAt !== null || !hasAccessAt(owner, Date.now()))
+}
 
 export const chatPermissionsOf = (tx: Transaction, workspaceId: WorkspaceId) => ({
   permissions: async (chatId: ChatId, memberId: MemberId) => {
@@ -130,16 +150,19 @@ export const chatPermissionsOf = (tx: Transaction, workspaceId: WorkspaceId) => 
         .where('workspaceId', workspaceId)
         .where('id', chatId)
         .related('participants', (participant) => participant.where('userId', memberId).related('role'))
+        .related('memberships', (membership) => membership.where('userId', memberId))
         .one(),
     )
-    return chat ? permissionsOf(chat, chat.participants[0]?.role) : []
+    const membership = chat?.memberships[0]
+    if (!chat || (membership && !hasAccessAt(membership, Date.now()))) return []
+    return permissionsOf(chat, chat.participants[0]?.role, membership?.role ?? memberRoleId)
   },
 })
 
 export const queries = defineQueries({
   users: defineQuery(({ ctx }) =>
     zql.users.whereExists('memberships', (membership) =>
-      membership.where('workspaceId', ctx.workspaceId).where('removedAt', 'IS', null),
+      visibleTo(ctx.userId)(membership.where('workspaceId', ctx.workspaceId).where('removedAt', 'IS', null)),
     ),
   ),
   workspaces: defineQuery(({ ctx }) => {
@@ -149,7 +172,7 @@ export const queries = defineQueries({
       .orderBy('createdAt', 'asc')
     return ctx.signedInThrough === 'workspace sso' ? memberOf.where('workspaceId', ctx.workspaceId) : memberOf
   }),
-  memberships: defineQuery(({ ctx }) => zql.memberships.where('workspaceId', ctx.workspaceId)),
+  memberships: defineQuery(({ ctx }) => visibleTo(ctx.userId)(zql.memberships.where('workspaceId', ctx.workspaceId))),
   workspaceRoles: defineQuery(({ ctx }) => zql.workspaceRoles.where('workspaceId', ctx.workspaceId)),
   workspaceRolePermissions: defineQuery(({ ctx }) =>
     zql.workspaceRolePermissions.where('workspaceId', ctx.workspaceId),

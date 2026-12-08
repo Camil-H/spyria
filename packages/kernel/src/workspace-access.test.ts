@@ -3,16 +3,18 @@ import { memberId } from './ids.ts'
 import {
   builtInWorkspaceRoles,
   canGrantWorkspaceRole,
+  hasAccessAt,
   holdsEveryWorkspacePermission,
   MissingWorkspacePermission,
   requireWorkspacePermission,
   workspacePermissions,
 } from './workspace-access.ts'
 
-test('Admin holds every workspace permission and Member none', () => {
+test('Admin holds every workspace permission, Member and External guest none', () => {
   expect(builtInWorkspaceRoles).toEqual([
     { id: 'admin', name: 'Admin', permissions: workspacePermissions },
     { id: 'member', name: 'Member', permissions: [] },
+    { id: 'external-guest', name: 'External guest', permissions: [] },
   ])
 })
 
@@ -39,4 +41,11 @@ test('a workspace admin holds every workspace permission, so a role missing one 
     holdsEveryWorkspacePermission(workspacePermissions.filter((permission) => permission !== 'audit.manage')),
   ).toBe(false)
   expect(holdsEveryWorkspacePermission([])).toBe(false)
+})
+
+test("a member's access holds without an end, and until its end", () => {
+  expect(hasAccessAt({ accessExpiresAt: null }, 1_000)).toBe(true)
+  expect(hasAccessAt({}, 1_000)).toBe(true)
+  expect(hasAccessAt({ accessExpiresAt: 1_001 }, 1_000)).toBe(true)
+  expect(hasAccessAt({ accessExpiresAt: 1_000 }, 1_000)).toBe(false)
 })

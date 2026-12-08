@@ -94,6 +94,53 @@ test.describe('Team', () => {
     await ninaPage.context().close()
   })
 
+  test('As a member who can invite, I invite an external guest: they reach only the chat they are added to, never the public channels', {
+    tag: ['@spec-36'],
+  }, async ({ page, browser, workerStack }) => {
+    await membersSectionOf(page).getByRole('button', { name: 'Invite member' }).click()
+    const form = membersSectionOf(page).getByRole('form', { name: 'Invite member' })
+    await form.getByRole('textbox', { name: 'Email' }).fill('olive@example.com')
+    await form.getByRole('combobox', { name: 'Role' }).selectOption('external-guest')
+    await expect(form).toContainText('An external guest reaches only the chats they are added to')
+    await form.getByRole('button', { name: 'Invite' }).click()
+    await expect(pendingInvitesOf(page)).toContainText('External guest')
+
+    const olivePage = await openPageAs(browser, workerStack, null)
+    await signInThroughProvider(olivePage, 'olive@example.com')
+    await expect(switcherOf(olivePage)).toContainText('Acme')
+    await expect(memberRowOf(page, 'olive@example.com')).toContainText('External guest')
+    await expect(memberRowOf(page, 'olive@example.com').getByRole('combobox')).toHaveCount(0)
+
+    await workerStack.database.$client`
+      insert into chat_participants (workspace_id, chat_id, user_id, role_id)
+      select 'workspace-acme', 'chat-invoice-bug', id, 'prompter' from users where email = 'olive@example.com'`
+    await expect(sidebarOf(olivePage)).toContainText('Invoice bug')
+    await expect(sidebarOf(olivePage)).not.toContainText('Welcome')
+    await expect(sidebarOf(olivePage)).not.toContainText('Onboarding')
+    await sidebarOf(olivePage)
+      .getByRole('button', { name: /^Browse public chats/ })
+      .click()
+    await expect(olivePage.getByRole('dialog', { name: 'Browse public chats' })).toContainText('No chats to join')
+    await olivePage.context().close()
+  })
+
+  test("As a member who manages members, I change when an external guest's access ends", {
+    tag: ['@spec-36'],
+  }, async ({ page, workerStack }) => {
+    await giveWorkspaceRole(workerStack, 'member-lee', 'external-guest')
+    await expect(memberRowOf(page, 'Lee')).toContainText('Access never ends')
+
+    await chooseMemberAction(page, 'Lee', 'Change when access ends')
+    const form = page.getByRole('form', { name: 'Change when access ends' })
+    await form.getByRole('combobox', { name: 'Access ends after' }).selectOption('never')
+    await expect(form).toContainText('Their access never ends on its own')
+    await form.getByRole('combobox', { name: 'Access ends after' }).selectOption('30')
+    await expect(form).not.toContainText('Their access never ends on its own')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(toastOf(page).getByRole('status')).toHaveText("Lee's access ends in 30 days")
+    await expect(memberRowOf(page, 'Lee')).toContainText('Access ends in 30 days')
+  })
+
   test('As a member who can invite, I revoke a pending invite', {
     tag: ['@spec-36'],
   }, async ({ page }) => {

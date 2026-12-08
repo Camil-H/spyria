@@ -159,6 +159,9 @@ export const verifiedDomainClaimsOn = (tx: Transaction, workspaceId: string, dom
     [workspaceId, domain],
   )
 
+export const enforcesSsoOn = async (tx: Transaction, workspaceId: string) =>
+  (await onServer(tx, 'select 1 from workspace_sso where workspace_id = $1', [workspaceId])).length > 0
+
 export const deleteMemberSessions = (tx: Transaction, workspaceId: string, userId: string) =>
   onServer(tx, 'delete from sessions where workspace_id = $1 and user_id = $2', [workspaceId, userId])
 

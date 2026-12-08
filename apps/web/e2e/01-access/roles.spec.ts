@@ -195,6 +195,7 @@ test.describe('Roles', () => {
       'Permission',
       /^Admin/,
       /^Member/,
+      /^External guest/,
     ])
     await expect
       .poll(() => permissionsOfRoleIn(workspaceRolesOf(page), 'Admin'))
@@ -213,7 +214,8 @@ test.describe('Roles', () => {
         'Change how long audit records are kept',
       ])
     await expect.poll(() => permissionsOfRoleIn(workspaceRolesOf(page), 'Member')).toEqual([])
-    for (const builtInName of ['Admin', 'Member'])
+    await expect.poll(() => permissionsOfRoleIn(workspaceRolesOf(page), 'External guest')).toEqual([])
+    for (const builtInName of ['Admin', 'Member', 'External guest'])
       await expect(workspaceRoleItemOf(page, builtInName).getByRole('button')).toHaveCount(0)
 
     await mainOf(page).getByRole('radio', { name: 'Chat roles' }).check()

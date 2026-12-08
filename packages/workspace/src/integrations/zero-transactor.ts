@@ -3,6 +3,7 @@ import {
   appendChatEvent,
   appendWorkspaceEvent,
   deleteMemberSessions,
+  enforcesSsoOn,
   enqueueJob,
   lockActiveAdminIds,
   lockInvitation,
@@ -85,6 +86,7 @@ const toMember = (row: MembershipRow): Member => ({
   id: memberId(row.userId),
   role: row.role,
   removedAt: row.removedAt ?? null,
+  accessExpiresAt: row.accessExpiresAt ?? null,
 })
 
 const toInvitation = (row: InvitationRow): Invitation => ({
@@ -93,6 +95,7 @@ const toInvitation = (row: InvitationRow): Invitation => ({
   invitedBy: memberId(row.invitedBy),
   revokedAt: row.revokedAt ?? null,
   acceptedAt: row.acceptedAt ?? null,
+  accessExpiresAt: row.accessExpiresAt ?? null,
 })
 
 const eventPayloadOf: Record<ChatChange['type'], (chat: Chat) => object> = {
@@ -241,8 +244,14 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
         const admins = await tx.run(membershipsInContext.where('role', adminRoleId).where('removedAt', 'IS', null))
         return admins.map((row) => memberId(row.userId))
       },
-      save: ({ id, role, removedAt }) =>
-        tx.mutate.memberships.update({ workspaceId: context.workspaceId, userId: id, role, removedAt }),
+      save: ({ id, role, removedAt, accessExpiresAt }) =>
+        tx.mutate.memberships.update({
+          workspaceId: context.workspaceId,
+          userId: id,
+          role,
+          removedAt,
+          accessExpiresAt,
+        }),
     },
     invitations: {
       lock: async (id) => {
@@ -297,6 +306,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           workspaceDomains: claims
             .filter((claim) => claim.workspaceId === context.workspaceId)
             .map((claim) => claim.domain),
+          enforcesSso: await enforcesSsoOn(tx, context.workspaceId),
         }
       },
     },

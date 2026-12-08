@@ -1,8 +1,8 @@
-import { type MemberId, requireWorkspacePermission, type WorkspaceId } from '@spyria/kernel'
+import { isExternalGuestRole, type MemberId, requireWorkspacePermission, type WorkspaceId } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { domainOfEmail, requireInvitable } from '../domain/domain-claim.ts'
 import { AlreadyMember, InviteAlreadyPending } from '../domain/errors.ts'
-import { Email, isPending, newInvitation } from '../domain/invitation.ts'
+import { accessEndOf, Email, isPending, newInvitation } from '../domain/invitation.ts'
 import { isActive } from '../domain/member.ts'
 import { requireGrantableRole } from '../domain/role.ts'
 
@@ -12,20 +12,29 @@ type Input = {
   id: string
   email: string
   role: string
+  accessDays?: number | null
   actorId: MemberId
   now: number
 }
 
-export const inviteMember = ({ transactor }: Dependencies, { email: text, role, actorId, now, ...input }: Input) =>
+export const inviteMember = (
+  { transactor }: Dependencies,
+  { email: text, role, accessDays = null, actorId, now, ...input }: Input,
+) =>
   transactor.run(async ({ memberships, workspaceRoles, invitations, workspaceEvents, domainClaims }) => {
     const actorPermissions = await requireWorkspacePermission(memberships, actorId, 'members.invite')
     requireGrantableRole(actorPermissions, await workspaceRoles.lock(role), role)
     const email = Email(text)
     if (isActive(await memberships.findByEmail(email))) throw new AlreadyMember(email)
-    requireInvitable(input.workspaceId, email, await domainClaims.of(domainOfEmail(email)))
+    requireInvitable(input.workspaceId, { email, role }, await domainClaims.of(domainOfEmail(email)))
+    const accessExpiresAt = accessEndOf(role, accessDays, now)
     const open = await invitations.lockOpen(email)
     if (open && isPending(open, now)) throw new InviteAlreadyPending(email)
     if (open) await invitations.save({ ...open, revokedAt: now })
-    await invitations.add(newInvitation({ ...input, email, role, invitedBy: actorId }, now))
-    await workspaceEvents.record({ type: 'member.invited', actorId, payload: { invitationId: input.id, email, role } })
+    await invitations.add(newInvitation({ ...input, email, role, invitedBy: actorId, accessExpiresAt }, now))
+    await workspaceEvents.record({
+      type: 'member.invited',
+      actorId,
+      payload: { invitationId: input.id, email, role, ...(isExternalGuestRole(role) && { accessExpiresAt }) },
+    })
   })

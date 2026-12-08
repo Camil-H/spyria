@@ -402,6 +402,47 @@ test('a role refused a repository neither lists it, reads its branches, nor star
   ])
 })
 
+test('an external guest lists, reads and starts dev chats on no repository until one is granted to their role', async () => {
+  await ensureGitHubApp(webhookSecret)
+  await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  await database.$client`update memberships set role = 'external-guest' where workspace_id = ${acme} and user_id = ${bob}`
+  const devChatAsBob = () =>
+    request(bob, 'POST', '/api/dev-chats', {
+      name: 'Fix the totals',
+      projectId: null,
+      repository: 'acme/app',
+      baseBranch: 'main',
+    })
+  try {
+    expect(await request(bob, 'GET', '/api/github/repositories')).toMatchObject({ body: { repositories: [] } })
+    expect(await request(bob, 'GET', '/api/github/branches?repository=acme/app')).toMatchObject({
+      status: 403,
+      body: { error: 'repository_not_allowed' },
+    })
+    expect(await devChatAsBob()).toMatchObject({ status: 403, body: { error: 'repository_not_allowed' } })
+
+    expect(
+      await stack.mutate(aliceInAcme, 'workspace.setRepositoryAccess', {
+        workspaceId: acme,
+        roleId: 'external-guest',
+        repositories: ['acme/app'],
+        isAllowed: true,
+      }),
+    ).toEqual(succeeded)
+    expect(await repositoryRestrictions()).toEqual({ 'acme/app': ['external-guest'] })
+    expect(await request(bob, 'GET', '/api/github/repositories')).toMatchObject({
+      body: { repositories: [{ fullName: 'acme/app' }] },
+    })
+    expect(await devChatAsBob()).toMatchObject({ status: 201 })
+    expect(await request(alice, 'GET', '/api/github/repositories')).toMatchObject({
+      body: { repositories: [{ fullName: 'acme/app' }, { fullName: 'acme/docs' }] },
+    })
+  } finally {
+    await database.$client`update memberships set role = 'member' where workspace_id = ${acme} and user_id = ${bob}`
+    await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  }
+})
+
 test('GitHub enforces token permissions: branches need contents read; a refusal answers 422 with GitHub reason and logs one github.refused line without secrets', async () => {
   await ensureGitHubApp(webhookSecret)
   const api = createGitHubApi(fakeGitHub.urls)

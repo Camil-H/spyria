@@ -1,5 +1,5 @@
-import type { MemberId, WorkspaceId } from '@spyria/kernel'
-import { InvalidEmail } from './errors.ts'
+import { isExternalGuestRole, type MemberId, type WorkspaceId } from '@spyria/kernel'
+import { AccessEndForExternalGuestsOnly, InvalidAccessDays, InvalidEmail } from './errors.ts'
 
 export type Invitation = Readonly<{
   workspaceId: WorkspaceId
@@ -11,9 +11,12 @@ export type Invitation = Readonly<{
   expiresAt: number
   revokedAt: number | null
   acceptedAt: number | null
+  accessExpiresAt: number | null
 }>
 
-export const inviteLifetimeMilliseconds = 7 * 24 * 60 * 60 * 1000
+const dayMilliseconds = 24 * 60 * 60 * 1000
+export const inviteLifetimeMilliseconds = 7 * dayMilliseconds
+const maximumAccessDays = 3650
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const normalizedEmail = (text: string) => text.trim().toLowerCase()
@@ -28,8 +31,16 @@ export const isOpen = (invitation: Invitation) => invitation.revokedAt === null 
 
 export const isPending = (invitation: Invitation, now: number) => isOpen(invitation) && invitation.expiresAt > now
 
+export const accessEndOf = (role: string, accessDays: number | null, now: number) => {
+  if (accessDays === null) return null
+  if (!isExternalGuestRole(role)) throw new AccessEndForExternalGuestsOnly()
+  if (!Number.isInteger(accessDays) || accessDays < 1 || accessDays > maximumAccessDays)
+    throw new InvalidAccessDays(accessDays, maximumAccessDays)
+  return now + accessDays * dayMilliseconds
+}
+
 export const newInvitation = (
-  fields: Pick<Invitation, 'workspaceId' | 'id' | 'email' | 'role' | 'invitedBy'>,
+  fields: Pick<Invitation, 'workspaceId' | 'id' | 'email' | 'role' | 'invitedBy' | 'accessExpiresAt'>,
   now: number,
 ): Invitation => ({
   ...fields,

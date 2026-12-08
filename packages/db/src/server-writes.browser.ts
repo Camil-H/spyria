@@ -19,6 +19,7 @@ export const lockWorkspace = skippedOnClient
 export const lockOpenInvitation = skippedOnClient
 export const lockActiveAdminIds = async () => []
 export const verifiedDomainClaimsOn = async () => []
+export const enforcesSsoOn = async () => false
 export const deleteMemberSessions = skippedOnClient
 export const signOutMemberEverywhere = skippedOnClient
 export const deleteGitHubConnection = skippedOnClient
