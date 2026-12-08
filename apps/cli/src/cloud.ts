@@ -93,6 +93,35 @@ export const signInTo = (cloud: Cloud, isUnattended: boolean, runner: CommandRun
     throw new Error(`The sign-in did not complete: run ${signIn.join(' ')}, then run this again`)
 }
 
+const azureResourceProviders = [
+  'Microsoft.App',
+  'Microsoft.Compute',
+  'Microsoft.DBforPostgreSQL',
+  'Microsoft.KeyVault',
+  'Microsoft.ManagedIdentity',
+  'Microsoft.Network',
+  'Microsoft.OperationalInsights',
+  'Microsoft.Storage',
+]
+
+const activeAzureSubscriptionOf = (runner: CommandRunner) =>
+  (runner.isInstalled('az') && runner.read(['az', 'account', 'show', '--query', 'id', '-o', 'tsv'])) || ''
+
+export const preparedAzureSubscription = (subscription: string, runner: CommandRunner = commandRunner) => {
+  const id = runner.read(['az', 'account', 'show', '--subscription', subscription, '--query', 'id', '-o', 'tsv'])
+  if (!id)
+    throw new Error(
+      `The Azure CLI's sign-in has no subscription ${subscription}: az account list shows yours, then run this again`,
+    )
+  console.log('Registering the Azure resource providers Spyria uses: a few minutes the first time.')
+  const register = (namespace: string) => ['az', 'provider', 'register', '--subscription', id, '--namespace', namespace]
+  for (const namespace of azureResourceProviders) runner.succeeds(register(namespace))
+  for (const namespace of azureResourceProviders)
+    if (!runner.runInTerminal([...register(namespace), '--wait']))
+      throw new Error(`Registering the Azure resource provider ${namespace} failed: the command above says why`)
+  return id
+}
+
 export const rootModuleOf = (cloud: Cloud, version: string) =>
   withModuleSources(
     examples[cloud],
@@ -186,7 +215,12 @@ const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
 
-const cloudVariablesOf = (cloud: Cloud, asker: ReturnType<typeof askerOf>, existing: TfVariables): TfVariables => {
+const cloudVariablesOf = (
+  cloud: Cloud,
+  asker: ReturnType<typeof askerOf>,
+  existing: TfVariables,
+  runner: CommandRunner,
+): TfVariables => {
   const was = (name: string) => stringOf(existing[name])
   const optional = optionalAnswerOf(asker, existing)
   if (cloud === 'aws') {
@@ -218,7 +252,11 @@ const cloudVariablesOf = (cloud: Cloud, asker: ReturnType<typeof askerOf>, exist
       'empty when DNS is elsewhere',
     )
     return {
-      subscription_id: asker.require('subscription', 'Azure subscription id', was('subscription_id')),
+      subscription_id: asker.require(
+        'subscription',
+        'Azure subscription id or name',
+        was('subscription_id') || activeAzureSubscriptionOf(runner),
+      ),
       location: asker.ask('region', 'Azure region', was('location') || 'westeurope'),
       dns_zone_name: dnsZone,
       dns_zone_resource_group: dnsZone
@@ -406,7 +444,7 @@ export const setupCloud = async (
       .toLowerCase(),
     spyria_version: version,
     size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
-    ...cloudVariablesOf(cloud, asker, existing),
+    ...cloudVariablesOf(cloud, asker, existing, runner),
   }
   const modules = await releasedModulesOf(cloud, version, release)
   writeFileSync(join(folder, markerFile), `${cloud}\n`)
@@ -426,6 +464,8 @@ export const setupCloud = async (
       `OpenTofu ${tofuVersion ?? 'of unknown version'} is too old: install 1.10 or later, then run this again`,
     )
   signInTo(cloud, isUnattended, runner)
+  if (cloud === 'azure')
+    variables = { ...variables, subscription_id: preparedAzureSubscription(String(variables.subscription_id), runner) }
   variables = keepStateInTheCloud(folder, cloud, variables, runner)
   writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
   if (run(folder, ['tofu', 'init', '-input=false', '-migrate-state', '-force-copy']) !== 0)
