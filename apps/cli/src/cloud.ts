@@ -287,6 +287,13 @@ export type ReleaseChecks = {
 }
 type ReleasedModules = { rootModule: string; bundle?: TofuBundleFiles; lockfile?: string }
 
+export const initCommandFollowing = ({ lockfile }: ReleasedModules) => [
+  'tofu',
+  'init',
+  '-input=false',
+  ...(lockfile === undefined ? ['-upgrade'] : []),
+]
+
 export const releasedModulesOf = async (
   cloud: Cloud,
   version: string,
@@ -430,8 +437,7 @@ export const setupCloud = async (
     const deployedModules = await releasedModulesOf(cloud, deployedVersion, release)
     writeReleasedModules(folder, deployedModules)
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
-    const upgrade = deployedModules.lockfile === undefined ? ['-upgrade'] : []
-    if (run(folder, ['tofu', 'init', '-input=false', ...upgrade]) !== 0) throw new Error('tofu init failed')
+    if (run(folder, initCommandFollowing(deployedModules)) !== 0) throw new Error('tofu init failed')
   }
   if (run(folder, ['tofu', 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
     throw new Error(

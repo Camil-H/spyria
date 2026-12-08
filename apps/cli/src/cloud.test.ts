@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   type CommandRunner,
   hostUpdateStepsOf,
+  initCommandFollowing,
   isAtLeastTofu110,
   releasedModulesOf,
   rootModuleOf,
@@ -579,6 +580,20 @@ test('the modules of a release come from its verified OpenTofu bundle, with loca
   expect(
     await releasedModulesOf('aws', '1.4.0', { ...unreachable.checks, download }).catch((error: Error) => error.message),
   ).toBe('Downloading spyria-checksums.txt failed (503)')
+})
+
+test('setup following a deployed release keeps the providers its bundled lockfile pins, and upgrades them only for a release published without one', async () => {
+  const pinned = await releasedModulesOf('gcp', '1.4.0', releaseWith({ 'spyria-tofu.json': releasedBundle }).checks)
+  expect(pinned.lockfile).toBe('provider "registry.opentofu.org/hashicorp/google" {}')
+  expect(initCommandFollowing(pinned)).toEqual(['tofu', 'init', '-input=false'])
+
+  const unpinned = await releasedModulesOf('aws', '1.4.0', releaseWith({ 'spyria-tofu.json': releasedBundle }).checks)
+  expect(unpinned.lockfile).toBeUndefined()
+  expect(initCommandFollowing(unpinned)).toEqual(['tofu', 'init', '-input=false', '-upgrade'])
+
+  const beforeTheBundle = releaseWith({ 'spyria-linux-x64': encoded('binary') })
+  const fallback = await releasedModulesOf('gcp', '0.1.0-rc.10', beforeTheBundle.checks)
+  expect(initCommandFollowing(fallback)).toEqual(['tofu', 'init', '-input=false', '-upgrade'])
 })
 
 test('setup writes the verified bundle into tofu/ of the folder and its provider lockfile beside main.tf, replacing what an earlier release left there, and a release without the bundle leaves none', async () => {
