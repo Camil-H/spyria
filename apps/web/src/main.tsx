@@ -1,4 +1,3 @@
-import { reconnectDelayOf } from '@spyria/ui'
 import {
   AppUpdatedScreen,
   reloadOnceWhenAppFileIsGone,
@@ -17,6 +16,7 @@ import {
   signInWithEmail,
   signInWithPopup,
   submitInPopup,
+  whenServerAnswers,
 } from './app/auth.ts'
 import './app/styles.css'
 
@@ -39,11 +39,24 @@ const rememberSignedIn = () => {
   } catch {}
 }
 const earlyAppModules = hasSignedInBefore() ? appModules() : undefined
-class AppFilesUnloaded extends Error {}
-const loadAppModules = () =>
-  (earlyAppModules ?? appModules()).catch((cause: unknown) => {
-    throw new AppFilesUnloaded('The app files could not be loaded', { cause })
-  })
+const failedStartupsKey = 'spyria.failed-startups'
+const failedStartupsBefore = () => {
+  try {
+    return Number(sessionStorage.getItem(failedStartupsKey)) || 0
+  } catch {
+    return 0
+  }
+}
+const rememberFailedStartups = (count: number) => {
+  try {
+    sessionStorage.setItem(failedStartupsKey, String(count))
+  } catch {}
+}
+const forgetFailedStartups = () => {
+  try {
+    sessionStorage.removeItem(failedStartupsKey)
+  } catch {}
+}
 const slowWorkspaceLoadMilliseconds = 10_000
 const sessionEndedNotice = 'Your session ended while your workspace was opening. Sign in again.'
 const sessionMissing = {
@@ -57,7 +70,7 @@ const openApp = async () => {
   const { userId, sessions, ...instance } = loaded
   const [defaultSession] = sessions
   if (!defaultSession) return 'signed_out'
-  const [{ createApp }, { App }] = await loadAppModules()
+  const [{ createApp }, { App }] = await (earlyAppModules ?? appModules())
   rememberSignedIn()
   const slowLoadTimer = setTimeout(() => root.render(<WorkspaceLoadingScreen />), slowWorkspaceLoadMilliseconds)
   const app = await createApp(userId, defaultSession.workspaceId, sessions, instance).finally(() =>
@@ -117,18 +130,13 @@ const boot = async () => {
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }
 
-const bootUntilAnswered = async (failedAttempts = 0): Promise<void> => {
-  try {
-    await boot()
-  } catch (error) {
-    if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
-    if (error instanceof AppFilesUnloaded) return root.render(<AppUpdatedScreen />)
-    if (!(error instanceof ServerUnreachable)) throw error
-    console.error(error)
-    root.render(<ServerUnreachableScreen />)
-    await new Promise((resolve) => setTimeout(resolve, reconnectDelayOf(failedAttempts)))
-    return bootUntilAnswered(failedAttempts + 1)
-  }
-}
-
-await bootUntilAnswered()
+await boot().then(forgetFailedStartups, async (error: unknown) => {
+  if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
+  if (!(error instanceof ServerUnreachable)) throw error
+  console.error(error)
+  root.render(<ServerUnreachableScreen />)
+  const failedStartups = failedStartupsBefore()
+  rememberFailedStartups(failedStartups + 1)
+  await whenServerAnswers(failedStartups)
+  location.reload()
+})
