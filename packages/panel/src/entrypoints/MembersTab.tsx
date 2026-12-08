@@ -9,6 +9,7 @@ import {
   ghostButtonClass,
   iconButtonClass,
   labelClass,
+  MemberAvatar,
   useGuardedAction,
   useNotifiedRun,
 } from '@spyria/ui'
@@ -93,9 +94,12 @@ const MembersTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
   return (
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-2 text-sm">
-        {view.members.map(({ memberId, name, roleId, role, isOwner }) => (
+        {view.members.map(({ memberId, name, avatar, roleId, role, isOwner }) => (
           <li key={memberId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span>{name}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <MemberAvatar name={name} image={avatar} />
+              <span className="truncate">{name}</span>
+            </span>
             {view.canManage && !isOwner ? (
               <span className="flex items-center gap-1">
                 <select
