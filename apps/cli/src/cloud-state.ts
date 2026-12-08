@@ -105,7 +105,6 @@ const azureBackendOf = (settings: Record<string, unknown>, { read, run, check, w
   const group = 'spyria-state'
   const account = azureStateAccountOf(subscription)
   const container = 'tofu-state'
-  const tenant = required(read(['az', 'account', 'show', '--query', 'tenantId', '-o', 'tsv']), 'az account show')
   mustRun(
     run,
     ['az', 'group', 'create', '--subscription', subscription, '-n', group, '-l', location, '-o', 'none'],
@@ -175,7 +174,6 @@ const azureBackendOf = (settings: Record<string, unknown>, { read, run, check, w
     key: `${settings.hostname}.tfstate`,
     use_azuread_auth: 'true',
     subscription_id: subscription,
-    tenant_id: tenant,
   }
 }
 

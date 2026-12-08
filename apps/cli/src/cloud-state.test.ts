@@ -91,7 +91,6 @@ test('on Azure the state goes to a storage account named after the subscription,
     key: 'h.tfstate',
     use_azuread_auth: 'true',
     subscription_id: 'sub',
-    tenant_id: 'tenant-id',
   })
   expect(azureStateAccountOf('sub')).toMatch(/^[a-z0-9]{3,24}$/)
   expect(ran.some((command) => command.includes('--allow-shared-key-access false'))).toBe(true)
@@ -112,7 +111,6 @@ test('on Google Cloud the state goes to a bucket of the project, and a failed cr
 
 test('on Azure a service principal is granted the state as a service principal, and the container is retried while its role propagates', () => {
   const answers = {
-    'az account show --query tenantId -o tsv': 'tenant-id',
     'az account show --query user.type -o tsv': 'servicePrincipal',
     'az account show --query user.name -o tsv': 'app-id',
     'az ad sp': 'sp-object-id',
