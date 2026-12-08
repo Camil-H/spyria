@@ -1,6 +1,5 @@
 import type { WorkspaceSession } from '@spyria/db/zero-store'
 import { type MemberId, refusalOf, type WorkspaceId } from '@spyria/kernel'
-import { reconnectDelayOf } from '@spyria/ui'
 
 type SignInProvider = { id: string; kind: 'google' | 'microsoft' | 'oidc'; isWorkspaceSso: boolean }
 type SignInResult =
@@ -129,15 +128,8 @@ export const createWorkspaceOfAccount = async (name: string): Promise<WorkspaceS
   return body
 }
 
-export const whenServerAnswers = async (failedStartups: number) => {
-  for (let failedChecks = failedStartups; ; failedChecks++) {
-    await new Promise((resolve) => setTimeout(resolve, reconnectDelayOf(failedChecks)))
-    if (
-      await fetch('/health/live', { cache: 'no-store' }).then(
-        ({ ok }) => ok,
-        () => false,
-      )
-    )
-      return
-  }
-}
+export const isServerUp = () =>
+  fetch('/health/live', { cache: 'no-store' }).then(
+    ({ ok }) => ok,
+    () => false,
+  )

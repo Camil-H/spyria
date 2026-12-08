@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { countFailedStartup, forgetFailedStartups } from './failedStartups.ts'
+import { forgetFailedStartups, reloadAfterFailedStartup } from './failedStartups.ts'
 
 const storageWith = (items: Map<string, string>) => () => ({
   getItem: (key: string) => items.get(key) ?? null,
@@ -7,19 +7,58 @@ const storageWith = (items: Map<string, string>) => () => ({
   removeItem: (key: string) => void items.delete(key),
 })
 
-test('each failed startup in a tab counts the ones before it, and an opened Spyria starts the count again', () => {
+const middle = () => 0.5
+
+const failedStartupIn = async (items: Map<string, string>, serverAnswers: boolean[]) => {
+  const waits: number[] = []
+  let reloads = 0
+  const reloadWhenServerAnswers = reloadAfterFailedStartup({
+    isServerUp: async () => serverAnswers.shift() ?? true,
+    storageOf: storageWith(items),
+    wait: async (milliseconds) => waits.push(milliseconds),
+    reload: () => {
+      reloads++
+    },
+    random: middle,
+  })
+  await reloadWhenServerAnswers?.()
+  return { waits, reloads }
+}
+
+test('each failed startup in a tab waits longer before reloading than the one before it', async () => {
   const items = new Map<string, string>()
-  expect([1, 2, 3].map(() => countFailedStartup(storageWith(items)))).toEqual([0, 1, 2])
-  forgetFailedStartups(storageWith(items))
-  expect(items.size).toBe(0)
-  expect(countFailedStartup(storageWith(items))).toBe(0)
+  expect([
+    await failedStartupIn(items, []),
+    await failedStartupIn(items, []),
+    await failedStartupIn(items, []),
+  ]).toEqual([
+    { waits: [1000], reloads: 1 },
+    { waits: [2000], reloads: 1 },
+    { waits: [4000], reloads: 1 },
+  ])
 })
 
-test('a tab that cannot store the count reads as unknown, so nothing reloads it by itself', () => {
+test('a startup keeps waiting longer between checks until the server answers, then reloads once', async () => {
+  expect(await failedStartupIn(new Map(), [false, false, true])).toEqual({ waits: [1000, 2000, 4000], reloads: 1 })
+})
+
+test('an opened Spyria starts the wait again from a second', async () => {
+  const items = new Map<string, string>()
+  await failedStartupIn(items, [])
+  await failedStartupIn(items, [])
+  forgetFailedStartups(storageWith(items))
+  expect(items.size).toBe(0)
+  expect(await failedStartupIn(items, [])).toEqual({ waits: [1000], reloads: 1 })
+})
+
+test('a tab that cannot store the count of failed startups never reloads by itself', () => {
   const blocked = () => {
     throw new DOMException('Site data is blocked', 'SecurityError')
   }
-  expect(countFailedStartup(blocked)).toBeUndefined()
-  expect(countFailedStartup(() => ({ ...storageWith(new Map())(), setItem: blocked }))).toBeUndefined()
+  const isServerUp = async () => true
+  expect(reloadAfterFailedStartup({ isServerUp, storageOf: blocked })).toBeUndefined()
+  expect(
+    reloadAfterFailedStartup({ isServerUp, storageOf: () => ({ ...storageWith(new Map())(), setItem: blocked }) }),
+  ).toBeUndefined()
   expect(() => forgetFailedStartups(blocked)).not.toThrow()
 })

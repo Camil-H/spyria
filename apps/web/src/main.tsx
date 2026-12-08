@@ -1,7 +1,7 @@
 import {
   AppUpdatedScreen,
-  countFailedStartup,
   forgetFailedStartups,
+  reloadAfterFailedStartup,
   reloadOnceWhenAppFileIsGone,
   ServerRefusedScreen,
   ServerUnreachableScreen,
@@ -11,6 +11,7 @@ import {
 import { createRoot } from 'react-dom/client'
 import {
   createWorkspaceOfAccount,
+  isServerUp,
   loadAuthMode,
   loadSessions,
   ServerRefused,
@@ -18,7 +19,6 @@ import {
   signInWithEmail,
   signInWithPopup,
   submitInPopup,
-  whenServerAnswers,
 } from './app/auth.ts'
 import './app/styles.css'
 
@@ -120,10 +120,8 @@ await boot().then(
     if (error instanceof ServerRefused) return root.render(<ServerRefusedScreen message={error.message} />)
     if (!(error instanceof ServerUnreachable)) throw error
     console.error(error)
-    const failedStartupsBefore = countFailedStartup()
-    root.render(<ServerUnreachableScreen opensByItself={failedStartupsBefore !== undefined} />)
-    if (failedStartupsBefore === undefined) return
-    await whenServerAnswers(failedStartupsBefore)
-    location.reload()
+    const reloadWhenServerAnswers = reloadAfterFailedStartup({ isServerUp })
+    root.render(<ServerUnreachableScreen opensByItself={reloadWhenServerAnswers !== undefined} />)
+    await reloadWhenServerAnswers?.()
   },
 )

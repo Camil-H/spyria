@@ -122,13 +122,18 @@ test.describe('Sign-in screens', () => {
     )
     await page.clock.install()
     await page.route('**/auth/sessions', (route) => route.fulfill({ status: 503, body: 'Service unavailable' }))
+    let serverChecks = 0
+    await page.route('**/health/live', (route) => {
+      serverChecks++
+      return route.fulfill({ json: { status: 'ok' } })
+    })
     const navigations = countNavigations(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
     await expect(page.getByText('It is probably restarting. Try again in a moment.')).toBeVisible()
     await page.clock.runFor(60_000)
     await expect(page.getByRole('heading', { name: 'Spyria is briefly unavailable' })).toBeVisible()
-    expect(navigations.count).toBe(1)
+    expect([serverChecks, navigations.count]).toEqual([0, 1])
   })
 
   test('As a visitor whose opening of Spyria is refused, I am told why and Spyria does not keep asking', {
