@@ -65,7 +65,9 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 ## Removing it
 
 1. Turn off the database's deletion protection: `gcloud sql instances patch spyria --no-deletion-protection --project <project>`.
-2. In `~/spyria-gcp`, run `tofu destroy`.
+2. In `~/spyria-gcp`, run `tofu destroy`. It deletes everything but the network, which still holds two things Google releases only later.
+3. Delete the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network spyria --project <project>`.
+4. Wait until `gcloud compute addresses list --project <project>` no longer shows the Cloud Run address `serverless-ipv4-…`, which Google releases one to two hours after the service is deleted, then run `tofu destroy` again.
 
 What stays:
 
