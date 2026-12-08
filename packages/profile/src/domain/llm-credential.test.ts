@@ -4,10 +4,10 @@ import { BlankProvider, ProviderNotAllowed, UnsupportedProvider } from './errors
 import { newLlmCredential } from './llm-credential.ts'
 import { Secret } from './secret.ts'
 
-test('newLlmCredential trims, derives last4 and never carries the secret', () => {
+test('newLlmCredential names the provider as the allow-list does, derives last4 and never carries the secret', () => {
   const credential = newLlmCredential({
     id: 'credential' as never,
-    provider: '  OpenAI ',
+    provider: '  openai ',
     secret: new Secret('sk-test-1234567890'),
     allowList: null,
   })

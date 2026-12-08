@@ -72,14 +72,28 @@ test.describe('LLM keys', () => {
       await expect(llmSectionOf(page).getByText(/Plan/)).toHaveCount(0)
     })
 
-    await test.step('disables Add while the provider or the secret is blank', async () => {
+    await test.step('offers only the supported providers, and disables Add while the provider or the secret is blank', async () => {
+      const providerField = addKeyDialogOf(page).getByLabel('Provider')
+      await expect(providerField.getByRole('option')).toHaveText([
+        'Choose a provider',
+        'Anthropic',
+        'OpenAI',
+        'Google Gemini',
+        'Mistral',
+        'xAI',
+        'DeepSeek',
+        'Z.ai',
+        'Meta',
+        'OpenRouter',
+        'TypeSafe',
+      ])
       const addButton = addKeyDialogOf(page).getByRole('button', { name: 'Add', exact: true })
       await expect(addButton).toBeDisabled()
-      await addKeyDialogOf(page).getByLabel('Provider').fill('OpenAI')
+      await providerField.selectOption({ label: 'OpenAI' })
       await expect(addButton).toBeDisabled()
       await addKeyDialogOf(page).getByLabel('Secret').fill('sk-test-1234567890')
       await expect(addButton).toBeEnabled()
-      await addKeyDialogOf(page).getByLabel('Provider').fill('   ')
+      await providerField.selectOption({ label: 'Choose a provider' })
       await expect(addButton).toBeDisabled()
     })
 

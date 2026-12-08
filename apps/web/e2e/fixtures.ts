@@ -162,7 +162,7 @@ export const llmSectionOf = (page: Page) => mainOf(page).getByRole('region', { n
 export const addKeyDialogOf = (page: Page) => page.getByRole('dialog', { name: 'Add LLM key' })
 export const addCredential = async (page: Page, credential: { provider: string; secret: string }) => {
   await llmSectionOf(page).getByRole('button', { name: 'Add key' }).click()
-  await addKeyDialogOf(page).getByLabel('Provider').fill(credential.provider)
+  await addKeyDialogOf(page).getByLabel('Provider').selectOption({ label: credential.provider })
   await addKeyDialogOf(page).getByLabel('Secret').fill(credential.secret)
   await addKeyDialogOf(page).getByRole('button', { name: 'Add', exact: true }).click()
 }
