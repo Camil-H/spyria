@@ -13,7 +13,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0007](0007-subscriptions-on-the-members-machine.md) | Subscription harnesses run on the member's own machine |
 | [0008](0008-one-model-per-session.md) | One model per session, chosen at the first prompt |
 | [0009](0009-agent-acts-as-the-owner.md) | The agent acts as the chat owner; guests get the intersection (tools amended by 0033) |
-| [0010](0010-permissions-as-sets.md) | Permissions are checked; roles are stored sets of them |
+| [0010](0010-permissions-as-sets.md) | Permissions are checked; roles are stored sets of them (amended by 0044) |
 | [0011](0011-publishing-through-server-side-bundles.md) | Publishing goes through server-side bundles |
 | [0012](0012-per-workspace-sso.md) | Per-workspace SSO (amended by 0029 and 0035) |
 | [0013](0013-removed-members-chats-freeze.md) | A removed member's chats freeze and can be transferred |

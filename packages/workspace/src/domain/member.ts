@@ -1,10 +1,10 @@
 import { adminRoleId, isExternalGuestRole, type MemberId, MemberNotFound, type WorkspaceId } from '@spyria/kernel'
 import {
+  AccessEndForExternalGuestsOnly,
   AdminOnly,
   ExternalGuestProjects,
   ExternalGuestRoleChange,
   LastAdmin,
-  NotAnExternalGuest,
   OwnMembership,
 } from './errors.ts'
 
@@ -43,7 +43,7 @@ export const requireSameSideOfTheWorkspace = (member: Member, role: string) => {
 }
 
 export const requireExternalGuest = (member: Member) => {
-  if (!isExternalGuestRole(member.role)) throw new NotAnExternalGuest()
+  if (!isExternalGuestRole(member.role)) throw new AccessEndForExternalGuestsOnly()
   return member
 }
 

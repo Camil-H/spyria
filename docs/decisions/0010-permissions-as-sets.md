@@ -1,5 +1,7 @@
 # 0010. Permissions are checked; roles are stored sets of them
 
+Amended by [decision 0044](0044-external-guests.md): External guest is a third built-in workspace role, and the one role Spyria checks by its id, as it says who a person is rather than what they may do.
+
 ## Context
 
 Organizations want different shapes of access: a reader who can follow a chat, a prompter who can drive the agent but not change its settings, a finance role that sees costs and nothing else. Hard-coding role names into checks makes every new role a code change.

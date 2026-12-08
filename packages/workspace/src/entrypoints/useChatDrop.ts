@@ -11,7 +11,7 @@ let draggedChat: DraggedChat | null = null
 
 export const chatDropTargetClass = 'rounded-md data-[drop-target]:bg-hover'
 
-export type ChatGroup = Readonly<{ projectId: ProjectId | null; chatIds: readonly ChatId[] }>
+export type ChatGroup = Readonly<{ projectId: ProjectId | null; chatIds: readonly ChatId[]; takesMovedChats: boolean }>
 type ChatDropOptions = {
   workspaceId: WorkspaceId
   group: ChatGroup
@@ -30,7 +30,7 @@ export const chatDragHandlers = (chat: DraggedChat) => ({
 })
 
 const canDropIn = (group: ChatGroup, chat: DraggedChat | null): chat is DraggedChat =>
-  chat !== null && (chat.canAdmin || group.chatIds.includes(chat.id))
+  chat !== null && (group.chatIds.includes(chat.id) || (chat.canAdmin && group.takesMovedChats))
 
 const usePlaceChat = ({ workspaceId, group, chatAction }: ChatDropOptions) => {
   const commands = useWorkspaceCommands()

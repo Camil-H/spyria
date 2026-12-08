@@ -71,7 +71,7 @@ export const Sidebar = ({
   const navigate = useNavigate()
   const hasWorkspaceSettings = useWorkspacePermissions(workspaceId).length > 0
   const chatAction = useGuardedAction()
-  const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id) }
+  const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id), takesMovedChats: true }
   const looseChatDrop = useChatDrop({ workspaceId, group: looseGroup, chatAction })
   const placeableProjects = sidebar.canOrganizeProjects ? sidebar.projects : []
   const [openDialog, setOpenDialog] = useState<'project' | 'chat' | 'chats' | 'search' | null>(null)

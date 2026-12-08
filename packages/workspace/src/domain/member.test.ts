@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 import { externalGuestRoleId, MemberNotFound, memberId, workspaceId } from '@spyria/kernel'
 import {
+  AccessEndForExternalGuestsOnly,
   AdminOnly,
   ExternalGuestProjects,
   ExternalGuestRoleChange,
   LastAdmin,
-  NotAnExternalGuest,
   OwnMembership,
 } from './errors.ts'
 import {
@@ -68,7 +68,7 @@ test('a role change never turns a member into an external guest, nor an external
 test('only an external guest has an end to their access', () => {
   const guest: Member = { ...bob, role: externalGuestRoleId }
   expect(requireExternalGuest(guest)).toBe(guest)
-  expect(() => requireExternalGuest(bob)).toThrow(NotAnExternalGuest)
+  expect(() => requireExternalGuest(bob)).toThrow(AccessEndForExternalGuestsOnly)
 })
 
 test('an active member organizes projects, an external guest does not', () => {

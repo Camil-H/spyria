@@ -46,6 +46,9 @@ export const builtInWorkspaceRoles: readonly WorkspaceRole[] = [
 
 export const isExternalGuestRole = (roleId: string) => roleId === externalGuestRoleId
 
+export const hasAccessAt = ({ accessExpiresAt }: { accessExpiresAt?: number | null }, now: number) =>
+  accessExpiresAt === null || accessExpiresAt === undefined || accessExpiresAt > now
+
 export const canGrantWorkspaceRole = (
   ownPermissions: readonly WorkspacePermission[],
   role: { permissions: readonly WorkspacePermission[] },

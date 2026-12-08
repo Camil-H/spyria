@@ -10,6 +10,7 @@ import {
   type ChatId,
   DomainError,
   externalGuestRoleId,
+  hasAccessAt,
   type MemberId,
   memberRoleId,
   permissionsOf,
@@ -136,11 +137,11 @@ export const workspacePermissionsOf = async (tx: Transaction, workspaceId: Works
 export const isActiveMember = async (tx: Transaction, workspaceId: WorkspaceId, userId: MemberId) =>
   (await tx.run(activeMember(userId)(zql.memberships.where('workspaceId', workspaceId)).one())) !== undefined
 
-export const isOwnerRemoved = async (tx: Transaction, workspaceId: WorkspaceId, ownerId: string | null) =>
-  ownerId !== null &&
-  (await tx.run(
-    zql.memberships.where('workspaceId', workspaceId).where('userId', ownerId).where('removedAt', 'IS NOT', null).one(),
-  )) !== undefined
+export const isOwnerRemoved = async (tx: Transaction, workspaceId: WorkspaceId, ownerId: string | null) => {
+  if (ownerId === null) return false
+  const owner = await tx.run(zql.memberships.where('workspaceId', workspaceId).where('userId', ownerId).one())
+  return owner !== undefined && (owner.removedAt !== null || !hasAccessAt(owner, Date.now()))
+}
 
 export const chatPermissionsOf = (tx: Transaction, workspaceId: WorkspaceId) => ({
   permissions: async (chatId: ChatId, memberId: MemberId) => {
@@ -152,7 +153,9 @@ export const chatPermissionsOf = (tx: Transaction, workspaceId: WorkspaceId) => 
         .related('memberships', (membership) => membership.where('userId', memberId))
         .one(),
     )
-    return chat ? permissionsOf(chat, chat.participants[0]?.role, chat.memberships[0]?.role ?? memberRoleId) : []
+    const membership = chat?.memberships[0]
+    if (!chat || (membership && !hasAccessAt(membership, Date.now()))) return []
+    return permissionsOf(chat, chat.participants[0]?.role, membership?.role ?? memberRoleId)
   },
 })
 

@@ -296,3 +296,35 @@ test("a chat an external guest forks starts outside the source's project, a memb
   expect(await forkAs(leeAsGuest)).toEqual({ project_id: null })
   expect(await forkAs({ workspaceId: acme, userId: bob })).toEqual({ project_id: 'project-billing' })
 })
+
+test("once a guest's access ends, a turn they started acts no more for them and the chats they own freeze, until their access is extended", async () => {
+  const channel = await newChat({ type: 'channel', participants: [{ memberId: lee, roleId: 'prompter' }] })
+  const guestsChat = await newChat({ ownerId: lee, participants: [{ memberId: bob, roleId: 'prompter' }] })
+  const host = await fakeHost('Ended access host')
+  const { token } = await runtimeTurn(host, lee)
+  const call = async (name: string, input: object) => {
+    const { result } = await mcpCall(
+      host,
+      token,
+      rpcOf('tools/call', { name, arguments: input }),
+      {},
+      undefined,
+      '/mcp/spyria',
+    )
+    return { text: textOf(result), isError: result.isError }
+  }
+  const noLongerInWorkspace = { text: 'The member who prompted is no longer in this workspace', isError: true }
+  const bobPosts = () => sendTo({ workspaceId: acme, userId: bob }, guestsChat, `message-${crypto.randomUUID()}`, 'Hi')
+
+  await database.$client`
+    update memberships set access_expires_at = now() - interval '1 second' where workspace_id = ${acme} and user_id = ${lee}`
+  try {
+    expect(await call('list_public_chats', {})).toEqual(noLongerInWorkspace)
+    expect(await call('post_message', { chatId: channel, text: 'Still here' })).toEqual(noLongerInWorkspace)
+    expect(await bobPosts()).toEqual(failedWith('This chat is frozen: its owner left the workspace'))
+  } finally {
+    await database.$client`update memberships set access_expires_at = null where workspace_id = ${acme} and user_id = ${lee}`
+  }
+  expect((await call('list_public_chats', {})).isError).toBe(false)
+  expect(await bobPosts()).toEqual(succeeded)
+})

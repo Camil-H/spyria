@@ -60,11 +60,6 @@ export const AccessEndForExternalGuestsOnly = errorKind(
   () => 'Only an external guest has an end to their access',
   WorkspaceError,
 )
-export const NotAnExternalGuest = errorKind(
-  'not_an_external_guest',
-  () => 'Only an external guest has an end to their access',
-  WorkspaceError,
-)
 export const InvalidAccessDays = errorKind(
   'invalid_access_days',
   (days: number, maximumDays: number) => `Access ends after 1 to ${maximumDays} days, not ${days}`,

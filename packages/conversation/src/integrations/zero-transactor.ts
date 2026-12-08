@@ -65,6 +65,7 @@ import {
   ForeignWorkspace,
   githubConnectionId,
   type HarnessId,
+  hasAccessAt,
   isAllowedModel,
   type MemberId,
   type MessageId,
@@ -227,10 +228,12 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     )
     return (id: MemberId) => nameByMemberId.get(id) ?? 'a member'
   }
-  const activeMembershipOf = (id: MemberId) =>
-    tx.run(
+  const activeMembershipOf = async (id: MemberId) => {
+    const membership = await tx.run(
       zql.memberships.where('workspaceId', contextWorkspaceId).where('userId', id).where('removedAt', 'IS', null).one(),
     )
+    return membership && hasAccessAt(membership, Date.now()) ? membership : undefined
+  }
   const publicChatsReadableBy = (readerId: MemberId) => (chats: Query<'chats', Schema>) =>
     readableBy(readerId)(chats.where('workspaceId', contextWorkspaceId).where('visibility', 'public')).where(
       'archived',
@@ -616,13 +619,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         await insertToolCall(tx, { workspaceId: contextWorkspaceId, ...call })
       },
       githubAccessOf: async (memberOfChat) => {
-        const membership = await tx.run(
-          zql.memberships
-            .where('workspaceId', contextWorkspaceId)
-            .where('userId', memberOfChat)
-            .where('removedAt', 'IS', null)
-            .one(),
-        )
+        const membership = await activeMembershipOf(memberOfChat)
         const accessRows = await tx.run(
           zql.connectionAccess.where('workspaceId', contextWorkspaceId).where('connectionId', githubConnectionId),
         )
