@@ -130,14 +130,15 @@ resource "google_sql_database_instance" "postgres" {
   name                = var.name
   region              = var.region
   database_version    = "POSTGRES_18"
-  deletion_protection = true
+  deletion_protection = false
   depends_on          = [google_service_networking_connection.database]
   settings {
-    tier              = local.size.database_tier
-    edition           = "ENTERPRISE"
-    disk_autoresize   = true
-    disk_size         = 20
-    availability_type = "ZONAL"
+    deletion_protection_enabled = true
+    tier                        = local.size.database_tier
+    edition                     = "ENTERPRISE"
+    disk_autoresize             = true
+    disk_size                   = 20
+    availability_type           = "ZONAL"
     ip_configuration {
       ipv4_enabled    = false
       private_network = google_compute_network.main.id

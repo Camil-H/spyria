@@ -38,7 +38,7 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
     error_message = "Spyria answers only through the load balancer: the server has no run.app address, and zero-cache and the gateway run beside it on localhost with no address of their own"
   }
   assert {
-    condition     = google_sql_database_instance.postgres.database_version == "POSTGRES_18" && one([for flag in google_sql_database_instance.postgres.settings[0].database_flags : flag.value if flag.name == "cloudsql.logical_decoding"]) == "on" && !google_sql_database_instance.postgres.settings[0].ip_configuration[0].ipv4_enabled
+    condition     = google_sql_database_instance.postgres.settings[0].deletion_protection_enabled && !google_sql_database_instance.postgres.deletion_protection && google_sql_database_instance.postgres.database_version == "POSTGRES_18" && one([for flag in google_sql_database_instance.postgres.settings[0].database_flags : flag.value if flag.name == "cloudsql.logical_decoding"]) == "on" && !google_sql_database_instance.postgres.settings[0].ip_configuration[0].ipv4_enabled
     error_message = "Postgres 18 with logical decoding, on a private address alone"
   }
   assert {

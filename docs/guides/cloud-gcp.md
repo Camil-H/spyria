@@ -19,7 +19,7 @@ Setup asks for:
 2. The project id and the region (default `europe-west1`).
 3. The Cloud DNS managed zone of the hostname, or nothing when the DNS is elsewhere.
 
-It writes `~/spyria-gcp/main.tf`, the release's modules in `tofu/`, and `terraform.tfvars` (readable by you only). It takes the modules from the release's OpenTofu bundle (`spyria-tofu.json`) after checking it against the release checksums, whose signature it checks when cosign is installed, so `main.tf` points at `./tofu/modules/…`; a release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, which setup warns nothing verifies. It then runs `tofu init` and `tofu apply`, then prints the DNS records to create, if any, and the setup link.
+It writes `~/spyria-gcp/main.tf`, the release's modules in `tofu/`, and `terraform.tfvars` (readable by you only). It takes the modules from the release's OpenTofu bundle (`spyria-tofu.json`) after checking it against the release checksums, whose signature it checks when cosign is installed, so `main.tf` points at `./tofu/modules/…`; a release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, which setup warns nothing verifies. It then runs `tofu init` and `tofu apply`. Enabling the Compute API makes Google create a `default` network with firewall rules open to the internet, which Spyria does not use: setup deletes it and its rules, unless a VM of the project uses it. It then prints the DNS records to create, if any, and the setup link.
 
 Setup asks for no sign-in app of the whole Spyria, so the first workspace uses its own provider. To let anyone sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
 
@@ -50,7 +50,7 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 - **Images:** pulled through an Artifact Registry mirror of ghcr.io, which Cloud Run cannot pull from.
 - **HTTPS:** a global HTTPS load balancer with a managed certificate. It accepts TLS 1.3 only (SSL policy `RESTRICTED`); Google picks the certificate's key type, the key exchange and the cipher suites ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)).
 - **zero-cache and gateway:** containers beside the server in its Cloud Run service, reached on localhost only, since Cloud Run counts any VM of the project, runtime hosts included, as internal.
-- **Postgres:** Cloud SQL Postgres 18, private address only. It uses Google's shared CA, whose certificates carry the instance's DNS name, and a private DNS zone resolves that name in the network, so every container checks the database's certificate and name. It accepts TLS 1.3 only.
+- **Postgres:** Cloud SQL Postgres 18, private address only, with deletion protection. It uses Google's shared CA, whose certificates carry the instance's DNS name, and a private DNS zone resolves that name in the network, so every container checks the database's certificate and name. It accepts TLS 1.3 only.
 - **Secrets:** Secret Manager.
 - **Runtime host:** a Compute Engine VM without a public address, reaching the internet through Cloud NAT. Its runtimes cannot reach the metadata endpoint or private ranges.
 - **zero-cache replica:** an in-memory volume of 2, 5 and 8 GiB by size; its first sync may take up to 10 minutes, Cloud Run's maximum.
@@ -61,6 +61,17 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 - **zero-cache waits for the migrations** to create its publication and let its role replicate: it waits for the server and the gateway's configuration beside it.
 - **Health checks:** the platform uses `GET /health/live` (the process and its database), not `/health`, which also fails while zero-cache rebuilds or the gateway restarts ([operations](./operations.md#health)).
 - **Client addresses:** `SPYRIA_TRUSTED_PROXY=x-forwarded-for:2` makes rate limits key on the client's address, not the load balancer's.
+
+## Removing it
+
+1. Turn off the database's deletion protection: `gcloud sql instances patch spyria --no-deletion-protection --project <project>`.
+2. In `~/spyria-gcp`, run `tofu destroy`.
+
+What stays:
+
+- the state bucket `<project>-spyria-state`;
+- the APIs setup enabled;
+- a Cloud DNS zone you created for the hostname.
 
 ## Without the spyria tool
 
