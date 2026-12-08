@@ -289,21 +289,21 @@ test('changeAvatar stores a picture of the member in the current workspace only,
 })
 
 test.each([
-  ['OpenRouter', 'openrouter'],
-  ['Google', 'gemini'],
-  ['xAI', 'xai'],
-  ['DeepSeek', 'deepseek'],
-  ['Z.ai', 'zai'],
-  ['Meta', 'meta'],
+  ['OpenRouter', 'OpenRouter', 'openrouter'],
+  ['Google', 'Google Gemini', 'gemini'],
+  ['xAI', 'xAI', 'xai'],
+  ['DeepSeek', 'DeepSeek', 'deepseek'],
+  ['Z.ai', 'Z.ai', 'zai'],
+  ['Meta', 'Meta', 'meta'],
 ])(
-  'adding a %s key stores it on the gateway’s %s provider and binds it to the member virtual key',
-  async (provider, gatewayProvider) => {
+  'adding a %s key stores it as %s on the gateway’s %s provider and binds it to the member virtual key',
+  async (provider, storedProvider, gatewayProvider) => {
     expect(await postCredentialAs(bobInAcme, { provider, secret: `${secretValue}-${provider}` })).toEqual({
       status: 201,
       text: '',
     })
     const key = gatewayKeyOf(
-      (await credentialRows()).find((row) => row.provider === provider) as { secret_ref: string },
+      (await credentialRows()).find((row) => row.provider === storedProvider) as { secret_ref: string },
     )
     expect(key.provider).toBe(gatewayProvider)
     expect((await gatewayKeysOf(gatewayProvider)).map(({ id }) => id)).toContain(key.id)
