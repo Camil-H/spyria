@@ -22,6 +22,7 @@ test.describe('Platform', () => {
     await workerStack.database.insert(projects).values({
       workspaceId: 'workspace-acme',
       id: 'project-leftover',
+      ownerUserId: 'member-alice',
       name: 'Leftover',
       archived: false,
       createdAt: new Date(),
@@ -36,6 +37,7 @@ test.describe('Platform', () => {
     await workerStack.database.insert(projects).values({
       workspaceId: 'workspace-acme',
       id: 'project-leftover',
+      ownerUserId: 'member-alice',
       name: 'Leftover',
       archived: false,
       createdAt: new Date(),

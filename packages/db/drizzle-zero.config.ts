@@ -14,7 +14,6 @@ export default drizzleZeroConfig(tables, {
     chats: {
       workspaceId: true,
       id: true,
-      projectId: true,
       type: true,
       visibility: true,
       mode: true,

@@ -1,25 +1,32 @@
 import { expect, test } from 'bun:test'
-import { chatId } from '@spyria/kernel'
-import { archivedChat, movedChat } from './chat.ts'
-import { archivedProject } from './project.ts'
+import { chatId, memberId } from '@spyria/kernel'
+import { archivedChat } from './chat.ts'
+import { ProjectNotFound } from './errors.ts'
+import { archivedProject, ownedProject } from './project.ts'
 import { acme, chatInAcme, projectIn } from './testing.ts'
+
+test("ownedProject accepts the owner's project and refuses another member's or an archived one as not found", () => {
+  const project = projectIn(acme)
+  expect(ownedProject(project, project.ownerId)).toBe(project)
+  expect(() => ownedProject(project, memberId('bob'))).toThrow(ProjectNotFound)
+  expect(() => ownedProject({ ...project, archived: true }, project.ownerId)).toThrow(ProjectNotFound)
+})
 
 test('archivedProject with the archive policy archives the chats', () => {
   const result = archivedProject(projectIn(acme), [chatInAcme], 'archive')
   expect(result.project.archived).toBe(true)
-  expect(result.chats[0]).toMatchObject({ archived: true, projectId: chatInAcme.projectId })
+  expect(result.archivedChats).toEqual([archivedChat(chatInAcme)])
 })
 
-test('archivedProject with the release policy detaches the chats', () => {
+test('archivedProject with the release policy archives no chat', () => {
   const result = archivedProject(projectIn(acme), [chatInAcme], 'release')
   expect(result.project.archived).toBe(true)
-  expect(result.chats[0]).toMatchObject({ archived: false, projectId: null })
+  expect(result.archivedChats).toEqual([])
 })
 
-test('archivedProject leaves already archived chats alone under both policies', () => {
+test('archivedProject leaves already archived chats alone', () => {
   const archived = archivedChat({ ...chatInAcme, id: chatId('archived') })
-  expect(archivedProject(projectIn(acme), [chatInAcme, archived], 'archive').chats).toEqual([archivedChat(chatInAcme)])
-  expect(archivedProject(projectIn(acme), [chatInAcme, archived], 'release').chats).toEqual([
-    movedChat(chatInAcme, null),
+  expect(archivedProject(projectIn(acme), [chatInAcme, archived], 'archive').archivedChats).toEqual([
+    archivedChat(chatInAcme),
   ])
 })

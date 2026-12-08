@@ -69,6 +69,7 @@ export const testAuthSettings = {
 export { acme, alice, bob, globex, lee } from '@spyria/db'
 export const aliceInAcme = { workspaceId: acme, userId: alice }
 export const bobInAcme = { workspaceId: acme, userId: bob }
+export const leeInAcme = { workspaceId: acme, userId: lee }
 export const succeeded = {}
 export const failedWith = (message: string) => expect.objectContaining({ error: 'app', message })
 

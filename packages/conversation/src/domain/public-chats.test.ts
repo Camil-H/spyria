@@ -17,21 +17,18 @@ const general: PublicChat = {
   id: chatId('chat-general'),
   name: 'General',
   type: 'channel',
-  projectName: null,
   lastMessageAt: new Date('2026-11-10T09:00:00Z'),
 }
 const pricing: PublicChat = {
   id: chatId('chat-pricing'),
   name: 'Pricing study',
   type: 'runtime',
-  projectName: 'Sales',
   lastMessageAt: new Date('2026-11-12T09:00:00Z'),
 }
 const quiet: PublicChat = {
   id: chatId('chat-quiet'),
   name: 'Quiet',
   type: 'channel',
-  projectName: null,
   lastMessageAt: null,
 }
 const names: Record<string, string> = { alice: 'Alice', bob: 'Bob' }
@@ -74,7 +71,7 @@ test('the arguments of the public chat tools are read leniently and refused with
 test('the list gives the public chats most recently active first, filtered by name and kind, and says when none matches', () => {
   expect(publicChatListOf([general, quiet, pricing], { name: '', type: null })).toBe(
     [
-      '- Pricing study (AI chat, project Sales, id chat-pricing): latest message 2026-11-12T09:00:00.000Z',
+      '- Pricing study (AI chat, id chat-pricing): latest message 2026-11-12T09:00:00.000Z',
       '- General (channel, id chat-general): latest message 2026-11-10T09:00:00.000Z',
       '- Quiet (channel, id chat-quiet): no messages',
     ].join('\n'),
@@ -101,7 +98,7 @@ test('a search hit names its chat, message, thread, author and date with the wor
     [
       '- General (channel, id chat-general), message message-2, in thread message-1, Alice at 2026-11-10T09:00:00.000Z:',
       '  We ship the launch on Friday',
-      '- Pricing study (AI chat, project Sales, id chat-pricing), message message-3, Agent at 2026-11-10T09:00:00.000Z:',
+      '- Pricing study (AI chat, id chat-pricing), message message-3, Agent at 2026-11-10T09:00:00.000Z:',
       '  Launch price is $20',
     ].join('\n'),
   )

@@ -15,8 +15,6 @@ const scopeCondition = (dimension: string, keys: string) => `
     when 'member' then call.prompter_id
     when 'chat' then call.chat_id
     when 'model' then call.provider || '/' || call.model
-    when 'project' then coalesce(
-      (select chat.project_id from chats chat where chat.workspace_id = $1 and chat.id = call.chat_id), 'none')
   end = any(${keys}::text[]))`
 
 const rowsStatement = `
@@ -34,10 +32,8 @@ const rowsStatement = `
   from grouped
   left join memberships member on member.workspace_id = $1 and member.user_id = grouped.prompter_id
   left join chats chat on chat.workspace_id = $1 and chat.id = grouped.chat_id
-  left join projects project on project.workspace_id = $1 and project.id = chat.project_id
   cross join lateral (values
     ('member', grouped.prompter_id, coalesce(member.display_name, grouped.prompter_id)),
-    ('project', coalesce(chat.project_id, 'none'), coalesce(project.name, 'No project')),
     ('chat', grouped.chat_id, coalesce(chat.name, grouped.chat_id)),
     ('model', grouped.model, grouped.model)) as dimension(name, key, label)
   where dimension.name = any($6::text[])

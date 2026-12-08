@@ -66,7 +66,7 @@ test('editMessage and deleteMessage append events and edit the projection, and a
   expect(await messageRow('message-to-change')).toMatchObject({ seq: 3, body: '' })
   expect((await messageRow('message-to-change'))?.deletedAt).not.toBeNull()
   expect(await changesOf('chat-standup')).toEqual([
-    { seq: 1, type: 'chat.created', actor: bob, payload: { name: 'Standup', type: 'channel', projectId: null } },
+    { seq: 1, type: 'chat.created', actor: bob, payload: { name: 'Standup', type: 'channel' } },
     { seq: 2, type: 'message.posted', actor: bob, payload: expect.anything() },
     { seq: 3, type: 'message.posted', actor: bob, payload: expect.objectContaining({ body: '', redacted: true }) },
     {

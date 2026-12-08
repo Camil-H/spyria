@@ -36,7 +36,7 @@ test('the controls follow the viewer’s permissions on the chat', () => {
     ...snapshot,
     chatMembers: [
       ...snapshot.chatMembers,
-      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null },
+      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null, projectId: null },
     ],
   }
   const controlsOf = (members: ReturnType<ReturnType<typeof getMembers>>) =>
@@ -113,7 +113,7 @@ test('custom roles are assignable within the actor’s own permissions, never as
     ],
     chatMembers: [
       ...snapshot.chatMembers,
-      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null },
+      { workspaceId: acme, chatId: research, memberId: bob, roleId: 'editor', sidebarPosition: null, projectId: null },
     ],
   }
   const rolesOf = (chat: ChatId, viewerId: MemberId) => {

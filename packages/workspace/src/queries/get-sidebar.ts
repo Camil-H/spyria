@@ -28,7 +28,7 @@ export const getSidebar =
     for (const chat of snapshot.chats) {
       const participant = participantOf(chat)
       if (chat.workspaceId !== workspaceId || chat.archived || !participant) continue
-      const projectChats = chatsByProjectId.get(chat.projectId) ?? []
+      const projectChats = chatsByProjectId.get(participant.projectId) ?? []
       projectChats.push({
         id: chat.id,
         name: chat.name,
@@ -38,11 +38,11 @@ export const getSidebar =
         canLeave: chat.ownerId !== viewerId,
         sidebarPosition: participant.sidebarPosition,
       })
-      chatsByProjectId.set(chat.projectId, projectChats)
+      chatsByProjectId.set(participant.projectId, projectChats)
     }
     return {
       projects: snapshot.projects
-        .filter((project) => project.workspaceId === workspaceId && !project.archived)
+        .filter((project) => project.workspaceId === workspaceId && project.ownerId === viewerId && !project.archived)
         .map(({ id, name }) => ({ id, name, chats: inSidebarOrder(chatsByProjectId.get(id)) })),
       looseChats: inSidebarOrder(chatsByProjectId.get(null)),
     }

@@ -14,6 +14,7 @@ import {
   failedWith,
   globex,
   lee,
+  leeInAcme,
   missingPermission,
   newChat,
   openSharedTestApp,
@@ -25,27 +26,27 @@ const { database, resultOf, chatRow, changesOf } = await openSharedTestApp()
 
 const projectRow = (id: string) => database.query.projects.findFirst({ where: { id } })
 const participantsOf = (chatId: string) =>
-  database.$client`select user_id as "userId", role_id as "roleId" from chat_participants where chat_id = ${chatId}`.then(
+  database.$client`select user_id as "userId", role_id as "roleId", project_id as "projectId" from chat_participants where chat_id = ${chatId}`.then(
     (rows) => [...rows],
   )
 
-test('createProject inserts the project in the token workspace with a server creation time', async () => {
+test('createProject inserts the project in the token workspace, owned by the caller, with a server creation time', async () => {
   const before = Date.now()
   expect(
     await resultOf(aliceInAcme, 'workspace.createProject', { workspaceId: acme, id: 'project-new', name: ' New ' }),
   ).toEqual(succeeded)
   const project = await projectRow('project-new')
-  expect(project).toMatchObject({ workspaceId: acme, name: 'New', archived: false })
+  expect(project).toMatchObject({ workspaceId: acme, ownerUserId: alice, name: 'New', archived: false })
   expect(project?.createdAt.getTime()).toBeGreaterThanOrEqual(before)
 })
 
 test.each([
-  { type: 'runtime', requested: 'by default', visibility: 'private', projectId: 'project-billing' },
+  { type: 'runtime', requested: 'by default', visibility: 'private', projectId: 'project-support' },
   { type: 'channel', requested: 'by default', visibility: 'public', projectId: null },
   { type: 'channel', requested: 'on request', visibility: 'private', projectId: null },
   { type: 'runtime', requested: 'on request', visibility: 'public', projectId: null },
 ] as const)(
-  'createChat makes a $type chat $visibility $requested, owned by the caller rather than a named owner',
+  'createChat makes a $type chat $visibility $requested, owned by the caller rather than a named owner and filed in their own project',
   async ({ type, requested, visibility, projectId }) => {
     const id = `chat-${crypto.randomUUID()}`
     expect(
@@ -61,7 +62,6 @@ test.each([
     ).toEqual(succeeded)
     expect(await chatRow(id)).toMatchObject({
       workspaceId: acme,
-      projectId,
       type,
       ownerKind: 'user',
       ownerUserId: bob,
@@ -70,7 +70,7 @@ test.each([
       reasoningEffort: null,
       archived: false,
     })
-    expect(await participantsOf(id)).toEqual([{ userId: bob, roleId: 'owner' }])
+    expect(await participantsOf(id)).toEqual([{ userId: bob, roleId: 'owner', projectId }])
   },
 )
 
@@ -163,6 +163,36 @@ test.each([
     'Project project-launch was not found',
   ],
   [
+    "createChat in another member's project",
+    'workspace.createChat',
+    { id: 'chat-x', name: 'X', type: 'channel', projectId: 'project-billing' },
+    'Project project-billing was not found',
+  ],
+  [
+    "moveChat to another member's project",
+    'workspace.moveChat',
+    { chatId: 'chat-invoice-bug', projectId: 'project-billing' },
+    'Project project-billing was not found',
+  ],
+  [
+    'moveChat of a chat the caller does not take part in',
+    'workspace.moveChat',
+    { chatId: 'chat-research', projectId: 'project-support' },
+    'Chat chat-research was not found',
+  ],
+  [
+    "renameProject of another member's project",
+    'workspace.renameProject',
+    { projectId: 'project-billing', name: 'Taken' },
+    'Project project-billing was not found',
+  ],
+  [
+    "archiveProject of another member's project",
+    'workspace.archiveProject',
+    { projectId: 'project-billing', chatsPolicy: 'release' },
+    'Project project-billing was not found',
+  ],
+  [
     'renameChat of another workspace',
     'workspace.renameChat',
     { chatId: 'chat-launch-plan', name: 'Taken' },
@@ -203,6 +233,7 @@ test.each([
     database.query.projects.findMany({ orderBy: { id: 'asc' } }),
     database.query.chats.findMany({ orderBy: { id: 'asc' } }),
     database.query.memberships.findMany({ orderBy: { userId: 'asc' } }),
+    database.query.chatParticipants.findMany({ orderBy: { chatId: 'asc', userId: 'asc' } }),
   ])
   expect(await resultOf(bobInAcme, name, { workspaceId: acme, ...args })).toEqual(failedWith(message))
   expect(
@@ -210,6 +241,7 @@ test.each([
       database.query.projects.findMany({ orderBy: { id: 'asc' } }),
       database.query.chats.findMany({ orderBy: { id: 'asc' } }),
       database.query.memberships.findMany({ orderBy: { userId: 'asc' } }),
+      database.query.chatParticipants.findMany({ orderBy: { chatId: 'asc', userId: 'asc' } }),
     ]),
   ).toEqual(before)
 })
@@ -226,33 +258,64 @@ test('refuses invalid arguments', async () => {
 })
 
 test.each(chatAccessRows(['owner']))(
-  'renameChat, moveChat and archiveChat need chat.admin: $name',
+  'renameChat and archiveChat need chat.admin: $name',
   async ({ member, isAllowed, ...role }) => {
     const chat = await chatAs(role)
     const expected = isAllowed ? succeeded : missingPermission('chat.admin')
     expect(
       await resultOf(member, 'workspace.renameChat', { workspaceId: acme, chatId: chat, name: 'Renamed' }),
     ).toEqual(expected)
-    expect(
-      await resultOf(member, 'workspace.moveChat', { workspaceId: acme, chatId: chat, projectId: 'project-billing' }),
-    ).toEqual(expected)
     expect(await resultOf(member, 'workspace.archiveChat', { workspaceId: acme, chatId: chat })).toEqual(expected)
     expect(await chatRow(chat)).toMatchObject(
-      isAllowed
-        ? { name: 'Renamed', projectId: 'project-billing', archived: true }
-        : { name: 'Runtime chat', projectId: null, archived: false },
+      isAllowed ? { name: 'Renamed', archived: true } : { name: 'Runtime chat', archived: false },
     )
   },
 )
 
-test('archiving a project with its chats needs chat.admin on each of them, even those the member cannot read; releasing them needs none', async () => {
+test("moveChat files the chat in the caller's own project, for a reader too, and leaves where the others filed it", async () => {
+  const leesProject = `project-${crypto.randomUUID()}`
+  expect(
+    await resultOf(leeInAcme, 'workspace.createProject', { workspaceId: acme, id: leesProject, name: 'Follow-ups' }),
+  ).toEqual(succeeded)
+  const chat = await newChat({
+    ownerId: alice,
+    participants: [
+      { memberId: bob, roleId: 'prompter' },
+      { memberId: lee, roleId: 'reader' },
+    ],
+  })
+  const fileAs = (member: typeof leeInAcme, projectId: string | null) =>
+    resultOf(member, 'workspace.moveChat', { workspaceId: acme, chatId: chat, projectId })
+  expect(await fileAs(bobInAcme, 'project-support')).toEqual(succeeded)
+  expect(await fileAs(leeInAcme, leesProject)).toEqual(succeeded)
+  expect(await participantsOf(chat)).toEqual(
+    expect.arrayContaining([
+      { userId: alice, roleId: 'owner', projectId: null },
+      { userId: bob, roleId: 'prompter', projectId: 'project-support' },
+      { userId: lee, roleId: 'reader', projectId: leesProject },
+    ]),
+  )
+  expect(await fileAs(leeInAcme, null)).toEqual(succeeded)
+  expect((await participantsOf(chat)).find((row) => row.userId === lee)).toMatchObject({ projectId: null })
+  expect((await participantsOf(chat)).find((row) => row.userId === bob)).toMatchObject({
+    projectId: 'project-support',
+  })
+})
+
+test('archiving a project with its chats needs chat.admin on each of them; releasing them needs none and only takes them out of the owner project', async () => {
   const project = (id: string) =>
-    resultOf(bobInAcme, 'workspace.createProject', { workspaceId: acme, id, name: 'Shared' })
+    resultOf(bobInAcme, 'workspace.createProject', { workspaceId: acme, id, name: 'Mine' })
   const inProject = async (projectId: string, ownerId: string) => {
-    const chat = await newChat({ ownerId })
-    await database.$client`update chats set project_id = ${projectId} where id = ${chat}`
+    const chat = await newChat({
+      ownerId,
+      participants: ownerId === bob ? [] : [{ memberId: bob, roleId: 'reader' }],
+    })
+    await database.$client`
+      update chat_participants set project_id = ${projectId} where chat_id = ${chat} and user_id = ${bob}`
     return chat
   }
+  const bobsProjectOf = async (chat: string) =>
+    (await participantsOf(chat)).find((row) => row.userId === bob)?.projectId
   const archive = (projectId: string, chatsPolicy: string) =>
     resultOf(bobInAcme, 'workspace.archiveProject', { workspaceId: acme, projectId, chatsPolicy })
   await project('project-mixed')
@@ -262,9 +325,12 @@ test('archiving a project with its chats needs chat.admin on each of them, even 
   expect(await projectRow('project-mixed')).toMatchObject({ archived: false })
   expect(await chatRow(bobsChat)).toMatchObject({ archived: false })
   expect(await chatRow(alicesChat)).toMatchObject({ archived: false })
+  expect(await bobsProjectOf(alicesChat)).toBe('project-mixed')
   expect(await archive('project-mixed', 'release')).toEqual(succeeded)
   expect(await projectRow('project-mixed')).toMatchObject({ archived: true })
-  expect(await chatRow(alicesChat)).toMatchObject({ projectId: null, archived: false })
+  expect(await chatRow(alicesChat)).toMatchObject({ archived: false })
+  expect(await bobsProjectOf(alicesChat)).toBeNull()
+  expect(await bobsProjectOf(bobsChat)).toBeNull()
 
   await project('project-own')
   const ownChat = await inProject('project-own', bob)
@@ -311,9 +377,9 @@ test.each(['channel', 'runtime'] as const)(
     expect(await chatRow(chat)).toMatchObject({ type, visibility: 'public' })
     expect(await participantsOf(chat)).toEqual(
       expect.arrayContaining([
-        { userId: alice, roleId: 'owner' },
-        { userId: bob, roleId: 'prompter' },
-        { userId: lee, roleId: 'prompter' },
+        { userId: alice, roleId: 'owner', projectId: null },
+        { userId: bob, roleId: 'prompter', projectId: null },
+        { userId: lee, roleId: 'prompter', projectId: null },
       ]),
     )
     expect(await changesOf(chat)).toEqual([

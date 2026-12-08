@@ -57,7 +57,7 @@ The permissions and built-in roles are defined in `packages/kernel/src/workspace
 | `tools.manage` | Manage the chat's tools |
 | `members.invite` | Invite people to the chat |
 | `members.manage` | Change roles and remove people |
-| `chat.admin` | Rename, move and archive the chat, change its visibility |
+| `chat.admin` | Rename and archive the chat, change its visibility |
 
 Deleting the workspace is not a permission: only the built-in Admin role may.
 

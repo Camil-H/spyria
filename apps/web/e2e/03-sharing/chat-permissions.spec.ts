@@ -57,7 +57,7 @@ test.describe('Chat permissions', () => {
       await bobPage.context().close()
     })
 
-    test('As a member, I get Rename, Move and Archive only on chats I administer, and Archive with its chats only when I administer every chat of the project', {
+    test('As a member, I get Rename and Archive only on chats I administer, Move on every chat of my sidebar, and Archive with its chats only when I administer every chat of the project', {
       tag: ['@spec-28'],
     }, async ({ page, browser, workerStack }) => {
       await page.getByRole('button', { name: 'Chat actions for Invoice bug' }).click()
@@ -68,10 +68,10 @@ test.describe('Chat permissions', () => {
       const bobPage = await openPageAs(browser, workerStack, 'member-bob')
       await expect(chatLinkOf(bobPage, 'Invoice bug')).toBeVisible()
       await bobPage.getByRole('button', { name: 'Chat actions for Invoice bug' }).click()
-      await expect(bobPage.getByRole('menuitem')).toHaveText(['Leave chat'])
+      await expect(bobPage.getByRole('menuitem')).toHaveText(['Move to', 'Leave chat'])
       await bobPage.keyboard.press('Escape')
       await expect(bobPage.getByRole('button', { name: 'Chat actions for Standup' })).toHaveCount(1)
-      await projectAction(bobPage, 'Billing', 'Archive project')
+      await projectAction(bobPage, 'Support', 'Archive project')
       await expect(
         dialogOf(bobPage, 'Archive project').getByRole('button', { name: 'Archive, keep chats' }),
       ).toBeVisible()
@@ -81,13 +81,10 @@ test.describe('Chat permissions', () => {
       await bobPage.context().close()
     })
 
-    test('As a member who administers a chat, a move or project archive refused because I lost that right meanwhile shows its error in the sidebar and no toast', {
+    test('As a member who administers a chat, a project archive refused because I lost that right meanwhile shows its error in the sidebar and no toast', {
       tag: ['@spec-28'],
     }, async ({ page, browser, workerStack }) => {
       const chatId = await newRuntimeChat(page, 'Bob archives')
-      await page.getByRole('button', { name: 'New project' }).click()
-      await dialogOf(page, 'New project').getByRole('textbox', { name: 'Project name' }).fill('Garden')
-      await dialogOf(page, 'New project').getByRole('button', { name: 'Confirm' }).click()
       await insertRole(workerStack, 'role-steward', 'Steward', ['chat.read', 'chat.admin'])
       await addParticipant(workerStack, chatId, 'member-bob', 'role-steward')
       const setBobsRole = (roleId: string) => workerStack.database.$client`
@@ -95,40 +92,21 @@ test.describe('Chat permissions', () => {
       const bobPage = await openPageAs(browser, workerStack, 'member-bob')
       const gate = await mutationGateOf(bobPage)
       const refusal = sidebarOf(bobPage).getByRole('alert')
-      const refusalText = 'You need the chat.admin permission on this chat'
-      const runRefused = async (act: () => Promise<void>) => {
-        gate.hold()
-        await act()
-        await setBobsRole('prompter')
-        gate.release()
-        await expect(refusal).toHaveText(refusalText)
-      }
-      const restoreAndMove = async (destination: string, confirmation: string) => {
-        await setBobsRole('role-steward')
-        await chatAction(bobPage, 'Bob archives', 'Move to')
-        await bobPage.getByRole('menuitem', { name: destination }).click()
-        await expect(toastOf(bobPage).getByRole('status')).toHaveText(confirmation)
-        await expect(refusal).toHaveCount(0)
-      }
+      await bobPage.getByRole('button', { name: 'New project' }).click()
+      await dialogOf(bobPage, 'New project').getByRole('textbox', { name: 'Project name' }).fill('Garden')
+      await dialogOf(bobPage, 'New project').getByRole('button', { name: 'Confirm' }).click()
+      await chatAction(bobPage, 'Bob archives', 'Move to')
+      await bobPage.getByRole('menuitem', { name: 'Garden' }).click()
+      await expect(toastOf(bobPage).getByRole('status')).toHaveText('Bob archives moved to Garden')
 
-      await test.step('a refused move leaves the chat out of the project', async () => {
-        await runRefused(async () => {
-          await chatAction(bobPage, 'Bob archives', 'Move to')
-          await bobPage.getByRole('menuitem', { name: 'Garden' }).click()
-        })
-        await expect(toastOf(bobPage).getByRole('status')).toHaveCount(0)
-        await expect(projectGroupOf(bobPage, 'Garden').getByRole('link', { name: 'Bob archives' })).toHaveCount(0)
-      })
-
-      await test.step('a refused project archive with its chats keeps the project', async () => {
-        await restoreAndMove('Garden', 'Bob archives moved to Garden')
-        await runRefused(async () => {
-          await projectAction(bobPage, 'Garden', 'Archive project')
-          await dialogOf(bobPage, 'Archive project').getByRole('button', { name: 'Archive with its chats' }).click()
-        })
-        await expect(toastOf(bobPage)).not.toContainText('Garden archived')
-        await expect(projectGroupOf(bobPage, 'Garden').getByRole('link', { name: 'Bob archives' })).toBeVisible()
-      })
+      gate.hold()
+      await projectAction(bobPage, 'Garden', 'Archive project')
+      await dialogOf(bobPage, 'Archive project').getByRole('button', { name: 'Archive with its chats' }).click()
+      await setBobsRole('prompter')
+      gate.release()
+      await expect(refusal).toHaveText('You need the chat.admin permission on this chat')
+      await expect(toastOf(bobPage)).not.toContainText('Garden archived')
+      await expect(projectGroupOf(bobPage, 'Garden').getByRole('link', { name: 'Bob archives' })).toBeVisible()
       await bobPage.context().close()
     })
   })

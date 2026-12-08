@@ -81,12 +81,12 @@ test('every chat starts its events with chat.created, before its first message',
         event && { chatId: event.chatId, seq: event.seq, type: event.type, actor: event.actor, payload: event.payload },
     ),
   ).toEqual(
-    chats.map(({ id, ownerUserId, name, type, projectId }) => ({
+    chats.map(({ id, ownerUserId, name, type }) => ({
       chatId: id,
       seq: 1,
       type: 'chat.created',
       actor: ownerUserId,
-      payload: { name, type, projectId },
+      payload: { name, type },
     })),
   )
 })

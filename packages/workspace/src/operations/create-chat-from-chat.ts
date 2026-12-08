@@ -24,4 +24,6 @@ export const createChatFromChat = (
         chat.repository,
       )
     await unitOfWork.chats.record({ type: 'chat.created', chat, actorId: ownerId })
+    const projectId = await unitOfWork.chats.projectOf({ chatId: sourceChatId, memberId: ownerId })
+    if (projectId) await unitOfWork.chats.file({ chatId: chat.id, memberId: ownerId, projectId })
   })

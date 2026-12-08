@@ -194,7 +194,7 @@ test.describe('Organize', () => {
     })
   })
 
-  test('As a member, I drag my chats to reorder my sidebar, seeing where each will land, and a chat I do not administer stays out of projects', async ({
+  test('As a member, I drag my chats to reorder my sidebar, seeing where each will land, and file a chat I do not administer in my own project', async ({
     page,
   }) => {
     const looseChatNames = looseChatsOf(page).getByRole('link')
@@ -235,12 +235,11 @@ test.describe('Organize', () => {
       await page.keyboard.press('Escape')
     })
 
-    await test.step('leaves a chat I do not administer in place when dropped on a project', async () => {
+    await test.step('files a chat I do not administer in my project when dropped on it', async () => {
       await chatRowIn(looseChatsOf(page), 'Standup').dragTo(chatRowIn(projectGroupOf(page, 'Billing'), 'Invoice bug'))
       await page.reload()
-      await expect(looseChatNames).toHaveText([/Standup/, /Research/])
-      await expect(chatRowIn(looseChatsOf(page), 'Standup')).toBeVisible()
-      await expect(chatRowIn(projectGroupOf(page, 'Billing'), 'Standup')).toHaveCount(0)
+      await expect(looseChatNames).toHaveText([/Research/])
+      await expect(chatRowIn(projectGroupOf(page, 'Billing'), 'Standup')).toBeVisible()
     })
   })
 

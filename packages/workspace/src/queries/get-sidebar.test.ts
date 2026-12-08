@@ -27,15 +27,33 @@ test.each([
     'Bob',
     bob,
     [
+      { name: 'Invoice bug', canAdmin: false, canLeave: true },
       { name: 'Welcome', canAdmin: false, canLeave: true },
       { name: 'Setup helper', canAdmin: true, canLeave: false },
-      { name: 'Invoice bug', canAdmin: false, canLeave: true },
       { name: 'Standup', canAdmin: true, canLeave: false },
     ],
   ],
   ['Lee', lee, [{ name: 'Invoice bug', canAdmin: false, canLeave: true }]],
 ])('the sidebar lists only the chats %s is a participant of', (_, viewerId, chats) => {
   expect(sidebarChatsOf(viewerId)).toEqual(chats)
+})
+
+test.each([
+  [
+    'Alice',
+    alice,
+    [
+      { name: 'Onboarding', chats: ['Welcome', 'Setup helper'] },
+      { name: 'Billing', chats: ['Invoice bug'] },
+    ],
+    ['Standup', 'Research'],
+  ],
+  ['Bob', bob, [{ name: 'Support', chats: ['Invoice bug'] }], ['Welcome', 'Setup helper', 'Standup']],
+  ['Lee', lee, [], ['Invoice bug']],
+])('%s sees only their own projects, each with the chats they filed in it', (_, viewerId, projects, looseChats) => {
+  const sidebar = getSidebar(acme, viewerId)(createMockSnapshot())
+  expect(sidebar.projects.map(({ name, chats }) => ({ name, chats: chats.map((chat) => chat.name) }))).toEqual(projects)
+  expect(sidebar.looseChats.map(({ name }) => name)).toEqual(looseChats)
 })
 
 test('a public channel joins the sidebar when the member becomes a participant, a private one too', () => {
@@ -62,6 +80,6 @@ test("the sidebar follows the viewer's own order, with the chats they never plac
   }
   const looseChatNamesOf = (viewerId: MemberId) =>
     getSidebar(acme, viewerId)(placedByLee).looseChats.map(({ name }) => name)
-  expect(looseChatNamesOf(lee)).toEqual(['Annex', 'Lounge', 'Backroom'])
-  expect(looseChatNamesOf(bob)).toEqual(['Standup', 'Lounge', 'Backroom', 'Annex'])
+  expect(looseChatNamesOf(lee)).toEqual(['Annex', 'Invoice bug', 'Lounge', 'Backroom'])
+  expect(looseChatNamesOf(bob)).toEqual(['Welcome', 'Setup helper', 'Standup', 'Lounge', 'Backroom', 'Annex'])
 })

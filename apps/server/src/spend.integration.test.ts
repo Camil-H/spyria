@@ -43,21 +43,17 @@ test('members are refused the workspace spend; their own usage is open to them',
   expect((await asMember(bob, 'GET', '/api/spend/mine')).status).toBe(200)
   expect((await asMember(alice, 'GET', '/api/spend?period=yesterday')).status).toBe(400)
   expect((await asMember(alice, 'GET', '/api/spend?scope=chat')).status).toBe(400)
+  expect((await asMember(alice, 'GET', '/api/spend?scope=project&scopeKeys=none')).status).toBe(400)
   expect((await asMember(bob, 'GET', '/api/spend/mine?scope=member&scopeKeys=member-alice')).status).toBe(400)
 })
 
-test('this month totals each member, project, chat and model of the workspace only, with shares and a chart per day', async () => {
+test('this month totals each member, chat and model of the workspace only, with shares and a chart per day', async () => {
   const report = await reportOf('/api/spend?period=this_month&granularity=day')
   expect(report.total).toEqual({ costMicros: 80_000, tokens: 8000, requests: 8 })
   expect(rowsOf(report.tables.member)).toEqual([
     ['Alice', 40_000, 4],
     ['Bob', 20_000, 2],
     ['Lee', 20_000, 2],
-  ])
-  expect(rowsOf(report.tables.project)).toEqual([
-    ['Billing', 40_000, 4],
-    ['No project', 20_000, 2],
-    ['Onboarding', 20_000, 2],
   ])
   expect(rowsOf(report.tables.chat)).toEqual([
     ['Invoice bug', 40_000, 4],
@@ -169,7 +165,7 @@ test('own usage holds only the requester’s calls, whatever member the request 
 const factorsOf = (point: Pick<Report['decomposition'], 'factors'> | undefined) =>
   Object.fromEntries((point?.factors ?? []).map(({ name, current }) => [name, current]))
 
-test('a scope narrows the whole report to one model, the total, tables and charts included, while its choices stay every member, project, chat and model', async () => {
+test('a scope narrows the whole report to one model, the total, tables and charts included, while its choices stay every member, chat and model', async () => {
   const report = await reportOf('/api/spend?scope=model&scopeKeys=anthropic/claude-sonnet')
   expect(report.decomposition.biggestMover).toBe('tokensPerRequest')
   expect(factorsOf(report.decomposition).users).toBe(1)
@@ -215,11 +211,11 @@ test('the spend over time gives each day of the period its counts over the scope
   expect(bobInInvoiceBug.every((point) => point.requests === 0)).toBe(true)
 })
 
-test('a scope narrows the decomposition to one member or several, the chats without project, a model, or one of my own chats', async () => {
+test('a scope narrows the decomposition to one member or several, a chat, a model, or one of my own chats', async () => {
   const usersOf = async (path: string, userId = alice) => factorsOf((await reportOf(path, userId)).decomposition).users
   expect(await usersOf('/api/spend?scope=member&scopeKeys=member-bob')).toBe(1)
   expect(await usersOf('/api/spend?scope=member&scopeKeys=member-alice,member-bob')).toBe(2)
-  expect(await usersOf('/api/spend?scope=project&scopeKeys=none')).toBe(1)
+  expect(await usersOf('/api/spend?scope=chat&scopeKeys=chat-research')).toBe(1)
   expect(await usersOf('/api/spend?scope=model&scopeKeys=openai/gpt-5')).toBe(2)
   const bobInInvoiceBug = await reportOf('/api/spend/mine?scope=chat&scopeKeys=chat-invoice-bug', bob)
   expect(bobInInvoiceBug.decomposition.factors.every((factor) => !factor.current)).toBe(true)

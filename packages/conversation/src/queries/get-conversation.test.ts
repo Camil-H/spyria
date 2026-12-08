@@ -894,7 +894,7 @@ test.each([
       ),
       chatMembers: [
         ...snapshot.chatMembers,
-        { workspaceId: acme, chatId: welcome, memberId: lee, roleId: 'reader', sidebarPosition: null },
+        { workspaceId: acme, chatId: welcome, memberId: lee, roleId: 'reader', sidebarPosition: null, projectId: null },
       ],
     },
     { viewer, chat: welcome },

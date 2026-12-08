@@ -129,7 +129,7 @@ const cardSections: readonly { title: string; cards: readonly SettingsCard[] }[]
       {
         path: 'costs',
         title: 'Costs and AI budgets',
-        description: 'Spend over time by member, project, chat and model, and the AI budget of each role',
+        description: 'Spend over time by member, chat and model, and the AI budget of each role',
         permissions: ['costs.view', 'budgets.manage'],
         Page: UsageSection,
       },

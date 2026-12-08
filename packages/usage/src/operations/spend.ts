@@ -16,8 +16,8 @@ type View = { prompterId: MemberId | null; tableDimensions: SpendDimension[]; ch
 
 const workspaceView: View = {
   prompterId: null,
-  tableDimensions: ['member', 'project', 'chat', 'model'],
-  chartDimensions: ['member', 'project', 'model'],
+  tableDimensions: ['member', 'chat', 'model'],
+  chartDimensions: ['member', 'model'],
 }
 const ownView = (memberId: MemberId): View => ({
   prompterId: memberId,
