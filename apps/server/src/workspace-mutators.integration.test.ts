@@ -377,9 +377,9 @@ test.each(['channel', 'runtime'] as const)(
     expect(await chatRow(chat)).toMatchObject({ type, visibility: 'public' })
     expect(await participantsOf(chat)).toEqual(
       expect.arrayContaining([
-        { userId: alice, roleId: 'owner' },
-        { userId: bob, roleId: 'prompter' },
-        { userId: lee, roleId: 'prompter' },
+        { userId: alice, roleId: 'owner', projectId: null },
+        { userId: bob, roleId: 'prompter', projectId: null },
+        { userId: lee, roleId: 'prompter', projectId: null },
       ]),
     )
     expect(await changesOf(chat)).toEqual([
