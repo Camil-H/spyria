@@ -246,7 +246,7 @@ test('posting in a public channel through the client joins the member as Prompte
   ).toEqual([{ role_id: 'prompter' }] as never)
 })
 
-test('archiving a project whose chats the member cannot all administer is applied on the client, refused by the server and rolled back', async () => {
+test('archiving a project with a chat the member cannot administer is refused in their client, and the server stores nothing', async () => {
   const store = await openZeroStore(createZeroStore, bob, [acme])
   const bobsProject = `project-${crypto.randomUUID()}`
   await (
@@ -262,18 +262,22 @@ test('archiving a project whose chats the member cannot all administer is applie
     where user_id = ${bob} and chat_id in (${bobsChannel}, ${alicesChat})`
   const bobsProjectOf = () => store.read().projects.find((project) => project.id === bobsProject)
   await waitFor(
-    () => store.read().chatMembers.filter((row) => row.memberId === bob && row.projectId === bobsProject).length === 2,
+    () =>
+      [bobsChannel, alicesChat].every((chat) => store.read().chats.some((row) => row.id === chat)) &&
+      store.read().chatMembers.filter((row) => row.memberId === bob && row.projectId === bobsProject).length === 2,
   )
-  const { confirmation } = await store.mutate(
-    acme,
-    workspaceMutators.workspace.archiveProject({
-      workspaceId: acme,
-      projectId: bobsProject,
-      chatsPolicy: 'archive',
-    }),
+  const refusal = await rejectionOf(
+    store.mutate(
+      acme,
+      workspaceMutators.workspace.archiveProject({
+        workspaceId: acme,
+        projectId: bobsProject,
+        chatsPolicy: 'archive',
+      }),
+    ),
   )
-  expect((await rejectionOf(confirmation)).message).toContain('You need the chat.admin permission on this chat')
-  await waitFor(() => bobsProjectOf()?.archived === false)
+  expect(refusal.message).toContain('You need the chat.admin permission on this chat')
+  expect(bobsProjectOf()?.archived).toBe(false)
   expect(await database.query.projects.findFirst({ where: { id: bobsProject } })).toMatchObject({
     archived: false,
   })
