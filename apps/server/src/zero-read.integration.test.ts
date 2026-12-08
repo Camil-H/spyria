@@ -94,7 +94,7 @@ const visibleTo = (snapshot: Snapshot, viewerId: MemberId, workspaceIds: readonl
     workspaces: snapshot.workspaces.filter((workspace) => workspaceIds.includes(workspace.id)),
     memberships: inWorkspaces(snapshot.memberships),
     workspaceRoles: inWorkspaces(snapshot.workspaceRoles),
-    projects: inWorkspaces(snapshot.projects),
+    projects: inWorkspaces(snapshot.projects).filter((project) => project.ownerId === viewerId),
     chats: readableChats,
     chatRoles: inWorkspaces(snapshot.chatRoles),
     messages: readableMessages,
