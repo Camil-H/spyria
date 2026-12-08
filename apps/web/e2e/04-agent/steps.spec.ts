@@ -1,6 +1,7 @@
 import { openPageAs } from '../stack'
 import {
   addCredential,
+  boundingBoxOf,
   chipOf,
   expect,
   foldOf,
@@ -164,6 +165,21 @@ test.describe('Steps', () => {
       await expect(diff).toContainText('- export const total = 1')
       await expect(diff).toContainText('+ export const total = 2')
       await expect(diff).toContainText('+ export const tax = 0.2')
+    })
+
+    test('As a prompter, I open the steps of the answer at the bottom of the chat and the line I clicked stays where it is', {
+      tag: ['@spec-10'],
+    }, async ({ page, agentScript }) => {
+      await page.setViewportSize({ width: 1280, height: 400 })
+      await agentScript(research, { steps: fixSteps(), text: fixedText })
+      await sendMessage(page, 'Fix the totals')
+      await expect(foldOf(page, 3)).toBeInViewport()
+      await expect(workingIndicatorOf(page)).toHaveCount(0)
+      const { y: foldTop } = await boundingBoxOf(foldOf(page, 3))
+
+      await foldOf(page, 3).click()
+      await expect(messageItemsOf(page)).toHaveCount(6)
+      expect((await boundingBoxOf(foldOf(page, 3))).y).toBe(foldTop)
     })
 
     test('As a member, I see a turn that ended without a closing reply folded under "Worked for … · N steps", with the agent’s last note and the step after it visible', {

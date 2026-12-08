@@ -12,6 +12,10 @@ import { LinkedMessageContext } from './providers.tsx'
 const isSentByViewer = (item: ConversationItem | undefined) =>
   item?.type === 'message' && item.message.kind === 'member' && item.message.canEdit
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const distanceToNewestOf = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) =>
+  scrollHeight - scrollTop - clientHeight
+const opensDisclosure = (target: EventTarget) =>
+  target instanceof Element && target.closest('[aria-expanded="false"]:not([aria-haspopup])') !== null
 
 const FoldedSteps = ({
   fold,
@@ -71,6 +75,7 @@ const FoldedSteps = ({
 
 const earlierThresholdPixels = 400
 const bottomSlackPixels = 48
+const clampedPixels = 1
 const newItemsPaintedFirst = 10
 const stopGiveUpMilliseconds = 20_000
 
@@ -131,15 +136,26 @@ export const MessageList = ({
     isFollowingNewest.current = false
     linked.scrollIntoView({ block: 'center' })
   })
-  useEffect(() => {
+  const pinToNewest = (scroller: HTMLElement) => {
+    scroller.scrollTop = scroller.scrollHeight
+    previousScrollTop.current = scroller.scrollTop
+  }
+  const keepNewestInView = () => {
     const scroller = scrollerRef.current
     if (!scroller) return
-    const observer = new ResizeObserver(() => {
-      if (isFollowingNewest.current) scroller.scrollTop = scroller.scrollHeight
-    })
-    observer.observe(scroller)
+    if (isFollowingNewest.current) pinToNewest(scroller)
+    else setIsAwayFromNewest(distanceToNewestOf(scroller) > bottomSlackPixels)
+  }
+  const followSizeOf = (element: HTMLElement | null) => {
+    if (!element) return
+    const observer = new ResizeObserver(keepNewestInView)
+    observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }
+  const observeScroller = (scroller: HTMLDivElement | null) => {
+    scrollerRef.current = scroller
+    return followSizeOf(scroller)
+  }
   const renderedItems = useDeferredValue(items)
   const shownItems =
     renderedItems === items || renderedItems.length === 0
@@ -147,10 +163,9 @@ export const MessageList = ({
       : items.slice(-(renderedItems.length + newItemsPaintedFirst))
   const scrollToNewest = (element: HTMLElement | null) => {
     const scroller = scrollerRef.current
-    if (element && scroller) scroller.scrollTop = scroller.scrollHeight
-  }
-  const followNewest = (element: HTMLElement | null) => {
-    if (isFollowingNewest.current) scrollToNewest(element)
+    if (!element || !scroller) return
+    isFollowingNewest.current = true
+    pinToNewest(scroller)
   }
   const goToNewest = () =>
     scrollerRef.current?.scrollTo({
@@ -160,13 +175,19 @@ export const MessageList = ({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        ref={scrollerRef}
+        ref={observeScroller}
         className="min-h-0 flex-1 overflow-y-auto pr-3 scrollbar-thin"
-        onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
-          if (scrollTop < previousScrollTop.current && scrollTop < earlierThresholdPixels) onLoadEarlier?.()
-          previousScrollTop.current = scrollTop
-          isFollowingNewest.current = scrollHeight - scrollTop - clientHeight <= bottomSlackPixels
-          setIsAwayFromNewest(!isFollowingNewest.current)
+        onClickCapture={({ target }) => {
+          if (opensDisclosure(target)) isFollowingNewest.current = false
+        }}
+        onScroll={({ currentTarget: scroller }) => {
+          const isScrolledUp = scroller.scrollTop < previousScrollTop.current
+          if (isScrolledUp && scroller.scrollTop < earlierThresholdPixels) onLoadEarlier?.()
+          previousScrollTop.current = scroller.scrollTop
+          const distanceToNewest = distanceToNewestOf(scroller)
+          if (isScrolledUp && distanceToNewest > clampedPixels) isFollowingNewest.current = false
+          else if (distanceToNewest <= bottomSlackPixels) isFollowingNewest.current = true
+          setIsAwayFromNewest(!isFollowingNewest.current && distanceToNewest > bottomSlackPixels)
         }}
       >
         {onLoadEarlier && (
@@ -181,10 +202,9 @@ export const MessageList = ({
         {shownItems.length === 0 ? (
           isComplete && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
         ) : (
-          <ol aria-label="Messages" className="flex flex-col gap-1">
+          <ol ref={followSizeOf} aria-label="Messages" className="flex flex-col gap-1">
             {shownItems.map((item, index) => {
-              const ref =
-                index !== shownItems.length - 1 ? undefined : isSentByViewer(item) ? scrollToNewest : followNewest
+              const ref = index === shownItems.length - 1 && isSentByViewer(item) ? scrollToNewest : undefined
               return item.type === 'fold' ? (
                 <FoldedSteps
                   key={`fold-${item.id}`}
