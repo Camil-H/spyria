@@ -20,6 +20,7 @@ import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts
 import { getConversation } from '../queries/get-conversation.ts'
 import { getMentionableNames } from '../queries/get-mentionable-names.ts'
 import { getOldestUnreadThreadReply } from '../queries/has-unread.ts'
+import { ChatNotAvailable } from './ChatNotAvailable.tsx'
 import { Composer } from './Composer.tsx'
 import { ContextChip } from './ContextChip.tsx'
 import type { QuestionAnswer } from './endpoints.ts'
@@ -93,6 +94,7 @@ export const ChatView = ({
   const [loadedRemoteImages, setLoadedRemoteImages] = useState<{ chatId: ChatId; sources: ReadonlySet<string> }>()
   const [quoting, setQuoting] = useState<{ chatId: ChatId; threadRootId: MessageId | null; quote: ComposerQuote }>()
   const [githubTools, setGitHubTools] = useState<{ chatId: ChatId; tools: readonly string[] }>()
+  const [openedChatId, setOpenedChatId] = useState<ChatId>()
   const conversation = useQuery(
     getConversation,
     workspaceId,
@@ -159,7 +161,15 @@ export const ChatView = ({
   useEffect(() => {
     if (soleChoice) commands.updateChatRouting({ workspaceId, chatId, runsOn: soleChoice })
   }, [commands, workspaceId, chatId, soleChoice])
-  if (!conversation) return isWorkspaceLoaded ? <Navigate to={`/w/${workspaceId}`} replace /> : null
+  if (conversation && openedChatId !== chatId) setOpenedChatId(chatId)
+  if (!conversation) {
+    if (!isWorkspaceLoaded) return null
+    return openedChatId === chatId ? (
+      <Navigate to={`/w/${workspaceId}`} replace />
+    ) : (
+      <ChatNotAvailable workspaceId={workspaceId} />
+    )
+  }
   const isRunsOnOpen = conversation.type === 'runtime' && conversation.runsOn === null
   const mayPrompt =
     conversation.type === 'runtime' &&

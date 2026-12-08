@@ -145,7 +145,7 @@ Compose reads only the keys of `.env.example` marked `[prod]`. It sets the gatew
 |---|---|---|
 | `host` | `<deployment>-host`, a workspace runtime host on this machine's Docker: read-only, all capabilities dropped, `no-new-privileges` | `SPYRIA_HOST_CLAIM_URL`; `SPYRIA_DOCKER_GROUP` on Linux |
 | `cloudflare` | `<deployment>-cloudflared`, the Cloudflare Tunnel connector | `CLOUDFLARE_TUNNEL_TOKEN` |
-| `direct` | `<deployment>-caddy` on ports 80 and 443, with a Let's Encrypt P-384 certificate kept in `<deployment>-caddy-data` (not backed up: Caddy gets a new one). It accepts TLS 1.3 only with a P-384 key exchange, so browsers connect without post-quantum key exchange until Caddy can offer ML-KEM-1024 ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)) | The release's `deploy/Caddyfile` next to the Compose file; DNS pointing at the machine; `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` |
+| `direct` | `<deployment>-caddy` on ports 80 and 443, with a Let's Encrypt P-384 certificate kept in `<deployment>-caddy-data` (not backed up: Caddy gets a new one). It accepts TLS 1.3 only with a P-384 key exchange, so browsers connect without post-quantum key exchange until Caddy can offer ML-KEM-1024 ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)). While the server is down (a restart, an upgrade), it answers with a "Spyria is briefly unavailable" page that reopens Spyria by itself once `/health/live` answers again | The release's `deploy/Caddyfile` next to the Compose file; DNS pointing at the machine; `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` |
 
 ### What the server checks at start
 

@@ -10,4 +10,54 @@
 		curves secp384r1
 	}
 	reverse_proxy server:3000
+
+	handle_errors 502 503 504 {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control no-store
+		header Retry-After 10
+		respond <<HTML
+			<!doctype html>
+			<html lang="en">
+			<head>
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			<title>Spyria is briefly unavailable</title>
+			<style>
+			:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+			body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: light-dark(#f7f8fb, #0d0d0f); color: light-dark(#1f2125, #ebedf3); }
+			main { max-width: 24rem; display: flex; flex-direction: column; gap: 20px; padding: 32px; border-radius: 16px; border: 1px solid light-dark(#dfe2ed, #2c2e34); background: light-dark(#ffffff, #222328); box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); }
+			p, h1 { margin: 0; }
+			.overline { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: light-dark(#6a6f7f, #9a9ca2); }
+			h1 { font-size: 24px; line-height: 32px; font-weight: 600; }
+			.description { font-size: 14px; line-height: 20px; color: light-dark(#6a6f7f, #9a9ca2); }
+			button { align-self: flex-start; font: inherit; font-size: 14px; font-weight: 500; padding: 8px 16px; border: 0; border-radius: 9999px; background: #ffe165; color: #2d2812; cursor: pointer; }
+			button:hover { background: #ffe57b; }
+			button:focus-visible { outline: 2px solid light-dark(#1f2125, #ebedf3); outline-offset: 2px; }
+			</style>
+			</head>
+			<body>
+			<main>
+			<header>
+			<p class="overline">Spyria</p>
+			<h1>Spyria is briefly unavailable</h1>
+			</header>
+			<p class="description">It is probably restarting or being upgraded. This page opens Spyria by itself as soon as it is back.</p>
+			<button type="button" onclick="location.reload()">Try again</button>
+			</main>
+			<script>
+			const pickedColorMode = (() => { try { return localStorage.getItem('spyria.color-mode') } catch { return null } })()
+			if (pickedColorMode === 'light' || pickedColorMode === 'dark') document.documentElement.style.colorScheme = pickedColorMode
+			let retryMilliseconds = 2000
+			const reloadWhenBack = async () => {
+			  const isBack = await fetch('/health/live', { cache: 'no-store' }).then((response) => response.ok, () => false)
+			  if (isBack) return location.reload()
+			  retryMilliseconds = Math.min(retryMilliseconds * 2, 30000)
+			  setTimeout(reloadWhenBack, retryMilliseconds)
+			}
+			setTimeout(reloadWhenBack, retryMilliseconds)
+			</script>
+			</body>
+			</html>
+			HTML {err.status_code}
+	}
 }

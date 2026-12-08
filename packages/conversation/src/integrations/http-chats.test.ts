@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { WorkspaceId } from '@spyria/kernel'
+import type { ChatId, WorkspaceId } from '@spyria/kernel'
 import { createHttpChatCommands } from './http-chats.ts'
 
 const workspaceId = 'workspace-1' as WorkspaceId
@@ -45,4 +45,22 @@ test('a refused media read fails at once with the server message', async () => {
     .catch((error: Error) => error.message)
   expect(failure).toBe('Not allowed')
   expect(reads).toHaveLength(1)
+})
+
+test('a read that meets the proxy page of a restarting server fails with a plain sentence', async () => {
+  const commands = createHttpChatCommands(
+    async () => new Response('<html>503 Service Temporarily Unavailable</html>', { status: 503 }),
+    async () => new Response('<html>502 Bad Gateway</html>', { status: 502 }),
+    () => 'session-token',
+  )
+  const readFailure = await commands
+    .readWorkspace({ workspaceId, chatId: 'chat-1' as ChatId, read: 'tree', path: '.' })
+    .catch((error: Error) => error.message)
+  const wakeFailure = await commands
+    .wakeWorkspace({ workspaceId, chatId: 'chat-1' as ChatId })
+    .catch((error: Error) => error.message)
+  expect([readFailure, wakeFailure]).toEqual([
+    'Spyria is briefly unavailable, probably restarting. Try again in a moment.',
+    'Spyria is briefly unavailable, probably restarting. Try again in a moment.',
+  ])
 })

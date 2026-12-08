@@ -8,11 +8,11 @@ type Input = { workspaceId: WorkspaceId }
 export const createHttpActiveSessions = (requestAsMember: RequestAsMember) => ({
   readActiveSessions: async ({ workspaceId }: Input) => {
     const response = await requestAsMember(workspaceId, '/auth/active-sessions', 'GET')
-    await throwOnRefusal(response, 'Reading your sessions')
+    await throwOnRefusal(response)
     return ((await response.json()) as { sessions: ActiveSession[] }).sessions
   },
   signOutEverywhere: async ({ workspaceId }: Input) => {
     const response = await requestAsMember(workspaceId, '/auth/sign-out-everywhere', 'POST')
-    await throwOnRefusal(response, 'Signing out everywhere')
+    await throwOnRefusal(response)
   },
 })

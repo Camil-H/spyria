@@ -1,5 +1,7 @@
 import { expect, mainOf, type Page, sidebarOf, test } from '../fixtures'
 
+const unavailableMessage = 'Spyria is briefly unavailable, probably restarting. Try again in a moment.'
+
 const cardsBySection = {
   Organization: ['Single sign-on', 'GitHub', 'Members and roles'],
   Agents: ['Runtimes', 'AI providers', 'Tools', 'Browser', 'Quality gates'],
@@ -88,11 +90,11 @@ test.describe('Settings', () => {
 
     await page.goto('/w/workspace-acme/settings/github')
     const githubSection = mainOf(page).getByRole('region', { name: 'GitHub' })
-    await expect(githubSection.getByRole('alert')).toHaveText('The server could not be reached (503)')
+    await expect(githubSection.getByRole('alert')).toHaveText(unavailableMessage)
     await expect(githubSection).not.toContainText('Loading…')
 
     await page.goto('/w/workspace-acme/settings/audit')
-    await expect(mainOf(page).getByRole('alert')).toHaveText('The request was refused with 503')
+    await expect(mainOf(page).getByRole('alert')).toHaveText(unavailableMessage)
     await expect(mainOf(page).getByRole('form', { name: 'Retention' })).toHaveCount(0)
     await expect(mainOf(page)).not.toContainText('Loading…')
   })

@@ -19,7 +19,7 @@ type Started = Required<Added>
 export const createHttpWorkspaceConnections = (postAsMember: PostAsMember) => {
   const post = async (workspaceId: WorkspaceId, path: string, body: object = {}) => {
     const response = await postAsMember(workspaceId, `${workspaceConnectionsPath}${path}`, JSON.stringify(body))
-    await throwOnRefusal(response, 'The workspace connection request')
+    await throwOnRefusal(response)
     return response.status === 201 ? ((await response.json()) as Added) : undefined
   }
   const addWithMemberSignIn = async (workspaceId: WorkspaceId, connection: ConnectionInput) => {

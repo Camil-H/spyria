@@ -11,7 +11,7 @@ type ToolInput = { workspaceId: WorkspaceId; tool: string }
 export const createHttpToolConnections = (requestAsMember: RequestAsMember) => {
   const call = async (workspaceId: WorkspaceId, path: string, method = 'POST') => {
     const response = await requestAsMember(workspaceId, `${toolConnectionsPath}${path}`, method)
-    await throwOnRefusal(response, 'The tool connection request')
+    await throwOnRefusal(response)
     return response.status === 204 ? undefined : response.json()
   }
   const toolPath = (tool: string, action: string) => `/${encodeURIComponent(tool)}/${action}`

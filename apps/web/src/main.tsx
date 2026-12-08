@@ -14,6 +14,7 @@ import {
   signInWithEmail,
   signInWithPopup,
   submitInPopup,
+  whenServerAnswers,
 } from './app/auth.ts'
 import './app/styles.css'
 
@@ -109,8 +110,10 @@ const boot = async () => {
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }
 
-await boot().catch((error: unknown) => {
+await boot().catch(async (error: unknown) => {
   if (!(error instanceof ServerUnreachable)) throw error
   console.error(error)
   root.render(<ServerUnreachableScreen />)
+  await whenServerAnswers()
+  location.reload()
 })

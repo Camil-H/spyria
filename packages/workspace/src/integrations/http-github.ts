@@ -13,12 +13,7 @@ type GetAsMember = (workspaceId: WorkspaceId, path: string) => Promise<Response>
 
 const bodyOf = async <Body>(response: Response) => {
   const body = (await response.json().catch(() => ({}))) as Body & { error?: string; message?: string }
-  if (!response.ok)
-    throw refusalOf(response.status, {
-      error: body.error,
-      message:
-        body.message ?? (response.status >= 502 ? `The server could not be reached (${response.status})` : undefined),
-    })
+  if (!response.ok) throw refusalOf(response.status, body)
   return body
 }
 

@@ -68,6 +68,11 @@ export const useIsWorkspaceLoaded = (workspaceId: WorkspaceId) => {
   return useSyncExternalStore(store.subscribe, () => store.isLoaded(workspaceId))
 }
 
+export const useIsWorkspaceConnected = (workspaceId: WorkspaceId) => {
+  const store = useStore()
+  return useSyncExternalStore(store.subscribe, () => store.isConnected(workspaceId))
+}
+
 export const useScoped = (
   workspaceId: WorkspaceId,
   name: ScopedQueryName,

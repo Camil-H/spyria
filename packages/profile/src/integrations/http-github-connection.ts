@@ -12,7 +12,7 @@ type Input = { workspaceId: WorkspaceId }
 export const createHttpGitHubConnection = (requestAsMember: RequestAsMember) => {
   const call = async (workspaceId: WorkspaceId, path: string, method = 'POST') => {
     const response = await requestAsMember(workspaceId, `${githubConnectionPath}${path}`, method)
-    await throwOnRefusal(response, 'The GitHub connection request')
+    await throwOnRefusal(response)
     const body = await response.text()
     return (body ? JSON.parse(body) : {}) as Record<string, unknown>
   }

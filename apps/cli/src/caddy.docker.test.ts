@@ -20,7 +20,8 @@ const pebble = `${prefix}-pebble`
 const server = `${prefix}-server`
 const caddy = `${prefix}-caddy`
 const client = `${prefix}-client`
-const containers = [pebble, server, caddy, client]
+const downClient = `${prefix}-down-client`
+const containers = [pebble, server, caddy, client, downClient]
 const folder = mkdtempSync(join(tmpdir(), `${prefix}-`))
 
 const docker = (...dockerArguments: string[]) => {
@@ -95,6 +96,24 @@ const main = async () => {
 main().catch((error) => { console.error(error); process.exit(1) })
 `
 
+const downVisitor = `
+const https = require('node:https')
+const fs = require('node:fs')
+const read = (url, options) => new Promise((resolve, reject) =>
+  https.get(url, options, (response) => {
+    let body = ''
+    response.on('data', (chunk) => (body += chunk))
+    response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body }))
+  }).on('error', reject))
+const main = async () => {
+  const pebbleAuthority = fs.readFileSync('/certs/pebble.minica.pem')
+  const issuingRoot = (await read('https://pebble:15000/roots/0', { ca: pebbleAuthority })).body
+  const page = await read('https://${hostname}/w/workspace-1', { ca: issuingRoot })
+  console.log(JSON.stringify({ status: page.status, cacheControl: page.headers['cache-control'], contentType: page.headers['content-type'], body: page.body }))
+}
+main().catch((error) => { console.error(error); process.exit(1) })
+`
+
 const pebbleConfig = {
   pebble: {
     listenAddress: '0.0.0.0:14000',
@@ -117,7 +136,7 @@ const waitForLog = async (container: string, line: string) => {
 }
 
 test.skipIf(!hasDocker)(
-  'the shipped Caddyfile gets a certificate from the ACME CA of SPYRIA_ACME_CA, serves every path, /zero/ and its WebSocket upgrade included, from the server over HTTPS with TLS 1.3, P-384 key exchange and a P-384 certificate only, and redirects plain HTTP',
+  'the shipped Caddyfile gets a certificate from the ACME CA of SPYRIA_ACME_CA, serves every path, /zero/ and its WebSocket upgrade included, from the server over HTTPS with TLS 1.3, P-384 key exchange and a P-384 certificate only, redirects plain HTTP, and answers with a page that reloads by itself while the server is down',
   async () => {
     expect(caddyImage).toMatch(/^caddy:[\d.]+@sha256:[0-9a-f]{64}$/)
     writeFileSync(join(folder, 'pebble-config.json'), JSON.stringify(pebbleConfig))
@@ -203,6 +222,30 @@ test.skipIf(!hasDocker)(
     expect(tls13).toEqual({ protocol: 'TLSv1.3', curve: 'secp384r1' })
     expect(tls12).toEqual({ refused: expect.any(String) })
     expect(x25519).toEqual({ refused: expect.any(String) })
+
+    docker('stop', server)
+    writeFileSync(join(folder, 'down-visitor.js'), downVisitor)
+    const downVisit = Bun.spawnSync(
+      [
+        ...['docker', 'run', '--name', downClient, '--network', network],
+        ...[
+          '-v',
+          `${folder}/down-visitor.js:/down-visitor.js:ro`,
+          '-v',
+          `${folder}/pebble.minica.pem:/certs/pebble.minica.pem:ro`,
+        ],
+        ...[nodeImage, 'node', '/down-visitor.js'],
+      ],
+      { stdout: 'pipe', stderr: 'pipe', timeout: 60_000 },
+    )
+    if (downVisit.exitCode !== 0)
+      throw new Error(`The visit while the server is down failed: ${downVisit.stderr.toString()}`)
+    const unavailable = JSON.parse(downVisit.stdout.toString())
+    expect(unavailable.status).toBe(502)
+    expect(unavailable.cacheControl).toBe('no-store')
+    expect(unavailable.contentType).toStartWith('text/html')
+    expect(unavailable.body).toContain('<title>Spyria is briefly unavailable</title>')
+    expect(unavailable.body).toContain("fetch('/health/live'")
   },
   180_000,
 )

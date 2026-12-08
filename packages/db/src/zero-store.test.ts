@@ -251,6 +251,19 @@ test('a workspace whose zero-cache answers nothing reports every materialized qu
   expect(closed.connectionEvents.map(({ event }) => event)).toContain('closed by the store')
 })
 
+test('a workspace whose zero-cache answers nothing reads as not connected, as does a workspace never opened', async () => {
+  const store = createZeroStore({
+    memberId: alice,
+    sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
+    renew: async () => undefined,
+    cacheURL: 'http://localhost:1',
+    kvStore: 'mem',
+  })
+  expect(store.isConnected(workspaceId('workspace-acme'))).toBe(false)
+  expect(store.isConnected(workspaceId('workspace-globex'))).toBe(false)
+  await store.close()
+})
+
 test('a chat window waiting on zero-cache shows its last complete rows under the newer local ones, and only its own once answered', () => {
   const lastComplete = [messageOf(1), messageOf(2)]
   const edited = messageOf(2, { body: 'edited' })

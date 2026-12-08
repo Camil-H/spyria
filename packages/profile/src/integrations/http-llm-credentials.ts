@@ -14,5 +14,5 @@ export const createHttpLlmCredentialAdder =
       llmCredentialsPath,
       JSON.stringify({ provider, secret: secret.reveal() }),
     )
-    await throwOnRefusal(response, 'Adding an LLM credential')
+    await throwOnRefusal(response)
   }

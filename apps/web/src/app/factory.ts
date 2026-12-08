@@ -7,7 +7,14 @@ import {
   saveDraft,
 } from '@spyria/conversation/server'
 import { createZeroStore, type Store, type WorkspaceSession } from '@spyria/db/zero-store'
-import { type ChatId, githubServerName, type MemberId, type WorkspaceId, workspaceId } from '@spyria/kernel'
+import {
+  type ChatId,
+  githubServerName,
+  type MemberId,
+  unreachableMessage,
+  type WorkspaceId,
+  workspaceId,
+} from '@spyria/kernel'
 import { type OnboardingCommands, onboardingMutators } from '@spyria/onboarding/server'
 import type { PanelCommands } from '@spyria/panel'
 import {
@@ -45,6 +52,11 @@ const testStack =
     : undefined
 
 let storeCount = 0
+
+const fetchOrUnreachable = (path: string, init: RequestInit) =>
+  fetch(path, init).catch((cause: unknown) => {
+    throw new Error(unreachableMessage, { cause })
+  })
 
 type CommandInput = { workspaceId: WorkspaceId; [argument: string]: unknown }
 type Mutator = (args: never) => Parameters<Store['mutate']>[1]
@@ -209,7 +221,7 @@ export const createApp = async (
     }) as Commands
   const drafts = createStoreDraftRepository(store)
   const postAsMember = (workspaceId: WorkspaceId, path: string, body?: BodyInit) =>
-    fetch(path, {
+    fetchOrUnreachable(path, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${store.tokenOf(workspaceId)}`,
@@ -218,7 +230,7 @@ export const createApp = async (
       body,
     })
   const fetchAsMember = (workspaceId: WorkspaceId, path: string, method = 'GET') =>
-    fetch(path, { method, headers: { authorization: `Bearer ${store.tokenOf(workspaceId)}` } })
+    fetchOrUnreachable(path, { method, headers: { authorization: `Bearer ${store.tokenOf(workspaceId)}` } })
   const toolConnections = createHttpToolConnections(fetchAsMember)
   const githubConnection = createHttpGitHubConnection(fetchAsMember)
   const githubCommands = createHttpGitHubCommands(postAsMember, fetchAsMember)

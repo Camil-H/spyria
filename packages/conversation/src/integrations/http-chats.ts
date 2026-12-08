@@ -1,4 +1,4 @@
-import type { ChatId, WorkspaceId } from '@spyria/kernel'
+import { type ChatId, httpFailureMessageOf, refusalOf, type WorkspaceId } from '@spyria/kernel'
 import { type Attachment, chatAttachmentsPathOf, isChatAttachmentPath } from '../domain/attachments.ts'
 import { browserDownloadsPath } from '../domain/browser-tools.ts'
 import type { GitAction, GitActionOutcome } from '../domain/git-actions.ts'
@@ -12,6 +12,9 @@ export const chatWorkspacePathOf = (chatId: string, read: string) => `/api/chats
 export const chatPublishPathOf = (chatId: string, action: string) => `/api/chats/${chatId}/publish/${action}`
 export const chatGitPathOf = (chatId: string, action: string) => `/api/chats/${chatId}/git/${action}`
 export const chatGitHubToolsPathOf = (chatId: string) => `/api/chats/${chatId}/github-tools`
+
+const refusalFrom = async (response: Response) =>
+  refusalOf(response.status, (await response.json().catch(() => ({}))) as { error?: string; message?: string })
 
 const storedWaitMilliseconds = 5000
 const storedRetryMilliseconds = 100
@@ -70,14 +73,14 @@ export const createHttpChatCommands = (
   },
   commandOutput: async ({ workspaceId, chatId, stepId }: ChatInput & { stepId: string }) => {
     const response = await getAsMember(workspaceId, commandOutputPathOf(chatId, stepId))
-    if (!response.ok) throw new Error(`The command output read answered ${response.status}`)
+    if (!response.ok) throw await refusalFrom(response)
     return response.text()
   },
   chatRouting: async ({ workspaceId, chatId }: ChatInput) => {
     for (let waited = 0; ; waited += storedRetryMilliseconds) {
       const response = await getAsMember(workspaceId, chatRoutingPathOf(chatId))
       if (response.ok) return response.json()
-      if (waited >= storedWaitMilliseconds) throw new Error(`The routing read answered ${response.status}`)
+      if (waited >= storedWaitMilliseconds) throw await refusalFrom(response)
       await new Promise((resolve) => setTimeout(resolve, storedRetryMilliseconds))
     }
   },
@@ -93,7 +96,7 @@ export const createHttpChatCommands = (
       workspaceId,
       `${chatWorkspacePathOf(chatId, read)}?${new URLSearchParams({ path })}`,
     )
-    if (!response.ok) throw new Error(`The workspace read answered ${response.status}`)
+    if (!response.ok) throw await refusalFrom(response)
     return (await response.json()) as WorkspaceReading
   },
   publishBranch: async ({
@@ -104,11 +107,11 @@ export const createHttpChatCommands = (
   }: ChatInput & { action: PublishAction; draft: PullRequestDraft }) => {
     const response = await postAsMember(workspaceId, chatPublishPathOf(chatId, action), JSON.stringify(draft))
     const { text } = (await response.json().catch(() => ({}))) as { text?: string }
-    return { isRefused: !response.ok, text: text ?? `Publishing answered ${response.status}` }
+    return { isRefused: !response.ok, text: text ?? httpFailureMessageOf(response.status) }
   },
   githubToolsInChat: async ({ workspaceId, chatId }: ChatInput) => {
     const response = await getAsMember(workspaceId, chatGitHubToolsPathOf(chatId))
-    if (!response.ok) throw new Error(`Reading the GitHub tools answered ${response.status}`)
+    if (!response.ok) throw await refusalFrom(response)
     return ((await response.json()) as { tools: string[] }).tools
   },
   runGitAction: async ({
@@ -119,7 +122,7 @@ export const createHttpChatCommands = (
   }: ChatInput & { action: GitAction; message: string }): Promise<GitActionOutcome> => {
     const response = await postAsMember(workspaceId, chatGitPathOf(chatId, action), JSON.stringify({ message }))
     const outcome = (await response.json().catch(() => ({}))) as Partial<GitActionOutcome>
-    return { ...outcome, isRefused: !response.ok, text: outcome.text ?? `The git action answered ${response.status}` }
+    return { ...outcome, isRefused: !response.ok, text: outcome.text ?? httpFailureMessageOf(response.status) }
   },
   uploadAttachment: async ({ workspaceId, chatId, file }: ChatInput & { file: File }) => {
     const response = await postAsMember(
@@ -128,7 +131,7 @@ export const createHttpChatCommands = (
       file,
     )
     const answer = (await response.json().catch(() => ({}))) as Attachment & { message?: string }
-    if (!response.ok) throw new Error(answer.message ?? `The upload answered ${response.status}`)
+    if (!response.ok) throw refusalOf(response.status, answer)
     return answer
   },
   readMedia: async ({ workspaceId, path }: { workspaceId: WorkspaceId; path: string }) => {
@@ -139,14 +142,11 @@ export const createHttpChatCommands = (
       waited += storedRetryMilliseconds
       response = await getAsMember(workspaceId, path)
     }
-    if (!response.ok) {
-      const { message } = (await response.json().catch(() => ({}))) as { message?: string }
-      throw new Error(message ?? `The media read answered ${response.status}`)
-    }
+    if (!response.ok) throw await refusalFrom(response)
     return response.blob()
   },
   wakeWorkspace: async ({ workspaceId, chatId }: ChatInput) => {
     const response = await postAsMember(workspaceId, chatWorkspacePathOf(chatId, 'wake'))
-    if (!response.ok) throw new Error(`Waking the runtime answered ${response.status}`)
+    if (!response.ok) throw await refusalFrom(response)
   },
 })
