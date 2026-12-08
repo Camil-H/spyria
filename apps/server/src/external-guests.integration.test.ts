@@ -6,6 +6,7 @@ import { chatId, externalGuestRoleId, memberId, projectId } from '@spyria/kernel
 import { findLiveSessions, openSessions, sessionJobs } from './auth/sessions.ts'
 import {
   acme,
+  addLlmKey,
   alice,
   aliceInAcme,
   bob,
@@ -300,6 +301,7 @@ test("a chat an external guest forks starts outside the source's project, a memb
 test("once a guest's access ends, a turn they started acts no more for them and the chats they own freeze, until their access is extended", async () => {
   const channel = await newChat({ type: 'channel', participants: [{ memberId: lee, roleId: 'prompter' }] })
   const guestsChat = await newChat({ ownerId: lee, participants: [{ memberId: bob, roleId: 'prompter' }] })
+  await addLlmKey(bob, 'Mistral')
   const host = await fakeHost('Ended access host')
   const { token } = await runtimeTurn(host, lee)
   const call = async (name: string, input: object) => {
