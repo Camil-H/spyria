@@ -20,10 +20,10 @@ locals {
   ghcr_mirror  = "${var.region}-docker.pkg.dev/${var.project}/${google_artifact_registry_repository.ghcr.repository_id}"
   images_path  = trimprefix(var.images, "ghcr.io/")
   server_image = startswith(var.images, "ghcr.io/") ? "${local.ghcr_mirror}/${local.images_path}/spyria-server:${var.spyria_version}" : module.settings.server_image
-  database_dns_name = trimsuffix(try(coalesce(
+  database_dns_name = try(coalesce(
     one([for entry in google_sql_database_instance.postgres.dns_names : entry.name if entry.connection_type == "PRIVATE_SERVICES_ACCESS"]),
     google_sql_database_instance.postgres.dns_name,
-  ), ""), ".")
+  ), "")
 }
 
 resource "google_project_service" "api" {
@@ -165,7 +165,7 @@ resource "google_sql_database_instance" "postgres" {
 resource "google_dns_managed_zone" "database" {
   project    = var.project
   name       = "${var.name}-database"
-  dns_name   = "${local.database_dns_name}."
+  dns_name   = local.database_dns_name
   visibility = "private"
   private_visibility_config {
     networks {
