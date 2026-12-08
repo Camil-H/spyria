@@ -25,5 +25,5 @@ export const newLlmCredential = ({ secret, provider, allowList, ...fields }: New
   const gatewayProvider = aiProviderOf(trimmedProvider)
   if (!gatewayProvider) throw new UnsupportedProvider(trimmedProvider)
   if (!isAllowedProvider(allowList, gatewayProvider.id)) throw new ProviderNotAllowed(gatewayProvider.name)
-  return { ...fields, provider: trimmedProvider, gatewayProvider: gatewayProvider.id, last4: secret.last4() }
+  return { ...fields, provider: gatewayProvider.name, gatewayProvider: gatewayProvider.id, last4: secret.last4() }
 }
