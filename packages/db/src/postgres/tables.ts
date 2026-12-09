@@ -293,6 +293,7 @@ export const sessions = table(
     signedInAt: instant().notNull().defaultNow(),
     createdAt: instant().notNull(),
     expiresAt: instant().notNull(),
+    signedInWithEmailCode: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
@@ -312,6 +313,24 @@ export const memberSignOuts = table(
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.userId] }),
     memberReference(table, table.userId).onDelete('cascade'),
+  ],
+)
+
+export const guestEmailCodes = table(
+  'guest_email_codes',
+  {
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.workspaceId),
+    email: text().notNull(),
+    codeHash: text().notNull(),
+    failedAttempts: integer().notNull().default(0),
+    expiresAt: instant().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.email] }),
+    index('guest_email_codes_email_index').on(table.email),
+    normalizedEmail('guest_email_codes_email_normalized', table.email),
   ],
 )
 

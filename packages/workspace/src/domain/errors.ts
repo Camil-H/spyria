@@ -199,6 +199,12 @@ export const AccountSignInRequired = errorKind(
   () => "Your organization's sign-in opens only its workspace: sign in with your own account to do this",
   WorkspaceError,
 )
+export const EmailCodeCannotCreate = errorKind(
+  'email_code_cannot_create',
+  () =>
+    'A code sent by email opens only the workspaces that invited you as a guest: sign in with your own account to create a workspace',
+  WorkspaceError,
+)
 export const ClaimedDomainCannotCreate = errorKind(
   'claimed_domain_cannot_create',
   () => "Your address belongs to your organization's workspace: it cannot create another one",

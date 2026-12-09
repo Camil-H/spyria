@@ -15,19 +15,24 @@ type Input = {
   accessDays?: number | null
   actorId: MemberId
   now: number
-  hasAccountSignIn?: boolean
+  externalGuestsCanSignIn?: boolean
 }
 
 export const inviteMember = (
   { transactor }: Dependencies,
-  { email: text, role, accessDays = null, actorId, now, hasAccountSignIn, ...input }: Input,
+  { email: text, role, accessDays = null, actorId, now, externalGuestsCanSignIn, ...input }: Input,
 ) =>
   transactor.run(async ({ memberships, workspaceRoles, invitations, workspaceEvents, domainClaims }) => {
     const actorPermissions = await requireWorkspacePermission(memberships, actorId, 'members.invite')
     requireGrantableRole(actorPermissions, await workspaceRoles.lock(role), role)
     const email = Email(text)
     if (isActive(await memberships.findByEmail(email))) throw new AlreadyMember(email)
-    requireInvitable(input.workspaceId, { email, role }, await domainClaims.of(domainOfEmail(email)), hasAccountSignIn)
+    requireInvitable(
+      input.workspaceId,
+      { email, role },
+      await domainClaims.of(domainOfEmail(email)),
+      externalGuestsCanSignIn,
+    )
     const accessExpiresAt = accessEndOf(role, accessDays, now)
     const open = await invitations.lockOpen(email)
     if (open && isPending(open, now)) throw new InviteAlreadyPending(email)

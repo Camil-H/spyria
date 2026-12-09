@@ -111,13 +111,14 @@ export const findMemberIn =
     const [member] = await database.$client<{ hasLiveSession: boolean; signedInThrough: SignedInThrough }[]>`
       select removed_at is null and session.id is not null and provider_opens_workspace(
           session.provider_workspace_id, memberships.workspace_id, memberships.user_id) as "hasLiveSession",
-        case when session.provider_workspace_id is null then 'account'
+        case when session.signed_in_with_email_code then 'email code'
+          when session.provider_workspace_id is null then 'account'
           when exists(select 1 from domain_claims join users on users.id = memberships.user_id
             where domain_claims.workspace_id = session.provider_workspace_id
               and domain_claims.domain = split_part(users.email, '@', 2) and domain_claims.verified_at is not null)
           then 'claimed domain' else 'workspace sso' end as "signedInThrough"
       from memberships left join lateral (
-        select id, provider_workspace_id from sessions where sessions.workspace_id = memberships.workspace_id
+        select id, provider_workspace_id, signed_in_with_email_code from sessions where sessions.workspace_id = memberships.workspace_id
           and sessions.user_id = memberships.user_id and sessions.id = ${sessionId} and sessions.expires_at > now()
       ) as session on true
       where workspace_id = ${workspaceId} and user_id = ${userId}
@@ -164,11 +165,19 @@ const joinInvitedWorkspaces = async (
     email,
     name,
     providerWorkspaceId,
-  }: { userId: string; email: string; name?: unknown; providerWorkspaceId: string | null },
+    onlyWorkspaceIds = null,
+  }: {
+    userId: string
+    email: string
+    name?: unknown
+    providerWorkspaceId: string | null
+    onlyWorkspaceIds?: readonly string[] | null
+  },
 ) => {
   const invitations = await sql<{ workspaceId: string; id: string; role: string; accessExpiresAt: Date | null }[]>`
     select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt" from invitations
     where email = ${email} and revoked_at is null and accepted_at is null and expires_at > now()
+      and (${onlyWorkspaceIds}::text[] is null or workspace_id = any(${onlyWorkspaceIds}::text[]))
       and workspace_id in (select workspace_id from workspaces where deleted_at is null)
       and provider_opens_workspace(${providerWorkspaceId}::text, invitations.workspace_id, ${userId})
     for update`
@@ -217,6 +226,33 @@ export const signInWithAccount = (database: Database, identity: VerifiedIdentity
     await joinInvitedWorkspaces(sql, { userId, email, name: identity.name, providerWorkspaceId: null })
     return { userId, email }
   })
+
+export const signInWithGuestEmailCode = (database: Database, email: string, workspaceIds: readonly string[]) =>
+  database.$client.begin(async (sql) => {
+    const [user] = await sql<{ id: string }[]>`
+      insert into users (id, email) values (${crypto.randomUUID()}, ${email})
+      on conflict (email) do update set email = excluded.email returning id`
+    if (!user) return undefined
+    await joinInvitedWorkspaces(sql, {
+      userId: user.id,
+      email,
+      providerWorkspaceId: null,
+      onlyWorkspaceIds: workspaceIds,
+    })
+    return user.id
+  })
+
+export const markGuestEmailCodeSignIns = (database: Database, sessions: readonly SessionClaims[]) =>
+  database.$client`
+    with marked as (
+      update sessions set signed_in_with_email_code = true
+      where (workspace_id, id) in (select * from unnest(${sessions.map(({ workspaceId }) => workspaceId)}::text[],
+        ${sessions.map(({ sessionId }) => sessionId)}::text[]))
+      returning workspace_id, user_id)
+    insert into workspace_events (workspace_id, id, type, actor_kind, actor_id, payload, created_at)
+    select workspace_id, gen_random_uuid()::text, 'member.signed_in', 'member', user_id,
+      jsonb_build_object('memberId', user_id, 'method', 'email_code'), now()
+    from marked`
 
 const bindMemberByEmail = async (
   sql: Sql,
@@ -290,6 +326,9 @@ export const sessionJobs = {
        and (expires_at < now() or not provider_opens_workspace(provider_workspace_id, workspace_id, user_id))`,
       [workspaceId],
     )
+    await tx.dbTransaction.query(`delete from guest_email_codes where workspace_id = $1 and expires_at < now()`, [
+      workspaceId,
+    ])
     await tx.dbTransaction.query(
       `delete from jobs where workspace_id = $1 and state = 'done' and coalesce(finished_at, run_at) < now() - interval '1 day'`,
       [workspaceId],

@@ -11,6 +11,7 @@ const auditKindsByGroup = {
     'member.removed',
     'member.sessions_ended',
     'member.access_changed',
+    'member.signed_in',
   ],
   Workspace: [
     'workspace.deleted',
@@ -71,6 +72,7 @@ const actionByKind: Record<string, string> = {
   'member.removed': 'Removed a member',
   'member.sessions_ended': 'Signed a member out everywhere',
   'member.access_changed': "Changed when an external guest's access ends",
+  'member.signed_in': 'Signed in',
   'sso.configured': 'Configured SSO',
   'sso.secret_rotated': 'Replaced the SSO client secret',
   'sso.removed': 'Stopped enforcing SSO',

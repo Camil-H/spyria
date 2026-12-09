@@ -155,7 +155,7 @@ export const workspaceMutators = defineMutators({
           ...args,
           actorId: ctx.userId,
           now: Date.now(),
-          hasAccountSignIn: ctx.hasAccountSignIn,
+          externalGuestsCanSignIn: ctx.externalGuestsCanSignIn,
         }),
     ),
     revokeInvite: defineMutator(z.extend(workspaceArguments, { invitationId: id }), ({ tx, ctx, args }) =>

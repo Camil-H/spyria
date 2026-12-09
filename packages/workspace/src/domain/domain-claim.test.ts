@@ -98,4 +98,5 @@ test('only an account session creates a workspace', () => {
     "Your organization's sign-in opens only its workspace",
   )
   expect(() => requireWorkspaceCreation('claimed domain')).toThrow("belongs to your organization's workspace")
+  expect(() => requireWorkspaceCreation('email code')).toThrow('A code sent by email opens only the workspaces')
 })
