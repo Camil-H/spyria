@@ -1,3 +1,5 @@
+import { questionOf, say } from './terminal.ts'
+
 export type Flags = { values: Record<string, string>; switches: Set<string>; positionals: string[] }
 
 export const parseFlags = (givenArguments: readonly string[]): Flags => {
@@ -43,7 +45,7 @@ const hiddenLineReader = [
 
 export const hiddenAnswerTo: SecretReader = (question) => {
   if (!process.stdin.isTTY) return prompt(question) ?? ''
-  const reading = Bun.spawnSync(['sh', '-c', hiddenLineReader, 'sh', question], {
+  const reading = Bun.spawnSync(['sh', '-c', hiddenLineReader, 'sh', questionOf(question)], {
     stdin: 'inherit',
     stdout: 'pipe',
     stderr: 'inherit',
@@ -51,6 +53,9 @@ export const hiddenAnswerTo: SecretReader = (question) => {
   if (reading.exitCode === interruptedExitCode) process.exit(interruptedExitCode)
   return reading.stdout.toString()
 }
+
+const listOf = (choices: readonly string[]) =>
+  choices.length > 1 ? `${choices.slice(0, -1).join(', ')} or ${choices.at(-1)}` : (choices[0] ?? '')
 
 export const askerOf = (
   flags: Flags,
@@ -66,7 +71,7 @@ export const askerOf = (
     const given = flags.values[name]
     if (given !== undefined) return given.trim()
     if (isUnattended) return fallback
-    return (prompt(fallback ? `${question} [${fallback}]` : question) ?? '').trim() || fallback
+    return (prompt(questionOf(question, fallback)) ?? '').trim() || fallback
   }
   const choose = <Choice extends string>(
     name: string,
@@ -74,8 +79,8 @@ export const askerOf = (
     choices: readonly Choice[],
     fallback: Choice,
   ) => {
-    const answer = ask(name, `${question} (${choices.join(' or ')})`, fallback)
-    if (!choices.includes(answer as Choice)) throw new Error(`--${name} must be ${choices.join(' or ')}`)
+    const answer = ask(name, `${question} (${listOf(choices)})`, fallback)
+    if (!choices.includes(answer as Choice)) throw new Error(`--${name} must be ${listOf(choices)}`)
     return answer as Choice
   }
   const require = (name: string, question: string, fallback = '') => {
@@ -85,7 +90,7 @@ export const askerOf = (
   }
   const secret = (name: string, question: string, saved = '') => {
     const fromEnvironment = secretFromEnvironment(name)
-    if (fromEnvironment) console.log(`Using ${secretVariables[name]} from the environment`)
+    if (fromEnvironment) say.note(`Using ${secretVariables[name]} from the environment`)
     if (fromEnvironment || isUnattended) return fromEnvironment || saved
     return readSecret(question).trim() || saved
   }

@@ -8,10 +8,18 @@ download_base=${SPYRIA_DOWNLOAD_BASE:-https://github.com/$repository/releases}
 signer="^https://github.com/$repository/\\.github/workflows/publish\\.yml@refs/tags/v"
 signer_issuer=https://token.actions.githubusercontent.com
 
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
+  red=$(printf '\033[31m') green=$(printf '\033[32m') yellow=$(printf '\033[33m') reset=$(printf '\033[39m')
+else
+  red='' green='' yellow='' reset=''
+fi
+
 fail() {
-  echo "spyria: $1" >&2
+  printf '%s✗%s spyria: %s\n' "$red" "$reset" "$1" >&2
   exit 1
 }
+warn() { printf '%s!%s %s\n' "$yellow" "$reset" "$1"; }
+succeed() { printf '%s✓%s %s\n' "$green" "$reset" "$1"; }
 
 case "$(uname -s)" in
   Linux) os=linux ;;
@@ -69,7 +77,7 @@ if command -v cosign >/dev/null 2>&1; then
 elif [ "${SPYRIA_REQUIRE_SIGNATURE:-}" = 1 ]; then
   fail "cosign is missing, and SPYRIA_REQUIRE_SIGNATURE=1 asks for the signature to be checked: install cosign (https://docs.sigstore.dev/cosign/system_config/installation/), then run this again."
 else
-  echo "cosign is missing, so the release's signature is not checked, only its checksums: install cosign to have it checked."
+  warn "cosign is missing, so the release's signature is not checked, only its checksums: install cosign to have it checked."
 fi
 expected=$(grep " $binary\$" "$work/checksums.txt" | cut -d ' ' -f 1)
 [ -n "$expected" ] || fail "the release lists no checksum for $binary"
@@ -84,10 +92,10 @@ mkdir -p "$install_dir"
 install -m 755 "$work/$binary" "$install_dir/spyria"
 rm -rf "$work"
 trap - EXIT
-echo "Installed spyria in $install_dir"
+succeed "Installed spyria in $install_dir"
 case ":$PATH:" in
   *":$install_dir:"*) ;;
-  *) echo "Add $install_dir to your PATH to run spyria from anywhere." ;;
+  *) warn "Add $install_dir to your PATH to run spyria from anywhere." ;;
 esac
 
 [ "${SPYRIA_SKIP_SETUP:-}" = 1 ] && exit 0

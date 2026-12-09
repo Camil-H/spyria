@@ -6,14 +6,15 @@ import { runCompose } from './compose.ts'
 import { composeArgumentsOf, type Flags } from './flags.ts'
 import { cliVersion } from './release.ts'
 import { setup } from './setup.ts'
+import { say } from './terminal.ts'
 import { serveUpdater } from './updater.ts'
 
 const upgradeOnThisMachine = async (folder: string, flags: Flags) => {
   const version = await upgrade(folder, flags)
   if (cliVersion === 'dev' || version === cliVersion || process.env.SPYRIA_UPGRADE_STATUS) return
   await replaceOwnBinary(version).then(
-    () => console.log(`The spyria tool is now the one of ${version}`),
-    (error: Error) => console.log(`${error.message}. Install the one of ${version} with install.sh.`),
+    () => say.success(`The spyria tool is now the one of ${version}`),
+    (error: Error) => say.warn(`${error.message}. Install the one of ${version} with install.sh.`),
   )
 }
 

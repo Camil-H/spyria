@@ -33,6 +33,7 @@ import {
 import { askerOf, type Flags, type ProcessEnvironment, secretVariables } from './flags.ts'
 import { cliVersion, defaultImages, latestVersion } from './release.ts'
 import { type Asker, removal } from './setup-steps.ts'
+import { say } from './terminal.ts'
 
 const googleClientIdPattern = /^[\w-]+\.apps\.googleusercontent\.com$/
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -95,13 +96,13 @@ const pairingCodeFor = (
       throw new Error(
         `Setup cannot tell whether a workspace exists, since Spyria does not answer: start it with spyria compose up -d and run setup again, or set ${variable} to the command of Add runtime host`,
       )
-    console.log(
+    say.warn(
       `Spyria does not answer, so setup cannot tell whether a workspace exists. Once one exists, ${addRuntimeHostGuide}.`,
     )
     const command = asker.secret('host-claim-url', 'Command of Add runtime host (empty if no workspace exists yet)')
     return command ? pairingCodeOf(command, origin) : undefined
   }
-  console.log(`A workspace exists, so ${addRuntimeHostGuide}.`)
+  say.note(`A workspace exists, so ${addRuntimeHostGuide}.`)
   return pairingCodeOf(asker.requireSecret('host-claim-url', 'Command of Add runtime host'), origin)
 }
 
@@ -114,7 +115,10 @@ const instanceClientIdOf = (asker: Asker, provider: AccountProvider, origin: str
     provider === 'google'
       ? `Sign-in with any Google account, Gmail included, through an app of this Spyria (optional). In Google Cloud > APIs & Services > Credentials (https://console.cloud.google.com/apis/credentials), create an OAuth client of type Web application with the redirect URI ${origin}/auth/callback, and an External consent screen asking for openid, email and profile.`
       : `Sign-in with Microsoft work, school or personal accounts through an app of this Spyria (optional). In Microsoft Entra > App registrations (https://entra.microsoft.com), register an app for Accounts in any organizational directory and personal Microsoft accounts, with the web redirect URI ${origin}/auth/callback, then create a client secret. Or answer create to register it now with az.`
-  if (!asker.isUnattended && existing.clientId === undefined) console.log(guide)
+  if (!asker.isUnattended && existing.clientId === undefined) {
+    say.blank()
+    say.note(guide)
+  }
   return asker.ask(
     `${provider}-client-id`,
     `${provider === 'google' ? 'Google' : 'Microsoft'} client id (empty to skip${existing.clientId ? ', - to remove' : ''})`,
@@ -160,10 +164,12 @@ const savedAppOf = ({ clientId, clientSecret }: SavedAccountApp) =>
 
 const oidcAccountAppOf = (asker: Asker, origin: string, existing: Environment) => {
   const savedIssuer = existing.SPYRIA_OIDC_ISSUER
-  if (!asker.isUnattended && savedIssuer === undefined)
-    console.log(
+  if (!asker.isUnattended && savedIssuer === undefined) {
+    say.blank()
+    say.note(
       `Sign-in with accounts of another OIDC provider through an app of this Spyria (optional). Register a client there with the redirect URI ${origin}/auth/callback and the scopes openid, email and profile.`,
     )
+  }
   const issuer = asker.ask(
     'oidc-issuer',
     `OIDC issuer URL, for example https://login.example.com (empty to skip${savedIssuer ? ', - to remove' : ''})`,
@@ -220,6 +226,7 @@ export const setup = async (
   const isUnattended = flags.switches.has('unattended')
   const asker: Asker = { ...askerOf(flags, isUnattended, processEnvironment), isUnattended }
   assertSetupFlags(flags)
+  say.title('Set up Spyria on this machine')
   const folder = installFolderOf({
     ...flags,
     values: { ...flags.values, folder: asker.ask('folder', 'Install folder', installFolderOf(flags)) },
@@ -227,7 +234,7 @@ export const setup = async (
   assertNoOtherProjectIn(folder)
   mkdirSync(join(folder, 'backups'), { recursive: true })
   const existing = existsSync(environmentFileOf(folder)) ? readEnvironment(folder) : {}
-  if (Object.keys(existing).length > 0) console.log(`Setting up ${folder} again: its secrets are kept.`)
+  if (Object.keys(existing).length > 0) say.note(`Setting up ${folder} again: its secrets are kept.`)
   const deployment = asker.ask('name', 'Deployment name', existing.SPYRIA_DEPLOYMENT ?? 'spyria')
   if (!isDeploymentName(deployment)) throw new Error('The deployment name takes lowercase letters, digits and dashes')
   const localPort = localPortOf(flags.values.port ?? existing.SPYRIA_LOCAL_PORT ?? '3300')
@@ -310,7 +317,7 @@ export const setup = async (
   if (https === 'direct' && releaseFiles.caddyfile === undefined)
     throw new Error(`Spyria ${version} cannot serve HTTPS itself: choose --https tunnel, or a later version`)
   if (existing.SPYRIA_VERSION !== undefined && existing.SPYRIA_VERSION !== version) {
-    console.log(`Backing up before changing from ${existing.SPYRIA_VERSION} to ${version}`)
+    say.step(`Backing up before changing from ${existing.SPYRIA_VERSION} to ${version}`)
     assertPostgresRuns(folder, 'run setup again')
     await backup(folder, flags)
   }
@@ -354,18 +361,19 @@ export const setup = async (
     )
   writeReleaseFiles(folder, releaseFiles)
   writeEnvironment(folder, environment)
-  console.log(
+  say.blank()
+  say.success(
     `Wrote ${folder}: compose.yml, bifrost.json${https === 'direct' ? ', Caddyfile' : ''} and .env (readable by you only).`,
   )
   const switchingLines = switchingLinesOf(existing, https, deployment)
-  if (switchingLines.length > 0) console.log(switchingLines.join('\n'))
+  if (switchingLines.length > 0) say.note(switchingLines.join('\n'))
   if (flags.switches.has('no-start')) return
   await startStack(folder, environment)
   const setupLink = readCompose(folder, operatorCommandOf(['setup-link']))
-  console.log(
+  say.blank()
+  say.success(`Spyria ${version} runs at ${origin}`)
+  say.line(
     [
-      '',
-      `Spyria ${version} runs at ${origin}.`,
       setupLink.exitCode === 0
         ? `Create the first workspace from this setup link, which works once: ${setupLink.output.trim()}\nTo make your organization's provider the only way in, choose it in Create a workspace, or later in Workspace settings › Single sign-on.`
         : '',

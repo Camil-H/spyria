@@ -1,3 +1,4 @@
+import './testing/plain-output.ts'
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import {
   chmodSync,

@@ -7,6 +7,7 @@ import {
   type SignatureCheck,
   verifiedAsset,
 } from './release-assets.ts'
+import { say } from './terminal.ts'
 
 export const binaryNameOf = (platform: string, architecture: string) =>
   `spyria-${platform}-${architecture === 'arm64' ? 'arm64' : 'x64'}`
@@ -18,7 +19,7 @@ export const replaceOwnBinary = async (
     download = downloadFrom(version),
     hasCosign = isCosignInstalled,
     verify = cosignCheckOf(version),
-    warn = (message: string) => console.log(message),
+    warn = say.warn,
   }: {
     executable?: string
     download?: AssetDownload
