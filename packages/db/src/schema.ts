@@ -334,6 +334,7 @@ export const usableConnectionsIn = (snapshot: Snapshot, workspaceId: WorkspaceId
       {
         id: connection.id,
         name: connection.name,
+        url: connection.url,
         gatewayName: connection.gatewayName,
         signIn: connection.signIn,
         tools: connection.tools.filter((tool) => granted.has(tool.name)),
