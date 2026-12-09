@@ -680,8 +680,8 @@ export const prepareSeededGatewayKeys = async (
   return Object.assign(write, { keyId, virtualKeyId: virtual_key.id })
 }
 
-const monthDayOf = (now: Date, monthsBack: number, day: number, hour = 12) =>
-  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, day, hour)).toISOString()
+const monthDayOf = (now: Date, monthsBack: number, day: number) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, day, 12)).toISOString()
 
 export const seedModelCall = (writer: SeedWriter, prompterId: string, costMicros: number, calledAt = new Date()) =>
   writer.execute(sql`with call as (

@@ -44,7 +44,7 @@ test.describe('Spend', () => {
       await page.goto('/')
     })
 
-    test('As a member who can view costs, I analyze this month by day: the chart and the member, chat and model tables match the seed, and by model restacks the chart', {
+    test('As a member who can view costs, I analyze this month by day: the chart and the member and model tables match the seed, and by model restacks the chart', {
       tag: ['@spec-45', '@smoke'],
     }, async ({ page }) => {
       await openSettings(page, 'Costs and AI budgets')
@@ -226,7 +226,6 @@ test.describe('Spend', () => {
 
     const usageSectionOf = (page: Page) => mainOf(page).getByRole('region', { name: 'Usage' })
     const memberTableOf = (page: Page) => usageSectionOf(page).getByRole('table', { name: 'Usage by member' })
-    const chatTableOf = (page: Page) => usageSectionOf(page).getByRole('table', { name: 'Usage by chat' })
     const rowOf = (table: Locator, name: string) => table.getByRole('row', { name: new RegExp(`^${name}\\b`) })
     const periodPickerOf = (page: Page) => usageSectionOf(page).getByRole('combobox', { name: 'Period' })
 
@@ -280,7 +279,7 @@ test.describe('Spend', () => {
       await page.goto('/')
     })
 
-    test('As a member who can view costs, I see each prompter’s row in a chat’s Usage tab summing to the total, and the workspace total, each member and each chat in settings', {
+    test('As a member who can view costs, I see each prompter’s row in a chat’s Usage tab summing to the total, and the same total and each member in settings', {
       tag: ['@spec-13'],
     }, async ({ page, browser, workerStack }) => {
       const bobPage = await openPrompterWithKey(browser, workerStack, 'chat-research')
@@ -309,14 +308,10 @@ test.describe('Spend', () => {
 
       await openUsageSettings(page)
       await expect(periodPickerOf(page)).toHaveValue('this_month')
-      await expect(rowOf(chatTableOf(page), 'Research')).toBeVisible()
-      expect(await cellsOf(rowOf(chatTableOf(page), 'Research'))).toEqual(research)
-      await expect(rowOf(chatTableOf(page), 'Invoice bug')).toHaveCount(0)
+      await expect(rowOf(memberTableOf(page), 'Alice')).toBeVisible()
       expect((await cellsOf(rowOf(memberTableOf(page), 'Alice'))).tokens).toBe(aliceInResearch.tokens)
       expect((await cellsOf(rowOf(memberTableOf(page), 'Bob'))).tokens).toBe(bobInResearch.tokens)
-      const workspaceTotal = await cellsOf(rowOf(memberTableOf(page), 'Total'))
-      expect(workspaceTotal.tokens).toBe(research.tokens)
-      expect(workspaceTotal.calls).toBe(research.calls)
+      expect(await cellsOf(rowOf(memberTableOf(page), 'Total'))).toEqual(research)
     })
 
     test('As a member who can view costs, I see every month’s usage in a chat’s Usage tab, and an earlier month’s in settings only when I pick that period', {
@@ -341,10 +336,10 @@ test.describe('Spend', () => {
       await openUsageSettings(page)
       await expect(usageSectionOf(page).getByText('No usage in this period')).toBeVisible()
       await periodPickerOf(page).selectOption('last_month')
-      await expect(rowOf(chatTableOf(page), 'Research')).toContainText('4,321')
       await expect(rowOf(memberTableOf(page), 'Alice')).toContainText('4,321')
+      await expect(rowOf(memberTableOf(page), 'Total')).toContainText('4,321')
       await expect(rowOf(memberTableOf(page), 'Total')).toContainText('$0.07')
-      await expect(chatTableOf(page)).not.toContainText('15,500')
+      await expect(memberTableOf(page)).not.toContainText('15,500')
     })
 
     test.describe(() => {
