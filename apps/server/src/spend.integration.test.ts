@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test'
 import { seedSpend } from '@spyria/db/testing'
-import { alice, asMember, bob, lee, openSharedTestApp } from './testing/testing.ts'
+import { alice, asMember, bob, openSharedTestApp } from './testing/testing.ts'
 
 const { database } = await openSharedTestApp()
 
@@ -13,12 +13,6 @@ type Report = {
   decomposition: {
     factors: { name: string; current: number | null; previous: number | null; change: number | null }[]
     biggestMover: string | null
-  }
-  mergedPulls: {
-    pulls: { chatName: string; repository: string; number: number; mergedAt: string; costMicros: number }[]
-    costMicros: number
-    perPullMicros: number | null
-    trend: { bucket: string; perPullMicros: number | null }[]
   }
 }
 
@@ -102,55 +96,12 @@ test('the decomposition counts delegated calls in their parent turn and finds to
   expect(decomposition.biggestMover).toBe('tokensPerRequest')
 })
 
-test('cost per merged PR lists the PR merged this month with all its chat’s spend up to the period end', async () => {
-  const { mergedPulls } = await reportOf('/api/spend')
-  const mergedAt = mergedPulls?.pulls[0]?.mergedAt ?? ''
-  expect(mergedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
-  expect(mergedPulls).toMatchObject({
-    costMicros: 60_000,
-    perPullMicros: 60_000,
-    pulls: [{ chatName: 'Invoice bug', repository: 'acme/app', number: 7, costMicros: 60_000 }],
-  })
-  expect(mergedPulls?.trend.filter((point) => point.perPullMicros !== null)).toEqual([
-    { bucket: mergedAt.slice(0, 10), perPullMicros: 60_000 },
-  ])
-  const lastMonth = (await reportOf('/api/spend?period=last_month')).mergedPulls
-  expect(lastMonth).toMatchObject({ pulls: [], costMicros: 0, perPullMicros: null })
-  expect(lastMonth?.trend.every((point) => point.perPullMicros === null)).toBe(true)
-})
-
-test('own cost per merged PR counts the PRs of the chats I prompted in, against only what I spent in them', async () => {
-  await database.$client`
-    insert into model_calls (workspace_id, id, chat_id, prompter_id, model, provider, input_tokens, output_tokens,
-      cost_micros, status, turn_id, session_id, called_at)
-    values ('workspace-acme', 'call-bob-invoice', 'chat-invoice-bug', 'member-bob', 'gpt-5', 'openai', 400, 100, 7000,
-      'success', 'turn-bob-invoice', 'session-bob-invoice', now())`
-  try {
-    const pullsOf = async (userId: typeof alice) => (await reportOf('/api/spend/mine', userId)).mergedPulls
-    expect(await pullsOf(alice)).toMatchObject({
-      costMicros: 60_000,
-      perPullMicros: 60_000,
-      pulls: [{ chatName: 'Invoice bug', number: 7, costMicros: 60_000 }],
-    })
-    expect(await pullsOf(bob)).toMatchObject({
-      costMicros: 7000,
-      perPullMicros: 7000,
-      pulls: [{ chatName: 'Invoice bug', number: 7, costMicros: 7000 }],
-    })
-    expect(await pullsOf(lee)).toMatchObject({ pulls: [], perPullMicros: null })
-    expect((await reportOf('/api/spend')).mergedPulls).toMatchObject({ costMicros: 67_000 })
-  } finally {
-    await database.$client`delete from model_calls where id = 'call-bob-invoice'`
-  }
-})
-
 test('own usage holds only the requester’s calls, whatever member the request names', async () => {
   const report = await reportOf('/api/spend/mine?member=member-alice&period=this_month', bob)
   expect(report.total).toEqual({ costMicros: 20_000, tokens: 2000, requests: 2 })
   expect(Object.keys(report.tables)).toEqual(['chat', 'model'])
   expect(rowsOf(report.tables.chat)).toEqual([['Research', 20_000, 2]])
   expect(rowsOf(report.tables.model)).toEqual([['openai/gpt-5', 20_000, 2]])
-  expect(report.mergedPulls).toMatchObject({ pulls: [], costMicros: 0, perPullMicros: null })
   expect(report.decomposition.factors.map(({ name, current, previous }) => [name, current, previous])).toEqual([
     ['users', 1, 1],
     ['sessionsPerUser', 1, 1],

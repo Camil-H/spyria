@@ -52,7 +52,6 @@ const reportOf = async (ledger: SpendLedger, filter: SpendFilter, view: View) =>
     counts: await ledger.counts(filter, prompterId),
     tableDimensions,
     chartDimensions,
-    mergedPulls: await ledger.mergedPulls(filter.current, prompterId),
   })
 }
 

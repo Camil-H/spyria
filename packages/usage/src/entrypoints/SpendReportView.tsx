@@ -6,7 +6,6 @@ import {
   fieldClass,
   focusRing,
   formatCost,
-  ghostButtonClass,
   LabelledSection,
   labelClass,
   MultiSelect,
@@ -14,7 +13,6 @@ import {
 } from '@spyria/ui'
 import { ChevronRight } from 'lucide-react'
 import { Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useState } from 'react'
-import { costHistogramOf, mergedPullsCsvOf } from '../domain/merged-pulls.ts'
 import {
   factorValuesOf,
   type SpendBucketCounts,
@@ -33,10 +31,6 @@ import { UsageTable } from './UsageTable.tsx'
 
 const SpendChart = lazy(() => import('./SpendChart.tsx').then(({ SpendChart }) => ({ default: SpendChart })))
 const TrendChart = lazy(() => import('./TrendChart.tsx').then(({ TrendChart }) => ({ default: TrendChart })))
-const CostHistogram = lazy(() =>
-  import('./CostHistogram.tsx').then(({ CostHistogram }) => ({ default: CostHistogram })),
-)
-
 type Scope = { scope: SpendDimension | ''; scopeKeys: string[] }
 type Search = Scope & { period: SpendPeriod; from: string; to: string; granularity: SpendGranularity }
 
@@ -160,7 +154,7 @@ export const Decomposition = ({
       </tr>
     )
   return (
-    <LabelledSection title="Spend decomposition" titleClass="text-sm font-medium">
+    <LabelledSection title="Spend decomposition" titleClass="text-sm font-medium" className="mt-6 flex flex-col gap-3">
       <table aria-label="Spend decomposition" className="w-full text-sm">
         <thead className="text-xs text-muted">
           <tr>
@@ -228,84 +222,6 @@ export const Decomposition = ({
   )
 }
 
-const downloadCsv = (fileName: string, csv: string) => {
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const link = Object.assign(document.createElement('a'), { href: url, download: fileName })
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-const MergedPulls = ({
-  mergedPulls,
-  granularity,
-  period,
-  isScoped,
-  isPersonal,
-}: {
-  mergedPulls: SpendReport['mergedPulls']
-  granularity: SpendGranularity
-  period: { from: string; to: string }
-  isScoped: boolean
-  isPersonal: boolean
-}) => (
-  <LabelledSection title="Cost per merged PR" titleClass="text-sm font-medium">
-    {isPersonal && (
-      <p className="text-sm text-muted">
-        The pull requests merged from chats you prompted in, against what you spent in those chats
-      </p>
-    )}
-    {isScoped && (
-      <p className="text-sm text-muted">
-        {isPersonal
-          ? 'Counted over all your usage, whatever it is narrowed to'
-          : 'Counted over the whole workspace, whatever the usage is narrowed to'}
-      </p>
-    )}
-    {mergedPulls.perPullMicros === null ? (
-      <p className="text-sm text-muted">No pull request merged in this period</p>
-    ) : (
-      <>
-        <p className="text-sm">
-          {formatCost(mergedPulls.perPullMicros)} per merged PR · {mergedPulls.pulls.length} merged ·{' '}
-          {formatCost(mergedPulls.costMicros)} {isPersonal ? 'you spent' : 'spent'} in their chats
-        </p>
-        <Suspense fallback={<p className="text-sm text-muted">Loading the charts…</p>}>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="flex flex-col gap-1">
-              <h4 className="text-xs font-medium text-muted">Average cost per merged PR</h4>
-              <TrendChart
-                points={mergedPulls.trend.map(({ bucket, perPullMicros }) => ({ bucket, value: perPullMicros }))}
-                granularity={granularity}
-                formatValue={(value) => (value === null ? '—' : formatCost(value))}
-                label="Average cost per merged PR over time"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <h4 className="text-xs font-medium text-muted">Merged PRs by cost</h4>
-              <CostHistogram
-                bins={costHistogramOf(mergedPulls.pulls.map((pull) => pull.costMicros))}
-                label="Merged PRs by chat cost"
-              />
-            </div>
-          </div>
-        </Suspense>
-        <button
-          type="button"
-          className={`self-start ${ghostButtonClass}`}
-          onClick={() =>
-            downloadCsv(
-              `merged-prs-${period.from.slice(0, 10)}-${period.to.slice(0, 10)}.csv`,
-              mergedPullsCsvOf(mergedPulls.pulls),
-            )
-          }
-        >
-          Export data
-        </button>
-      </>
-    )}
-  </LabelledSection>
-)
-
 const scopeSummaryOf = (
   rows: SpendReport['scopeChoices'][SpendDimension],
   dimension: SpendDimension,
@@ -369,6 +285,7 @@ export const SpendReportView = ({
   readReport,
   readTrend,
   chartDimensions,
+  scopeDimensions,
   tableDimensions,
   children,
   isPersonal = false,
@@ -379,6 +296,7 @@ export const SpendReportView = ({
   readReport: (input: { workspaceId: WorkspaceId; search: Readonly<Record<string, string>> }) => Promise<SpendReport>
   readTrend: ReadTrend
   chartDimensions: readonly SpendDimension[]
+  scopeDimensions: readonly SpendDimension[]
   tableDimensions: readonly SpendDimension[]
   isPersonal?: boolean
 }) => {
@@ -451,7 +369,7 @@ export const SpendReportView = ({
         {report && (
           <ScopePicker
             choices={report.scopeChoices}
-            dimensions={tableDimensions}
+            dimensions={scopeDimensions}
             isPersonal={isPersonal}
             value={search}
             onChange={(scope) => setSearch({ ...search, ...scope })}
@@ -509,13 +427,6 @@ export const SpendReportView = ({
             workspaceId={workspaceId}
             trendKey={JSON.stringify(searchOf(search))}
             readTrend={readTrend}
-          />
-          <MergedPulls
-            mergedPulls={report.mergedPulls}
-            granularity={report.granularity}
-            period={report}
-            isScoped={isScoped(search)}
-            isPersonal={isPersonal}
           />
         </>
       )}

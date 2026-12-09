@@ -680,8 +680,8 @@ export const prepareSeededGatewayKeys = async (
   return Object.assign(write, { keyId, virtualKeyId: virtual_key.id })
 }
 
-const monthDayOf = (now: Date, monthsBack: number, day: number, hour = 12) =>
-  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, day, hour)).toISOString()
+const monthDayOf = (now: Date, monthsBack: number, day: number) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, day, 12)).toISOString()
 
 export const seedModelCall = (writer: SeedWriter, prompterId: string, costMicros: number, calledAt = new Date()) =>
   writer.execute(sql`with call as (
@@ -742,31 +742,4 @@ export const seedSpend = async (writer: SeedWriter, now = new Date()) => {
     from jsonb_to_recordset(${JSON.stringify([...calls, globexCall])}::jsonb) as call(workspace text, id text, chat text,
       prompter text, provider text, model text, input int, output int, cost int, role text, turn text, session text,
       at timestamptz)`)
-  const step = (state: string) =>
-    JSON.stringify({
-      type: 'pull_request',
-      repository: 'acme/app',
-      number: 7,
-      url: 'https://github.com/acme/app/pull/7',
-      title: 'Fix the invoice total',
-      state,
-    })
-  for (const [id, type, payload, at] of [
-    [
-      'spend-pull-request',
-      'message.posted',
-      `{"kind":"step","body":"pull_request","replyToId":null,"step":${step('open')}}`,
-      monthDayOf(now, 0, 2, 13),
-    ],
-    [
-      'spend-pull-request-merged',
-      'message.step_changed',
-      `{"messageId":"spend-pull-request","step":${step('merged')}}`,
-      monthDayOf(now, 0, 3, 13),
-    ],
-  ])
-    await writer.execute(sql`insert into events (workspace_id, chat_id, id, seq, type, actor, payload, created_at)
-      select 'workspace-acme', 'chat-invoice-bug', ${id}, coalesce(max(seq), 0) + 1, ${type}, 'member-alice',
-        ${payload}::jsonb, ${at}::timestamptz
-      from events where workspace_id = 'workspace-acme' and chat_id = 'chat-invoice-bug'`)
 }

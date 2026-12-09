@@ -48,19 +48,6 @@ export type SpendDecomposition = {
   current: SpendCounts
   previous: SpendCounts
 }
-export type MergedPull = {
-  chatId: string
-  chatName: string
-  repository: string
-  number: number
-  title: string
-  url: string
-  mergedAt: string
-  costMicros: number
-}
-export type MergedPullsTotals = { pulls: MergedPull[]; costMicros: number; perPullMicros: number | null }
-export type MergedPullsPoint = { bucket: string; perPullMicros: number | null }
-type MergedPullsCost = MergedPullsTotals & { trend: MergedPullsPoint[] }
 export type SpendReport = {
   from: string
   to: string
@@ -71,7 +58,6 @@ export type SpendReport = {
   tables: Partial<Record<SpendDimension, SpendRow[]>>
   scopeChoices: Partial<Record<SpendDimension, SpendScopeChoice[]>>
   decomposition: SpendDecomposition
-  mergedPulls: MergedPullsCost
 }
 
 const dayMilliseconds = 24 * 3_600_000
@@ -235,28 +221,8 @@ export const spendTrendOf = (filter: SpendFilter, bucketCounts: readonly SpendBu
   )
 }
 
-export const mergedPullsCostOf = (pulls: readonly MergedPull[]): MergedPullsTotals => {
-  const costMicros = [...new Map(pulls.map((pull) => [pull.chatId, pull.costMicros])).values()].reduce(
-    (sum, cost) => sum + cost,
-    0,
-  )
-  return { pulls: [...pulls], costMicros, perPullMicros: pulls.length === 0 ? null : costMicros / pulls.length }
-}
-
 const scopeChoicesOf = (rows: readonly SpendDimensionRow[], dimension: SpendDimension): SpendScopeChoice[] =>
   spendRowsOf(rows, dimension).map(({ key, name }) => ({ key, name }))
-
-export const mergedPullsTrendOf = (
-  pulls: readonly MergedPull[],
-  range: SpendRange,
-  granularity: SpendGranularity,
-): MergedPullsPoint[] =>
-  bucketStartsOf(range, granularity).map((bucket) => ({
-    bucket,
-    perPullMicros: mergedPullsCostOf(
-      pulls.filter((pull) => isoDateOf(bucketStartOf(new Date(pull.mergedAt), granularity)) === bucket),
-    ).perPullMicros,
-  }))
 
 export const spendReportOf = ({
   filter,
@@ -265,7 +231,6 @@ export const spendReportOf = ({
   counts,
   tableDimensions,
   chartDimensions,
-  mergedPulls,
 }: {
   filter: SpendFilter
   rows: readonly SpendDimensionRow[]
@@ -273,7 +238,6 @@ export const spendReportOf = ({
   counts: { current: SpendCounts; previous: SpendCounts }
   tableDimensions: readonly SpendDimension[]
   chartDimensions: readonly SpendDimension[]
-  mergedPulls: readonly MergedPull[]
 }): SpendReport => {
   const buckets = bucketStartsOf(filter.current, filter.granularity)
   return {
@@ -288,9 +252,5 @@ export const spendReportOf = ({
       tableDimensions.map((dimension) => [dimension, scopeChoicesOf(choiceRows, dimension)]),
     ),
     decomposition: decompositionOf(counts.current, counts.previous),
-    mergedPulls: {
-      ...mergedPullsCostOf(mergedPulls),
-      trend: mergedPullsTrendOf(mergedPulls, filter.current, filter.granularity),
-    },
   }
 }

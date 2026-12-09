@@ -1,6 +1,5 @@
 import type { MemberId, Transactor, WorkspacePermission } from '@spyria/kernel'
 import type {
-  MergedPull,
   SpendBucketCounts,
   SpendCounts,
   SpendDimension,
@@ -22,7 +21,6 @@ export type SpendLedger = {
   ): Promise<SpendDimensionRow[]>
   counts(filter: SpendFilter, prompterId: MemberId | null): Promise<{ current: SpendCounts; previous: SpendCounts }>
   bucketCounts(filter: SpendFilter, prompterId: MemberId | null): Promise<SpendBucketCounts[]>
-  mergedPulls(range: SpendRange, prompterId: MemberId | null): Promise<MergedPull[]>
 }
 
 export type SpendTransactor = Transactor<SpendLedger>
