@@ -247,7 +247,7 @@ spyria restore backups/spyria-<time>.dump
 
 Backing up:
 - `spyria backup` dumps both databases (Spyria's and the gateway's) into `backups/` of the install folder, keeping the newest 7 of each (`--keep <n>`).
-- An upgrade (`spyria upgrade`, **Upgrade to …** in Workspace settings, or `spyria setup --version` when it changes the version) takes one first, and restores it if the new release does not start.
+- An upgrade (`spyria upgrade`, **Upgrade to …** in the sidebar, or `spyria setup --version` when it changes the version) takes one first, and restores it if the new release does not start.
 - Run it on a schedule, for example from cron, and copy `backups/` and `.env` off the machine.
 
 `spyria restore`:

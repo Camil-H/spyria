@@ -13,6 +13,7 @@ import { NameDialog } from './NameDialog.tsx'
 import { NewChatDialog } from './NewChatDialog.tsx'
 import { ProjectGroup } from './ProjectGroup.tsx'
 import { useWorkspaceCommands } from './providers.tsx'
+import { SpyriaVersion } from './SpyriaVersion.tsx'
 import { navLinkClass } from './ui.ts'
 import { chatDropTargetClass, useChatDrop } from './useChatDrop.ts'
 import { maximumSidebarWidth, minimumSidebarWidth, sidebarWidthVariable, useSidebarWidth } from './useSidebarWidth.ts'
@@ -206,6 +207,7 @@ export const Sidebar = ({
             <span className="flex-1">Profile</span>
             <ShortcutHint shortcut="I" />
           </NavLink>
+          <SpyriaVersion workspaceId={workspaceId} />
         </div>
         <ResizeHandle
           label="Resize sidebar"

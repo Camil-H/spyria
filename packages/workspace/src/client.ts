@@ -13,7 +13,6 @@ export { ServerUnreachableScreen } from './entrypoints/ServerUnreachableScreen.t
 export { SetupCommandsSection } from './entrypoints/SetupCommandsSection.tsx'
 export { SignInScreen } from './entrypoints/SignInScreen.tsx'
 export { SignInSection } from './entrypoints/SignInSection.tsx'
-export { SpyriaVersionSection } from './entrypoints/SpyriaVersionSection.tsx'
 export { TransferChatForm } from './entrypoints/TransferChatForm.tsx'
 export { useWorkspacePermissions } from './entrypoints/useWorkspacePermissions.ts'
 export { WorkspaceLayout } from './entrypoints/WorkspaceLayout.tsx'

@@ -9,17 +9,27 @@ import { isNewerVersion, isStableVersion } from './versions.ts'
 type Member = { workspaceId: string; userId: string }
 type Upgrades = { database: Database; version: string; releaseCheck?: ReleaseCheck; upgrader?: Upgrader }
 
-const requireWorkspaceAdmin = async (database: Database, { workspaceId, userId }: Member) => {
-  const granted = await database.$client<{ permission: string }[]>`
+const workspacePermissionsOf = async (database: Database, { workspaceId, userId }: Member) => {
+  const granted = await database.$client<{ permission: string | null }[]>`
     select granted.permission from memberships member
-    join workspace_role_permissions granted on granted.workspace_id = member.workspace_id
+    left join workspace_role_permissions granted on granted.workspace_id = member.workspace_id
       and granted.role_id = member.role
     where member.workspace_id = ${workspaceId} and member.user_id = ${userId} and member.removed_at is null`
-  if (!holdsEveryWorkspacePermission(granted.map(({ permission }) => permission))) throw new NotWorkspaceAdmin()
+  return granted.length === 0 ? null : granted.flatMap(({ permission }) => (permission ? [permission] : []))
+}
+
+const isWorkspaceAdmin = (permissions: readonly string[] | null) =>
+  permissions !== null && holdsEveryWorkspacePermission(permissions)
+
+const requireWorkspaceAdmin = async (database: Database, member: Member) => {
+  if (!isWorkspaceAdmin(await workspacePermissionsOf(database, member))) throw new NotWorkspaceAdmin()
 }
 
 export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrader }: Upgrades, member: Member) => {
-  await requireWorkspaceAdmin(database, member)
+  const permissions = await workspacePermissionsOf(database, member)
+  if (permissions === null) throw new NotWorkspaceAdmin()
+  if (!isWorkspaceAdmin(permissions))
+    return { version, latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null }
   const latest = (await releaseCheck?.()) ?? null
   const upgrades = upgrader && (await upgrader.status().catch(() => undefined))
   return {

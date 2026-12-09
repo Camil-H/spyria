@@ -5,7 +5,6 @@ const unavailableMessage = 'Spyria is briefly unavailable, probably restarting. 
 const cardsBySection = {
   Organization: ['Single sign-on', 'GitHub', 'Members and roles'],
   Agents: ['Runtimes', 'AI providers', 'Tools', 'Browser', 'Quality gates'],
-  Spyria: ['Spyria version'],
   Usage: ['Costs and AI budgets', 'Audit log'],
 }
 const sectionShownBy: Record<string, string> = {
@@ -19,7 +18,6 @@ const sectionShownBy: Record<string, string> = {
   'Quality gates': 'Quality gates',
   'Costs and AI budgets': 'Usage',
   'Audit log': 'Audit log',
-  'Spyria version': 'Version',
 }
 const cardOf = (page: Page, title: string) => mainOf(page).getByRole('link', { name: title, exact: true })
 const settingsHeadingOf = (page: Page) => mainOf(page).getByRole('heading', { level: 1, name: 'Workspace settings' })
@@ -31,7 +29,7 @@ test.describe('Settings', () => {
     await expect(settingsHeadingOf(page)).toBeVisible()
   })
 
-  test('As a member who can manage the workspace, I see the settings cards in four sections with their status, each opening its page that the back arrow or Escape leaves', {
+  test('As a member who can manage the workspace, I see the settings cards in three sections with their status, each opening its page that the back arrow or Escape leaves', {
     tag: ['@spec-42'],
   }, async ({ page }) => {
     for (const [sectionTitle, cardTitles] of Object.entries(cardsBySection)) {

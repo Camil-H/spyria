@@ -37,7 +37,7 @@ The empty `SPYRIA_SECRETS_KEY` counts as unset, so the value from `.env` does no
 
 ## The updater
 
-The `updater` service of a Compose install upgrades Spyria when a workspace admin asks for it in Workspace settings ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
+The `updater` service of a Compose install upgrades Spyria when a workspace admin asks for it from the sidebar ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
 
 - It holds the Docker socket, which the server never does, and publishes no port: it answers the server on the Compose network, with `SPYRIA_UPDATER_TOKEN`.
 - It runs as the owner of the install folder, with no capabilities and a read-only root.

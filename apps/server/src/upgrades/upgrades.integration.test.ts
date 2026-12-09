@@ -112,16 +112,44 @@ test('a release that is not newer is not offered, and without an updater or a re
   })
 })
 
-test('a member who is not an admin neither sees the version page nor starts an upgrade', async () => {
-  expect(await asked(bobInAcme, 'GET', '/api/spyria-version')).toMatchObject({
-    status: 403,
-    body: { error: 'not_workspace_admin' },
+test('a member who is not an admin sees only the version running, neither the newer release nor the last upgrade, and starts no upgrade', async () => {
+  expect(await asked(bobInAcme, 'GET', '/api/spyria-version')).toEqual({
+    status: 200,
+    body: { version: '1.3.0', latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null },
   })
   expect(await asked(bobInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' })).toMatchObject({
     status: 403,
     body: { error: 'not_workspace_admin' },
   })
   expect(upgradeRequests).toEqual([])
+})
+
+const newAcmeMember = async (role: string) => {
+  const userId = `member-${crypto.randomUUID()}`
+  await database.$client`insert into users (id, email) values (${userId}, ${`${userId}@example.com`})`
+  await database.$client`
+    insert into memberships (workspace_id, user_id, role, display_name) values (${acme}, ${userId}, ${role}, 'Dana')`
+  return { workspaceId: acme, userId }
+}
+
+test('a member whose role grants no permission still sees the version running, and only it', async () => {
+  const role = `no-permission-${crypto.randomUUID()}`
+  await database.$client`
+    insert into workspace_roles (workspace_id, id, name, built_in) values (${acme}, ${role}, 'Reader', false)`
+  expect(await asked(await newAcmeMember(role), 'GET', '/api/spyria-version')).toEqual({
+    status: 200,
+    body: { version: '1.3.0', latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null },
+  })
+})
+
+test('a member removed after signing in is refused the version', async () => {
+  const dana = await newAcmeMember('member')
+  const authorization = `Bearer ${await sessionTokenOf(database, acme, dana.userId)}`
+  await database.$client`
+    update memberships set removed_at = now() where workspace_id = ${acme} and user_id = ${dana.userId}`
+  const response = await app.request('/api/spyria-version', { headers: { authorization } })
+  expect(response.status).toBe(401)
+  expect(JSON.stringify(await response.json())).not.toContain('1.3.0')
 })
 
 test('As an admin, I start an upgrade to a newer release: the updater is asked and the audit log records who did it from which version to which', async () => {
