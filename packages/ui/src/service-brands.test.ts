@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { siGmail, siGoogledrive, siNotion } from 'simple-icons'
-import { serviceBrandOf } from './service-brands.ts'
+import { join } from 'node:path'
+import { siFigma, siGmail, siGoogledrive, siNotion, siVercel } from 'simple-icons'
+import { logoColorOf, serviceBrandOf, serviceBrands } from './service-brands.ts'
+
+const webPublicFolder = join(import.meta.dir, '../../../apps/web/public')
 
 describe('serviceBrandOf', () => {
   test('recognises a service by the host of its address, whatever the server is named', () => {
@@ -21,11 +24,29 @@ describe('serviceBrandOf', () => {
     expect(serviceBrandOf('Google Drive', 'not a url')?.logo).toBe(siGoogledrive)
   })
 
-  test('knows a service whose logo it cannot show', () => {
-    expect(serviceBrandOf('Team chat', 'https://mcp.slack.com/mcp')).toMatchObject({ names: ['slack'], logo: null })
+  test('shows the official mark of a service missing from Simple Icons', () => {
+    expect(serviceBrandOf('Team chat', 'https://mcp.slack.com/mcp')?.logo).toBe('/service-marks/slack.svg')
+  })
+
+  test('serves every official mark from the web app', async () => {
+    const marks = serviceBrands.flatMap(({ logo }) => (typeof logo === 'string' ? [logo] : []))
+    const missing = []
+    for (const mark of marks) if (!(await Bun.file(join(webPublicFolder, mark)).exists())) missing.push(mark)
+    expect(missing).toEqual([])
   })
 
   test('knows nothing of an unknown server', () => {
     expect(serviceBrandOf('Billing', 'https://billing.internal.example/mcp')).toBeUndefined()
+  })
+})
+
+describe('logoColorOf', () => {
+  test('draws a logo in its brand colour', () => {
+    expect(logoColorOf(siFigma)).toBe(`#${siFigma.hex}`)
+  })
+
+  test('draws a black logo in the text colour, so it shows in dark mode', () => {
+    expect(logoColorOf(siVercel)).toBeUndefined()
+    expect(logoColorOf(siNotion)).toBeUndefined()
   })
 })
