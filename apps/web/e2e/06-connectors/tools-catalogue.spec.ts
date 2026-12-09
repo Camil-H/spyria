@@ -320,18 +320,49 @@ test.describe('Tools catalogue', () => {
     await bobPage.context().close()
   })
 
-  test('As a member who can manage the tools catalogue, I add a server whose provider does not register Spyria, as Google does: I am told why it cannot start its sign-in, and nothing is added', {
-    tag: ['@spec-59'],
-  }, async ({ page }) => {
+  const unregisteredUrl = `http://host.docker.internal:${new URL(fakeMcpUrl).port}/unregistered/mcp`
+  const organizationAppQuestion = "Do you have the client ID and secret of your organization's OAuth app for localhost?"
+  const askForOrganizationApp = async (page: Page, name: string) => {
     await openSettings(page, 'Tools')
     await settingsSectionOf(page).getByRole('button', { name: 'Add server' }).click()
     const form = settingsSectionOf(page).getByRole('form', { name: 'Add server' })
-    await form.getByLabel('Name').fill('Mail')
-    await form.getByLabel('Address').fill(`http://host.docker.internal:${new URL(fakeMcpUrl).port}/unregistered/mcp`)
-    await form.getByRole('button', { name: 'Sign in and add server' }).click()
-    await expect(page.getByRole('dialog', { name: 'Add server' })).toContainText(
-      'Mail could not start its sign-in. Its provider may ask each organization to register an app first, as Google does, which Spyria does not support yet.',
+    await form.getByLabel('Name').fill(name)
+    await form.getByLabel('Address').fill(unregisteredUrl)
+    await inPopup(page, () => form.getByRole('button', { name: 'Sign in and add server' }).click())
+    await expect(form).toContainText(organizationAppQuestion)
+    await expect(form.getByRole('button', { name: 'Sign in and add server' })).toBeDisabled()
+    return form
+  }
+
+  test("As an admin, I add a tool server whose provider does not register Spyria, with my organization's client: members sign in through it and its secret is never shown again", {
+    tag: ['@spec-59'],
+  }, async ({ page }) => {
+    await logInAtFakeProvider(page.context(), accountOf('alice-admin'))
+    const form = await askForOrganizationApp(page, 'Mail')
+    await form.getByRole('radio', { name: 'Yes, I have them' }).check()
+    await form.getByLabel('Client ID', { exact: true }).fill('fake-organization-client')
+    await form.getByLabel('Client secret', { exact: true }).fill('fake-organization-client-secret')
+    await inPopup(page, () => form.getByRole('button', { name: 'Sign in and add server' }).click())
+    await expect(serverCardOf(page, 'Mail')).toContainText('Each member signs in')
+    await expect(serverCardOf(page, 'Mail').getByRole('combobox', { name: 'What whoami does' })).toHaveValue('read')
+    await expect(mainOf(page)).not.toContainText('fake-organization-client')
+  })
+
+  test("As an admin without my organization's client, I am shown the redirect URI to give the provider's admin, with the guide, and nothing is added", {
+    tag: ['@spec-59'],
+  }, async ({ page }) => {
+    const form = await askForOrganizationApp(page, 'Mail')
+    await form.getByRole('radio', { name: 'No' }).check()
+    const redirectUri = `${new URL(page.url()).origin}/gateway-oauth/api/oauth/callback`
+    await expect(form).toContainText('Ask your localhost admin to create the app. Its redirect URI is:')
+    await expect(form.getByText(redirectUri, { exact: true })).toBeVisible()
+    await expect(form.getByRole('button', { name: 'Copy the redirect URI' })).toBeVisible()
+    await expect(form.getByRole('link', { name: 'How to create it' })).toHaveAttribute(
+      'href',
+      /docs\/features\/agents\.md#servers-that-need-your-organizations-app$/,
     )
+    await expect(form.getByRole('button', { name: 'Sign in and add server' })).toBeDisabled()
+    await page.getByRole('dialog', { name: 'Add server' }).press('Escape')
     await expect(settingsSectionOf(page).getByRole('list', { name: 'Servers' })).not.toContainText('Mail')
   })
 

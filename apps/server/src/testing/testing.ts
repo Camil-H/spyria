@@ -42,7 +42,7 @@ import { createModelCallRelay } from '../llm-relay.ts'
 import { createRateLimiter, type RateBudgets, rateBudgets } from '../rate-limits.ts'
 import { createRuntimeHostGateway, serverWebSocket } from '../runtime-hosts/gateway.ts'
 import { createFakeLlm, type FakeLlmScript, fakeAgentLlm } from './fake-llm.ts'
-import { createFakeMcp, sharedToolServer } from './fake-mcp.ts'
+import { createFakeMcp, fetchFromHost, sharedToolServer } from './fake-mcp.ts'
 import {
   type ContainerAgent,
   createSpyriaAgentRelay,
@@ -212,7 +212,12 @@ export const sharedMcpUrl = `http://host.docker.internal:${integrationFakeMcpPor
 export const memberMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/mcp`
 export const unregisteredMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/unregistered/mcp`
 export const llmGatewayAt = (url: string) =>
-  createLlmGateway({ url, adminUser: testGatewayAdmin.user, adminPassword: testGatewayAdmin.password })
+  createLlmGateway({
+    url,
+    adminUser: testGatewayAdmin.user,
+    adminPassword: testGatewayAdmin.password,
+    toolServerFetch: fetchFromHost,
+  })
 
 const startSharedTestApp = async () => {
   const testDatabase = await createTestDatabase()

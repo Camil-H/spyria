@@ -2,6 +2,7 @@ import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
 import type { AccessLevel, MemberId, WorkspaceId } from '@spyria/kernel'
 import type { LlmGateway, ToolGateway } from '../contracts/repositories.ts'
 import { Secret } from '../domain/secret.ts'
+import { toolConsentCallbackPath } from '../domain/tool-server-sign-in.ts'
 import type { ConnectionSignIn } from '../domain/workspace-connection.ts'
 import { toolConsentChannel } from '../integrations/http-tool-connections.ts'
 import { createTransactingZeroTransactor, memberContext } from '../integrations/zero-transactor.ts'
@@ -110,6 +111,11 @@ const secretHeaderOf = (value: unknown) => {
   const { name, value: secret } = (value ?? {}) as Record<string, unknown>
   return value === undefined ? undefined : { name: textOf(name), value: textOf(secret) }
 }
+const oauthClientOf = (value: unknown) => {
+  if (value === undefined || value === null) return undefined
+  const { clientId, clientSecret } = recordOf(value) as Record<string, unknown>
+  return { clientId: textOf(clientId), clientSecret: textOf(clientSecret) }
+}
 
 export const workspaceConnectionFromRequest = (
   transact: Transact,
@@ -129,7 +135,13 @@ export const workspaceConnectionFromRequest = (
   }
   const signIn = textOf(fields.signIn) as ConnectionSignIn
   const actions: Record<string, () => Promise<unknown>> = {
-    add: () => addWorkspaceConnection(dependencies, { ...target, ...connection, signIn }),
+    add: () =>
+      addWorkspaceConnection(dependencies, {
+        ...target,
+        ...connection,
+        signIn,
+        oauthClient: oauthClientOf(fields.oauthClient),
+      }),
     finish: () => finishWorkspaceConnection(dependencies, target),
     edit: () => editWorkspaceConnection(dependencies, { ...target, ...connection }),
     remove: () => removeWorkspaceConnection(dependencies, target),
@@ -145,7 +157,7 @@ export const workspaceConnectionFromRequest = (
   return actions[action]?.() ?? Promise.resolve()
 }
 
-export const toolConsentCallbackPath = '/gateway-oauth/api/oauth/callback'
+export { toolConsentCallbackPath }
 
 export const toolConsentPageFromRequest = async (gateway: ToolGateway, callbackQuery: string) => {
   const connected = await gateway.finishToolConsent(callbackQuery).catch(() => false)

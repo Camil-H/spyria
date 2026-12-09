@@ -6,7 +6,7 @@ import { createZeroStore } from '@spyria/db/zero-store'
 import { createProfileJobs, createToolCallAccess } from '@spyria/profile/server'
 import { createApp } from './app.ts'
 import { startJobWorker } from './job-worker.ts'
-import { sharedSecretHeader, sharedToolServer } from './testing/fake-mcp.ts'
+import { organizationClient, sharedSecretHeader, sharedToolServer } from './testing/fake-mcp.ts'
 import {
   acme,
   addLlmKey,
@@ -14,6 +14,7 @@ import {
   aliceInAcme,
   asMember,
   bob,
+  captureLogs,
   consentThroughSpyria,
   createFakeHosts,
   everyStoredText,
@@ -158,7 +159,7 @@ test('an admin registers a shared server with a secret header: Spyria lists its 
   })
 })
 
-test('a server each member signs in to whose provider does not register Spyria is refused with the reason, and left out of the gateway', async () => {
+test("a server each member signs in to whose provider does not register Spyria asks for the organization's OAuth app, and stays out of the gateway", async () => {
   const before = await gatewayClientNames()
   const answer = await asMember(alice, 'POST', connectionsPath, {
     name: 'Mail',
@@ -167,13 +168,74 @@ test('a server each member signs in to whose provider does not register Spyria i
   })
   expect(answer).toMatchObject({ status: 422 })
   expect(JSON.parse(answer.body)).toEqual({
-    error: 'connection_sign_in_refused',
-    message:
-      'Mail could not start its sign-in. Its provider may ask each organization to register an app first, as Google does, which Spyria does not support yet.',
+    error: 'oauth_client_required',
+    message: "localhost lets no app register itself: enter the client ID and secret of your organization's OAuth app",
+    provider: 'localhost',
   })
   expect((await gatewayClientNames()).filter((name) => name.startsWith('mail_'))).toEqual(
     before.filter((name) => name.startsWith('mail_')),
   )
+})
+
+test("an admin adds that server with the organization's OAuth app: the gateway signs in with its client and every scope, and the secret is never shown, stored or logged", async () => {
+  const logs = captureLogs()
+  try {
+    const added = await asMember(alice, 'POST', connectionsPath, {
+      name: 'Team mail',
+      url: unregisteredMcpUrl,
+      signIn: 'member',
+      oauthClient: organizationClient,
+    })
+    expect(added.status).toBe(201)
+    const { connectionId, authorizeUrl } = JSON.parse(added.body)
+    const authorizeParameters = new URL(authorizeUrl).searchParams
+    expect(authorizeParameters.get('client_id')).toBe(organizationClient.clientId)
+    expect(authorizeParameters.get('scope')).toBe('mail.read mail.send')
+    expect((await consentThroughSpyria(authorizeUrl, `fake_mcp_user=admin-${crypto.randomUUID()}`)).page).toContain(
+      '"connected":true',
+    )
+    expect((await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)).status).toBe(200)
+    expect(await connectionRow(connectionId)).toMatchObject({
+      setupId: null,
+      tools: [{ name: 'whoami', readOnly: true, destructive: false }],
+    })
+    expect((await workspaceEventsOf(database)).at(-1)).toEqual({
+      type: 'connection.added',
+      actorId: alice,
+      payload: {
+        connectionId,
+        name: 'Team mail',
+        url: unregisteredMcpUrl,
+        signIn: 'member',
+        hasSecret: false,
+        hasOrganizationClient: true,
+      },
+    })
+    const aliceStore = await openZeroStore(createZeroStore, alice, [acme])
+    await waitFor(() => aliceStore.read().workspaceConnections.some((connection) => connection.id === connectionId))
+    for (const shown of [
+      added.body,
+      JSON.stringify(aliceStore.read()),
+      JSON.stringify(logs.events),
+      await everyStoredText(database),
+    ])
+      expect(shown).not.toContain(organizationClient.clientSecret)
+  } finally {
+    logs.restore()
+  }
+})
+
+test("a server whose sign-in metadata cannot be read keeps the gateway's own reason", async () => {
+  const answer = await asMember(alice, 'POST', connectionsPath, {
+    name: 'Nowhere',
+    url: 'http://host.docker.internal:9/mcp',
+    signIn: 'member',
+  })
+  expect(answer).toMatchObject({ status: 422 })
+  const { error, message } = JSON.parse(answer.body)
+  expect(error).toBe('connection_sign_in_refused')
+  expect(message).toStartWith('Nowhere could not start its sign-in: ')
+  expect(message).toContain('OAuth discovery failed')
 })
 
 test('a server that lists no tools is refused and left out of the gateway', async () => {

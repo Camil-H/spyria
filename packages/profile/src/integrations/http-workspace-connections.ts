@@ -1,11 +1,11 @@
-import type { WorkspaceId } from '@spyria/kernel'
+import { refusalOf, type WorkspaceId } from '@spyria/kernel'
+import { OAuthClientRequired } from '../domain/errors.ts'
 import {
   type AccessInput,
   type ConnectionInput,
   connectionSignIns,
   type ToolMarking,
 } from '../domain/workspace-connection.ts'
-import { throwOnRefusal } from './http-refusal.ts'
 import { toolConsentChannel } from './http-tool-connections.ts'
 import { signInThroughWindow } from './sign-in-window.ts'
 
@@ -19,7 +19,12 @@ type Started = Required<Added>
 export const createHttpWorkspaceConnections = (postAsMember: PostAsMember) => {
   const post = async (workspaceId: WorkspaceId, path: string, body: object = {}) => {
     const response = await postAsMember(workspaceId, `${workspaceConnectionsPath}${path}`, JSON.stringify(body))
-    await throwOnRefusal(response)
+    if (!response.ok) {
+      const answer = await response.json().catch(() => ({}))
+      throw answer.error === OAuthClientRequired.code
+        ? new OAuthClientRequired(String(answer.provider))
+        : refusalOf(response.status, answer)
+    }
     return response.status === 201 ? ((await response.json()) as Added) : undefined
   }
   const addWithMemberSignIn = async (workspaceId: WorkspaceId, connection: ConnectionInput) => {

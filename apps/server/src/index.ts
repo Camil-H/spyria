@@ -17,6 +17,7 @@ import { startJobWorker } from './job-worker.ts'
 import { createModelCallRelay } from './llm-relay.ts'
 import { createSmtpMailer } from './mail/mailer.ts'
 import { productionProblemsOf } from './production.ts'
+import { publicOnlyFetch } from './public-fetch.ts'
 import { createRateLimiter, rateBudgets, trustedProxyOf } from './rate-limits.ts'
 import { createRuntimeHostGateway, serverWebSocket } from './runtime-hosts/gateway.ts'
 import { readSpyriaAgentImage } from './spyria-agent-image.ts'
@@ -57,6 +58,7 @@ const gatewaySettings = {
   url: requiredEnvironment('SPYRIA_GATEWAY_URL'),
   adminUser: requiredEnvironment('SPYRIA_GATEWAY_ADMIN_USER'),
   adminPassword: requiredEnvironment('SPYRIA_GATEWAY_ADMIN_PASSWORD'),
+  toolServerFetch: publicOnlyFetch,
 }
 const llmGateway = createLlmGateway(gatewaySettings)
 const tokenSecret = requiredEnvironment('SPYRIA_TOKEN_SECRET')

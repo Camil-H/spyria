@@ -73,10 +73,26 @@ export const ConnectionSetupFailed = errorKind(
 )
 export const ConnectionSignInRefused = errorKind(
   'connection_sign_in_refused',
-  (name: string) =>
-    `${name} could not start its sign-in. Its provider may ask each organization to register an app first, as Google does, which Spyria does not support yet.`,
+  (name: string, reason: string) => `${name} could not start its sign-in${reason ? `: ${reason}` : ''}`,
   ProfileError,
 )
+export const SignInNotStarted = errorKind('sign_in_not_started', (reason: string) => reason, ProfileError)
+export class OAuthClientRequired extends ProfileError {
+  static readonly code = 'oauth_client_required'
+  readonly provider: string
+
+  constructor(provider: string) {
+    super(
+      OAuthClientRequired.code,
+      `${provider} lets no app register itself: enter the client ID and secret of your organization's OAuth app`,
+    )
+    this.provider = provider
+  }
+
+  override get details() {
+    return { code: this.code, provider: this.provider }
+  }
+}
 export const SignInWindowBlocked = errorKind(
   'sign_in_window_blocked',
   () => 'Your browser blocked the sign-in window. Allow pop-ups for Spyria, then try again.',

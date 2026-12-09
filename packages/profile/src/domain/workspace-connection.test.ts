@@ -57,6 +57,24 @@ test('a server needs a name, an http address, a sign-in mode and, when a secret 
   )
 })
 
+test("only a server each member signs in to takes the organization's OAuth app, with both its client ID and secret", () => {
+  const oauthClient = { clientId: ' client-1 ', clientSecret: ' secret-1 ' }
+  expect(connectionInputOf({ ...shared, name: 'Mail', signIn: 'member', oauthClient })).toMatchObject({
+    oauthClient: { clientId: 'client-1', clientSecret: 'secret-1' },
+  })
+  expect(() => connectionInputOf({ ...shared, name: 'Mail', oauthClient })).toThrow(
+    'Only a server each member signs in',
+  )
+  expect(() =>
+    connectionInputOf({
+      ...shared,
+      name: 'Mail',
+      signIn: 'member',
+      oauthClient: { ...oauthClient, clientSecret: ' ' },
+    }),
+  ).toThrow('Enter both the client ID and the client secret')
+})
+
 test('a server each member signs in to takes no shared secret, and keeps its address once added', () => {
   const secretHeader = { name: 'x-key', value: 's' }
   expect(() => connectionInputOf({ ...shared, name: 'Docs', signIn: 'member', secretHeader })).toThrow(

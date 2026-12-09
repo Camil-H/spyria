@@ -4,6 +4,7 @@ import { useSession } from '@spyria/session'
 import {
   AllCheckbox,
   buttonClass,
+  CopyButton,
   cardClass,
   Dialog,
   dangerButtonClass,
@@ -17,6 +18,7 @@ import {
   RoleHeading,
   RowMenu,
   rowClass,
+  SegmentedChoice,
   ServiceIcon,
   StatusBadge,
   useGuardedAction,
@@ -24,6 +26,8 @@ import {
 import { ChevronRight } from 'lucide-react'
 import { type ReactNode, type SubmitEvent, useState } from 'react'
 import { Link } from 'react-router'
+import { OAuthClientRequired } from '../domain/errors.ts'
+import { type OAuthClient, toolConsentCallbackPath } from '../domain/tool-server-sign-in.ts'
 import { type ConnectionInput, type ConnectionSignIn, connectionSignIns } from '../domain/workspace-connection.ts'
 import { getWorkspacePermissions } from '../queries/get-workspace-permissions.ts'
 import {
@@ -44,14 +48,93 @@ const signInLabels: Record<ConnectionSignIn, string> = {
   shared: 'One shared login',
 }
 
+const organizationAppGuideUrl =
+  'https://github.com/Camil-H/spyria/blob/main/docs/features/agents.md#servers-that-need-your-organizations-app'
+const clientAnswers = ['yes', 'no'] as const
+type ClientAnswer = (typeof clientAnswers)[number]
+const clientAnswerLabels: Record<ClientAnswer, string> = { yes: 'Yes, I have them', no: 'No' }
+const emptyClient: OAuthClient = { clientId: '', clientSecret: '' }
+
+const OrganizationClientFields = ({
+  provider,
+  answer,
+  onAnswer,
+  client,
+  onClientChange,
+}: {
+  provider: string
+  answer: ClientAnswer | null
+  onAnswer: (answer: ClientAnswer) => void
+  client: OAuthClient
+  onClientChange: (client: OAuthClient) => void
+}) => {
+  const question = `Do you have the client ID and secret of your organization's OAuth app for ${provider}?`
+  const redirectUri = `${location.origin}${toolConsentCallbackPath}`
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium">{question}</p>
+      <SegmentedChoice
+        label={question}
+        name="organization-client"
+        options={clientAnswers}
+        labels={clientAnswerLabels}
+        value={answer}
+        onChange={onAnswer}
+      />
+      {answer === 'yes' && (
+        <>
+          <label className={labelClass}>
+            Client ID
+            <input
+              className={fieldClass}
+              autoComplete="off"
+              value={client.clientId}
+              onChange={(event) => onClientChange({ ...client, clientId: event.target.value })}
+            />
+          </label>
+          <label className={labelClass}>
+            Client secret
+            <input
+              type="password"
+              autoComplete="off"
+              className={fieldClass}
+              value={client.clientSecret}
+              onChange={(event) => onClientChange({ ...client, clientSecret: event.target.value })}
+            />
+          </label>
+        </>
+      )}
+      {answer === 'no' && (
+        <div className="flex flex-col gap-1 text-sm">
+          <p>Ask your {provider} admin to create the app. Its redirect URI is:</p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 font-mono text-xs break-all">{redirectUri}</code>
+            <CopyButton text={redirectUri} label="Copy the redirect URI" className={ghostButtonClass} />
+          </div>
+          <a
+            href={organizationAppGuideUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={`self-start text-link underline ${focusRing}`}
+          >
+            How to create it
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const ConnectionForm = ({
   label,
   connection,
+  clientProvider,
   isPending,
   onSubmit,
 }: {
   label: string
   connection?: Editing
+  clientProvider?: string | null
   isPending: boolean
   onSubmit: (input: ConnectionInput) => Promise<boolean>
 }) => {
@@ -60,18 +143,25 @@ const ConnectionForm = ({
   const [signIn, setSignIn] = useState<ConnectionSignIn>(connection?.signIn ?? connectionSignIns.member)
   const [headerName, setHeaderName] = useState(connection?.headerName ?? '')
   const [headerValue, setHeaderValue] = useState('')
+  const [clientAnswer, setClientAnswer] = useState<ClientAnswer | null>(null)
+  const [client, setClient] = useState(emptyClient)
   const isShared = signIn === connectionSignIns.shared
+  const asksForClient = Boolean(clientProvider) && !isShared
+  const isClientMissing =
+    asksForClient && (clientAnswer !== 'yes' || !client.clientId.trim() || !client.clientSecret.trim())
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const isHeaderRemoved = connection?.headerName && headerName.trim() === ''
     const secretHeader =
       isShared && headerValue ? { name: headerName.trim(), value: headerValue } : isHeaderRemoved ? null : undefined
-    if ((await onSubmit({ name, url, signIn, secretHeader })) && !connection) {
+    const oauthClient = asksForClient ? client : undefined
+    if ((await onSubmit({ name, url, signIn, secretHeader, oauthClient })) && !connection) {
       setName('')
       setUrl('')
       setHeaderName('')
     }
     setHeaderValue('')
+    setClient(emptyClient)
   }
   return (
     <form aria-label={label} onSubmit={submit} className="flex flex-col gap-3">
@@ -130,6 +220,15 @@ const ConnectionForm = ({
           </label>
         </>
       )}
+      {asksForClient && clientProvider && (
+        <OrganizationClientFields
+          provider={clientProvider}
+          answer={clientAnswer}
+          onAnswer={setClientAnswer}
+          client={client}
+          onClientChange={setClient}
+        />
+      )}
       {connection && (
         <p className="text-xs text-muted">
           {isShared
@@ -137,7 +236,11 @@ const ConnectionForm = ({
             : 'Members sign in at this address: remove the server and add it again to change it.'}
         </p>
       )}
-      <button type="submit" className={buttonClass} disabled={isPending || name.trim() === '' || url.trim() === ''}>
+      <button
+        type="submit"
+        className={buttonClass}
+        disabled={isPending || name.trim() === '' || url.trim() === '' || isClientMissing}
+      >
         {connection ? 'Save' : isShared ? 'Add server' : 'Sign in and add server'}
       </button>
     </form>
@@ -451,13 +554,28 @@ const GitHubServerCard = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
 const AddServerDialog = ({ workspaceId, onClose }: { workspaceId: WorkspaceId; onClose: () => void }) => {
   const commands = useProfileCommands()
   const { errorMessage, isPending, run } = useGuardedAction()
+  const [clientProvider, setClientProvider] = useState<string | null>(null)
+  const add = async (input: ConnectionInput) => {
+    try {
+      await commands.addWorkspaceConnection({ workspaceId, ...input })
+      return true
+    } catch (error) {
+      if (!(error instanceof OAuthClientRequired)) throw error
+      setClientProvider(error.provider)
+      return false
+    }
+  }
   return (
     <Dialog label="Add server" isWide onClose={onClose}>
       <ConnectionForm
         label="Add server"
+        clientProvider={clientProvider}
         isPending={isPending}
         onSubmit={async (input) => {
-          const isAdded = await run(() => commands.addWorkspaceConnection({ workspaceId, ...input }))
+          let isAdded = false
+          await run(async () => {
+            isAdded = await add(input)
+          })
           if (isAdded) onClose()
           return isAdded
         }}

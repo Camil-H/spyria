@@ -1,8 +1,9 @@
 import type { GatewayKey } from '@spyria/kernel'
 import { createBoundedCache, type ListedModel, withRetries } from '@spyria/kernel'
 import type { LlmGateway, ToolGateway, ToolServer } from '../contracts/repositories.ts'
-import { UnsupportedProvider } from '../domain/errors.ts'
+import { SignInNotStarted, UnsupportedProvider } from '../domain/errors.ts'
 import type { ConnectionTool } from '../domain/workspace-connection.ts'
+import { readSignInMetadata, type ToolServerFetch, unconfiguredToolServerFetch } from './tool-server-metadata.ts'
 
 export type LlmGatewaySettings = {
   url: string
@@ -11,6 +12,7 @@ export type LlmGatewaySettings = {
   timeoutMilliseconds?: number
   toolServerListMilliseconds?: number
   virtualKeyMilliseconds?: number
+  toolServerFetch?: ToolServerFetch
 }
 type McpClient = {
   config: { client_id: string; name: string; auth_type: string; headers?: Record<string, unknown> }
@@ -90,8 +92,16 @@ export const reasonOf = (answer: string, sent?: object) => {
   const redacted = sentTextsOf(sent)
     .filter((sentText) => sentText.length >= 8)
     .reduce((reason, sentText) => reason.replaceAll(sentText, '[sent value]'), text)
-  const reason = redacted.replace(/\s+/g, ' ').trim().slice(0, reasonLength)
-  return reason ? `: ${reason}` : ''
+  return redacted.replace(/\s+/g, ' ').trim().slice(0, reasonLength)
+}
+
+class GatewayRefusal extends Error {
+  readonly reason: string
+
+  constructor(message: string, reason: string) {
+    super(message)
+    this.reason = reason
+  }
 }
 
 export const createLlmGateway = ({
@@ -101,6 +111,7 @@ export const createLlmGateway = ({
   timeoutMilliseconds = 10_000,
   toolServerListMilliseconds = 10_000,
   virtualKeyMilliseconds = 60_000,
+  toolServerFetch = unconfiguredToolServerFetch,
 }: LlmGatewaySettings): BifrostGateway => {
   const authorization = `Basic ${btoa(`${adminUser}:${adminPassword}`)}`
   const virtualKeyValues = createBoundedCache<string, { value: string; readAt: number }>(maximumCachedVirtualKeys)
@@ -137,10 +148,13 @@ export const createLlmGateway = ({
       method === 'POST'
         ? await send(AbortSignal.timeout(timeoutMilliseconds))
         : await withRetries(send, { timeoutMilliseconds })
-    if (!response.ok && response.status !== toleratedStatus)
-      throw new Error(
-        `The gateway answered ${method} ${path.replace(/[0-9a-f-]{36}/g, ':id')} with ${response.status}${reasonOf(await response.text(), body)}`,
+    if (!response.ok && response.status !== toleratedStatus) {
+      const reason = reasonOf(await response.text(), body)
+      throw new GatewayRefusal(
+        `The gateway answered ${method} ${path.replace(/[0-9a-f-]{36}/g, ':id')} with ${response.status}${reason && `: ${reason}`}`,
+        reason,
       )
+    }
     const text = response.ok ? await response.text() : ''
     return { found: response.ok, body: JSON.parse(text || '{}') as Record<string, unknown> }
   }
@@ -305,14 +319,19 @@ export const createLlmGateway = ({
       toolServerList = undefined
       return listedServerTools(name)
     },
-    startMemberToolServer: async ({ name, url: endpoint }) => {
+    signInMetadataOf: (endpoint) => readSignInMetadata(toolServerFetch, endpoint, timeoutMilliseconds),
+    startMemberToolServer: async ({ name, url: endpoint, oauthClient }) => {
       const { body } = await request('POST', '/api/mcp/client', {
         name,
         connection_type: 'http',
         connection_string: endpoint,
         tools_to_execute: ['*'],
         auth_type: 'per_user_oauth',
-        oauth_config: {},
+        oauth_config: oauthClient
+          ? { client_id: oauthClient.clientId, client_secret: oauthClient.clientSecret, scopes: oauthClient.scopes }
+          : {},
+      }).catch((error: unknown) => {
+        throw error instanceof GatewayRefusal ? new SignInNotStarted(error.reason) : error
       })
       toolServerList = undefined
       if (!body.oauth_config_id || !body.authorize_url) throw new Error(`The gateway started no sign-in for ${name}`)

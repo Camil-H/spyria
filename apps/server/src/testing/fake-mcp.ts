@@ -27,9 +27,17 @@ const sharedUser = 'shared'
 const unregisteredPath = '/unregistered'
 export const sharedToolServer = 'crm'
 export const sharedSecretHeader = 'x-crm-key'
+export const organizationClient = {
+  clientId: 'fake-organization-client',
+  clientSecret: 'fake-organization-client-secret',
+}
+export const fetchFromHost = (address: string, init: RequestInit) =>
+  fetch(address.replace('//host.docker.internal:', '//localhost:'), init)
 
 export const createFakeMcp = () => {
-  const clients = new Map<string, { secret: string; redirectUris: string[] }>()
+  const clients = new Map<string, { secret: string; redirectUris: string[] }>([
+    [organizationClient.clientId, { secret: organizationClient.clientSecret, redirectUris: [] }],
+  ])
   const codes = new Map<string, Grant & { redirectUri: string; challenge: string }>()
   const tokens = new Map<string, Grant>()
   const records: { tool: string; user: string }[] = []
@@ -100,7 +108,11 @@ export const createFakeMcp = () => {
     const isUnregistered = url.pathname.endsWith(unregisteredPath) || url.pathname.endsWith(`${unregisteredPath}/mcp`)
     const issuer = isUnregistered ? `${base}${unregisteredPath}` : base
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource'))
-      return Response.json({ resource: `${issuer}/mcp`, authorization_servers: [issuer], scopes_supported: ['read'] })
+      return Response.json({
+        resource: `${issuer}/mcp`,
+        authorization_servers: [issuer],
+        scopes_supported: isUnregistered ? ['mail.read', 'mail.send'] : ['read'],
+      })
     if (url.pathname.startsWith('/.well-known/'))
       return Response.json({
         issuer,
@@ -121,7 +133,8 @@ export const createFakeMcp = () => {
     }
     if (url.pathname === '/authorize') {
       const redirectUri = params.get('redirect_uri') ?? ''
-      if (!clients.get(params.get('client_id') ?? '')?.redirectUris.includes(redirectUri))
+      const redirectUris = clients.get(params.get('client_id') ?? '')?.redirectUris
+      if (!redirectUris || (redirectUris.length > 0 && !redirectUris.includes(redirectUri)))
         return new Response('unknown client or redirect_uri', { status: 400 })
       const user =
         params.get('user') ?? request.headers.get('cookie')?.match(/fake_mcp_user=([^;]+)/)?.[1] ?? 'fake-admin'
