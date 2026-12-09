@@ -1,5 +1,5 @@
 import type { Database } from '@spyria/db/postgres'
-import { holdsEveryWorkspacePermission, MemberNotFound, memberActor, memberId, NotWorkspaceAdmin } from '@spyria/kernel'
+import { holdsEveryWorkspacePermission, memberActor, memberId, NotWorkspaceAdmin } from '@spyria/kernel'
 import { recordWorkspaceEvent } from '../auth/sso.ts'
 import { UpgradeRefused, UpgradesUnavailable } from './errors.ts'
 import type { ReleaseCheck } from './release-check.ts'
@@ -27,7 +27,7 @@ const requireWorkspaceAdmin = async (database: Database, member: Member) => {
 
 export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrader }: Upgrades, member: Member) => {
   const permissions = await workspacePermissionsOf(database, member)
-  if (permissions === null) throw new MemberNotFound(member.userId)
+  if (permissions === null) throw new NotWorkspaceAdmin()
   if (!isWorkspaceAdmin(permissions))
     return { version, latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null }
   const latest = (await releaseCheck?.()) ?? null
