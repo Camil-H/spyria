@@ -119,6 +119,7 @@ Compose reads only the keys of `.env.example` marked `[prod]`. It sets the gatew
 | `SPYRIA_TRUSTED_PROXY` | Leave unset, except `cloudflare` ([example](#example-cloudflare)) or `x-forwarded-for:<hops from the end>` behind a load balancer that appends the client and is the only way in (cloud modules set it). Otherwise rate limits on unauthenticated routes see every client as the proxy. |
 | `SPYRIA_GOOGLE_CLIENT_ID`, `SPYRIA_GOOGLE_CLIENT_SECRET`, `SPYRIA_MICROSOFT_CLIENT_ID`, `SPYRIA_MICROSOFT_CLIENT_SECRET` | Optional [account providers](#account-providers). |
 | `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_CLIENT_SECRET` | Optional other OIDC account provider; all three or none. |
+| `SPYRIA_SMTP_URL`, `SPYRIA_MAIL_FROM` | Optional email sending, both or none: an `smtp://` or `smtps://` URL with its login (a secret), and the from address, such as `Spyria <no-reply@example.com>`. Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
 | `SPYRIA_GATEWAY_ADMIN_USER`, `SPYRIA_GATEWAY_ADMIN_PASSWORD` | Gateway admin login. |
 | `SPYRIA_GATEWAY_ENCRYPTION_KEY` | Encrypts members' API keys in the gateway. Never change it without wiping the gateway's database. |
 | `SPYRIA_GATEWAY_SETUP_TOKEN` | Gateway setup token. |

@@ -130,6 +130,31 @@ test('an OIDC app for accounts takes its secret from the environment, keeps it w
   for (const name of Object.keys(oidcSettings)) expect(environment()[name]).toBeUndefined()
 })
 
+test('email sending takes its from address as a flag and its SMTP URL from the environment, keeps both when set up again, refuses a URL that is not SMTP or missing, and - removes it', async () => {
+  const mailSettings = {
+    SPYRIA_MAIL_FROM: 'Spyria <no-reply@spyria.example.com>',
+    SPYRIA_SMTP_URL: 'smtps://resend:smtp-secret@smtp.resend.com:465',
+  }
+  const withMail = ['--mail-from', mailSettings.SPYRIA_MAIL_FROM]
+  await runSetup(withMail, { SPYRIA_SETUP_SMTP_URL: mailSettings.SPYRIA_SMTP_URL })
+  expect(environment()).toMatchObject(mailSettings)
+  await runSetup([])
+  expect(environment()).toMatchObject(mailSettings)
+  const refusalOf = (smtpUrl: string) =>
+    runSetup(['--mail-from', 'Other <other@spyria.example.com>'], { SPYRIA_SETUP_SMTP_URL: smtpUrl }).catch(
+      (error: Error) => error.message,
+    )
+  expect(await refusalOf('https://resend:smtp-secret@smtp.resend.com')).toBe(
+    'The SMTP URL must start with smtp:// or smtps://',
+  )
+  expect(environment()).toMatchObject(mailSettings)
+  await runSetup(['--mail-from', '-'])
+  for (const name of Object.keys(mailSettings)) expect(environment()[name]).toBeUndefined()
+  expect(await runSetup(withMail).catch((error: Error) => error.message)).toBe(
+    'SPYRIA_SETUP_SMTP_URL is required with a from address',
+  )
+})
+
 test('an unattended setup refuses what it cannot decide: no hostname, a new hostname without a token, a malformed client id, an OIDC app without https or a secret', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'spyria-setup-'))
   try {

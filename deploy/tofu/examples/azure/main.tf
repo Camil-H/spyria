@@ -55,6 +55,15 @@ variable "oidc_client_secret" {
   default   = ""
   sensitive = true
 }
+variable "mail_from" {
+  type    = string
+  default = ""
+}
+variable "smtp_url" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
 variable "secret_admin_object_ids" {
   type    = list(string)
   default = []
@@ -93,6 +102,8 @@ module "control_plane" {
   oidc_issuer             = var.oidc_issuer
   oidc_client_id          = var.oidc_client_id
   oidc_client_secret      = var.oidc_client_secret
+  smtp_url                = var.smtp_url
+  mail_from               = var.mail_from
   secret_admin_object_ids = var.secret_admin_object_ids
   size                    = var.size
   upgrade = var.state_backend == "" ? null : {
@@ -107,6 +118,7 @@ module "control_plane" {
       microsoft_client_id     = var.microsoft_client_id
       oidc_issuer             = var.oidc_issuer
       oidc_client_id          = var.oidc_client_id
+      mail_from               = var.mail_from
       size                    = var.size
       state_backend           = var.state_backend
       secret_admin_object_ids = jsonencode(var.secret_admin_object_ids)

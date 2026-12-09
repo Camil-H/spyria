@@ -4,6 +4,7 @@ locals {
     TF_VAR_google_client_secret    = "SPYRIA_GOOGLE_CLIENT_SECRET"
     TF_VAR_microsoft_client_secret = "SPYRIA_MICROSOFT_CLIENT_SECRET"
     TF_VAR_oidc_client_secret      = "SPYRIA_OIDC_CLIENT_SECRET"
+    TF_VAR_smtp_url                = "SPYRIA_SMTP_URL"
   }
   upgrade_job_name = "${var.name}-upgrade"
   updater_image    = startswith(var.images, "ghcr.io/") ? "${local.ghcr_mirror}/${local.images_path}/spyria-updater:${var.spyria_version}" : module.settings.updater_image

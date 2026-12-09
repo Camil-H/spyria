@@ -15,6 +15,7 @@ import { createGitHubCheckouts, createRepositoryAccess } from './github/github.t
 import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { startJobWorker } from './job-worker.ts'
 import { createModelCallRelay } from './llm-relay.ts'
+import { createSmtpMailer } from './mail/mailer.ts'
 import { productionProblemsOf } from './production.ts'
 import { createRateLimiter, rateBudgets, trustedProxyOf } from './rate-limits.ts'
 import { createRuntimeHostGateway, serverWebSocket } from './runtime-hosts/gateway.ts'
@@ -40,6 +41,9 @@ const instanceSignInAppOf = (preset: 'google' | 'microsoft', clientIdName: strin
   if (!clientId) return {}
   return { [preset]: { clientId, clientSecret: requiredEnvironment(clientSecretName) } }
 }
+
+const mailerOf = (smtpUrl = process.env.SPYRIA_SMTP_URL?.trim()) =>
+  smtpUrl ? createSmtpMailer({ smtpUrl, from: requiredEnvironment('SPYRIA_MAIL_FROM') }) : undefined
 
 const telemetry = startTelemetry()
 const shutdownMilliseconds = 25_000
@@ -118,6 +122,7 @@ const app = createApp({
   authMode,
   secretsKeyring,
   instanceSignInApps,
+  mailer: mailerOf(),
   github,
   appOrigin,
   deployment,

@@ -36,6 +36,8 @@ ${heading('Setup flags')}  each answers a question, which setup then skips
   --google-client-id
   --microsoft-client-id     create to register it with az
   --oidc-issuer, --oidc-client-id
+  --mail-from               the from address of Spyria's emails, for example
+                            'Spyria <no-reply@example.com>', with SPYRIA_SETUP_SMTP_URL
   --no-host                 no runtime host on this machine; kept when you set up again
   --host                    turn it back on; once a workspace exists, with the command
                             of Add runtime host
@@ -59,6 +61,7 @@ ${heading('Secrets')}
     SPYRIA_SETUP_GOOGLE_CLIENT_SECRET
     SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET
     SPYRIA_SETUP_OIDC_CLIENT_SECRET
+    SPYRIA_SETUP_SMTP_URL                smtp:// or smtps:// with its login
     SPYRIA_SETUP_HOST_CLAIM_URL          the command of Add runtime host
   A saved secret is never shown; an empty answer keeps it. A - answer removes a sign-in
   app, or a saved optional answer with --cloud.

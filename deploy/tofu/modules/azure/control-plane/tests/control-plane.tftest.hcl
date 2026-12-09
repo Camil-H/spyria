@@ -110,7 +110,7 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
     error_message = "The platform judges the server by its own liveness, not zero-cache's or the gateway's"
   }
   assert {
-    condition     = contains([for secret in azurerm_container_app.server.secret : secret.name], "spyria-oidc-client-secret") && !contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_GOOGLE_CLIENT_SECRET")
+    condition     = contains([for secret in azurerm_container_app.server.secret : secret.name], "spyria-oidc-client-secret") && !contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_GOOGLE_CLIENT_SECRET") && !contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_SMTP_URL")
     error_message = "Set secrets live in Key Vault; unset optional ones are left out"
   }
   assert {
@@ -161,6 +161,35 @@ run "a_dns_zone_needs_its_resource_group" {
     dns_zone_resource_group = ""
   }
   expect_failures = [var.dns_zone_resource_group]
+}
+
+run "email_sending_gives_the_server_its_from_address_and_its_smtp_url_as_a_secret" {
+  command = apply
+  variables {
+    mail_from = "Spyria <no-reply@example.com>"
+    smtp_url  = "smtps://resend:smtp-secret@smtp.resend.com:465"
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_MAIL_FROM == "Spyria <no-reply@example.com>" && contains([for secret in azurerm_container_app.server.secret : secret.name], "spyria-smtp-url")
+    error_message = "The server gets the from address as a setting and the SMTP URL from Key Vault"
+  }
+}
+
+run "email_sending_takes_its_from_address_and_smtp_url_together" {
+  command = plan
+  variables {
+    smtp_url = "smtps://resend:smtp-secret@smtp.resend.com:465"
+  }
+  expect_failures = [var.smtp_url]
+}
+
+run "email_sending_takes_an_smtp_url_only" {
+  command = plan
+  variables {
+    mail_from = "Spyria <no-reply@example.com>"
+    smtp_url  = "https://resend:smtp-secret@smtp.resend.com"
+  }
+  expect_failures = [var.smtp_url]
 }
 
 run "at_size_large_every_app_with_its_init_containers_fits_one_consumption_app" {

@@ -70,7 +70,7 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
     error_message = "With a Cloud DNS zone the hostname points at the load balancer by itself"
   }
   assert {
-    condition     = !contains(keys(google_secret_manager_secret.setting), "SPYRIA_GOOGLE_CLIENT_SECRET") && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_OIDC_CLIENT_SECRET") && contains(keys(google_secret_manager_secret.setting), "SPYRIA_SECRETS_KEY")
+    condition     = !contains(keys(google_secret_manager_secret.setting), "SPYRIA_GOOGLE_CLIENT_SECRET") && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_OIDC_CLIENT_SECRET") && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_SMTP_URL") && contains(keys(google_secret_manager_secret.setting), "SPYRIA_SECRETS_KEY")
     error_message = "Set secrets live in Secret Manager; unset optional ones are left out"
   }
   assert {
@@ -134,6 +134,35 @@ run "an_oidc_app_takes_its_issuer_client_id_and_secret_together" {
     oidc_client_id = "spyria"
   }
   expect_failures = [var.oidc_client_secret]
+}
+
+run "email_sending_gives_the_server_its_from_address_and_its_smtp_url_as_a_secret" {
+  command = apply
+  variables {
+    mail_from = "Spyria <no-reply@example.com>"
+    smtp_url  = "smtps://resend:smtp-secret@smtp.resend.com:465"
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_MAIL_FROM == "Spyria <no-reply@example.com>" && contains(keys(google_secret_manager_secret.setting), "SPYRIA_SMTP_URL")
+    error_message = "The server gets the from address as a setting and the SMTP URL from Secret Manager"
+  }
+}
+
+run "email_sending_takes_its_from_address_and_smtp_url_together" {
+  command = plan
+  variables {
+    smtp_url = "smtps://resend:smtp-secret@smtp.resend.com:465"
+  }
+  expect_failures = [var.smtp_url]
+}
+
+run "email_sending_takes_an_smtp_url_only" {
+  command = plan
+  variables {
+    mail_from = "Spyria <no-reply@example.com>"
+    smtp_url  = "https://resend:smtp-secret@smtp.resend.com"
+  }
+  expect_failures = [var.smtp_url]
 }
 
 run "the_digest_before_a_change" {

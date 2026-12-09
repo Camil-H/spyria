@@ -73,6 +73,21 @@ test('an OIDC app for accounts takes its issuer, client id and secret together',
   expect(problemsWith({ ...app, SPYRIA_OIDC_CLIENT_ID: '  ' })).toEqual([together])
 })
 
+test('email sending takes an smtp or smtps URL and a from address together', () => {
+  const together = 'SPYRIA_SMTP_URL and SPYRIA_MAIL_FROM are set together or not at all.'
+  const mail = {
+    SPYRIA_SMTP_URL: 'smtps://resend:secret@smtp.resend.com:465',
+    SPYRIA_MAIL_FROM: 'Spyria <no-reply@spyria.example>',
+  }
+  expect(problemsWith(mail)).toEqual([])
+  expect(problemsWith({ ...mail, SPYRIA_SMTP_URL: 'smtp://user:secret@smtp.example:587' })).toEqual([])
+  expect(problemsWith({ ...mail, SPYRIA_MAIL_FROM: undefined })).toEqual([together])
+  expect(problemsWith({ ...mail, SPYRIA_SMTP_URL: ' ' })).toEqual([together])
+  expect(problemsWith({ ...mail, SPYRIA_SMTP_URL: 'https://user:secret@smtp.example' })).toEqual([
+    'SPYRIA_SMTP_URL must start with smtp:// or smtps://.',
+  ])
+})
+
 test.each(['SPYRIA_GATEWAY_URL'])('%s is required', (name) => {
   expect(problemsWith({ [name]: '' })).toEqual([`${name} is required.`])
 })
