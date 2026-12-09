@@ -7,8 +7,11 @@ import {
   ConnectionUnreachable,
   DuplicateConnectionName,
   InvalidConnection,
+  OAuthClientRequired,
   SecretRequired,
+  SignInNotStarted,
 } from '../domain/errors.ts'
+import { type OAuthClient, organizationClientNeedOf } from '../domain/tool-server-sign-in.ts'
 import {
   type AccessInput,
   accessOf,
@@ -63,9 +66,31 @@ const registeredTools = async (
   throw new ConnectionUnreachable(server.url)
 }
 
+const memberSignInOf = async (
+  gateway: ToolGateway,
+  server: { name: string; gatewayName: string; url: string; workspaceId: WorkspaceId; oauthClient?: OAuthClient },
+) => {
+  const metadata = await gateway.signInMetadataOf(server.url)
+  const need = metadata && organizationClientNeedOf(metadata)
+  if (need && !server.oauthClient) throw new OAuthClientRequired(need.provider)
+  const oauthClient = server.oauthClient && { ...server.oauthClient, scopes: need?.scopes ?? [] }
+  return gateway
+    .startMemberToolServer({ name: server.gatewayName, url: server.url, oauthClient })
+    .catch(async (error: unknown) => {
+      log.warn({
+        event: 'connection.sign_in_refused',
+        body: "The gateway refused to start a tool server's member sign-in",
+        attributes: { 'workspace.id': server.workspaceId },
+        error,
+      })
+      await gateway.removeToolServer(server.gatewayName)
+      throw new ConnectionSignInRefused(server.name, error instanceof SignInNotStarted ? error.message : '')
+    })
+}
+
 export const addWorkspaceConnection = async (dependencies: Dependencies, input: InWorkspace & ConnectionInput) => {
   const { workspaceId } = input
-  const { name, url, signIn, secretHeader } = connectionInputOf(input)
+  const { name, url, signIn, secretHeader, oauthClient } = connectionInputOf(input)
   const { gateway } = dependencies
   await asConnectionManager(dependencies, ({ workspaceConnections }) =>
     requireFreeName(workspaceConnections, workspaceId, name),
@@ -73,16 +98,7 @@ export const addWorkspaceConnection = async (dependencies: Dependencies, input: 
   const gatewayName = gatewayNameOf(name)
   const setup =
     signIn === connectionSignIns.member
-      ? await gateway.startMemberToolServer({ name: gatewayName, url }).catch(async (error: unknown) => {
-          log.warn({
-            event: 'connection.sign_in_refused',
-            body: "The gateway refused to start a tool server's member sign-in",
-            attributes: { 'workspace.id': workspaceId },
-            error,
-          })
-          await gateway.removeToolServer(gatewayName)
-          throw new ConnectionSignInRefused(name)
-        })
+      ? await memberSignInOf(gateway, { name, gatewayName, url, workspaceId, oauthClient })
       : undefined
   const tools = setup ? [] : await registeredTools(gateway, { name: gatewayName, url, secretHeader })
   const connection = {
@@ -110,6 +126,7 @@ export const addWorkspaceConnection = async (dependencies: Dependencies, input: 
           url,
           signIn,
           hasSecret: Boolean(secretHeader),
+          ...(oauthClient && { hasOrganizationClient: true }),
         },
       })
     })

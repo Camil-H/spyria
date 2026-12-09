@@ -30,7 +30,7 @@ import { readSpyriaAgentImage } from '../spyria-agent-image.ts'
 import { startTelemetry } from '../telemetry.ts'
 import { fakeGitHubAppId, fakeGitHubClientId, fakeGitHubClientSecret, startFakeGitHub } from './fake-github.ts'
 import { createFakeLlm, type FakeLlmScript } from './fake-llm.ts'
-import { createFakeMcp } from './fake-mcp.ts'
+import { createFakeMcp, fetchFromHost } from './fake-mcp.ts'
 import { createFakeUpgrades } from './fake-upgrader.ts'
 import { serveWithLifecycleLogs } from './process-lifecycle.ts'
 import { createSpyriaAgentRelay } from './spyria-agent-relay.ts'
@@ -81,6 +81,7 @@ const gatewaySettings = {
   url: process.env.SPYRIA_GATEWAY_URL ?? '',
   adminUser: process.env.SPYRIA_GATEWAY_ADMIN_USER ?? '',
   adminPassword: process.env.SPYRIA_GATEWAY_ADMIN_PASSWORD ?? '',
+  toolServerFetch: fetchFromHost,
 }
 const llmGateway = createLlmGateway(gatewaySettings)
 setModelDirectory(llmGateway.listedModels)

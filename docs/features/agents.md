@@ -31,6 +31,21 @@ Each member sets which calls wait for their approval in **Profile > Connections*
 
 An unanswered call expires after 5 minutes.
 
+### Servers that need your organization's app
+
+When an admin adds a server with **Each member signs in**, the sign-in needs an app registered with the server's provider. Most providers (Notion, Linear, Microsoft 365) let Spyria register itself, and nothing is asked. Others, such as Google for its Gmail server (`https://gmailmcp.googleapis.com/mcp/v1`), let no app register itself: the form then asks **Do you have the client ID and secret of your organization's OAuth app?**, and **No** shows the redirect URI to give whoever creates it.
+
+Claude does not ask for this because Anthropic registered one app for claude.ai with the provider. A self-hosted Spyria has its own hostname, which the provider's app must list exactly, so each organization registers its own. Spyria asks for every scope the server offers, so every tool works; each member still signs in to their own account through that app, and their tokens stay theirs. The secret goes to the gateway only and is never shown again; to change it, remove the server and add it again.
+
+For Google, in the [Google Cloud console](https://console.cloud.google.com):
+
+1. Create a project for Spyria, or pick one.
+2. In **APIs & Services > Library**, enable the **Gmail API**. If the console also asks for an API of Google's MCP servers, enable it too.
+3. Set up the consent screen in **Google Auth Platform**: **Internal** if your organization uses Google Workspace (only its accounts can sign in); otherwise **External**, which is limited to 100 test users you list until Google verifies the app for Gmail's restricted scopes.
+4. In **Data access**, add the Gmail scopes the server offers.
+5. In **Clients**, create a client of type **Web application**, with the redirect URI Spyria shows as its **Authorized redirect URI** (`https://<your Spyria address>/gateway-oauth/api/oauth/callback`).
+6. Enter its client ID and secret in Spyria's form, then sign in.
+
 ## Budgets and usage
 
 Admins set daily, weekly and monthly AI budgets per workspace role, each member getting the full amount. **Profile > Usage** shows your budget and spend; a notice appears at 80%, and at 100% your model calls are refused until the period ends or the budget is raised.

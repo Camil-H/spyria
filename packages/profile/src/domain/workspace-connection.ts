@@ -13,6 +13,7 @@ import {
   type WorkspaceId,
 } from '@spyria/kernel'
 import { InvalidConnection } from './errors.ts'
+import type { OAuthClient } from './tool-server-sign-in.ts'
 
 export type { ConnectionTool, ToolHolder, ToolServerAccess }
 
@@ -38,12 +39,13 @@ export type ConnectionInput = {
   url: string
   signIn: ConnectionSignIn
   secretHeader?: SecretHeader | null
+  oauthClient?: OAuthClient
 }
 
 const headerNamePattern = /^[A-Za-z0-9-]{1,64}$/
 const gatewaySlugLength = 20
 
-export const connectionInputOf = ({ name, url, signIn, secretHeader }: ConnectionInput) => {
+export const connectionInputOf = ({ name, url, signIn, secretHeader, oauthClient }: ConnectionInput) => {
   const trimmedName = name.trim()
   if (!trimmedName) throw new InvalidConnection('A server needs a name')
   if (trimmedName.toLowerCase() === githubServerName.toLowerCase())
@@ -56,7 +58,19 @@ export const connectionInputOf = ({ name, url, signIn, secretHeader }: Connectio
     throw new InvalidConnection('A server each member signs in to takes no shared secret')
   if (secretHeader && (!headerNamePattern.test(secretHeader.name) || !secretHeader.value))
     throw new InvalidConnection('A secret header needs a name (letters, digits, -) and a value')
-  return { name: trimmedName, url, signIn, secretHeader }
+  if (oauthClient && signIn !== connectionSignIns.member)
+    throw new InvalidConnection("Only a server each member signs in to takes your organization's OAuth app")
+  if (oauthClient && (!oauthClient.clientId.trim() || !oauthClient.clientSecret.trim()))
+    throw new InvalidConnection("Enter both the client ID and the client secret of your organization's OAuth app")
+  return {
+    name: trimmedName,
+    url,
+    signIn,
+    secretHeader,
+    ...(oauthClient && {
+      oauthClient: { clientId: oauthClient.clientId.trim(), clientSecret: oauthClient.clientSecret.trim() },
+    }),
+  }
 }
 
 export const gatewayNameOf = (name: string) =>

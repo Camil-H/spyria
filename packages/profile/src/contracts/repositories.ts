@@ -11,6 +11,7 @@ import type { LlmCredential } from '../domain/llm-credential.ts'
 import type { Member } from '../domain/member.ts'
 import type { Secret } from '../domain/secret.ts'
 import type { ToolConnection } from '../domain/tool-connection.ts'
+import type { OAuthClient, SignInMetadata } from '../domain/tool-server-sign-in.ts'
 import type {
   ConnectionTool,
   SecretHeader,
@@ -109,7 +110,12 @@ export type ToolServer = { id: string; name: string; tools: string[] }
 export type ToolGateway = {
   toolServers(): Promise<ToolServer[]>
   addToolServer(server: { name: string; url: string; secretHeader?: SecretHeader | null }): Promise<ConnectionTool[]>
-  startMemberToolServer(server: { name: string; url: string }): Promise<{ setupId: string; authorizeUrl: string }>
+  signInMetadataOf(url: string): Promise<SignInMetadata | undefined>
+  startMemberToolServer(server: {
+    name: string
+    url: string
+    oauthClient?: OAuthClient & { scopes: string[] }
+  }): Promise<{ setupId: string; authorizeUrl: string }>
   finishMemberToolServer(name: string, setupId: string): Promise<ConnectionTool[]>
   replaceToolServerHeader(name: string, secretHeader: SecretHeader | null): Promise<void>
   removeToolServer(name: string): Promise<void>

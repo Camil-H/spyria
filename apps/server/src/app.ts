@@ -225,6 +225,7 @@ const statusByErrorCode: Record<string, number> = {
   repository_not_allowed: 403,
   github_refused: 422,
   connection_sign_in_refused: 422,
+  oauth_client_required: 422,
   github_unreachable: 502,
   local_sessions_off: 403,
   host_not_found: 404,
@@ -249,11 +250,13 @@ const endpointResponse = async (request: string, successStatus: number, endpoint
     if (result instanceof Response) return result
     return result ? Response.json(result, { status: successStatus }) : new Response(null, { status: successStatus })
   } catch (error) {
-    if (error instanceof DomainError)
+    if (error instanceof DomainError) {
+      const { code, ...fields } = error.details
       return Response.json(
-        { error: error.code, message: error.message },
-        { status: statusByErrorCode[error.code] ?? 400 },
+        { error: code, message: error.message, ...fields },
+        { status: statusByErrorCode[code] ?? 400 },
       )
+    }
     log.error({ event: 'http.request.failed', body: `${request} failed`, error })
     return Response.json({ error: 'internal' }, { status: 500 })
   }

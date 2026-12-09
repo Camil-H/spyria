@@ -120,8 +120,8 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 
 ### Adding a tool server says it "could not start its sign-in"
 
-- Cause: its provider lets no app register itself for sign-in, and asks each organization to register one (Google's Gmail, Drive and Calendar servers do). The gateway's reason is in the server log, event `connection.sign_in_refused`.
-- Fix: none in Spyria yet; servers whose provider registers apps by itself (Notion, Linear, Microsoft 365) work.
+- Cause: the gateway could not start the server's sign-in; the message ends with the gateway's reason, also in the server log, event `connection.sign_in_refused`. Usually the address is wrong, the server publishes no sign-in metadata, or the client ID and secret of your organization's app are wrong.
+- Fix: check the address. For a provider that lets no app register itself (Google's Gmail, Drive and Calendar servers), Spyria asks for your organization's app instead: see [Servers that need your organization's app](../features/agents.md#servers-that-need-your-organizations-app).
 
 ## After a key changed
 
