@@ -718,6 +718,33 @@ test('on Azure, the subscription question offers the signed-in subscription', as
   }
 })
 
+test('on Azure, a subscription given on the command line is not looked up in the Azure CLI before setup writes the files', async () => {
+  const azureFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  const azureCommands: string[] = []
+  const runner: CommandRunner = {
+    isInstalled: () => true,
+    succeeds: (command) => azureCommands.push(command.join(' ')) > 0,
+    runInTerminal: (command) => azureCommands.push(command.join(' ')) > 0,
+    read: (command) => String(azureCommands.push(command.join(' '))),
+  }
+  try {
+    await setupCloud(
+      parseFlags([
+        ...['setup', '--cloud', 'azure', '--unattended', '--no-start', '--folder', azureFolder, '--version', '1.2.0'],
+        ...['--hostname', 'spyria.example.com', '--subscription', 'subscription-1'],
+      ]),
+      'azure',
+      { environment: {}, release, runner },
+    )
+    expect(azureCommands).toEqual([])
+    expect(tfVariablesFrom(readFileSync(join(azureFolder, 'terraform.tfvars'), 'utf8')).subscription_id).toBe(
+      'subscription-1',
+    )
+  } finally {
+    rmSync(azureFolder, { recursive: true, force: true })
+  }
+})
+
 const googleRunnerOf = (answers: Record<string, string>) => {
   const deletions: string[] = []
   const runner: CommandRunner = {

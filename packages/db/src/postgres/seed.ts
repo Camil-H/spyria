@@ -3,6 +3,7 @@ import { PgTable } from 'drizzle-orm/pg-core'
 import { createMockSnapshot, seededChatCreatedSeq } from '../mock-data.ts'
 import type { Snapshot } from '../schema.ts'
 import { createDatabase, type Database } from './client.ts'
+import { retryingDeadlocks } from './retrying-deadlocks.ts'
 import * as tables from './tables.ts'
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -130,13 +131,15 @@ export const resetDatabase = (
   afterSeed: (transaction: Transaction) => Promise<unknown> = async () => {},
   snapshot: Snapshot = createMockSnapshot(),
 ) =>
-  database.transaction(async (transaction) => {
-    await transaction.execute(
-      sql.raw(`truncate ${allTables.map((table) => `"${getTableName(table)}"`).join(', ')} restart identity cascade`),
-    )
-    await insertSnapshot(transaction, snapshot)
-    await afterSeed(transaction)
-  })
+  retryingDeadlocks(() =>
+    database.transaction(async (transaction) => {
+      await transaction.execute(
+        sql.raw(`truncate ${allTables.map((table) => `"${getTableName(table)}"`).join(', ')} restart identity cascade`),
+      )
+      await insertSnapshot(transaction, snapshot)
+      await afterSeed(transaction)
+    }),
+  )
 
 if (import.meta.main) {
   const database = createDatabase()
