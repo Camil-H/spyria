@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { seedSpend } from '@spyria/db/testing'
 import {
   agentReplyText,
@@ -65,17 +64,13 @@ test.describe('Spend', () => {
           ['Bob', ['2,000', '$0.02', '2', '25%']],
           ['Lee', ['2,000', '$0.02', '2', '25%']],
         ],
-        'Usage by chat': [
-          ['Invoice bug', ['4,000', '$0.04', '4', '50%']],
-          ['Research', ['2,000', '$0.02', '2', '25%']],
-          ['Setup helper', ['2,000', '$0.02', '2', '25%']],
-        ],
         'Usage by model': [
           ['openai/gpt-5', ['4,000', '$0.04', '4', '50%']],
           ['anthropic/claude-sonnet', ['3,000', '$0.03', '3', '38%']],
           ['openai/gpt-5-mini', ['1,000', '$0.01', '1', '13%']],
         ],
       } as const
+      await expect(section.getByRole('table', { name: 'Usage by chat' })).toHaveCount(0)
       for (const [label, rows] of Object.entries(expectedRows)) {
         const table = tableOf(section, label)
         await expect(table.getByRole('row')).toHaveCount(rows.length + 2)
@@ -182,41 +177,16 @@ test.describe('Spend', () => {
       await expect(rowOf(tableOf(section, 'Spend decomposition'), 'Users').getByRole('cell').first()).toHaveText('2')
     })
 
-    test('As a member who can view costs, I see the cost per merged PR as its average over time and its distribution, and export each merged PR with its chat’s cost', {
-      tag: ['@spec-45'],
-    }, async ({ page }) => {
-      await openSettings(page, 'Costs and AI budgets')
-      const mergedPulls = usageSectionOf(page, 'Cost per merged PR')
-      await expect(mergedPulls).toContainText('$0.06 per merged PR · 1 merged · $0.06 spent in their chats')
-      await expect(mergedPulls.getByRole('img', { name: 'Average cost per merged PR over time' })).toBeVisible()
-      await expect(mergedPulls.getByRole('img', { name: 'Merged PRs by chat cost' })).toBeVisible()
-      const distribution = tableOf(mergedPulls, 'Merged PRs by chat cost')
-      expect(await cellTextsOf(rowOf(distribution, '$0.05 to $0.06'))).toEqual(['1 merged PR'])
-      await expect(mergedPulls.getByRole('table', { name: 'Merged pull requests' })).toHaveCount(0)
-      const download = page.waitForEvent('download')
-      await mergedPulls.getByRole('button', { name: 'Export data' }).click()
-      const csv = await readFile(await (await download).path(), 'utf8')
-      const [header, row, ...others] = csv.trimEnd().split('\n')
-      expect(header).toBe('Merged at,Chat,Repository,Pull request,Title,URL,Chat cost (USD)')
-      expect(row).toMatch(
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z,Invoice bug,acme\/app,7,Fix the invoice total,https:\/\/github\.com\/acme\/app\/pull\/7,0\.060000$/,
-      )
-      expect(others).toEqual([])
-    })
-
     test.describe(() => {
       test.use({ signedInAs: 'member-bob' })
 
-      test('As a member, I see only my own usage in my Profile, per chat and per model, with my decomposition without the Users factor', {
+      test('As a member, I see only my own usage in my Profile, per model, with my decomposition without the Users factor', {
         tag: ['@spec-45'],
       }, async ({ page }) => {
         await openProfile(page, 'Usage')
         const section = usageSectionOf(page, 'My usage')
         await expect(section).toContainText('$0.02 · 2 requests')
         await expect(legendOf(section)).toHaveText(['openai/gpt-5$0.02'])
-        const chats = tableOf(section, 'Usage by chat')
-        await expect(chats.getByRole('row')).toHaveCount(3)
-        expect(await cellTextsOf(rowOf(chats, 'Research'))).toEqual(['2,000', '$0.02', '2', '100%'])
         const models = tableOf(section, 'Usage by model')
         await expect(models.getByRole('row')).toHaveCount(3)
         expect(await cellTextsOf(rowOf(models, 'openai/gpt-5'))).toEqual(['2,000', '$0.02', '2', '100%'])
@@ -232,21 +202,17 @@ test.describe('Spend', () => {
           'Model',
         ])
         await expect(section.getByRole('table', { name: 'Usage by member' })).toHaveCount(0)
-        await expect(usageSectionOf(page, 'Cost per merged PR')).toContainText('No pull request merged in this period')
+        await expect(section.getByRole('table', { name: 'Usage by chat' })).toHaveCount(0)
+        await expect(section).not.toContainText('Cost per merged PR')
         await expect(section).not.toContainText(/Alice|Lee|Invoice bug|claude/)
       })
     })
 
-    test('As a member, I see my spend this month on the Usage card of my Profile, and in it the cost per merged PR of the chats I prompted in', {
+    test('As a member, I see my spend this month on the Usage card of my Profile', {
       tag: ['@spec-45'],
     }, async ({ page }) => {
       await sidebarOf(page).getByRole('link', { name: 'Profile' }).click()
       await expect(mainOf(page).getByRole('link', { name: 'Usage', exact: true })).toContainText('$0.18 this month')
-      await openProfile(page, 'Usage')
-      const mergedPulls = usageSectionOf(page, 'Cost per merged PR')
-      await expect(mergedPulls).toContainText('The pull requests merged from chats you prompted in')
-      await expect(mergedPulls).toContainText('$0.06 per merged PR · 1 merged · $0.06 you spent in their chats')
-      await expect(mergedPulls.getByRole('img', { name: 'Average cost per merged PR over time' })).toBeVisible()
     })
   })
 

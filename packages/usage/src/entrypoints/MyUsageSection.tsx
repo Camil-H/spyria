@@ -59,7 +59,8 @@ export const MyUsageSection = ({ workspaceId, memberId }: { workspaceId: Workspa
       readReport={commands.readOwnSpend}
       readTrend={commands.readOwnSpendTrend}
       chartDimensions={['model', 'chat']}
-      tableDimensions={['chat', 'model']}
+      scopeDimensions={['chat', 'model']}
+      tableDimensions={['model']}
       isPersonal
     >
       <OwnBudget workspaceId={workspaceId} memberId={memberId} />
