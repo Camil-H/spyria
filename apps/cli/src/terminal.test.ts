@@ -1,3 +1,4 @@
+import './testing/plain-output.ts'
 import { expect, spyOn, test } from 'bun:test'
 import { isStyled, paint, questionOf, say } from './terminal.ts'
 
