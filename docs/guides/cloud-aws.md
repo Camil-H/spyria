@@ -28,8 +28,9 @@ The OpenTofu state, which holds the deployment's secrets, is kept in a private S
 
 ## After setup
 
-1. Create the printed DNS records, if any.
-2. Open the setup link and create the first workspace.
+Create the DNS record setup prints, if any. In Cloudflare, set it to **DNS only**.
+
+Setup then waits until the records are in public DNS (up to 30 minutes), waits until `https://<hostname>` answers (up to an hour while the certificate is issued) and offers to open the setup link, which creates the first workspace. Stopped or timed out, `spyria setup --cloud aws` picks up from there. With `--unattended`, setup does not wait: it prints the records and the setup link (`tofu output -raw setup_link`).
 
 ## Upgrades
 

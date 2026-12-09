@@ -29,9 +29,9 @@ Setup keeps the OpenTofu state, which contains the deployment's passwords and ke
 
 ## After setup
 
-1. Create the printed DNS records, if any. With the DNS outside Azure, run `spyria setup --cloud azure --bind-hostname yes` once they exist.
-2. Run the printed `certificate_command`: the provider cannot bind a managed certificate, so this `az containerapp hostname bind` command creates and binds it.
-3. Open the setup link and create the first workspace.
+Create the two DNS records setup prints, if any: the CNAME and the `asuid` TXT record that proves you own the hostname. In Cloudflare, set them to **DNS only**: Azure issues the certificate only once the hostname points straight at the app.
+
+Setup then waits until the records are in public DNS (up to 30 minutes), binds the hostname, creates its managed certificate with `az containerapp hostname bind` (the provider cannot bind a managed certificate), waits until `https://<hostname>` answers (up to an hour while the certificate is issued) and offers to open the setup link, which creates the first workspace. Stopped or timed out, `spyria setup --cloud azure` picks up from there. With `--unattended`, setup does not wait: it prints the records, then `spyria setup --cloud azure --bind-hostname yes` and the `certificate_command` to run once they exist, and the setup link (`tofu output -raw setup_link`).
 
 ## Upgrades
 

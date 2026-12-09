@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import awsExample from '../../../deploy/tofu/examples/aws/main.tf' with { type: 'text' }
 import azureExample from '../../../deploy/tofu/examples/azure/main.tf' with { type: 'text' }
 import gcpExample from '../../../deploy/tofu/examples/gcp/main.tf' with { type: 'text' }
+import { type DnsRecord, finishHttps, recordLinesOf } from './cloud-https.ts'
 import { backendFileOf, hasOwnBackend, signedInPrincipalOf, stateBackendOf, stateFileName } from './cloud-state.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
@@ -330,6 +331,11 @@ export const hostUpdateStepsOf = (cloud: Cloud, accessCommand: string) =>
     ? `When Spyria asks you to update that host, save the update command it shows as update.sh in the current folder, then run there: ${accessCommand}`
     : `When Spyria asks you to update that host, open a shell on it with ${accessCommand}${cloud === 'aws' ? ' (it needs the Session Manager plugin of the AWS CLI)' : ''}, run sudo -i, then paste the update command it shows.`
 
+const outputsIn = (folder: string) =>
+  JSON.parse(
+    Bun.spawnSync(['tofu', 'output', '-json'], { cwd: folder, stdout: 'pipe' }).stdout.toString() || '{}',
+  ) as Record<string, { value: unknown }>
+
 const run = (folder: string, command: string[]) =>
   Bun.spawnSync(command, { cwd: folder, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode
 
@@ -505,31 +511,54 @@ export const setupCloud = async (
       'tofu apply failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
     )
   if (cloud === 'gcp') removeGoogleDefaultNetwork(String(variables.project), runner)
-  const outputs = JSON.parse(
-    Bun.spawnSync(['tofu', 'output', '-json'], { cwd: folder, stdout: 'pipe' }).stdout.toString() || '{}',
-  ) as Record<string, { value: unknown }>
-  const records = (outputs.dns_records?.value ?? []) as { name: string; type: string; value: string }[]
-  console.log(
-    [
-      '',
-      `Spyria ${variables.spyria_version} runs at ${outputs.origin_url?.value}.`,
-      ...(records.length > 0
-        ? [
-            'Create these DNS records first:',
-            ...records.map((record) => `  ${record.name} ${record.type} ${record.value}`),
-          ]
-        : []),
-      ...(cloud === 'azure' && outputs.certificate_command?.value
-        ? [`Then serve it over HTTPS with: ${outputs.certificate_command.value}`]
-        : []),
-      ...(cloud === 'azure' && !variables.binds_hostname
-        ? ['Once the records exist, run spyria setup --cloud azure again with --bind-hostname yes.']
-        : []),
-      `Create the first workspace from this setup link, which works once: ${outputs.setup_link?.value}`,
-      'A runtime host VM pairs with it when you create it.',
-      ...(outputs.runtime_host_access_command?.value
-        ? [hostUpdateStepsOf(cloud, String(outputs.runtime_host_access_command.value))]
-        : []),
-    ].join('\n'),
-  )
+  const outputs = outputsIn(folder)
+  const records = (outputs.dns_records?.value ?? []) as DnsRecord[]
+  const runtimeHostLines = [
+    'A runtime host VM pairs with it when you create it.',
+    ...(outputs.runtime_host_access_command?.value
+      ? [hostUpdateStepsOf(cloud, String(outputs.runtime_host_access_command.value))]
+      : []),
+  ]
+  console.log(`\nSpyria ${variables.spyria_version} runs at ${outputs.origin_url?.value}.`)
+  if (isUnattended) {
+    console.log(
+      [
+        ...(records.length > 0 ? ['Create these DNS records first:', ...recordLinesOf(records)] : []),
+        ...(cloud === 'azure' && outputs.certificate_command?.value
+          ? [`Then serve it over HTTPS with: ${outputs.certificate_command.value}`]
+          : []),
+        ...(cloud === 'azure' && !variables.binds_hostname
+          ? ['Once the records exist, run spyria setup --cloud azure again with --bind-hostname yes.']
+          : []),
+        `Create the first workspace from this setup link, which works once: ${outputs.setup_link?.value}`,
+        ...runtimeHostLines,
+      ].join('\n'),
+    )
+    return
+  }
+  await finishHttps({
+    hostname: String(variables.hostname),
+    records,
+    needsBinding: cloud === 'azure' && !variables.binds_hostname && !asker.given('bind-hostname'),
+    bindHostname: () => {
+      variables = { ...variables, binds_hostname: true }
+      writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
+      if (run(folder, ['tofu', 'apply', '-input=false', '-auto-approve']) !== 0)
+        throw new Error(
+          'Binding the hostname failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
+        )
+    },
+    certificateCommand: () => String(outputsIn(folder).certificate_command?.value ?? ''),
+    runCertificateCommand: runner.runInTerminal,
+    setupLink: () => String(outputsIn(folder).setup_link?.value ?? ''),
+    openSetupLink: (link) => {
+      const opener = process.platform === 'darwin' ? 'open' : 'xdg-open'
+      if (
+        runner.isInstalled(opener) &&
+        asker.choose('open', 'Open it in your browser now', ['yes', 'no'], 'yes') === 'yes'
+      )
+        runner.runInTerminal([opener, link])
+    },
+  })
+  console.log(runtimeHostLines.join('\n'))
 }

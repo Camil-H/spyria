@@ -29,8 +29,9 @@ Setup keeps the OpenTofu state, which contains the deployment's passwords and ke
 
 ## After setup
 
-1. Create the printed DNS records, if any.
-2. Open the setup link and create the first workspace.
+Create the DNS record setup prints, if any. In Cloudflare, set it to **DNS only**: Google issues the certificate only once the hostname points straight at its load balancer.
+
+Setup then waits until the records are in public DNS (up to 30 minutes), waits until `https://<hostname>` answers (up to an hour while the certificate is issued) and offers to open the setup link, which creates the first workspace. Stopped or timed out, `spyria setup --cloud gcp` picks up from there. With `--unattended`, setup does not wait: it prints the records and the setup link (`tofu output -raw setup_link`).
 
 ## Upgrades
 

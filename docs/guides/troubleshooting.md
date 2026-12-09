@@ -153,7 +153,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 
 ### On Azure, the hostname has no HTTPS
 
-- Fix: run the `certificate_command` output once the DNS records exist ([Azure](./cloud-azure.md#after-setup)).
+- Fix: run `spyria setup --cloud azure` again once the DNS records exist, unproxied: it binds the hostname and creates the certificate ([Azure](./cloud-azure.md#after-setup)).
 
 ### On Google Cloud, the certificate stays provisioning
 
