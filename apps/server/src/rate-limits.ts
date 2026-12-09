@@ -24,6 +24,10 @@ const sweepIntervalMilliseconds = 10_000
 export const rateBudgets = {
   emailRouting: { count: 10, perMilliseconds: minute, per: 'address' },
   signInCallback: { count: 30, perMilliseconds: minute, per: 'address' },
+  emailCodeRequests: { count: 20, perMilliseconds: hour, per: 'address' },
+  emailCodeRequestsPerEmail: { count: 5, perMilliseconds: hour, per: 'address' },
+  emailCodeChecks: { count: 30, perMilliseconds: hour, per: 'address' },
+  emailCodeChecksPerEmail: { count: 20, perMilliseconds: hour, per: 'address' },
   workspaceCreation: { count: 5, perMilliseconds: hour, per: 'address' },
   ssoChanges: { count: 10, perMilliseconds: hour, per: 'address' },
   domainClaims: { count: 30, perMilliseconds: hour, per: 'address' },
@@ -117,12 +121,15 @@ export const clientAddressOf = (request: Request, socketAddress: string | undefi
 
 export const rateLimitedBy =
   (limit: RateLimiter, trustedProxy: TrustedProxy) =>
-  (name: RateLimitName): MiddlewareHandler =>
+  (name: RateLimitName, requesterAddressOf?: (context: Context) => Promise<string>): MiddlewareHandler =>
   async (context: Context, next) => {
     const socketAddress = (context.env as RequestIp | undefined)?.requestIP?.(context.req.raw)?.address
+    const address = requesterAddressOf
+      ? await requesterAddressOf(context)
+      : clientAddressOf(context.req.raw, socketAddress, trustedProxy)
     try {
       limit(name, {
-        address: clientAddressOf(context.req.raw, socketAddress, trustedProxy),
+        address,
         ...(context.get('zeroContext') as Requester | undefined),
       })
     } catch (error) {

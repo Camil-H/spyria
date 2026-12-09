@@ -20,8 +20,20 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
+import { htmlTextOf } from '../html-text.ts'
+import { guestEmailCodeMailOf } from '../mail/guest-email-code-mail.ts'
+import type { Mailer } from '../mail/mailer.ts'
 import type { RateLimitName } from '../rate-limits.ts'
 import { claimsDomainOf } from './domain-claims.ts'
+import {
+  consumeGuestEmailCode,
+  eligibleGuestWorkspacesOf,
+  guestEmailCodeHashOf,
+  guestEmailCodeMinutes,
+  keyedHashOf,
+  newGuestEmailCode,
+  storeGuestEmailCode,
+} from './guest-email-codes.ts'
 import { createOidc, EmailRefused, type Oidc } from './oidc.ts'
 import { isSameSecret } from './same-secret.ts'
 import { type Authentication, errorByStatus, issueSessionToken, type SessionClaims } from './session-tokens.ts'
@@ -33,10 +45,12 @@ import {
   findMemberSessions,
   hasPendingGuestInvite,
   isSignedOutSince,
+  markGuestEmailCodeSignIns,
   openSessions,
   signInOf,
   signInThroughWorkspace,
   signInWithAccount,
+  signInWithGuestEmailCode,
   signOutMemberEverywhere,
   type VerifiedIdentity,
 } from './sessions.ts'
@@ -72,7 +86,8 @@ type AuthRouteSettings = {
   database: Database
   authenticate: (authorization: string | undefined) => Promise<Authentication>
   testDatabaseByName?: (databaseName: string) => Database
-  rateLimited: (name: RateLimitName) => MiddlewareHandler
+  rateLimited: (name: RateLimitName, requesterAddressOf?: (context: Context) => Promise<string>) => MiddlewareHandler
+  mailer?: Mailer
 }
 type TestSettings = { db?: string; user?: string; tokenSeconds?: number }
 type PopupResult =
@@ -104,6 +119,7 @@ const untrustedEmailNotice = 'Your provider gave no email address that Spyria ca
 export const testCookie = 'spyria_test'
 const loginCookieSeconds = 5 * 60
 const userAgentMaxLength = 512
+const refusedGuestEmailCode = 'This code is not valid or has expired: ask for a new one.'
 
 export const sessionCookieOptions = (appOrigin: string) =>
   ({
@@ -122,14 +138,16 @@ const domainErrorOnly = (error: unknown) => {
   throw error
 }
 
-const htmlCharacters: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-const htmlTextOf = (text: string) => text.replace(/[&<>"']/g, (character) => htmlCharacters[character] ?? '')
-
 const popupTextOf = (result: PopupResult) => {
   if (result.status === 'signed_in' || result.status === 'no_workspace') return 'You are signed in.'
   if (result.status === 'not_invited') return `No workspace has invited ${result.email}.`
   if (result.status === 'refused') return result.message
   return 'Sign-in through your provider did not complete. Try again.'
+}
+
+const emailOfBody = async (context: Context) => {
+  const body = await context.req.json().catch(() => null)
+  return normalizedEmail(typeof body?.email === 'string' ? body.email : '')
 }
 
 const userAgentOf = (context: Context) => (context.req.header('user-agent') ?? '').slice(0, userAgentMaxLength)
@@ -155,6 +173,7 @@ export const createAuthRoutes = ({
   authenticate,
   testDatabaseByName,
   rateLimited,
+  mailer,
 }: AuthRouteSettings) => {
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const accountProviders = authMode === 'sso' ? accountProvidersOf(sso.instanceApps ?? {}) : []
@@ -418,6 +437,43 @@ export const createAuthRoutes = ({
     return act({ ...authentication, scope: scopeOf(context, authentication.databaseName) })
   }
 
+  const sendGuestEmailCode = async (scopedDatabase: Database, email: string) => {
+    const workspaces = await eligibleGuestWorkspacesOf(scopedDatabase, email)
+    if (!mailer || workspaces.length === 0) return
+    const code = newGuestEmailCode()
+    await storeGuestEmailCode(scopedDatabase, {
+      email,
+      workspaceIds: workspaces.map(({ workspaceId }) => workspaceId),
+      codeHash: guestEmailCodeHashOf(tokenSecret, email, code),
+    })
+    const mail = guestEmailCodeMailOf({
+      to: email,
+      code,
+      hostname: new URL(appOrigin).hostname,
+      workspaceNames: workspaces.map(({ name }) => name),
+      minutes: guestEmailCodeMinutes,
+    })
+    await mailer.send(mail)
+  }
+  const signInWithEmailCode = async (context: Context, scopedDatabase: Database, email: string, code: string) => {
+    const codeWorkspaceIds = await consumeGuestEmailCode(
+      scopedDatabase,
+      email,
+      guestEmailCodeHashOf(tokenSecret, email, code),
+    )
+    const workspaceIds = (await eligibleGuestWorkspacesOf(scopedDatabase, email))
+      .map(({ workspaceId }) => workspaceId)
+      .filter((workspaceId) => codeWorkspaceIds.includes(workspaceId))
+    const userId =
+      workspaceIds.length > 0 ? await signInWithGuestEmailCode(scopedDatabase, email, workspaceIds) : undefined
+    if (!userId) return []
+    const opened = []
+    for (const workspaceId of workspaceIds)
+      opened.push(...(await openSessions(scopedDatabase, userId, workspaceId, null, userAgentOf(context))))
+    return opened
+  }
+  const isGuestEmailCodeOffered = authMode === 'sso' && mailer !== undefined
+
   return new Hono()
     .use('/:action{renew|logout|workspaces}', async (context, next) => {
       if (!isSameOrigin(context) || context.req.header('x-spyria-csrf') !== '1')
@@ -568,6 +624,44 @@ export const createAuthRoutes = ({
           : []
       return completeSignIn(context, scope, signedIn, openedThroughSameApp)
     })
+    .post(
+      '/email-code',
+      rateLimited('emailCodeRequests'),
+      rateLimited('emailCodeRequestsPerEmail', emailOfBody),
+      async (context) => {
+        if (!isGuestEmailCodeOffered) return context.json({ error: 'not_found' }, 404)
+        if (!isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)
+        sendGuestEmailCode(scopeOf(context).database, await emailOfBody(context)).catch((error: unknown) =>
+          log.warn({ event: 'auth.email_code_not_sent', body: 'A sign-in code could not be emailed', error }),
+        )
+        return context.body(null, 202)
+      },
+    )
+    .post(
+      '/email-code/verify',
+      rateLimited('emailCodeChecks'),
+      rateLimited('emailCodeChecksPerEmail', emailOfBody),
+      async (context) => {
+        if (!isGuestEmailCodeOffered) return context.json({ error: 'not_found' }, 404)
+        if (!isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)
+        const email = await emailOfBody(context)
+        const body = await context.req.json().catch(() => null)
+        const code = typeof body?.code === 'string' ? body.code.replace(/\s/g, '') : ''
+        const { database: scopedDatabase } = scopeOf(context)
+        const opened = await signInWithEmailCode(context, scopedDatabase, email, code)
+        if (opened.length === 0) {
+          log.warn({
+            event: 'auth.email_code_refused',
+            body: 'A sign-in code sent by email was refused',
+            attributes: { 'spyria.auth.email_hash': keyedHashOf(tokenSecret, email).slice(0, 16) },
+          })
+          return context.json({ status: 'refused', message: refusedGuestEmailCode }, 401)
+        }
+        await markGuestEmailCodeSignIns(scopedDatabase, opened)
+        for (const session of opened) setSessionCookie(context, appOrigin, session)
+        return context.json({ status: 'signed_in' })
+      },
+    )
     .get('/sessions', async (context) => {
       const scope = scopeOf(context)
       const liveSessions = await findLiveSessions(scope.database, sessionIdByWorkspaceOf(context))
@@ -592,7 +686,8 @@ export const createAuthRoutes = ({
     })
     .post('/sessions', (context) =>
       asMember(context, async ({ context: member, sessionId, scope }) => {
-        if (member.signedInThrough === 'workspace sso') return context.json({ error: 'forbidden' }, 403)
+        if (member.signedInThrough === 'workspace sso' || member.signedInThrough === 'email code')
+          return context.json({ error: 'forbidden' }, 403)
         const workspaceId = await workspaceIdOfBody(context)
         if (workspaceId === member.workspaceId) return context.json({ error: 'forbidden' }, 403)
         const signIn = await signInOf(scope.database, { ...member, sessionId })

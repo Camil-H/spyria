@@ -1038,6 +1038,7 @@ export const workspaceTablesInPurgeOrder = [
   'member_onboarding',
   'sessions',
   'member_sign_outs',
+  'guest_email_codes',
   'memberships',
   'workspace_role_permissions',
   'workspace_roles',

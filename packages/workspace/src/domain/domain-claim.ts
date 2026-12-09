@@ -4,6 +4,7 @@ import {
   ClaimedDomainCannotCreate,
   ClaimWouldLockYouOut,
   DomainClaimedElsewhere,
+  EmailCodeCannotCreate,
   ExternalGuestsNeedAccountSignIn,
   ExternalGuestsNeedClaimedDomain,
   InsiderAsExternalGuest,
@@ -46,7 +47,7 @@ export const requireInvitable = (
   workspaceId: WorkspaceId,
   { email, role }: { email: string; role: string },
   { claimingWorkspaceId, workspaceDomains, enforcesSso }: DomainClaimsOf,
-  hasAccountSignIn = true,
+  externalGuestsCanSignIn = true,
 ) => {
   const domain = domainOfEmail(email)
   if (claimingWorkspaceId !== undefined && claimingWorkspaceId !== workspaceId) throw new DomainClaimedElsewhere(domain)
@@ -56,10 +57,11 @@ export const requireInvitable = (
   }
   if (workspaceDomains.includes(domain)) throw new InsiderAsExternalGuest(domain)
   if (enforcesSso && workspaceDomains.length === 0) throw new ExternalGuestsNeedClaimedDomain()
-  if (enforcesSso && !hasAccountSignIn) throw new ExternalGuestsNeedAccountSignIn()
+  if (enforcesSso && !externalGuestsCanSignIn) throw new ExternalGuestsNeedAccountSignIn()
 }
 
 export const requireWorkspaceCreation = (signedInThrough: SignedInThrough) => {
   if (signedInThrough === 'workspace sso') throw new AccountSignInRequired()
   if (signedInThrough === 'claimed domain') throw new ClaimedDomainCannotCreate()
+  if (signedInThrough === 'email code') throw new EmailCodeCannotCreate()
 }

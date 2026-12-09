@@ -26,7 +26,7 @@ export type ZeroContext = {
   userId: MemberId
   workspaceId: WorkspaceId
   signedInThrough?: SignedInThrough
-  hasAccountSignIn?: boolean
+  externalGuestsCanSignIn?: boolean
   spyriaAgentImage?: string
   limitMessage?: (isPrompt: boolean) => void
 }
@@ -171,7 +171,9 @@ export const queries = defineQueries({
       .where('deletedAt', 'IS', null)
       .whereExists('memberships', (membership) => membership.where('userId', ctx.userId).where('removedAt', 'IS', null))
       .orderBy('createdAt', 'asc')
-    return ctx.signedInThrough === 'workspace sso' ? memberOf.where('workspaceId', ctx.workspaceId) : memberOf
+    return ctx.signedInThrough === 'workspace sso' || ctx.signedInThrough === 'email code'
+      ? memberOf.where('workspaceId', ctx.workspaceId)
+      : memberOf
   }),
   memberships: defineQuery(({ ctx }) => visibleTo(ctx.userId)(zql.memberships.where('workspaceId', ctx.workspaceId))),
   workspaceRoles: defineQuery(({ ctx }) => zql.workspaceRoles.where('workspaceId', ctx.workspaceId)),

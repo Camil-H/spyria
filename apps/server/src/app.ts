@@ -267,6 +267,7 @@ export const createApp = ({
   secretsKeyring,
   microsoftLoginOrigin,
   instanceSignInApps,
+  mailer,
   appOrigin,
   deployment = defaultDeployment,
   webDist,
@@ -357,6 +358,7 @@ export const createApp = ({
   const githubConnectionPage = (isConnected: boolean) =>
     `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p><script>new BroadcastChannel('${githubConnectionChannel}').postMessage(${isConnected});window.close()</script>`
   const hasAccountSignIn = authMode === 'dex' || accountProvidersOf(instanceSignInApps ?? {}).length > 0
+  const externalGuestsCanSignIn = hasAccountSignIn || mailer !== undefined
   const gatewayOf = () => {
     if (!llmGateway) throw new Error('No LLM gateway is configured')
     return llmGateway
@@ -544,6 +546,7 @@ export const createApp = ({
         authenticate,
         testDatabaseByName,
         rateLimited,
+        mailer,
       }),
     )
     .use('/api/*', async (context, next) => {
@@ -584,7 +587,7 @@ export const createApp = ({
                 return mutatorNamed(name).fn({
                   args,
                   tx,
-                  ctx: { ...ctx, spyriaAgentImage, limitMessage, hasAccountSignIn },
+                  ctx: { ...ctx, spyriaAgentImage, limitMessage, externalGuestsCanSignIn },
                 })
               }),
             )
