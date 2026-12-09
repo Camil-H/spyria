@@ -66,16 +66,23 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 
 ## Removing it
 
-1. Turn off the database's deletion protection: `gcloud sql instances patch spyria --no-deletion-protection --project <project>`.
-2. In `~/spyria-gcp`, run `tofu destroy`. It deletes everything but the network, which still holds two things Google releases only later.
-3. Delete the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network spyria --project <project>`.
-4. Wait until `gcloud compute addresses list --project <project>` no longer shows the Cloud Run address `serverless-ipv4-…`, which Google releases one to two hours after the service is deleted, then run `tofu destroy` again.
+```sh
+spyria remove --cloud gcp
+```
+
+It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the project. It takes one to three hours, since Google releases the network only late. It waits until the end; if it stops, run it again: it picks up where it stopped.
+
+1. It turns off the database's deletion protection. The database's backups go with it; with `--keep-backups`, Cloud SQL keeps them and takes a final one, until you delete them.
+2. It destroys everything but the network.
+3. It deletes the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted (up to an hour).
+4. It waits until Google releases the Cloud Run addresses `serverless-ipv4-…` of the network, one to two hours after the services are deleted (up to three hours), then destroys the network.
+5. It deletes the deployment's state from the state bucket `<project>-spyria-state`, then the bucket if no other deployment keeps its state there.
 
 What stays:
 
-- the state bucket `<project>-spyria-state`;
 - the APIs setup enabled;
-- a Cloud DNS zone you created for the hostname.
+- a Cloud DNS zone you created for the hostname;
+- the folder, with your answers in `terraform.tfvars`.
 
 ## Without the spyria tool
 

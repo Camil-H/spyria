@@ -1,5 +1,6 @@
 import { replaceOwnBinary } from './cli-binary.ts'
 import { type Cloud, clouds, setupCloud } from './cloud.ts'
+import { removeCloud } from './cloud-remove.ts'
 import { cloudUpgrade } from './cloud-upgrade.ts'
 import { backup, doctor, installFolderOf, installIn, printSetupLink, restore, upgrade } from './commands.ts'
 import { runCompose } from './compose.ts'
@@ -26,6 +27,11 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
       if (cloud === undefined) return setup(flags)
       if (!clouds.includes(cloud as Cloud)) throw new Error('--cloud is aws, azure or gcp')
       return setupCloud(flags, cloud as Cloud)
+    },
+    remove: () => {
+      const cloud = flags.values.cloud
+      if (!clouds.includes(cloud as Cloud)) throw new Error('spyria remove takes --cloud aws, azure or gcp')
+      return removeCloud(flags, cloud as Cloud)
     },
     upgrade: () => upgradeOnThisMachine(installIn(folder), flags),
     updater: () => serveUpdater(),
