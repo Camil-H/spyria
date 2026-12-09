@@ -9,6 +9,7 @@ type SignInOutcome = {
   status: string
   email?: string
   hasAccountSignIn?: boolean
+  emailCode?: boolean
   message?: string
   providers?: readonly SignInProvider[]
 }
@@ -25,6 +26,8 @@ const workspaceProviderLabels: Record<SsoPreset, string> = {
 }
 
 export const refusalOf = (outcome: SignInOutcome) => {
+  if (outcome.status === 'not_invited' && outcome.emailCode)
+    return `If a workspace invited ${outcome.email} as a guest, sign in with a code sent to this address.`
   if (outcome.status === 'not_invited')
     return outcome.hasAccountSignIn === false
       ? `No workspace has invited ${outcome.email} to sign in here. Guests sign in with Google or Microsoft, which this Spyria does not offer yet: if you were invited as a guest, tell the person who invited you.`
@@ -46,6 +49,8 @@ export const outcomeOrFailureOf = async (attempt: () => Promise<SignInOutcome>):
     return { status: 'refused', message: unexpectedFailureMessage }
   }
 }
+
+const codeSentNotice = 'If this address was invited as a guest, a code is on its way. It is valid 10 minutes.'
 
 const labelOf = (provider: SignInProvider) =>
   provider.isWorkspaceSso ? workspaceProviderLabels[provider.kind] : accountProviderLabels[provider.kind]
@@ -174,6 +179,8 @@ export const SignInScreen = ({
   callbackOrigin = location.origin,
   notice,
   signInWithEmail,
+  requestEmailCode,
+  signInWithEmailCode,
   signIn,
   createFirstWorkspace,
   createWorkspace,
@@ -187,6 +194,8 @@ export const SignInScreen = ({
   callbackOrigin?: string
   notice?: string
   signInWithEmail: (email: string) => Promise<SignInOutcome>
+  requestEmailCode: (email: string) => Promise<SignInOutcome>
+  signInWithEmailCode: (email: string, code: string) => Promise<SignInOutcome>
   signIn: (target: { email?: string; provider?: string }) => Promise<SignInOutcome>
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
   createWorkspace: (name: string) => Promise<SignInOutcome>
@@ -196,10 +205,15 @@ export const SignInScreen = ({
   const [providers, setProviders] = useState<readonly SignInProvider[]>()
   const [hasNoWorkspace, setHasNoWorkspace] = useState(false)
   const [refusal, setRefusal] = useState(notice)
+  const [offersEmailCode, setOffersEmailCode] = useState(false)
+  const [isCodeSent, setIsCodeSent] = useState(false)
+  const [code, setCode] = useState('')
   const settle = (outcome: SignInOutcome) => {
     setIsSigningIn(false)
     setRefusal(refusalOf(outcome))
+    setOffersEmailCode(outcome.emailCode === true)
     if (outcome.status === 'choose_provider') setProviders(outcome.providers)
+    if (outcome.status === 'not_invited' && outcome.emailCode) setProviders([])
     if (outcome.status === 'no_workspace') setHasNoWorkspace(true)
   }
   const submit = async (event: SubmitEvent) => {
@@ -210,6 +224,26 @@ export const SignInScreen = ({
   const useAnotherAddress = () => {
     setProviders(undefined)
     setRefusal(undefined)
+    setOffersEmailCode(false)
+    setIsCodeSent(false)
+    setCode('')
+  }
+  const askForCode = async () => {
+    setIsSigningIn(true)
+    const outcome = await outcomeOrFailureOf(() => requestEmailCode(email))
+    setIsSigningIn(false)
+    setRefusal(refusalOf(outcome))
+    if (outcome.status === 'code_sent') {
+      setIsCodeSent(true)
+      setCode('')
+    }
+  }
+  const submitCode = async (event: SubmitEvent) => {
+    event.preventDefault()
+    setIsSigningIn(true)
+    const outcome = await outcomeOrFailureOf(() => signInWithEmailCode(email, code))
+    setIsSigningIn(false)
+    setRefusal(refusalOf(outcome))
   }
   const signInThrough = async (provider: SignInProvider) => {
     setIsSigningIn(true)
@@ -235,7 +269,32 @@ export const SignInScreen = ({
   if (hasNoWorkspace) return <AccountWorkspaceForm createWorkspace={createWorkspace} />
   return (
     <AuthScreen title="Sign in to Spyria">
-      {providers ? (
+      {isCodeSent ? (
+        <form aria-label="Sign in with a code" onSubmit={submitCode} className="flex flex-col gap-3">
+          <p className="text-sm text-muted">{email}</p>
+          <p className="text-sm text-muted">{codeSentNotice}</p>
+          <label className={labelClass}>
+            Code
+            <input
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className={`${fieldClass} font-mono`}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          </label>
+          <button type="submit" className={`${buttonClass} mt-2`} disabled={isSigningIn}>
+            Sign in
+          </button>
+          <button type="button" className={ghostButtonClass} disabled={isSigningIn} onClick={askForCode}>
+            Send a new code
+          </button>
+          <button type="button" className={ghostButtonClass} onClick={useAnotherAddress}>
+            Use another address
+          </button>
+        </form>
+      ) : providers ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">{email}</p>
           {providers.map((provider) => (
@@ -249,6 +308,16 @@ export const SignInScreen = ({
               {labelOf(provider)}
             </button>
           ))}
+          {offersEmailCode && (
+            <button
+              type="button"
+              className={providers.length === 0 ? buttonClass : ghostButtonClass}
+              disabled={isSigningIn}
+              onClick={askForCode}
+            >
+              Email me a code
+            </button>
+          )}
           <button type="button" className={ghostButtonClass} onClick={useAnotherAddress}>
             Use another address
           </button>

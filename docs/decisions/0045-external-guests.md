@@ -32,3 +32,12 @@ The workspace cannot control a guest's provider: it does not choose their second
 - An organization enforcing SSO can work with outside people in the chats it chooses, without an account at its provider.
 - A guest's own provider decides how they sign in. The workspace sees neither their second factor nor their devices, and learns of an employer ending their account only at their next sign-in, within 12 hours.
 - A guest invited without an end date keeps access until removed.
+
+## Amendment: a code sent by email (spec 61)
+
+A guest without Google or Microsoft, whose own provider the operator has not set up, had no way in. An address is what an invite names, so proving the address is enough.
+
+- **External guests of a workspace enforcing SSO with a verified domain may also prove their address with a code Spyria emails**, when the operator has set email sending (`SPYRIA_SMTP_URL` and `SPYRIA_MAIL_FROM`). The code has 8 digits, is valid 10 minutes, works once, and a new request replaces it. It is sent only to an address with a pending external-guest invite or a guest membership whose access has not ended, in such a workspace; every request gets the same answer, so the sign-in screen tells nobody whether an address is invited. An address at a claimed domain is never offered a code.
+- **Such a session opens only their guest workspaces**, as an external guest, for 12 hours, under the same rules as an account sign-in (access end, removal, `provider_opens_workspace`). It never opens a workspace as a member, never creates a workspace or opens a session in another workspace, and binds no account identity: the guest may still sign in later with Google or Microsoft at the same address.
+- **The email holds no sign-in link**: the code is typed in the window that asked for it, so a forwarded or prefetched email signs nobody in.
+- With email sending set, an Admin may invite an external guest where the instance offers no Google or Microsoft sign-in.

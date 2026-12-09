@@ -47,15 +47,20 @@ export const InsiderAsExternalGuest = errorKind(
 export const ExternalGuestsNeedAccountSignIn = errorKind(
   'external_guests_need_account_sign_in',
   () =>
-    'External guests sign in with Google or Microsoft, which this Spyria does not offer: ask whoever installed it to add Google or Microsoft sign-in, then invite them',
+    'External guests sign in with Google or Microsoft, which this Spyria does not offer, or with a code sent by email, which this Spyria cannot send: ask whoever installed it to add Google or Microsoft sign-in or email sending, then invite them',
   WorkspaceError,
 )
 export const InvitedGuestNeedsAccountSignIn = errorKind(
   'invited_guest_needs_account_sign_in',
-  (hasAccountSignIn: boolean) =>
-    hasAccountSignIn
-      ? "You are invited as a guest, and guests sign in with Google or Microsoft: choose one of them rather than the workspace's own sign-in."
-      : 'You are invited as a guest, but guests sign in with Google or Microsoft, which this Spyria does not offer yet: tell the person who invited you.',
+  (hasAccountSignIn: boolean, hasEmailCode: boolean) => {
+    if (hasAccountSignIn && hasEmailCode)
+      return "You are invited as a guest, and guests sign in with Google or Microsoft: choose one of them rather than the workspace's own sign-in, or ask for a code by email on the sign-in screen."
+    if (hasAccountSignIn)
+      return "You are invited as a guest, and guests sign in with Google or Microsoft: choose one of them rather than the workspace's own sign-in."
+    if (hasEmailCode)
+      return "You are invited as a guest, and guests do not use the workspace's own sign-in: ask for a code by email on the sign-in screen."
+    return 'You are invited as a guest, but guests sign in with Google or Microsoft, which this Spyria does not offer yet: tell the person who invited you.'
+  },
   WorkspaceError,
 )
 export const ExternalGuestsNeedClaimedDomain = errorKind(

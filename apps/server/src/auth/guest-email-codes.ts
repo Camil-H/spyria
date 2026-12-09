@@ -33,6 +33,17 @@ export const eligibleGuestWorkspacesOf = (database: Database, email: string) =>
             and (memberships.access_expires_at is null or memberships.access_expires_at > now())))
     order by workspaces.created_at`
 
+export const hasGuestEmailCodeWorkspace = async (database: Database) =>
+  (
+    await database.$client`
+      select 1 from workspaces
+      where workspaces.deleted_at is null
+        and exists(select 1 from workspace_sso where workspace_sso.workspace_id = workspaces.workspace_id)
+        and exists(select 1 from domain_claims where domain_claims.workspace_id = workspaces.workspace_id
+          and domain_claims.verified_at is not null)
+      limit 1`
+  ).length > 0
+
 export const storeGuestEmailCode = (
   database: Database,
   { email, workspaceIds, codeHash }: { email: string; workspaceIds: readonly string[]; codeHash: string },

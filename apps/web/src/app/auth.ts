@@ -4,12 +4,13 @@ import { type MemberId, refusalOf, type WorkspaceId } from '@spyria/kernel'
 type SignInProvider = { id: string; kind: 'google' | 'microsoft' | 'oidc'; isWorkspaceSso: boolean }
 type SignInResult =
   | { status: 'signed_in' }
-  | { status: 'not_invited'; email: string; hasAccountSignIn: boolean }
+  | { status: 'not_invited'; email: string; hasAccountSignIn: boolean; emailCode: boolean }
   | { status: 'no_workspace' }
   | { status: 'failed' }
   | { status: 'closed' }
   | { status: 'refused'; message: string }
-  | { status: 'choose_provider'; providers: SignInProvider[] }
+  | { status: 'choose_provider'; providers: SignInProvider[]; emailCode: boolean }
+  | { status: 'code_sent' }
 
 const popupPollMilliseconds = 200
 const popupName = 'spyria-sign-in'
@@ -99,18 +100,41 @@ export const signInWithPopup = (target: { workspace?: WorkspaceId; email?: strin
 export const signInWithEmail = async (email: string): Promise<SignInResult> => {
   const popup = openPopup('')
   const response = await fetch(`/auth/providers?${new URLSearchParams({ email })}`).catch(() => undefined)
-  const { providers = [], hasAccountSignIn = true }: { providers?: SignInProvider[]; hasAccountSignIn?: boolean } =
-    response?.ok ? await response.json() : {}
+  const {
+    providers = [],
+    hasAccountSignIn = true,
+    emailCode = false,
+  }: { providers?: SignInProvider[]; hasAccountSignIn?: boolean; emailCode?: boolean } = response?.ok
+    ? await response.json()
+    : {}
   const [onlyProvider] = providers
-  if (popup && onlyProvider && providers.length === 1) {
+  if (popup && onlyProvider && providers.length === 1 && !emailCode) {
     popup.location.href = loginUrlOf({ email, provider: onlyProvider.id })
     return resultOf(popup)
   }
   popup?.close()
   if (!response?.ok) return { status: 'failed' }
   return providers.length === 0
-    ? { status: 'not_invited', email, hasAccountSignIn }
-    : { status: 'choose_provider', providers }
+    ? { status: 'not_invited', email, hasAccountSignIn, emailCode }
+    : { status: 'choose_provider', providers, emailCode }
+}
+
+const postEmailCode = (path: string, body: { email: string; code?: string }) =>
+  fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+const refusedAnswerOf = async (response: Response): Promise<SignInResult> => ({
+  status: 'refused',
+  message: refusalOf(response.status, await response.json().catch(() => ({}))).message,
+})
+
+export const requestEmailCode = async (email: string): Promise<SignInResult> => {
+  const response = await postEmailCode('/auth/email-code', { email })
+  return response.ok ? { status: 'code_sent' } : refusedAnswerOf(response)
+}
+
+export const signInWithEmailCode = async (email: string, code: string): Promise<SignInResult> => {
+  const response = await postEmailCode('/auth/email-code/verify', { email, code })
+  return response.ok || response.status === 401 ? response.json() : refusedAnswerOf(response)
 }
 
 export const submitInPopup = (form: HTMLFormElement, action: string) => {

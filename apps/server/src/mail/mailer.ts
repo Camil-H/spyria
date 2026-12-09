@@ -1,7 +1,8 @@
 import { DomainError, errorKind, withRetries } from '@spyria/kernel'
 import { createTransport } from 'nodemailer'
 
-export type Mail = { to: string; subject: string; text: string; html: string }
+type InlineImage = { cid: string; filename: string; contentType: string; content: Buffer }
+export type Mail = { to: string; subject: string; text: string; html: string; attachments?: InlineImage[] }
 export type Mailer = { send: (mail: Mail) => Promise<void> }
 
 const connectionTimeoutMilliseconds = 10_000
