@@ -73,7 +73,7 @@ spyria remove --cloud gcp
 It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the project. It takes one to three hours, since Google releases the network only late. It waits until the end; if it stops, run it again: it picks up where it stopped.
 
 1. It turns off the database's deletion protection. The database's backups go with it; with `--keep-backups`, Cloud SQL keeps them and takes a final one, until you delete them.
-2. It destroys everything but the network.
+2. It destroys everything but the network and the APIs it depends on.
 3. It deletes the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted (up to an hour).
 4. It waits until Google releases the Cloud Run addresses `serverless-ipv4-…` of the network, one to two hours after the services are deleted (up to three hours), then destroys the network.
 5. It deletes the deployment's state from the state bucket `<project>-spyria-state`, then the bucket if no other deployment keeps its state there.

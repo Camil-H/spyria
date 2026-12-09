@@ -31,6 +31,7 @@ export type RemovalTools = {
 
 type Removal = {
   resources: StateResource[]
+  finalBackup: string | undefined
   variables: Record<string, unknown>
   keepsBackups: boolean
   runner: CommandRunner
@@ -38,8 +39,8 @@ type Removal = {
   clock: Clock
 }
 
-export const googlePeeringWait = 60 * 60_000
-export const googleAddressWait = 3 * 60 * 60_000
+const googlePeeringWait = 60 * 60_000
+const googleAddressWait = 3 * 60 * 60_000
 const googleInterval = 60_000
 
 const removalTimes: Record<Cloud, string> = {
@@ -77,6 +78,12 @@ const deployedResourcesOf = (tofu: Tofu) => {
 const resourceOf = (resources: StateResource[], type: string) => resources.find((resource) => resource.type === type)
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
 
+const mustRead = (runner: CommandRunner, command: string[], what: string) => {
+  const output = runner.read(command)
+  if (output === undefined) throw new Error(`${what} failed: the command above says why`)
+  return output
+}
+
 const mustRun = (runner: CommandRunner, command: string[], what: string) => {
   if (!runner.runInTerminal(command)) throw new Error(`${what} failed: the command above says why`)
 }
@@ -88,7 +95,34 @@ const destroy = (tofu: Tofu, cloud: Cloud, targets: string[] = []) => {
     )
 }
 
-const removeFromAws = ({ resources, variables, keepsBackups, runner, tofu }: Removal) => {
+const isSnapshotIn = (region: string, snapshot: string, runner: CommandRunner) =>
+  (
+    JSON.parse(
+      mustRead(
+        runner,
+        [
+          ...['aws', 'rds', 'describe-db-snapshots', '--region', region],
+          ...['--filters', `Name=db-snapshot-id,Values=${snapshot}`],
+          ...['--query', 'DBSnapshots[].DBSnapshotIdentifier', '--output', 'json'],
+        ],
+        'Looking for the final backup of the database',
+      ),
+    ) as string[]
+  ).includes(snapshot)
+
+const finalBackupToDelete = (
+  cloud: Cloud,
+  resources: StateResource[],
+  variables: Record<string, unknown>,
+  keepsBackups: boolean,
+  runner: CommandRunner,
+) => {
+  if (cloud !== 'aws' || keepsBackups) return undefined
+  const snapshot = textOf(resourceOf(resources, 'aws_db_instance')?.values.final_snapshot_identifier) || 'spyria-final'
+  return resources.length > 0 || isSnapshotIn(textOf(variables.region), snapshot, runner) ? snapshot : undefined
+}
+
+const removeFromAws = ({ resources, finalBackup, variables, runner, tofu }: Removal) => {
   const region = textOf(variables.region)
   const database = resourceOf(resources, 'aws_db_instance')
   if (database?.values.deletion_protection === true) {
@@ -104,19 +138,20 @@ const removeFromAws = ({ resources, variables, keepsBackups, runner, tofu }: Rem
     )
   }
   if (resources.length > 0) destroy(tofu, 'aws')
-  if (keepsBackups) return
-  const snapshot = textOf(database?.values.final_snapshot_identifier) || 'spyria-final'
-  const ofSnapshot = ['--region', region, '--db-snapshot-identifier', snapshot]
-  if (!runner.succeeds(['aws', 'rds', 'describe-db-snapshots', ...ofSnapshot])) return
-  say.step(`Deleting the final backup of the database, ${snapshot}, once RDS has finished it`)
+  if (!finalBackup || !isSnapshotIn(region, finalBackup, runner)) return
+  const ofSnapshot = ['--region', region, '--db-snapshot-identifier', finalBackup]
+  say.step(`Deleting the final backup of the database, ${finalBackup}, once RDS has finished it`)
   mustRun(runner, ['aws', 'rds', 'wait', 'db-snapshot-available', ...ofSnapshot], 'Waiting for the final backup')
   mustRun(runner, ['aws', 'rds', 'delete-db-snapshot', ...ofSnapshot, '--output', 'none'], 'Deleting the final backup')
 }
 
-const holdsGoogleNetwork = (resource: StateResource) =>
-  ['google_compute_network', 'google_compute_subnetwork', 'google_service_networking_connection'].includes(
-    resource.type,
-  ) ||
+const outlivesGoogleServices = (resource: StateResource) =>
+  [
+    'google_compute_network',
+    'google_compute_subnetwork',
+    'google_service_networking_connection',
+    'google_project_service',
+  ].includes(resource.type) ||
   (resource.type === 'google_compute_global_address' && resource.values.purpose === 'VPC_PEERING')
 
 const googlePeering = 'servicenetworking-googleapis-com'
@@ -127,7 +162,7 @@ const releaseGoogleNetwork = async ({ resources, variables, runner, clock }: Rem
   const peeringCommand = (action: string, ...rest: string[]) => [
     ...['gcloud', 'compute', 'networks', 'peerings', action, ...rest, '--network', network, '--project', project],
   ]
-  const peerings = runner.read(peeringCommand('list', '--format=value(name)')) ?? ''
+  const peerings = runner.read(peeringCommand('list', '--flatten=peerings', '--format=value(peerings.name)')) ?? ''
   if (network && peerings.split('\n').includes(googlePeering)) {
     say.step(
       `Deleting the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted (up to ${googlePeeringWait / 60_000} minutes)`,
@@ -191,7 +226,7 @@ const removeFromGoogle = async (removal: Removal) => {
       'Preparing the database for deletion',
     )
   }
-  const allButTheNetwork = resources.filter((resource) => !holdsGoogleNetwork(resource))
+  const allButTheNetwork = resources.filter((resource) => !outlivesGoogleServices(resource))
   if (allButTheNetwork.length > 0)
     destroy(
       tofu,
@@ -204,21 +239,28 @@ const removeFromGoogle = async (removal: Removal) => {
 }
 
 const appOfId = (id: string) => {
-  const [, group = '', app = ''] = /\/resourceGroups\/([^/]+)\/.*\/containerApps\/([^/]+)/i.exec(id) ?? []
-  return { group, app }
+  const [, subscription = '', group = '', app = ''] =
+    /\/subscriptions\/([^/]+)\/resourceGroups\/([^/]+)\/.*\/containerApps\/([^/]+)/i.exec(id) ?? []
+  return { subscription, group, app }
 }
 
 const removeFromAzure = ({ resources, runner, tofu }: Removal) => {
   const domain = resourceOf(resources, 'azurerm_container_app_custom_domain')
   if (domain) {
     const hostname = textOf(domain.values.name)
-    const { group, app } = appOfId(textOf(domain.values.container_app_id))
-    const ofApp = ['--resource-group', group, '--name', app]
-    const binding = runner.read([
-      ...['az', 'containerapp', 'hostname', 'list', ...ofApp],
-      ...['--query', `[?name=='${hostname}'].bindingType`, '-o', 'tsv'],
-    ])
-    if (binding && binding !== 'Disabled') {
+    const { subscription, group, app } = appOfId(textOf(domain.values.container_app_id))
+    const ofApp = ['--subscription', subscription, '--resource-group', group, '--name', app]
+    const bindings = JSON.parse(
+      mustRead(
+        runner,
+        [
+          ...['az', 'containerapp', 'hostname', 'list', ...ofApp],
+          ...['--query', `[?name=='${hostname}'].bindingType`, '-o', 'json'],
+        ],
+        `Reading the binding of ${hostname}`,
+      ),
+    ) as string[]
+    if (bindings.some((binding) => binding !== 'Disabled')) {
       say.step(`Unbinding the certificate of ${hostname}, which Azure does not delete while it is bound`)
       mustRun(
         runner,
@@ -244,38 +286,48 @@ type S3Version = { Key: string; VersionId: string }
 const removeAwsState = (backend: StateBackend, runner: CommandRunner) => {
   const ofBucket = ['--bucket', backend.bucket ?? '', '--region', backend.region ?? '']
   const listed = JSON.parse(
-    runner.read([
-      ...['aws', 's3api', 'list-object-versions', ...ofBucket, '--prefix', backend.key ?? ''],
-      ...['--output', 'json'],
-    ]) ?? '{}',
-  ) as { Versions?: S3Version[]; DeleteMarkers?: S3Version[] }
+    mustRead(
+      runner,
+      [
+        ...['aws', 's3api', 'list-object-versions', ...ofBucket],
+        ...[
+          '--query',
+          '{Versions: Versions[].{Key: Key, VersionId: VersionId}, DeleteMarkers: DeleteMarkers[].{Key: Key, VersionId: VersionId}}',
+        ],
+        ...['--output', 'json'],
+      ],
+      `Reading the state bucket ${backend.bucket}`,
+    ),
+  ) as { Versions?: S3Version[] | null; DeleteMarkers?: S3Version[] | null }
   const stateFiles = [backend.key, `${backend.key}.tflock`]
   const versions = [...(listed.Versions ?? []), ...(listed.DeleteMarkers ?? [])]
-    .filter((version) => stateFiles.includes(version.Key))
-    .map(({ Key, VersionId }) => ({ Key, VersionId }))
-  for (let start = 0; start < versions.length; start += 1000)
+  const ours = versions.filter((version) => stateFiles.includes(version.Key))
+  for (let start = 0; start < ours.length; start += 1000)
     mustRun(
       runner,
       [
         ...['aws', 's3api', 'delete-objects', ...ofBucket],
-        ...['--delete', JSON.stringify({ Objects: versions.slice(start, start + 1000), Quiet: true })],
+        ...['--delete', JSON.stringify({ Objects: ours.slice(start, start + 1000), Quiet: true })],
         ...['--output', 'none'],
       ],
       'Deleting the state',
     )
-  return runner.runInTerminal(['aws', 's3api', 'delete-bucket', ...ofBucket])
+  if (versions.length > ours.length) return false
+  mustRun(runner, ['aws', 's3api', 'delete-bucket', ...ofBucket], `Deleting the state bucket ${backend.bucket}`)
+  return true
 }
 
 const removeGoogleState = (backend: StateBackend, runner: CommandRunner) => {
-  runner.succeeds([
-    'gcloud',
-    'storage',
-    'rm',
-    '--recursive',
-    '--all-versions',
-    `gs://${backend.bucket}/${backend.prefix}`,
-  ])
-  return runner.runInTerminal(['gcloud', 'storage', 'buckets', 'delete', `gs://${backend.bucket}`, '--quiet'])
+  const bucket = `gs://${backend.bucket}`
+  const ourFolder = `${bucket}/${backend.prefix}/`
+  const objects = (runner.read(['gcloud', 'storage', 'ls', '--all-versions', '--recursive', bucket]) ?? '')
+    .split('\n')
+    .filter((line) => line.startsWith(`${bucket}/`) && !line.endsWith('/:') && !line.endsWith('/'))
+  if (objects.some((object) => object.startsWith(ourFolder)))
+    mustRun(runner, ['gcloud', 'storage', 'rm', '--recursive', '--all-versions', ourFolder], 'Deleting the state')
+  if (objects.some((object) => !object.startsWith(ourFolder))) return false
+  mustRun(runner, ['gcloud', 'storage', 'buckets', 'delete', bucket, '--quiet'], `Deleting the state bucket ${bucket}`)
+  return true
 }
 
 const removeAzureState = (backend: StateBackend, runner: CommandRunner) => {
@@ -283,33 +335,36 @@ const removeAzureState = (backend: StateBackend, runner: CommandRunner) => {
     ...['--account-name', backend.storage_account_name ?? '', '--container-name', backend.container_name ?? ''],
     ...['--auth-mode', 'login'],
   ]
-  runner.succeeds(['az', 'storage', 'blob', 'delete', ...ofContainer, '--name', backend.key ?? ''])
-  if (runner.read(['az', 'storage', 'blob', 'list', ...ofContainer, '--query', 'length(@)', '-o', 'tsv']) !== '0')
-    return false
-  const ofGroup = [
-    '--subscription',
-    backend.subscription_id ?? '',
-    '--resource-group',
-    backend.resource_group_name ?? '',
-  ]
+  const blobs = JSON.parse(
+    mustRead(
+      runner,
+      ['az', 'storage', 'blob', 'list', ...ofContainer, '--query', '[].name', '-o', 'json'],
+      `Reading the state storage account ${backend.storage_account_name}`,
+    ),
+  ) as string[]
+  if (blobs.includes(backend.key ?? ''))
+    mustRun(
+      runner,
+      ['az', 'storage', 'blob', 'delete', ...ofContainer, '--name', backend.key ?? '', '-o', 'none'],
+      'Deleting the state',
+    )
+  if (blobs.some((blob) => blob !== backend.key)) return false
+  const subscription = ['--subscription', backend.subscription_id ?? '']
+  const ofGroup = [...subscription, '--resource-group', backend.resource_group_name ?? '']
   mustRun(
     runner,
     ['az', 'storage', 'account', 'delete', ...ofGroup, '--name', backend.storage_account_name ?? '', '--yes'],
     'Deleting the state storage account',
   )
-  if (runner.read(['az', 'resource', 'list', ...ofGroup, '--query', 'length(@)', '-o', 'tsv']) === '0')
+  const leftInGroup = mustRead(
+    runner,
+    ['az', 'resource', 'list', ...ofGroup, '--query', '[].id', '-o', 'json'],
+    `Reading the resource group ${backend.resource_group_name}`,
+  )
+  if ((JSON.parse(leftInGroup) as string[]).length === 0)
     mustRun(
       runner,
-      [
-        'az',
-        'group',
-        'delete',
-        '--subscription',
-        backend.subscription_id ?? '',
-        '--name',
-        backend.resource_group_name ?? '',
-        '--yes',
-      ],
+      ['az', 'group', 'delete', ...subscription, '--name', backend.resource_group_name ?? '', '--yes'],
       'Deleting the resource group of the state',
     )
   return true
@@ -350,19 +405,21 @@ const keptAfterRemoval = (cloud: Cloud, keepsBackups: boolean): string[] =>
 const confirmRemoval = (
   flags: Flags,
   hostname: string,
-  resourceCount: number,
-  keepsBackups: boolean,
+  whatIsDeleted: string,
   answerTo: (question: string) => string,
 ) => {
-  say.step(
-    `This deletes Spyria at ${hostname}: its ${resourceCount} resources, the database${keepsBackups ? '' : ' and its backups'} included. Nothing else in the account is touched.`,
-  )
+  say.step(`This deletes ${whatIsDeleted}. Nothing else in the account is touched.`)
   if (flags.switches.has('yes')) return
   if (flags.switches.has('unattended'))
     throw new Error('Nothing was removed: pass --yes to remove without the question')
   if (answerTo(`Type ${hostname} to remove it`).trim().toLowerCase() !== hostname)
     throw new Error('Nothing was removed: the answer was not the hostname')
 }
+
+const whatIsDeletedOf = (hostname: string, resourceCount: number, keepsBackups: boolean, finalBackup?: string) =>
+  resourceCount > 0
+    ? `Spyria at ${hostname}: its ${resourceCount} resources, the database${keepsBackups ? '' : ' and its backups'} included`
+    : `the final backup of the database of Spyria at ${hostname}, ${finalBackup}`
 
 export const removeCloud = async (
   flags: Flags,
@@ -392,13 +449,16 @@ export const removeCloud = async (
   say.step('Initializing OpenTofu')
   if (!tofu.run(['init', '-input=false'])) throw new Error('tofu init failed: the message above says why')
   const resources = deployedResourcesOf(tofu)
+  const finalBackup = finalBackupToDelete(cloud, resources, variables, keepsBackups, runner)
+  const hostname = String(variables.hostname ?? '')
+  if (resources.length > 0 || finalBackup)
+    confirmRemoval(flags, hostname, whatIsDeletedOf(hostname, resources.length, keepsBackups, finalBackup), answerTo)
   if (resources.length > 0) {
-    confirmRemoval(flags, String(variables.hostname ?? ''), resources.length, keepsBackups, answerTo)
     say.step(
       `Removing takes ${removalTimes[cloud]}. If it stops, run spyria remove --cloud ${cloud} again: it picks up where it stopped.`,
     )
   }
-  const removal: Removal = { resources, variables, keepsBackups, runner, tofu, clock }
+  const removal: Removal = { resources, finalBackup, variables, keepsBackups, runner, tofu, clock }
   if (cloud === 'aws') removeFromAws(removal)
   else if (cloud === 'azure') removeFromAzure(removal)
   else await removeFromGoogle(removal)

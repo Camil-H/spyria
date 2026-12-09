@@ -64,7 +64,7 @@ spyria remove --cloud aws
 It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the account. It takes about 20 minutes. If it stops, run it again: it picks up where it stopped.
 
 1. It turns off the database's deletion protection and runs `tofu destroy`.
-2. It deletes the database's final snapshot, `spyria-final`, once RDS has finished it. With `--keep-backups`, the snapshot stays until you delete it in RDS.
+2. It deletes the database's final snapshot, `spyria-final`, once RDS has finished it. With `--keep-backups`, the snapshot stays until you delete it in RDS, or until a later `spyria remove --cloud aws` without it, which asks first.
 3. It deletes the deployment's state from the state bucket `spyria-state-<account>-<region>`, then the bucket if no other deployment of the account and region keeps its state there.
 
 What stays:
