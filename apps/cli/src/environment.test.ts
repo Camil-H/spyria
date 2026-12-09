@@ -160,6 +160,7 @@ test("no secret setup reads from the environment is a setting it writes, so the 
       microsoft: { clientId: 'm', clientSecret: 'm' },
       oidc: { issuer: 'https://login.example.com', clientId: 'o', clientSecret: 'o' },
     },
+    mail: { smtpUrl: 'smtps://user:password@smtp.example.com:465', from: 'Spyria <no-reply@example.com>' },
   })
   for (const variable of Object.values(secretVariables)) {
     expect(written).not.toContain(variable)

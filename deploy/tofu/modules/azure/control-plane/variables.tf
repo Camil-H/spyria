@@ -67,6 +67,23 @@ variable "oidc_client_secret" {
   }
 }
 
+variable "mail_from" {
+  description = "From address of Spyria's emails, for example Spyria <no-reply@example.com>; with smtp_url, Spyria emails external guests a sign-in code"
+  type        = string
+  default     = ""
+}
+
+variable "smtp_url" {
+  description = "smtp:// or smtps:// URL of the SMTP service Spyria sends email through, with its login"
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = (var.mail_from == "") == nonsensitive(var.smtp_url == "") && (nonsensitive(var.smtp_url == "") || nonsensitive(can(regex("^smtps?://", var.smtp_url))))
+    error_message = "Set mail_from and smtp_url together or not at all, with an smtp:// or smtps:// URL: the server refuses to start otherwise."
+  }
+}
+
 variable "size" {
   description = "small, medium or large: the CPU and memory of the server and zero-cache, and the database's class"
   type        = string

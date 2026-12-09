@@ -155,6 +155,7 @@ import {
 } from './github/github.ts'
 import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { createModelCallRelay } from './llm-relay.ts'
+import type { Mailer } from './mail/mailer.ts'
 import {
   createRateLimiter,
   limitOfMutation,
@@ -301,6 +302,7 @@ export const createApp = ({
   secretsKeyring?: SecretsKeyring
   microsoftLoginOrigin?: string
   instanceSignInApps?: InstanceApps
+  mailer?: Mailer
   appOrigin: string
   deployment?: string
   webDist?: string

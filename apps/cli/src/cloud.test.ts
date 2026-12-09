@@ -280,6 +280,35 @@ test.each(['aws', 'azure', 'gcp'] as const)(
   },
 )
 
+test('cloud setup takes the from address as a flag and the SMTP URL from the environment, keeps both, and - removes them', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (extra: string[], environment = {}) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', ...extra],
+        ]),
+        'gcp',
+        { environment, release },
+      )
+    const variables = () => tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8'))
+    const mail = {
+      mail_from: 'Spyria <no-reply@spyria.example.com>',
+      smtp_url: 'smtps://resend:secret@smtp.resend.com',
+    }
+    await setupGcp(['--mail-from', mail.mail_from], { SPYRIA_SETUP_SMTP_URL: mail.smtp_url })
+    expect(variables()).toMatchObject(mail)
+    await setupGcp([])
+    expect(variables()).toMatchObject(mail)
+    await setupGcp(['--mail-from', '-'])
+    expect(variables().mail_from).toBeUndefined()
+    expect(variables().smtp_url).toBeUndefined()
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
+})
+
 test('the variables file is read with Windows line endings and names with dashes', () => {
   expect(tfVariablesFrom('# saved on Windows\r\nhostname = "spyria.example.com"\r\nmy-own_name = "kept"\r\n')).toEqual({
     hostname: 'spyria.example.com',

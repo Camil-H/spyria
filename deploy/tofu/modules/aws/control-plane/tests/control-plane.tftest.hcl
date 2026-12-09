@@ -181,6 +181,35 @@ run "it_refuses_an_oidc_app_without_its_client_and_a_bad_name" {
   expect_failures = [var.oidc_client_secret, var.name]
 }
 
+run "email_sending_gives_the_server_its_from_address_and_its_smtp_url_as_a_secret" {
+  command = apply
+  variables {
+    mail_from = "Spyria <no-reply@example.com>"
+    smtp_url  = "smtps://resend:smtp-secret@smtp.resend.com:465"
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_MAIL_FROM == "Spyria <no-reply@example.com>" && contains([for secret in one([for container in jsondecode(aws_ecs_task_definition.server.container_definitions) : container.secrets if container.name == "server"]) : secret.name], "SPYRIA_SMTP_URL") && !strcontains(aws_ecs_task_definition.server.container_definitions, "smtp-secret")
+    error_message = "The server gets the from address as a setting and the SMTP URL from Secrets Manager"
+  }
+}
+
+run "email_sending_takes_its_from_address_and_smtp_url_together" {
+  command = plan
+  variables {
+    smtp_url = "smtps://resend:smtp-secret@smtp.resend.com:465"
+  }
+  expect_failures = [var.smtp_url]
+}
+
+run "email_sending_takes_an_smtp_url_only" {
+  command = plan
+  variables {
+    mail_from = "Spyria <no-reply@example.com>"
+    smtp_url  = "https://resend:smtp-secret@smtp.resend.com"
+  }
+  expect_failures = [var.smtp_url]
+}
+
 run "the_digest_before_a_change" {
   command = apply
   module {

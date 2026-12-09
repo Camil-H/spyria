@@ -32,7 +32,7 @@ import {
 } from './environment.ts'
 import { askerOf, type Flags, type ProcessEnvironment, secretVariables } from './flags.ts'
 import { cliVersion, defaultImages, latestVersion } from './release.ts'
-import { type Asker, removal } from './setup-steps.ts'
+import { type Asker, mailFromQuestion, mailGuide, removal, smtpUrlOf } from './setup-steps.ts'
 import { say } from './terminal.ts'
 
 const googleClientIdPattern = /^[\w-]+\.apps\.googleusercontent\.com$/
@@ -47,7 +47,7 @@ const localPortOf = (given: string) => {
 
 const setupFlags = new Set([
   ...['folder', 'name', 'port', 'hostname', 'https', 'host', 'no-host', 'version', 'images', 'no-start', 'unattended'],
-  ...['google-client-id', 'microsoft-client-id', 'oidc-issuer', 'oidc-client-id'],
+  ...['google-client-id', 'microsoft-client-id', 'oidc-issuer', 'oidc-client-id', 'mail-from'],
 ])
 
 const assertSetupFlags = (flags: Flags) => {
@@ -189,6 +189,21 @@ const oidcAccountAppOf = (asker: Asker, origin: string, existing: Environment) =
   return { issuer, clientId, clientSecret }
 }
 
+const mailOf = (asker: Asker, existing: Environment) => {
+  const savedFrom = existing.SPYRIA_MAIL_FROM
+  if (!asker.isUnattended && savedFrom === undefined) {
+    say.blank()
+    say.note(mailGuide)
+  }
+  const from = asker.ask(
+    'mail-from',
+    `${mailFromQuestion} (empty to skip${savedFrom ? ', - to remove' : ''})`,
+    savedFrom ?? '',
+  )
+  if (from === '' || from === removal) return undefined
+  return { smtpUrl: smtpUrlOf(asker, existing.SPYRIA_SMTP_URL ?? ''), from }
+}
+
 const httpsQuestion =
   'How will people reach Spyria? tunnel goes through Cloudflare with no open port; direct serves HTTPS itself on ports 80 and 443, which must be reachable from the internet'
 
@@ -293,6 +308,7 @@ export const setup = async (
     ? savedAppOf(savedMicrosoftApp)
     : instanceAppOf(asker, 'microsoft', microsoftClientId, savedMicrosoftApp)
   const oidc = oidcAccountAppOf(asker, origin, existing)
+  const mail = mailOf(asker, existing)
   if (secretNames.every((name) => !existing[name])) assertNoEarlierData(folder, deployment, dataVolumesOf(deployment))
   const version =
     flags.values.version ?? existing.SPYRIA_VERSION ?? (cliVersion === 'dev' ? await latestVersion() : cliVersion)
@@ -307,6 +323,7 @@ export const setup = async (
     pairingCode,
     ...installMachineOf(folder),
     instanceApps: { google, microsoft, oidc },
+    mail,
     localPort,
   }
   let environment = environmentOf(answers, existing)

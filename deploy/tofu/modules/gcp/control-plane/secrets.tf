@@ -8,6 +8,7 @@ locals {
     SPYRIA_GOOGLE_CLIENT_SECRET    = var.google_client_secret
     SPYRIA_MICROSOFT_CLIENT_SECRET = var.microsoft_client_secret
     SPYRIA_OIDC_CLIENT_SECRET      = var.oidc_client_secret
+    SPYRIA_SMTP_URL                = var.smtp_url
   }
   unset_secrets = [for name, value in local.optional_secrets : name if nonsensitive(value == "")]
   secret_names  = setsubtract(nonsensitive(keys(local.secret_values)), local.unset_secrets)

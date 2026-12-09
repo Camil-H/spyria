@@ -22,6 +22,11 @@ variable "oidc_client_secret" {
   type      = string
   sensitive = true
 }
+variable "smtp_url" {
+  type      = string
+  sensitive = true
+}
+variable "mail_from" { type = string }
 variable "secrets" {
   type      = map(string)
   sensitive = true
@@ -101,6 +106,7 @@ output "server_environment" {
     SPYRIA_MICROSOFT_CLIENT_ID    = var.microsoft_client_id
     SPYRIA_OIDC_ISSUER            = var.oidc_issuer
     SPYRIA_OIDC_CLIENT_ID         = var.oidc_client_id
+    SPYRIA_MAIL_FROM              = var.mail_from
     DATABASE_POOL_MAX             = "20"
     DATABASE_IDLE_TIMEOUT_SECONDS = "60"
     DATABASE_MAX_LIFETIME_SECONDS = "1800"
@@ -122,6 +128,7 @@ output "server_secrets" {
     SPYRIA_GOOGLE_CLIENT_SECRET    = var.google_client_secret
     SPYRIA_MICROSOFT_CLIENT_SECRET = var.microsoft_client_secret
     SPYRIA_OIDC_CLIENT_SECRET      = var.oidc_client_secret
+    SPYRIA_SMTP_URL                = var.smtp_url
   }
 }
 

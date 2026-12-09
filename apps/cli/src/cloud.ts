@@ -16,7 +16,7 @@ import {
   releaseAssetsOf,
   type SignatureCheck,
 } from './release-assets.ts'
-import { removal } from './setup-steps.ts'
+import { mailFromQuestion, mailGuide, removal, smtpUrlOf } from './setup-steps.ts'
 import { say } from './terminal.ts'
 import {
   bundledLockfileOf,
@@ -239,6 +239,15 @@ const optionalAnswerOf =
       : asker.ask(flag, `${question} (${whenEmpty})`)
     return answer === removal ? '' : answer
   }
+const mailVariablesOf = (asker: ReturnType<typeof askerOf>, existing: TfVariables, isUnattended: boolean) => {
+  if (!isUnattended && existing.mail_from === undefined) {
+    say.blank()
+    say.note(mailGuide)
+  }
+  const mailFrom = optionalAnswerOf(asker, existing)('mail-from', 'mail_from', mailFromQuestion, 'empty to skip')
+  return { mail_from: mailFrom, smtp_url: mailFrom ? smtpUrlOf(asker, stringOf(existing.smtp_url)) : '' }
+}
+
 const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
@@ -480,6 +489,7 @@ export const setupCloud = async (
     spyria_version: version,
     size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
     ...cloudVariablesOf(cloud, asker, existing, runner),
+    ...mailVariablesOf(asker, existing, isUnattended),
   }
   say.blank()
   const modules = await releasedModulesOf(cloud, version, release)

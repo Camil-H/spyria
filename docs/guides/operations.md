@@ -74,6 +74,10 @@ The server reads them when it restarts.
 Good to know:
 - While a workspace enforces SSO through the deployment's Google or Microsoft app, the server refuses to start without that app's settings, and names the provider. Set them again rather than removing them.
 
+## Email
+
+Spyria sends email only when `SPYRIA_SMTP_URL` and `SPYRIA_MAIL_FROM` are set: it emails a sign-in code to external guests. To set, change or remove them, run `spyria setup` again (answer `-` to the from address to remove them), set them in `.env.prod` for an install made by hand, or set `smtp_url` and `mail_from` in `terraform.tfvars` on a cloud and run setup again. The server reads them when it restarts.
+
 ## Jobs
 
 Background work (starting and stopping runtimes, agent turns, sweeps, usage sync) runs from a job queue in Postgres. The operator CLI is in the server image:

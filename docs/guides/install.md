@@ -32,6 +32,7 @@ Setup asks for:
    - **Microsoft**: an app for any organizational directory and personal accounts. Answer `create` to register it with `az`; later runs reuse it.
    - **OIDC provider**: issuer URL, client id and secret.
    - With none, people sign in only through the first workspace's own provider, and nobody can create more workspaces.
+6. **Email** (optional): a from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login. It lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own.
 
 ## After setup
 
@@ -51,6 +52,7 @@ Every question is also a flag (`spyria --help`); a flag setup does not know is r
 | `--google-client-id <id>` | Google account provider. |
 | `--microsoft-client-id <id>\|create` | Microsoft account provider; `create` registers it with `az`. |
 | `--oidc-issuer <url>`, `--oidc-client-id <id>` | OIDC account provider. |
+| `--mail-from <address>` | From address of Spyria's emails, with `SPYRIA_SETUP_SMTP_URL`; `-` removes email sending. |
 | `--version <version>` | Release to run (default: the tool's own). |
 | `--images <registry>` | Registry of your own build of the images, for a fork (default: Spyria's published images). |
 | `--port <port>` | Local port of the server (default `3300`). |
@@ -64,6 +66,7 @@ Secrets are never flags, so they stay out of your shell history. Setup reads the
 - `SPYRIA_SETUP_GOOGLE_CLIENT_SECRET`
 - `SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET`
 - `SPYRIA_SETUP_OIDC_CLIENT_SECRET`
+- `SPYRIA_SETUP_SMTP_URL`
 - `SPYRIA_SETUP_HOST_CLAIM_URL`
 
 ```sh
