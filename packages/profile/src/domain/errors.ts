@@ -71,6 +71,12 @@ export const ConnectionSetupFailed = errorKind(
   (name: string) => `${name} listed no tools after your sign-in: add it again and finish signing in`,
   ProfileError,
 )
+export const ConnectionSignInRefused = errorKind(
+  'connection_sign_in_refused',
+  (name: string) =>
+    `${name} could not start its sign-in. Its provider may ask each organization to register an app first, as Google does, which Spyria does not support yet.`,
+  ProfileError,
+)
 export const SignInWindowBlocked = errorKind(
   'sign_in_window_blocked',
   () => 'Your browser blocked the sign-in window. Allow pop-ups for Spyria, then try again.',

@@ -113,6 +113,11 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 - Cause: its protocol is older than the server's minimum.
 - Fix: if it is **Online**, click its badge, then **Update now**. If it is **Offline**, it is not connected, or older than the release that brought **Update now** and refused: run the command the badge shows on that machine.
 
+### Adding a tool server says it "could not start its sign-in"
+
+- Cause: its provider lets no app register itself for sign-in, and asks each organization to register one (Google's Gmail, Drive and Calendar servers do). The gateway's reason is in the server log, event `connection.sign_in_refused`.
+- Fix: none in Spyria yet; servers whose provider registers apps by itself (Notion, Linear, Microsoft 365) work.
+
 ## After a key changed
 
 ### SSO client secrets or GitHub App keys stop working

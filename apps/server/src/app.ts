@@ -223,6 +223,7 @@ const statusByErrorCode: Record<string, number> = {
   missing_chat_permission: 403,
   repository_not_allowed: 403,
   github_refused: 422,
+  connection_sign_in_refused: 422,
   github_unreachable: 502,
   local_sessions_off: 403,
   host_not_found: 404,

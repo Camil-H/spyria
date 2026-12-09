@@ -35,6 +35,7 @@ import {
   testAuthSettings,
   textOf,
   toolConnectionSyncsSettled,
+  unregisteredMcpUrl,
   virtualKeyOf,
   waitFor,
   workspaceEventsOf,
@@ -155,6 +156,24 @@ test('an admin registers a shared server with a secret header: Spyria lists its 
     actorId: alice,
     payload: { connectionId, name: 'Billing', url: sharedMcpUrl, signIn: 'shared', hasSecret: true },
   })
+})
+
+test('a server each member signs in to whose provider does not register Spyria is refused with the reason, and left out of the gateway', async () => {
+  const before = await gatewayClientNames()
+  const answer = await asMember(alice, 'POST', connectionsPath, {
+    name: 'Mail',
+    url: unregisteredMcpUrl,
+    signIn: 'member',
+  })
+  expect(answer).toMatchObject({ status: 422 })
+  expect(JSON.parse(answer.body)).toEqual({
+    error: 'connection_sign_in_refused',
+    message:
+      'Mail could not start its sign-in. Its provider may ask each organization to register an app first, as Google does, which Spyria does not support yet.',
+  })
+  expect((await gatewayClientNames()).filter((name) => name.startsWith('mail_'))).toEqual(
+    before.filter((name) => name.startsWith('mail_')),
+  )
 })
 
 test('a server that lists no tools is refused and left out of the gateway', async () => {

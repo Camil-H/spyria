@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test'
 import { Secret } from '../domain/secret.ts'
-import { createLlmGateway } from './bifrost-gateway.ts'
+import { createLlmGateway, reasonOf } from './bifrost-gateway.ts'
 
 const answered: Record<string, object> = {
   '/api/mcp/clients': { clients: [] },
@@ -518,4 +518,20 @@ test('saving a member key the gateway lost binds the key already named for the m
   } finally {
     keysServer.stop(true)
   }
+})
+
+test("a refusal names the gateway's own reason, without any value sent with the request, cut to a line", () => {
+  expect(reasonOf('{"error":{"message":"authorization server has no registration endpoint"}}')).toBe(
+    ': authorization server has no registration endpoint',
+  )
+  expect(reasonOf('{"message":"bad config"}')).toBe(': bad config')
+  expect(reasonOf('upstream\n  unavailable')).toBe(': upstream unavailable')
+  expect(reasonOf('')).toBe('')
+  expect(
+    reasonOf('{"error":{"message":"header x-crm-key=crm-header-value refused for https://crm.example.com"}}', {
+      name: 'crm',
+      headers: { 'x-crm-key': 'crm-header-value' },
+    }),
+  ).toBe(': header x-crm-key=[sent value] refused for https://crm.example.com')
+  expect(reasonOf('x'.repeat(1000))).toHaveLength(302)
 })

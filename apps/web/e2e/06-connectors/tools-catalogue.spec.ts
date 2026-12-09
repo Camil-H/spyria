@@ -320,6 +320,21 @@ test.describe('Tools catalogue', () => {
     await bobPage.context().close()
   })
 
+  test('As a member who can manage the tools catalogue, I add a server whose provider does not register Spyria, as Google does: I am told why it cannot start its sign-in, and nothing is added', {
+    tag: ['@spec-59'],
+  }, async ({ page }) => {
+    await openSettings(page, 'Tools')
+    await settingsSectionOf(page).getByRole('button', { name: 'Add server' }).click()
+    const form = settingsSectionOf(page).getByRole('form', { name: 'Add server' })
+    await form.getByLabel('Name').fill('Mail')
+    await form.getByLabel('Address').fill(`http://host.docker.internal:${new URL(fakeMcpUrl).port}/unregistered/mcp`)
+    await form.getByRole('button', { name: 'Sign in and add server' }).click()
+    await expect(page.getByRole('dialog', { name: 'Add server' })).toContainText(
+      'Mail could not start its sign-in. Its provider may ask each organization to register an app first, as Google does, which Spyria does not support yet.',
+    )
+    await expect(settingsSectionOf(page).getByRole('list', { name: 'Servers' })).not.toContainText('Mail')
+  })
+
   test('As a member who can manage the tools catalogue, I find Spyria’s built-in tools as the first server, folded, with what they do and nothing to edit, and GitHub as a server whose tools are ticked per role, linked both ways with GitHub settings', {
     tag: ['@spec-58'],
   }, async ({ page, browser, workerStack }) => {
