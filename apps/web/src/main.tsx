@@ -14,9 +14,11 @@ import {
   isServerUp,
   loadAuthMode,
   loadSessions,
+  requestEmailCode,
   ServerRefused,
   ServerUnreachable,
   signInWithEmail,
+  signInWithEmailCode,
   signInWithPopup,
   submitInPopup,
 } from './app/auth.ts'
@@ -102,6 +104,8 @@ const showSignIn = async (notice?: string) => {
       callbackOrigin={callbackOrigin}
       notice={notice}
       signInWithEmail={async (email) => openAppWhenSignedIn(await signInWithEmail(email))}
+      requestEmailCode={requestEmailCode}
+      signInWithEmailCode={async (email, code) => openAppWhenSignedIn(await signInWithEmailCode(email, code))}
       signIn={async (target) => openAppWhenSignedIn(await signInWithPopup(target))}
       createFirstWorkspace={async (form) => openAppWhenSignedIn(await submitInPopup(form, '/auth/first-workspace'))}
       createWorkspace={createWorkspaceOnce}

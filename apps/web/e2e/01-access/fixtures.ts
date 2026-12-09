@@ -21,6 +21,10 @@ export const logInAtProvider = async (popup: Page, email: string) => {
   await popup.locator('#submit-login').click()
   await popupClosed
 }
+export const continueWith = async (page: Page, email: string) => {
+  await page.getByRole('form', { name: 'Sign in' }).getByRole('textbox', { name: 'Email' }).fill(email)
+  await page.getByRole('button', { name: 'Continue' }).click()
+}
 export const signInThroughProvider = async (page: Page, email: string) => {
   const popupOpened = page.waitForEvent('popup')
   await signInButtonOf(page).click()

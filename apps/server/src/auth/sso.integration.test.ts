@@ -206,6 +206,7 @@ test('the providers of an address are the account providers, then the providers 
   expect(JSON.parse((await providersOf('stranger@example.com')).body)).toEqual({
     providers: accountProviders,
     hasAccountSignIn: true,
+    emailCode: false,
   })
   const ofAlice = await providersOf('alice@example.com')
   expect(JSON.parse(ofAlice.body)).toEqual({
@@ -215,6 +216,7 @@ test('the providers of an address are the account providers, then the providers 
       { id: 'workspace-1', kind: 'oidc', isWorkspaceSso: true },
     ],
     hasAccountSignIn: true,
+    emailCode: false,
   })
   for (const hidden of ['initech', 'hooli', microsoftIdp.origin, hooliIdp.origin])
     expect(ofAlice.body).not.toContain(hidden)
@@ -223,16 +225,18 @@ test('the providers of an address are the account providers, then the providers 
   const ofPat = {
     providers: [...accountProviders, { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }],
     hasAccountSignIn: true,
+    emailCode: false,
   }
   expect(JSON.parse((await providersOf('pat@example.com')).body)).toEqual(ofPat)
   expect(JSON.parse((await providersOf(' Pat@Example.com ')).body)).toEqual(ofPat)
   expect(JSON.parse((await providersOf('old@example.com')).body)).toEqual({
     providers: accountProviders,
     hasAccountSignIn: true,
+    emailCode: false,
   })
   expect(
     JSON.parse((await providersOf('alice@example.com', createApp({ database, ...testAuthSettings }))).body),
-  ).toEqual({ providers: [], hasAccountSignIn: true })
+  ).toEqual({ providers: [], hasAccountSignIn: true, emailCode: false })
 })
 
 test('a sign-in started by another site is refused, so no page signs a visitor in to an account of its choosing', async () => {
@@ -1274,6 +1278,7 @@ test('workspaces signing in through the same app of a provider offer one button,
   expect(providers).toEqual({
     providers: [...accountProviders, { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }],
     hasAccountSignIn: true,
+    emailCode: false,
   })
 
   const signedIn = await signInThrough(hooliIdp, 'email=vic%40example.com&provider=workspace-0', {

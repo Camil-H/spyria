@@ -481,6 +481,7 @@ test("a Spyria without account sign-in refuses to invite an external guest into 
   expect(await (await withoutAccountSignIn.request('/auth/providers?email=gus%40gmail.com')).json()).toEqual({
     providers: [],
     hasAccountSignIn: false,
+    emailCode: false,
   })
   expect((await (await app.request('/auth/providers?email=gus%40gmail.com')).json()).hasAccountSignIn).toBe(true)
   const { callbackAfter: callbackWithout } = fakeIdpSignInOf({ database, secretsKeyring, app: withoutAccountSignIn })
@@ -494,6 +495,34 @@ test("a Spyria without account sign-in refuses to invite an external guest into 
     email: 'gus@gmail.com',
   })
   expect(throughProvider.page).toContain('choose one of them rather than the workspace&#39;s own sign-in')
+})
+
+test("with email sending, the sign-in screen offers a code to every address outside a claimed domain once a workspace enforcing SSO has verified its domain, and an invited guest refused by the workspace's sign-in is told to ask for one", async () => {
+  const sendingEmail = createApp({
+    database,
+    ...testAuthSettings,
+    authMode: 'sso',
+    secretsKeyring,
+    mailer: { send: async () => {} },
+    resolveTxt: async (domain) => txtRecordsByDomain.get(domain) ?? [],
+  })
+  const emailCodeOf = async (server: typeof app, email: string) =>
+    (await (await server.request(`/auth/providers?email=${encodeURIComponent(email)}`)).json()).emailCode
+  expect(await emailCodeOf(sendingEmail, 'gus@gmail.com')).toBe(false)
+
+  expect((await claimUmbrella()).status).toBe(200)
+  expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
+  const offeredByAddress = await Promise.all(
+    ['gus@gmail.com', 'stranger@gmail.com', 'ben@umbrella.com'].map((email) => emailCodeOf(sendingEmail, email)),
+  )
+  expect(offeredByAddress).toEqual([true, true, false])
+  expect(await emailCodeOf(app, 'gus@gmail.com')).toBe(false)
+
+  const { callbackAfter } = fakeIdpSignInOf({ database, secretsKeyring, app: sendingEmail })
+  const started = await sendingEmail.request('/auth/login?workspace=umbrella')
+  const { page } = await callbackAfter(umbrellaIdp, started, { sub: 'gus-umbrella', email: 'gus@gmail.com' })
+  expect(page).toContain('ask for a code by email on the sign-in screen')
+  expect(page).not.toContain('tell the person who invited you')
 })
 
 test("an address at the workspace's own claimed domain is never an external guest, and a guest's sessions end with the workspace's last claim or their access", async () => {

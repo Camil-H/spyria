@@ -30,6 +30,7 @@ import {
   eligibleGuestWorkspacesOf,
   guestEmailCodeHashOf,
   guestEmailCodeMinutes,
+  hasGuestEmailCodeWorkspace,
   keyedHashOf,
   newGuestEmailCode,
   storeGuestEmailCode,
@@ -239,9 +240,10 @@ export const createAuthRoutes = ({
       `<!doctype html><meta charset="utf-8"><title>Signing in to Spyria</title><p style="font:16px system-ui;margin:2rem">${htmlTextOf(popupTextOf(result))} <a href="${htmlTextOf(appOrigin)}">Return to Spyria</a></p><script>window.opener?.postMessage(${JSON.stringify(result).replaceAll('<', '\\u003c')}, ${JSON.stringify(appOrigin)});if (window.opener) setTimeout(close, ${popupSelfCloseMilliseconds})</script>`,
       status,
     )
+  const isGuestEmailCodeOffered = authMode === 'sso' && mailer !== undefined
   const guestRefusalOf = async (scopedDatabase: Database, email: string) =>
     (await hasPendingGuestInvite(scopedDatabase, email))
-      ? new InvitedGuestNeedsAccountSignIn(accountProviders.length > 0)
+      ? new InvitedGuestNeedsAccountSignIn(accountProviders.length > 0, isGuestEmailCodeOffered)
       : undefined
   const refusedPopup = (context: Context, error: Error) =>
     popup(context, { status: 'refused', message: error.message }, 403)
@@ -287,10 +289,10 @@ export const createAuthRoutes = ({
     )
     return popup(context, { status: 'no_workspace' })
   }
-  const signInProvidersFor = async (scopedDatabase: Database, email: string): Promise<SignInProvider[]> => {
+  const signInProvidersFor = async (scopedDatabase: Database, email: string) => {
     const workspaceProviders = await workspaceProvidersForEmail(scopedDatabase, email)
     const isClaimed = workspaceProviders.some(({ isClaiming }) => isClaiming)
-    return [
+    const providers: SignInProvider[] = [
       ...(isClaimed ? [] : accountProviders).map((provider) => ({
         id: provider,
         kind: provider,
@@ -302,6 +304,7 @@ export const createAuthRoutes = ({
           : [],
       ),
     ]
+    return { providers, isClaimed }
   }
   const workspaceSignInOf = (provider: Pick<SsoProvider, 'workspaceId' | 'issuer' | 'preset'>) => ({
     workspaceId: provider.workspaceId,
@@ -472,7 +475,6 @@ export const createAuthRoutes = ({
       opened.push(...(await openSessions(scopedDatabase, userId, workspaceId, null, userAgentOf(context))))
     return opened
   }
-  const isGuestEmailCodeOffered = authMode === 'sso' && mailer !== undefined
 
   return new Hono()
     .use('/:action{renew|logout|workspaces}', async (context, next) => {
@@ -493,10 +495,13 @@ export const createAuthRoutes = ({
     })
     .get('/providers', rateLimited('emailRouting'), async (context) => {
       const email = normalizedEmail(context.req.query('email') ?? '')
-      if (authMode !== 'sso') return context.json({ providers: [], hasAccountSignIn: true })
+      if (authMode !== 'sso') return context.json({ providers: [], hasAccountSignIn: true, emailCode: false })
+      const { database: scopedDatabase } = scopeOf(context)
+      const { providers, isClaimed } = await signInProvidersFor(scopedDatabase, email)
       return context.json({
-        providers: await signInProvidersFor(scopeOf(context).database, email),
+        providers,
         hasAccountSignIn: accountProviders.length > 0,
+        emailCode: isGuestEmailCodeOffered && !isClaimed && (await hasGuestEmailCodeWorkspace(scopedDatabase)),
       })
     })
     .post('/first-workspace', rateLimited('workspaceCreation'), async (context) => {

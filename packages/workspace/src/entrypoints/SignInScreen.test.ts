@@ -29,3 +29,10 @@ test('an address nobody invited is told so, and where this Spyria offers no Goog
     'No workspace has invited pat@example.com to sign in here. Guests sign in with Google or Microsoft, which this Spyria does not offer yet: if you were invited as a guest, tell the person who invited you.',
   )
 })
+
+test('where this Spyria emails codes, an address no provider signs in is invited to ask for a code, without being told whether it was invited', () => {
+  for (const hasAccountSignIn of [true, false])
+    expect(refusalOf({ status: 'not_invited', email: 'pat@example.com', hasAccountSignIn, emailCode: true })).toBe(
+      'If a workspace invited pat@example.com as a guest, sign in with a code sent to this address.',
+    )
+})

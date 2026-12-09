@@ -85,6 +85,11 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 - Cause: Microsoft signs people in with their sign-in name (user principal name), never the mail attribute ([decision 0029](../decisions/0029-account-sign-in-and-workspace-sso.md)), and it differs from the address the person has in Spyria. The same mismatch keeps a member or an invitee out of a workspace that signs in through Microsoft.
 - Fix: an Admin whose address is their sign-in name sets up the provider. Invite people at their sign-in name; before Microsoft is enforced, Single sign-on lists the addresses of the workspace to check.
 
+### An external guest does not receive the sign-in code
+
+- Cause: Spyria answers every request the same, sent or not, so the screen cannot tell. No code is sent when email sending is not set, the address has no external-guest invite or live guest membership in a workspace that enforces SSO and has a verified domain, or the address is at a claimed domain. The SMTP server may also have refused the email (the server logs `auth.email_code_not_sent`), the email may sit in spam, or the address asked too many times within the hour (`429`).
+- Fix: check `SPYRIA_SMTP_URL` and `SPYRIA_MAIL_FROM` ([operations](./operations.md)) and the SMTP service's own log, check the invite's address and role and the workspace's claimed domain, ask the guest to look in spam, and wait an hour after too many requests.
+
 ### The address "already signs in with another account"
 
 - Cause: another account was bound to that address first, at this provider or another.

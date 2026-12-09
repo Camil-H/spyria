@@ -2,6 +2,7 @@ import { openPageAs, type WorkerStack } from '../stack'
 import { e2eSetupToken } from '../stack-ports'
 import {
   type Browser,
+  continueWith,
   creationFormOf,
   expect,
   type Locator,
@@ -45,11 +46,6 @@ const signInThroughPopup = async (page: Page, open: () => Promise<void>, email: 
   const popup = await popupOpened
   await expect(popup).toHaveURL(new RegExp(`^${ssoProviderIssuer}/`))
   await logInAtProvider(popup, email)
-}
-
-const continueWith = async (page: Page, email: string) => {
-  await page.getByRole('form', { name: 'Sign in' }).getByRole('textbox', { name: 'Email' }).fill(email)
-  await page.getByRole('button', { name: 'Continue' }).click()
 }
 
 const signInStraightThroughProvider = (page: Page, email: string) =>
