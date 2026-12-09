@@ -32,7 +32,7 @@ Setup keeps the OpenTofu state, which contains the deployment's passwords and ke
 
 Create the two DNS records setup prints, if any: the CNAME and the `asuid` TXT record that proves you own the hostname. In Cloudflare, set them to **DNS only**: Azure issues the certificate only once the hostname points straight at the app.
 
-Setup then waits until the records are in public DNS (up to 30 minutes), binds the hostname, creates its managed certificate with `az containerapp hostname bind` (the provider cannot bind a managed certificate), waits until `https://<hostname>` answers (up to an hour while the certificate is issued) and offers to open the setup link, which creates the first workspace. Stopped or timed out, `spyria setup --cloud azure` picks up from there. With `--unattended`, setup does not wait: it prints the records, then `spyria setup --cloud azure --bind-hostname yes` and the `certificate_command` to run once they exist, and the setup link (`tofu output -raw setup_link`).
+Setup then waits until the records are in public DNS (up to 30 minutes), binds the hostname with the managed certificate the module creates, using `az containerapp hostname bind` (the provider cannot bind a managed certificate), waits until `https://<hostname>` answers (up to an hour while the certificate is issued) and offers to open the setup link, which creates the first workspace. Stopped or timed out, `spyria setup --cloud azure` picks up from there. With `--unattended`, setup does not wait: it prints the records, then `spyria setup --cloud azure --bind-hostname yes` and the `certificate_command` to run once they exist, and the setup link (`tofu output -raw setup_link`).
 
 ## Upgrades
 
@@ -71,6 +71,23 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 - **Client addresses:** `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` makes rate limits key on the client's address, not the load balancer's.
 - **Region and capacity.** A new subscription may be offered no Postgres Flexible Server in some regions (`ParameterOutOfRange: The value of the 'Version' should be in: []`): `az postgres flexible-server list-skus --location <region>` lists the versions a region offers you. When a region is out of capacity for the runtime host's VM (`SkuNotAvailable`), set another size of 2, 4 or 8 vCPUs, such as `runtime_host_vm_size = "Standard_D2as_v5"`, in `terraform.tfvars` and run setup again.
 - **Replication slot:** Azure does not let `max_slot_wal_keep_size` be set, so zero-cache's slot keeps its WAL without a cap; the database's storage grows by itself instead of filling up.
+
+## Removing it
+
+```sh
+spyria remove --cloud azure
+```
+
+It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the subscription. It takes about 30 minutes. If it stops, run it again: it picks up where it stopped.
+
+1. It unbinds the hostname's managed certificate, which Azure does not delete while it is bound.
+2. It runs `tofu destroy`, which deletes the resource group `spyria` with the database, the certificate and the Key Vault, which it purges. Azure deletes the database's backups with it, so `--keep-backups` is refused: back the database up yourself first.
+3. It deletes the deployment's state from the storage account of the resource group `spyria-state`, then the account and the group if no other deployment keeps its state there.
+
+What stays:
+
+- an Azure DNS zone you created for the hostname;
+- the folder, with your answers in `terraform.tfvars`.
 
 ## Without the spyria tool
 

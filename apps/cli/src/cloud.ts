@@ -36,7 +36,7 @@ type TfValue = string | boolean | number | string[]
 type TfVariables = Record<string, TfValue>
 
 const examples: Record<Cloud, string> = { aws: awsExample, azure: azureExample, gcp: gcpExample }
-const cloudNames: Record<Cloud, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' }
+export const cloudNames: Record<Cloud, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' }
 const quietCloudCommandLines = { PYTHONWARNINGS: 'ignore', AZURE_CORE_ONLY_SHOW_ERRORS: 'true' }
 const commandLines: Record<Cloud, { name: string; install: string; check: string[] }> = {
   aws: {
@@ -63,7 +63,7 @@ export type CommandRunner = {
   read: (command: string[]) => string | undefined
 }
 
-const commandRunner: CommandRunner = {
+export const commandRunner: CommandRunner = {
   isInstalled: (tool) => Bun.which(tool) !== null,
   succeeds: (command) => Bun.spawnSync(command, { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0,
   runInTerminal: (command) =>
@@ -320,7 +320,7 @@ const cloudVariablesOf = (
 
 const markerFile = '.spyria-cloud'
 
-const markedCloudOf = (folder: string): Cloud | 'unknown' | undefined => {
+export const markedCloudOf = (folder: string): Cloud | 'unknown' | undefined => {
   const marker = join(folder, markerFile)
   if (!existsSync(marker)) return undefined
   const named = statSync(marker).isFile() ? readFileSync(marker, 'utf8').trim() : ''
@@ -357,6 +357,17 @@ const run = (folder: string, command: string[]) =>
 export const isAtLeastTofu110 = (version: string) => {
   const [major = 0, minor = 0] = version.split('.').map(Number)
   return major > 1 || (major === 1 && minor >= 10)
+}
+
+export const assertOpenTofuIn = (runner: CommandRunner) => {
+  if (!runner.isInstalled('tofu'))
+    throw new Error('OpenTofu is missing: install it (https://opentofu.org/docs/intro/install/), then run this again')
+  const tofuVersion = (JSON.parse(runner.read(['tofu', 'version', '-json']) ?? '{}') as { terraform_version?: string })
+    .terraform_version
+  if (!isAtLeastTofu110(tofuVersion ?? ''))
+    throw new Error(
+      `OpenTofu ${tofuVersion ?? 'of unknown version'} is too old: install 1.10 or later, then run this again`,
+    )
 }
 
 export type ReleaseChecks = {
@@ -502,14 +513,7 @@ export const setupCloud = async (
   )
   say.note('Only you can read this folder, since the OpenTofu state it will hold carries every secret.')
   if (flags.switches.has('no-start')) return
-  if (Bun.which('tofu') === null)
-    throw new Error('OpenTofu is missing: install it (https://opentofu.org/docs/intro/install/), then run this again')
-  const tofuVersion = (JSON.parse(runner.read(['tofu', 'version', '-json']) ?? '{}') as { terraform_version?: string })
-    .terraform_version
-  if (!isAtLeastTofu110(tofuVersion ?? ''))
-    throw new Error(
-      `OpenTofu ${tofuVersion ?? 'of unknown version'} is too old: install 1.10 or later, then run this again`,
-    )
+  assertOpenTofuIn(runner)
   signInTo(cloud, isUnattended, runner)
   if (cloud === 'azure')
     variables = { ...variables, subscription_id: preparedAzureSubscription(String(variables.subscription_id), runner) }

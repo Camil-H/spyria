@@ -38,8 +38,8 @@ output "runtime_host_subnet_id" {
 }
 
 output "certificate_command" {
-  description = "Run once the hostname is bound: it creates the managed certificate and serves the hostname over HTTPS (the provider cannot bind a managed certificate itself)"
-  value       = var.binds_hostname ? "az containerapp hostname bind --resource-group ${azurerm_resource_group.main.name} --name ${azurerm_container_app.server.name} --environment ${azurerm_container_app_environment.main.name} --hostname ${var.hostname} --validation-method CNAME" : ""
+  description = "Run once the hostname is bound: it binds the hostname's managed certificate, which this module creates, and serves the hostname over HTTPS (the provider cannot bind a managed certificate itself)"
+  value       = var.binds_hostname ? "az containerapp hostname bind --resource-group ${azurerm_resource_group.main.name} --name ${azurerm_container_app.server.name} --hostname ${var.hostname} --certificate ${azurerm_container_app_environment_managed_certificate.hostname[0].id}" : ""
 }
 
 output "resource_group_name" {

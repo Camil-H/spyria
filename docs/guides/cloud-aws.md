@@ -57,15 +57,21 @@ From **Upgrade to …** next to the version at the bottom of the sidebar (worksp
 
 ## Removing it
 
-1. Turn off the database's deletion protection: `aws rds modify-db-instance --db-instance-identifier spyria --no-deletion-protection --apply-immediately`.
-2. In `~/spyria-aws`, run `tofu destroy`.
+```sh
+spyria remove --cloud aws
+```
+
+It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the account. It takes about 20 minutes. If it stops, run it again: it picks up where it stopped.
+
+1. It turns off the database's deletion protection and runs `tofu destroy`.
+2. It deletes the database's final snapshot, `spyria-final`, once RDS has finished it. With `--keep-backups`, the snapshot stays until you delete it in RDS, or until a later `spyria remove --cloud aws` without it, which asks first.
+3. It deletes the deployment's state from the state bucket `spyria-state-<account>-<region>`, then the bucket if no other deployment of the account and region keeps its state there.
 
 What stays:
 
-- the database's final snapshot, `spyria-final`, until you delete it in RDS;
 - the deployment's secret, for its 7-day recovery window;
-- the state bucket `spyria-state-<account>-<region>`, which other deployments of the account and region may share;
-- a Route 53 zone you created for the hostname.
+- a Route 53 zone you created for the hostname;
+- the folder, with your answers in `terraform.tfvars`.
 
 ## Without the spyria tool
 

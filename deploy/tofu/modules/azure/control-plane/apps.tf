@@ -396,3 +396,12 @@ resource "azurerm_container_app_custom_domain" "hostname" {
     ignore_changes = [certificate_binding_type, container_app_environment_certificate_id]
   }
 }
+
+resource "azurerm_container_app_environment_managed_certificate" "hostname" {
+  count                        = var.binds_hostname ? 1 : 0
+  name                         = replace(var.hostname, ".", "-")
+  container_app_environment_id = azurerm_container_app_environment.main.id
+  subject_name                 = var.hostname
+  domain_control_validation    = "CNAME"
+  depends_on                   = [azurerm_container_app_custom_domain.hostname]
+}

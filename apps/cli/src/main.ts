@@ -15,6 +15,11 @@ ${heading('Commands')}
   setup --cloud aws|azure|gcp
                             write an OpenTofu configuration of the managed services
                             and apply it
+  remove --cloud aws|azure|gcp [--keep-backups] [--yes]
+                            delete every resource setup made there, the database and
+                            its backups included unless --keep-backups, then the
+                            OpenTofu state; it waits until the cloud is done (hours on
+                            Google Cloud) and picks up where it stopped when run again
   upgrade [version]         back up, then run the given or latest release, going back
                             to the old one if it does not start, and replace this tool
                             with the one of that release
