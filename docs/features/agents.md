@@ -37,4 +37,4 @@ Admins set daily, weekly and monthly AI budgets per workspace role, each member 
 
 ## Keys
 
-LLM keys are added per workspace in **Profile > LLM keys**. Without one you can read AI chats but not prompt on Pi. **Profile > Connections** links your GitHub account and your sign-ins to the catalogue's servers.
+LLM keys are added per workspace in **Profile > LLM keys**. Without one you can read AI chats but not prompt on Pi. **Profile > Connections** links your GitHub account and your sign-ins to the catalogue's servers, each shown with its service's logo; for a service not in the catalogue, ask a workspace admin to add it.

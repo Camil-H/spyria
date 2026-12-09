@@ -17,6 +17,7 @@ import {
   RoleHeading,
   RowMenu,
   rowClass,
+  ServiceIcon,
   StatusBadge,
   useGuardedAction,
 } from '@spyria/ui'
@@ -214,6 +215,7 @@ const serverBodyClass = 'flex flex-col gap-4 px-4 py-3'
 
 const ServerCard = ({
   name,
+  url,
   status,
   summary,
   needsAttention = false,
@@ -222,6 +224,7 @@ const ServerCard = ({
   children,
 }: {
   name: string
+  url?: string
   status: ReactNode
   summary: string
   needsAttention?: boolean
@@ -245,6 +248,7 @@ const ServerCard = ({
           className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left ${focusRing} aria-expanded:[&>svg:first-child]:rotate-90`}
         >
           <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-transform" />
+          <ServiceIcon name={name} url={url} />
           <span className="font-medium">{name}</span>
           {status}
           <span className="min-w-0 flex-1 truncate text-muted" title={summary}>
@@ -284,6 +288,7 @@ const ConnectionCard = ({
   return (
     <ServerCard
       name={connection.name}
+      url={connection.url}
       status={connectionStatusOf(connection)}
       summary={`${signInSummaryOf(connection)} · ${connection.url}`}
       needsAttention={!connection.isReviewed || connection.setupId !== null || isCorrecting}

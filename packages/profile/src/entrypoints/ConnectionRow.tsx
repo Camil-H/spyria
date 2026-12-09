@@ -1,9 +1,10 @@
-import { RowMenu, type RowMenuItem, rowClass } from '@spyria/ui'
+import { RowMenu, type RowMenuItem, rowClass, ServiceIcon } from '@spyria/ui'
 import type { ReactNode } from 'react'
 
 export const ConnectionRow = ({
   label,
   name,
+  url,
   status,
   action,
   menuItems,
@@ -11,13 +12,17 @@ export const ConnectionRow = ({
 }: {
   label: string
   name: string
+  url?: string
   status: ReactNode
   action?: ReactNode
   menuItems: readonly RowMenuItem[]
   children?: ReactNode
 }) => (
   <li aria-label={label} className={rowClass}>
-    <span className="w-40 truncate font-medium">{name}</span>
+    <span className="flex w-40 items-center gap-2 font-medium">
+      <ServiceIcon name={name} url={url} />
+      <span className="truncate">{name}</span>
+    </span>
     {status}
     <span className="ml-auto flex items-center gap-2">
       {action}

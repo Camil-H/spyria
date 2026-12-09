@@ -80,7 +80,7 @@ Every element you can tab to shows keyboard focus with `focusRing`, which the bu
 - **Radius:** `rounded-md` for fields, menu items and icon buttons; `rounded-full` for buttons, pills, avatars and dots; `rounded-lg` for cards, menus and segmented choices; `rounded-xl` for dialogs, toasts and the composer; `rounded-2xl` for the sign-in and empty-state cards.
 - **Elevation:** surfaces sit on `raised` with a `line` border. Shadows mark what floats: `shadow-md` for a floating button, `shadow-lg` for menus and tooltips, `shadow-xl` for toasts and the sign-in cards, `shadow-2xl` for dialogs.
 - **Spacing:** Tailwind's 4 px scale. `gap-1` to `gap-3` inside a component, `gap-4` to `gap-6` between the blocks of a page, `px-4 py-3` in rows and callouts.
-- **Icons:** [Lucide](https://lucide.dev) only, `size-4` next to body text, `size-3.5` next to captions, 18 px inside an `IconButton` (16 px when small), `aria-hidden` when a word says the same thing.
+- **Icons:** [Lucide](https://lucide.dev) only, `size-4` next to body text, `size-3.5` next to captions, 18 px inside an `IconButton` (16 px when small), `aria-hidden` when a word says the same thing. The one exception is a tool server's logo: `ServiceIcon` draws it from [Simple Icons](https://simpleicons.org) in the text colour, matched by the server's address and then its name (`service-brands.ts`), and shows the name's first letter for a service without a free logo (Microsoft 365, Slack, Canva, Granola, Salesforce, Firecrawl) or an unknown server.
 
 ## Words
 

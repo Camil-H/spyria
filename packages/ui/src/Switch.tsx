@@ -1,13 +1,17 @@
+import type { ReactNode } from 'react'
+
 export const Switch = ({
   label,
   isOn,
   onToggle,
   isLabelVisible = true,
+  icon,
 }: {
   label: string
   isOn: boolean
   onToggle: () => void
   isLabelVisible?: boolean
+  icon?: ReactNode
 }) => (
   <label className="flex w-fit items-center gap-3 text-sm">
     <button
@@ -20,6 +24,7 @@ export const Switch = ({
     >
       <span className={`block size-4 rounded-full bg-raised transition ${isOn ? 'translate-x-4' : ''}`} />
     </button>
+    {icon}
     {isLabelVisible && label}
   </label>
 )

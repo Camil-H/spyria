@@ -86,6 +86,12 @@ test.describe('Tool connections', () => {
       await expect(page.getByRole('menuitem')).toHaveText(['Approvals'])
       await page.keyboard.press('Escape')
     })
+
+    await test.step('tells me to ask an admin for any other service', async () => {
+      await expect(connectionsOf(page)).toContainText(
+        'To use another service, such as Notion or Google Drive, ask an admin of this workspace to add it.',
+      )
+    })
   })
 
   test('As a member, I choose approvals for a shared-login server by kind of tool: all its read tools at once, and only my changes on demand', async ({

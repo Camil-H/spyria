@@ -42,7 +42,7 @@ export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: Wor
           workspaceId={workspaceId}
           onApprovals={github && github.tools.length > 0 ? () => setApprovalsServerId(github.id) : undefined}
         />
-        {connections.map(({ id, name, signIn, tools, status }) => {
+        {connections.map(({ id, name, url, signIn, tools, status }) => {
           const signsInAsMember = signIn === connectionSignIns.member
           const connectVerb = status ? 'Reconnect' : 'Connect'
           return (
@@ -50,6 +50,7 @@ export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: Wor
               key={id}
               label={name}
               name={name}
+              url={url}
               status={
                 signsInAsMember ? (
                   <StatusBadge tone={toneOf(status)}>{status ?? notConnectedStatus}</StatusBadge>
@@ -78,9 +79,10 @@ export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: Wor
           )
         })}
       </ul>
-      {connections.length === 0 && (
-        <p className="text-sm text-muted">No other tools are available to you in this workspace yet</p>
-      )}
+      <p className="text-sm text-muted">
+        {connections.length === 0 && 'No other tools are available to you in this workspace yet. '}
+        To use another service, such as Notion or Google Drive, ask an admin of this workspace to add it.
+      </p>
       {disconnectedTool && (
         <p role="status" className="text-sm text-muted">
           Spyria no longer uses your {disconnectedTool} account. {disconnectedTool} still lists the access you granted:
