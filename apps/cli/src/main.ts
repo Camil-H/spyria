@@ -19,7 +19,8 @@ const usage = `spyria ${cliVersion}: install and run Spyria on this machine
   spyria compose <arguments>       run docker compose on the install, for example spyria compose logs -f server
 
 Setup flags, each a question it then skips (with --cloud: --region, --project, --subscription, --dns-zone,
---dns-zone-resource-group, --route53-zone-id, --certificate-arn, --size, --bind-hostname yes|no): --name, --hostname,
+--dns-zone-resource-group, --route53-zone-id, --certificate-arn, --size, --bind-hostname yes|no, --open yes|no for the
+setup link once HTTPS answers): --name, --hostname,
 --https tunnel|direct (tunnel through Cloudflare, the default, or direct HTTPS on this machine's ports 80 and 443; kept
 when you set up again), --google-client-id, --microsoft-client-id (create to register it with az), --oidc-issuer with --oidc-client-id,
 --version, --images, --port, --no-host (no runtime host on this machine; kept when you set up again), --host (turn it
