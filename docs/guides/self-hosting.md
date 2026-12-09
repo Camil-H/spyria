@@ -175,7 +175,7 @@ docker compose --env-file .env.prod -f deploy/compose.prod.yml -f deploy/compose
 
 ## Upgrading
 
-**Upgrade to …** in Workspace settings works on an install laid out as `spyria setup` makes it: `.env` and `compose.yml` in `SPYRIA_INSTALL_FOLDER`, owned by `SPYRIA_INSTALL_USER`. With other file names, upgrade by hand:
+**Upgrade to …** in the sidebar works on an install laid out as `spyria setup` makes it: `.env` and `compose.yml` in `SPYRIA_INSTALL_FOLDER`, owned by `SPYRIA_INSTALL_USER`. With other file names, upgrade by hand:
 
 1. Take a [backup](./operations.md#backups).
 2. Set `SPYRIA_VERSION` in `.env.prod` to the new release. Coming from a release without the updater, also add `SPYRIA_UPDATER_TOKEN`, `SPYRIA_INSTALL_FOLDER` and `SPYRIA_INSTALL_USER` ([Configuration](#configuration-envprod)).

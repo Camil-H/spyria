@@ -112,10 +112,10 @@ test('a release that is not newer is not offered, and without an updater or a re
   })
 })
 
-test('a member who is not an admin neither sees the version page nor starts an upgrade', async () => {
-  expect(await asked(bobInAcme, 'GET', '/api/spyria-version')).toMatchObject({
-    status: 403,
-    body: { error: 'not_workspace_admin' },
+test('a member who is not an admin sees only the version running, neither the newer release nor the last upgrade, and starts no upgrade', async () => {
+  expect(await asked(bobInAcme, 'GET', '/api/spyria-version')).toEqual({
+    status: 200,
+    body: { version: '1.3.0', latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null },
   })
   expect(await asked(bobInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' })).toMatchObject({
     status: 403,

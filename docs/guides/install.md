@@ -75,7 +75,7 @@ spyria setup --unattended --hostname spyria.example.com --google-client-id <clie
 
 ## Upgrade
 
-A workspace admin upgrades from **Workspace settings › Spyria version**, which shows the newest release and what changed: **Upgrade to …** runs the upgrade on this machine, through the `updater` service. Or, on the machine:
+Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. Or, on the machine:
 
 ```sh
 spyria upgrade            # the latest release, or: spyria upgrade 1.3.0
@@ -83,9 +83,9 @@ spyria upgrade            # the latest release, or: spyria upgrade 1.3.0
 
 Both pull the new images (changing nothing if that fails), stop Spyria, back up both databases into `backups/`, start the new release and wait for `/health`. `spyria upgrade` takes the release's `compose.yml`, `bifrost.json` and `Caddyfile` from its assets, and also replaces the `spyria` tool with the one of that release, after checking their checksums (and the signature of the checksums when cosign is installed); a release published before those assets existed takes the files from GitHub at its tag, with a warning.
 
-- If the new release does not start (a failed migration, no answer on `/health` in time), the upgrade puts back the old release files and version and restores both databases from the backup it just took, then starts the old release. Before going back, the upgrade prints the last lines of the migration log (or of the server log when `/health` did not answer) to its own output: the terminal for `spyria upgrade`, or `docker logs <deployment>-upgrade` for an upgrade started from the app, whose page shows the reason in a sentence. After the rollback, `spyria compose logs migrate` shows the old release's migration, not the failed one.
+- If the new release does not start (a failed migration, no answer on `/health` in time), the upgrade puts back the old release files and version and restores both databases from the backup it just took, then starts the old release. Before going back, the upgrade prints the last lines of the migration log (or of the server log when `/health` did not answer) to its own output: the terminal for `spyria upgrade`, or `docker logs <deployment>-upgrade` for an upgrade started from the app, whose **Upgrade to …** dialog shows the reason in a sentence. After the rollback, `spyria compose logs migrate` shows the old release's migration, not the failed one.
 - From the app, only a stable release newer than the one running, published on GitHub, whose updater image cosign verifies as signed by Spyria's Publish workflow for that version. Every workspace on the machine is unavailable for a few minutes; the audit log of the admin's workspace records who started it.
-- The server asks GitHub for the newest release at most every 6 hours. `SPYRIA_RELEASE_CHECK=off` in `.env` turns that off; the page then shows the version only.
+- The server asks GitHub for the newest release at most every 6 hours. `SPYRIA_RELEASE_CHECK=off` in `.env` turns that off; the sidebar then shows the version only.
 - Runtimes move to the new runtime image the next time they start; running ones keep theirs until they stop.
 - Runtime hosts on other machines show **Update available** in Workspace settings (or on the member's profile), or **Update needed** when the host is too old and takes no work until updated. Either badge opens **Update now**, which updates a connected host from Spyria, including one too old that stays connected for it, and the command that updates it in place: run the command when the host is **Offline**, refuses with a reason, or is older than the release that brought **Update now** (once). A host too old for this Spyria that can update itself stays **Online** with **Update needed**, runs no chat, and **Update now** updates it.
 

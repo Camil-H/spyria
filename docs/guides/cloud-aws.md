@@ -34,7 +34,7 @@ Setup then waits until the records are in public DNS (up to 30 minutes), waits u
 
 ## Upgrades
 
-From **Workspace settings › Spyria version**, or `spyria setup --cloud aws --version <new version>`.
+From **Upgrade to …** next to the version at the bottom of the sidebar (workspace admins), or `spyria setup --cloud aws --version <new version>`.
 
 ## What it runs
 
@@ -50,7 +50,7 @@ From **Workspace settings › Spyria version**, or `spyria setup --cloud aws --v
 ## Good to know
 
 - **The first start takes a few minutes:** zero-cache waits for the migrations, then copies the database before Spyria answers.
-- **Running setup again** uses the folder's `terraform.tfvars` as defaults (`-` removes an optional answer) and applies the changes, keeping your own variables there. Run without `--version`, it follows a version upgraded from Workspace settings.
+- **Running setup again** uses the folder's `terraform.tfvars` as defaults (`-` removes an optional answer) and applies the changes, keeping your own variables there. Run without `--version`, it follows a version upgraded from the app.
 - **Migrations only go forward:** to go back after a migration that broke data, restore the database to a point in time before the upgrade.
 - **A shell on the runtime host VM**, for a host that **Update now** cannot update: install the AWS CLI's Session Manager plugin, run the command `tofu output -raw runtime_host_access_command` prints in `~/spyria-aws`, then `sudo -i`.
 
