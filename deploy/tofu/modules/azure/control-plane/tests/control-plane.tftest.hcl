@@ -122,8 +122,8 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
     error_message = "With an Azure DNS zone the module creates the hostname's records"
   }
   assert {
-    condition     = azurerm_container_app_custom_domain.hostname[0].name == "spyria.example.com" && output.certificate_command == "az containerapp hostname bind --resource-group spyria --name spyria-server --environment spyria --hostname spyria.example.com --validation-method CNAME"
-    error_message = "The hostname is added to the server, and one az command binds its managed certificate"
+    condition     = azurerm_container_app_custom_domain.hostname[0].name == "spyria.example.com" && azurerm_container_app_environment_managed_certificate.hostname[0].subject_name == "spyria.example.com" && azurerm_container_app_environment_managed_certificate.hostname[0].domain_control_validation == "CNAME" && output.certificate_command == "az containerapp hostname bind --resource-group spyria --name spyria-server --hostname spyria.example.com --certificate /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.App/managedEnvironments/spyria/managedCertificates/spyria-example-com"
+    error_message = "The hostname is added to the server, the module owns its managed certificate, so destroying removes it, and one az command binds it"
   }
   assert {
     condition     = startswith(output.setup_link, "https://spyria.example.com/?setup=")
@@ -150,8 +150,8 @@ run "without_an_azure_dns_zone_it_names_the_records_and_can_wait_to_bind" {
     error_message = "The CNAME and the verification TXT are named"
   }
   assert {
-    condition     = length(azurerm_container_app_custom_domain.hostname) == 0
-    error_message = "The hostname waits for its records before binding"
+    condition     = length(azurerm_container_app_custom_domain.hostname) == 0 && length(azurerm_container_app_environment_managed_certificate.hostname) == 0 && output.certificate_command == ""
+    error_message = "The hostname and its certificate wait for their records"
   }
 }
 

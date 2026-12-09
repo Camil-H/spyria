@@ -115,9 +115,9 @@ export const finishHttps = async ({
   if (!(await isServed(hostname))) {
     const command = certificateCommand()
     if (command) {
-      log('Creating the managed certificate of the hostname.')
+      log('Binding the managed certificate of the hostname.')
       if (!runCertificateCommand(command.split(' ')))
-        throw new Error('Creating the certificate failed: fix the cause shown above and run spyria setup again')
+        throw new Error('Binding the certificate failed: fix the cause shown above and run spyria setup again')
     }
     log(
       `Waiting for https://${hostname} to answer, up to ${httpsWait / 60_000} minutes while the managed certificate is issued.`,

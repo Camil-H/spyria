@@ -30,7 +30,8 @@ const stepsOf = (overrides: Partial<HttpsSteps>) => {
     records: azureRecords,
     needsBinding: true,
     bindHostname: () => void happened.push('bind'),
-    certificateCommand: () => 'az containerapp hostname bind --name spyria-server --hostname spyria.example.com',
+    certificateCommand: () =>
+      'az containerapp hostname bind --name spyria-server --hostname spyria.example.com --certificate spyria-example-com',
     runCertificateCommand: (command) => happened.push(`certificate ${command.join(' ')}`) > 0,
     setupLink: () => 'https://spyria.example.com/setup?token=one-time',
     openSetupLink: (link) => void happened.push(`open ${link}`),
@@ -39,7 +40,9 @@ const stepsOf = (overrides: Partial<HttpsSteps>) => {
       'TXT asuid.spyria.example.com': ['ABC123'],
     }),
     isServed: async () =>
-      happened.includes('certificate az containerapp hostname bind --name spyria-server --hostname spyria.example.com'),
+      happened.includes(
+        'certificate az containerapp hostname bind --name spyria-server --hostname spyria.example.com --certificate spyria-example-com',
+      ),
     clock: fakeClock(),
     log: () => undefined,
     ...overrides,
@@ -47,7 +50,7 @@ const stepsOf = (overrides: Partial<HttpsSteps>) => {
   return { steps, happened }
 }
 
-test('once the records are in public DNS, setup binds the hostname, creates the certificate, waits for HTTPS and opens the setup link', async () => {
+test('once the records are in public DNS, setup binds the hostname and its certificate, waits for HTTPS and opens the setup link', async () => {
   let lookups = 0
   const clock = fakeClock()
   const published = dnsOf({
@@ -61,7 +64,7 @@ test('once the records are in public DNS, setup binds the hostname, creates the 
   expect(await finishHttps(steps)).toBe(true)
   expect(happened).toEqual([
     'bind',
-    'certificate az containerapp hostname bind --name spyria-server --hostname spyria.example.com',
+    'certificate az containerapp hostname bind --name spyria-server --hostname spyria.example.com --certificate spyria-example-com',
     'open https://spyria.example.com/setup?token=one-time',
   ])
   expect(clock.elapsed()).toBe(30_000)
@@ -110,5 +113,5 @@ test('a deployment that already answers over HTTPS runs no certificate command, 
 test('a certificate command that fails stops setup with the step to run again', async () => {
   const { steps } = stepsOf({ runCertificateCommand: () => false })
   const failure = await finishHttps(steps).catch((error: unknown) => error)
-  expect(String(failure)).toContain('Creating the certificate failed')
+  expect(String(failure)).toContain('Binding the certificate failed')
 })
