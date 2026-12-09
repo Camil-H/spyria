@@ -8,6 +8,7 @@ import {
   domainOfEmail,
   entraObjectIdPattern,
   InstanceBeingSetUp,
+  InvitedGuestNeedsAccountSignIn,
   instanceAppFor,
   normalizedEmail,
   type SignInScope,
@@ -30,6 +31,7 @@ import {
   emailOfUser,
   findLiveSessions,
   findMemberSessions,
+  hasPendingGuestInvite,
   isSignedOutSince,
   openSessions,
   signInOf,
@@ -218,6 +220,10 @@ export const createAuthRoutes = ({
       `<!doctype html><meta charset="utf-8"><title>Signing in to Spyria</title><p style="font:16px system-ui;margin:2rem">${htmlTextOf(popupTextOf(result))} <a href="${htmlTextOf(appOrigin)}">Return to Spyria</a></p><script>window.opener?.postMessage(${JSON.stringify(result).replaceAll('<', '\\u003c')}, ${JSON.stringify(appOrigin)});if (window.opener) setTimeout(close, ${popupSelfCloseMilliseconds})</script>`,
       status,
     )
+  const guestRefusalOf = async (scopedDatabase: Database, email: string) =>
+    (await hasPendingGuestInvite(scopedDatabase, email))
+      ? new InvitedGuestNeedsAccountSignIn(accountProviders.length > 0)
+      : undefined
   const refusedPopup = (context: Context, error: Error) =>
     popup(context, { status: 'refused', message: error.message }, 403)
   const completeSignIn = async (
@@ -245,8 +251,10 @@ export const createAuthRoutes = ({
       (await claimsDomainOf(scope.database, providerWorkspaceId, email))
     )
       return refusedPopup(context, new ClaimedDomainNotInvited(domainOfEmail(email)))
-    if (userId === undefined || providerWorkspaceId !== null || workspaceId !== undefined)
-      return popup(context, { status: 'not_invited', email }, 403)
+    if (userId === undefined || providerWorkspaceId !== null || workspaceId !== undefined) {
+      const guestRefusal = await guestRefusalOf(scope.database, email)
+      return guestRefusal ? refusedPopup(context, guestRefusal) : popup(context, { status: 'not_invited', email }, 403)
+    }
     setSignedCookie(
       context,
       accountCookie,
@@ -429,8 +437,11 @@ export const createAuthRoutes = ({
     })
     .get('/providers', rateLimited('emailRouting'), async (context) => {
       const email = normalizedEmail(context.req.query('email') ?? '')
-      if (authMode !== 'sso') return context.json({ providers: [] })
-      return context.json({ providers: await signInProvidersFor(scopeOf(context).database, email) })
+      if (authMode !== 'sso') return context.json({ providers: [], hasAccountSignIn: true })
+      return context.json({
+        providers: await signInProvidersFor(scopeOf(context).database, email),
+        hasAccountSignIn: accountProviders.length > 0,
+      })
     })
     .post('/first-workspace', rateLimited('workspaceCreation'), async (context) => {
       if (authMode !== 'sso' || !isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)
@@ -544,7 +555,13 @@ export const createAuthRoutes = ({
                 providerWorkspaceId: null,
               }))
       ).catch(domainErrorOnly)
-      if (signedIn instanceof Error) return refusedPopup(context, signedIn)
+      if (signedIn instanceof Error)
+        return refusedPopup(
+          context,
+          (identity.confirmedEmail &&
+            (await guestRefusalOf(scope.database, normalizedEmail(identity.confirmedEmail)))) ||
+            signedIn,
+        )
       const openedThroughSameApp =
         provider && workspaceId === undefined
           ? await sessionsThroughSameApp(context, scope.database, provider, identity, signedIn.email)

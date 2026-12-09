@@ -354,6 +354,7 @@ export const createApp = ({
   const githubCallbackUrl = `${appOrigin}${githubCallbackPath}`
   const githubConnectionPage = (isConnected: boolean) =>
     `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p><script>new BroadcastChannel('${githubConnectionChannel}').postMessage(${isConnected});window.close()</script>`
+  const hasAccountSignIn = authMode === 'dex' || accountProvidersOf(instanceSignInApps ?? {}).length > 0
   const gatewayOf = () => {
     if (!llmGateway) throw new Error('No LLM gateway is configured')
     return llmGateway
@@ -578,7 +579,11 @@ export const createApp = ({
                 const requester = { ...ctx, databaseName: context.get('databaseName') }
                 if (limitName) limit(limitName, requester)
                 const limitMessage = (isPrompt: boolean) => limit(isPrompt ? 'prompts' : 'messages', requester)
-                return mutatorNamed(name).fn({ args, tx, ctx: { ...ctx, spyriaAgentImage, limitMessage } })
+                return mutatorNamed(name).fn({
+                  args,
+                  tx,
+                  ctx: { ...ctx, spyriaAgentImage, limitMessage, hasAccountSignIn },
+                })
               }),
             )
             if ('error' in response.result) return response
@@ -826,11 +831,7 @@ export const createApp = ({
     )
     .post(ssoStopPath, (context) =>
       endpointResponse('Stopping the SSO of a workspace', 204, () =>
-        stopWorkspaceSso(
-          context.get('database'),
-          context.get('zeroContext'),
-          authMode === 'dex' || accountProvidersOf(instanceSignInApps ?? {}).length > 0,
-        ),
+        stopWorkspaceSso(context.get('database'), context.get('zeroContext'), hasAccountSignIn),
       ),
     )
     .get(domainClaimsPath, (context) =>

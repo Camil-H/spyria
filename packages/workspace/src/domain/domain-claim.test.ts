@@ -77,6 +77,13 @@ test('an external guest is invited from outside the claimed domains, and into a 
   expect(() =>
     requireInvitable(acme, asExternalGuest('carol@gmail.com'), { workspaceDomains: [], enforcesSso: false }),
   ).not.toThrow()
+  expect(() => requireInvitable(acme, asExternalGuest('carol@gmail.com'), claims, false)).toThrow(
+    'External guests sign in with Google or Microsoft, which this Spyria does not offer',
+  )
+  expect(() =>
+    requireInvitable(acme, asExternalGuest('carol@gmail.com'), { ...claims, enforcesSso: false }, false),
+  ).not.toThrow()
+  expect(() => requireInvitable(acme, asMember('dan@acme.com'), claims, false)).not.toThrow()
 })
 
 test("an Admin's change keeps their own address inside the claimed domains, or no domain claimed at all", () => {

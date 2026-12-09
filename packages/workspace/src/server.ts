@@ -23,6 +23,7 @@ export {
   InstanceBeingSetUp,
   InvalidGitHubSettings,
   InvalidSsoSettings,
+  InvitedGuestNeedsAccountSignIn,
   MicrosoftSignInNameMismatch,
   NoAccountSignIn,
   OutsideClaimedDomains,

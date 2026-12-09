@@ -151,7 +151,12 @@ export const workspaceMutators = defineMutators({
         accessDays: z.optional(z.nullable(z.int())),
       }),
       ({ tx, ctx, args }) =>
-        inviteMember(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId, now: Date.now() }),
+        inviteMember(dependenciesOf(tx, ctx, args), {
+          ...args,
+          actorId: ctx.userId,
+          now: Date.now(),
+          hasAccountSignIn: ctx.hasAccountSignIn,
+        }),
     ),
     revokeInvite: defineMutator(z.extend(workspaceArguments, { invitationId: id }), ({ tx, ctx, args }) =>
       revokeInvite(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId, now: Date.now() }),
