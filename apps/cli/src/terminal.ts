@@ -1,4 +1,4 @@
-type Stream = { isTTY?: boolean; columns?: number }
+type Stream = { isTTY?: boolean }
 
 const styleCodes = {
   bold: [1, 22],
@@ -10,7 +10,6 @@ const styleCodes = {
 } as const
 export type Style = keyof typeof styleCodes
 
-const maximumWidth = 100
 const markerIndent = '  '
 
 export const isStyled = (stream: Stream = process.stdout, environment = process.env) =>
@@ -22,42 +21,19 @@ export const paint = (style: Style, text: string, stream: Stream = process.stdou
   return `\u001b[${open}m${text}\u001b[${close}m`
 }
 
-const wrappedLineOf = (line: string, width: number, hangingIndent: string) => {
-  const indent = /^ */.exec(line)?.[0] ?? ''
-  const lines: string[] = []
-  let current = indent
-  for (const word of line.slice(indent.length).split(' ')) {
-    const isLineStart = current.trim() === ''
-    if (!isLineStart && current.length + 1 + word.length > width) {
-      lines.push(current)
-      current = `${indent}${hangingIndent}${word}`
-    } else current = isLineStart ? `${current}${word}` : `${current} ${word}`
-  }
-  return [...lines, current]
-}
-
-export const wrapped = (text: string, width: number, hangingIndent = markerIndent) =>
-  text.split('\n').flatMap((line) => wrappedLineOf(line, width, hangingIndent))
-
-const widthOf = (stream: Stream) => (stream.columns ? Math.min(stream.columns, maximumWidth) : undefined)
-
 const printed = (
   text: string,
   { marker, markerStyle, textStyle }: { marker?: string; markerStyle?: Style; textStyle?: Style },
   stream: Stream = process.stdout,
-) => {
-  const plain = marker ? `${marker} ${text}` : text
-  const width = isStyled(stream) ? widthOf(stream) : undefined
-  const lines = width ? wrapped(plain, width, marker?.trim() ? markerIndent : '') : [plain]
-  return lines
+) =>
+  text
+    .split('\n')
     .map((line, index) => {
-      const hasMarker = marker !== undefined && index === 0
-      const body = hasMarker ? line.slice(marker.length) : line
-      const styledMarker = hasMarker && markerStyle ? paint(markerStyle, marker, stream) : hasMarker ? marker : ''
-      return styledMarker + (textStyle ? paint(textStyle, body, stream) : body)
+      const lead = marker === undefined ? '' : index === 0 ? `${marker} ` : markerIndent
+      const styledLead = index === 0 && marker && markerStyle ? `${paint(markerStyle, marker, stream)} ` : lead
+      return styledLead + (textStyle ? paint(textStyle, line, stream) : line)
     })
     .join('\n')
-}
 
 export const say = {
   title: (text: string) => console.log(`\n${printed(text, { textStyle: 'bold' })}\n`),
