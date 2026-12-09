@@ -44,6 +44,20 @@ export const InsiderAsExternalGuest = errorKind(
   (domain: string) => `Addresses at ${domain} belong to this workspace's organization: invite them as members`,
   WorkspaceError,
 )
+export const ExternalGuestsNeedAccountSignIn = errorKind(
+  'external_guests_need_account_sign_in',
+  () =>
+    'External guests sign in with Google or Microsoft, which this Spyria does not offer: ask whoever installed it to add Google or Microsoft sign-in, then invite them',
+  WorkspaceError,
+)
+export const InvitedGuestNeedsAccountSignIn = errorKind(
+  'invited_guest_needs_account_sign_in',
+  (hasAccountSignIn: boolean) =>
+    hasAccountSignIn
+      ? "You are invited as a guest, and guests sign in with Google or Microsoft: choose one of them rather than the workspace's own sign-in."
+      : 'You are invited as a guest, but guests sign in with Google or Microsoft, which this Spyria does not offer yet: tell the person who invited you.',
+  WorkspaceError,
+)
 export const ExternalGuestsNeedClaimedDomain = errorKind(
   'external_guests_need_claimed_domain',
   () =>

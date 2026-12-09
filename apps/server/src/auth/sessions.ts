@@ -1,7 +1,7 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import type { Database } from '@spyria/db/postgres'
 import { deleteAbandonedAttachments } from '@spyria/db/server-writes'
-import type { SignedInThrough, WorkspaceId } from '@spyria/kernel'
+import { externalGuestRoleId, type SignedInThrough, type WorkspaceId } from '@spyria/kernel'
 import {
   AccountBoundElsewhere,
   displayNameFrom,
@@ -302,3 +302,10 @@ export const sessionJobs = {
     await tx.dbTransaction.query(enqueueSweepStatement, [workspaceId, '1 day', ['sessions.sweep']])
   },
 }
+
+export const hasPendingGuestInvite = async (database: Database, email: string) =>
+  (
+    await database.$client`
+      select 1 from invitations where email = ${email} and role = ${externalGuestRoleId}
+        and revoked_at is null and accepted_at is null and expires_at > now() limit 1`
+  ).length > 0

@@ -453,6 +453,44 @@ test('a workspace enforcing SSO admits an external guest through their own accou
   expect(await openSessions(database, carl, 'umbrella', null)).toHaveLength(0)
 })
 
+test("a Spyria without account sign-in refuses to invite an external guest into a workspace enforcing SSO, and a guest invited before is told why the workspace's own sign-in does not open it", async () => {
+  const withoutAccountSignIn = createApp({
+    database,
+    ...testAuthSettings,
+    authMode: 'sso',
+    secretsKeyring,
+    resolveTxt: async (domain) => txtRecordsByDomain.get(domain) ?? [],
+  })
+  expect((await claimUmbrella()).status).toBe(200)
+  expect(
+    await requestMutationWith(
+      withoutAccountSignIn,
+      await tokenThrough('umbrella', ana, 'umbrella'),
+      'workspace.inviteMember',
+      {
+        workspaceId: 'umbrella',
+        id: crypto.randomUUID(),
+        email: 'gus@gmail.com',
+        role: 'external-guest',
+        accessDays: null,
+      },
+    ),
+  ).toEqual(refusal('External guests sign in with Google or Microsoft, which this Spyria does not offer'))
+
+  expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
+  const { callbackAfter: callbackWithout } = fakeIdpSignInOf({ database, secretsKeyring, app: withoutAccountSignIn })
+  const started = await withoutAccountSignIn.request('/auth/login?workspace=umbrella')
+  const { page } = await callbackWithout(umbrellaIdp, started, { sub: 'gus-umbrella', email: 'gus@gmail.com' })
+  expect(page).toContain('guests sign in with Google or Microsoft, which this Spyria does not offer yet')
+  expect(page).not.toContain('No workspace has invited')
+
+  const throughProvider = await signInThrough(umbrellaIdp, 'workspace=umbrella', {
+    sub: 'gus-umbrella',
+    email: 'gus@gmail.com',
+  })
+  expect(throughProvider.page).toContain('choose one of them rather than the workspace&#39;s own sign-in')
+})
+
 test("an address at the workspace's own claimed domain is never an external guest, and a guest's sessions end with the workspace's last claim or their access", async () => {
   expect((await claimUmbrella()).status).toBe(200)
   expect(await inviteExternalGuestAs('umbrella', ana, 'ben@umbrella.com')).toEqual(

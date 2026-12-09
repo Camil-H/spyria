@@ -26,6 +26,7 @@ export type ZeroContext = {
   userId: MemberId
   workspaceId: WorkspaceId
   signedInThrough?: SignedInThrough
+  hasAccountSignIn?: boolean
   spyriaAgentImage?: string
   limitMessage?: (isPrompt: boolean) => void
 }
