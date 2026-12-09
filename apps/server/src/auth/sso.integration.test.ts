@@ -203,7 +203,10 @@ test('the providers of an address are the account providers, then the providers 
     const response = await server.request(`/auth/providers?email=${encodeURIComponent(email)}`)
     return { status: response.status, body: await response.text() }
   }
-  expect(JSON.parse((await providersOf('stranger@example.com')).body)).toEqual({ providers: accountProviders })
+  expect(JSON.parse((await providersOf('stranger@example.com')).body)).toEqual({
+    providers: accountProviders,
+    hasAccountSignIn: true,
+  })
   const ofAlice = await providersOf('alice@example.com')
   expect(JSON.parse(ofAlice.body)).toEqual({
     providers: [
@@ -211,18 +214,25 @@ test('the providers of an address are the account providers, then the providers 
       { id: 'workspace-0', kind: 'microsoft', isWorkspaceSso: true },
       { id: 'workspace-1', kind: 'oidc', isWorkspaceSso: true },
     ],
+    hasAccountSignIn: true,
   })
   for (const hidden of ['initech', 'hooli', microsoftIdp.origin, hooliIdp.origin])
     expect(ofAlice.body).not.toContain(hidden)
   await invite('hooli', 'pat@example.com')
   await invite('hooli', 'old@example.com', { expiresIn: '-1 second' })
-  const ofPat = { providers: [...accountProviders, { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }] }
+  const ofPat = {
+    providers: [...accountProviders, { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }],
+    hasAccountSignIn: true,
+  }
   expect(JSON.parse((await providersOf('pat@example.com')).body)).toEqual(ofPat)
   expect(JSON.parse((await providersOf(' Pat@Example.com ')).body)).toEqual(ofPat)
-  expect(JSON.parse((await providersOf('old@example.com')).body)).toEqual({ providers: accountProviders })
+  expect(JSON.parse((await providersOf('old@example.com')).body)).toEqual({
+    providers: accountProviders,
+    hasAccountSignIn: true,
+  })
   expect(
     JSON.parse((await providersOf('alice@example.com', createApp({ database, ...testAuthSettings }))).body),
-  ).toEqual({ providers: [] })
+  ).toEqual({ providers: [], hasAccountSignIn: true })
 })
 
 test('a sign-in started by another site is refused, so no page signs a visitor in to an account of its choosing', async () => {
@@ -1263,6 +1273,7 @@ test('workspaces signing in through the same app of a provider offer one button,
   const providers = await (await app.request('/auth/providers?email=vic%40example.com')).json()
   expect(providers).toEqual({
     providers: [...accountProviders, { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }],
+    hasAccountSignIn: true,
   })
 
   const signedIn = await signInThrough(hooliIdp, 'email=vic%40example.com&provider=workspace-0', {

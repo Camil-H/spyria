@@ -4,7 +4,7 @@ import { type MemberId, refusalOf, type WorkspaceId } from '@spyria/kernel'
 type SignInProvider = { id: string; kind: 'google' | 'microsoft' | 'oidc'; isWorkspaceSso: boolean }
 type SignInResult =
   | { status: 'signed_in' }
-  | { status: 'not_invited'; email: string }
+  | { status: 'not_invited'; email: string; hasAccountSignIn: boolean }
   | { status: 'no_workspace' }
   | { status: 'failed' }
   | { status: 'closed' }
@@ -99,7 +99,8 @@ export const signInWithPopup = (target: { workspace?: WorkspaceId; email?: strin
 export const signInWithEmail = async (email: string): Promise<SignInResult> => {
   const popup = openPopup('')
   const response = await fetch(`/auth/providers?${new URLSearchParams({ email })}`).catch(() => undefined)
-  const { providers = [] }: { providers?: SignInProvider[] } = response?.ok ? await response.json() : {}
+  const { providers = [], hasAccountSignIn = true }: { providers?: SignInProvider[]; hasAccountSignIn?: boolean } =
+    response?.ok ? await response.json() : {}
   const [onlyProvider] = providers
   if (popup && onlyProvider && providers.length === 1) {
     popup.location.href = loginUrlOf({ email, provider: onlyProvider.id })
@@ -107,7 +108,9 @@ export const signInWithEmail = async (email: string): Promise<SignInResult> => {
   }
   popup?.close()
   if (!response?.ok) return { status: 'failed' }
-  return providers.length === 0 ? { status: 'not_invited', email } : { status: 'choose_provider', providers }
+  return providers.length === 0
+    ? { status: 'not_invited', email, hasAccountSignIn }
+    : { status: 'choose_provider', providers }
 }
 
 export const submitInPopup = (form: HTMLFormElement, action: string) => {

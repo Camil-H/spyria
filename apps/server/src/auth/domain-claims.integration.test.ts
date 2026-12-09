@@ -478,6 +478,11 @@ test("a Spyria without account sign-in refuses to invite an external guest into 
   ).toEqual(refusal('External guests sign in with Google or Microsoft, which this Spyria does not offer'))
 
   expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
+  expect(await (await withoutAccountSignIn.request('/auth/providers?email=gus%40gmail.com')).json()).toEqual({
+    providers: [],
+    hasAccountSignIn: false,
+  })
+  expect((await (await app.request('/auth/providers?email=gus%40gmail.com')).json()).hasAccountSignIn).toBe(true)
   const { callbackAfter: callbackWithout } = fakeIdpSignInOf({ database, secretsKeyring, app: withoutAccountSignIn })
   const started = await withoutAccountSignIn.request('/auth/login?workspace=umbrella')
   const { page } = await callbackWithout(umbrellaIdp, started, { sub: 'gus-umbrella', email: 'gus@gmail.com' })

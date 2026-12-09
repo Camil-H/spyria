@@ -437,8 +437,11 @@ export const createAuthRoutes = ({
     })
     .get('/providers', rateLimited('emailRouting'), async (context) => {
       const email = normalizedEmail(context.req.query('email') ?? '')
-      if (authMode !== 'sso') return context.json({ providers: [] })
-      return context.json({ providers: await signInProvidersFor(scopeOf(context).database, email) })
+      if (authMode !== 'sso') return context.json({ providers: [], hasAccountSignIn: true })
+      return context.json({
+        providers: await signInProvidersFor(scopeOf(context).database, email),
+        hasAccountSignIn: accountProviders.length > 0,
+      })
     })
     .post('/first-workspace', rateLimited('workspaceCreation'), async (context) => {
       if (authMode !== 'sso' || !isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)

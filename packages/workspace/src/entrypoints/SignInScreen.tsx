@@ -8,6 +8,7 @@ type SignInProvider = { id: string; kind: SsoPreset; isWorkspaceSso: boolean }
 type SignInOutcome = {
   status: string
   email?: string
+  hasAccountSignIn?: boolean
   message?: string
   providers?: readonly SignInProvider[]
 }
@@ -23,8 +24,11 @@ const workspaceProviderLabels: Record<SsoPreset, string> = {
   oidc: "Continue with your organization's sign-in",
 }
 
-const refusalOf = (outcome: SignInOutcome) => {
-  if (outcome.status === 'not_invited') return `No workspace has invited ${outcome.email}`
+export const refusalOf = (outcome: SignInOutcome) => {
+  if (outcome.status === 'not_invited')
+    return outcome.hasAccountSignIn === false
+      ? `No workspace has invited ${outcome.email} to sign in here. Guests sign in with Google or Microsoft, which this Spyria does not offer yet: if you were invited as a guest, tell the person who invited you.`
+      : `No workspace has invited ${outcome.email}`
   if (outcome.status === 'failed') return 'Sign-in through your provider did not complete. Try again.'
   if (outcome.status === 'refused') return outcome.message
 }
