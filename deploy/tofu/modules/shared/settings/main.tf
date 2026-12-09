@@ -194,7 +194,7 @@ output "gateway_secrets" {
 }
 
 output "gateway_config_command" {
-  description = "Writes the database CA certificates and the gateway configuration from BIFROST_CONFIG, then creates its role and database once, in the managed Postgres"
+  description = "Writes the database CA certificates and the gateway configuration from BIFROST_CONFIG, then creates its role and database once, in the managed Postgres, and lets the role create its tables in the public schema, which the database owner lacks on Azure"
   value = [
     "sh",
     "-ec",
@@ -206,6 +206,7 @@ output "gateway_config_command" {
       "psql -c \"grant bifrost to current_user\"",
       var.database.replication_grant,
       "psql -tAc \"select 1 from pg_database where datname = '${var.database.gateway_name}'\" | grep -q 1 || psql -c \"create database ${var.database.gateway_name} owner bifrost template template0 encoding 'UTF8'\"",
+      "psql -d ${var.database.gateway_name} -c \"grant usage, create on schema public to bifrost\"",
     ]),
   ]
 }
