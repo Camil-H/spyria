@@ -252,6 +252,14 @@ const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
 
+const googleRegionOf = (region: string) => {
+  if (!/^[a-z]+-[a-z]+\d+$/.test(region))
+    throw new Error(
+      `${region} is not a Google Cloud region: pass --region with one such as europe-west1 or us-central1 (gcloud compute regions list shows them)`,
+    )
+  return region
+}
+
 const cloudVariablesOf = (
   cloud: Cloud,
   asker: ReturnType<typeof askerOf>,
@@ -308,7 +316,7 @@ const cloudVariablesOf = (
   }
   return {
     project: asker.require('project', 'Google Cloud project id', was('project')),
-    region: asker.ask('region', 'Google Cloud region', was('region') || 'europe-west1'),
+    region: googleRegionOf(asker.ask('region', 'Google Cloud region', was('region') || 'europe-west1')),
     dns_zone_name: optional(
       'dns-zone',
       'dns_zone_name',

@@ -342,6 +342,32 @@ test('- never becomes an answer, even with nothing saved, and --bind-hostname ta
   }
 })
 
+test('on Google Cloud, a region in another cloud’s format or a zone is refused before setup writes anything', async () => {
+  const freshFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (region: string) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', freshFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--region', region],
+        ]),
+        'gcp',
+        { environment: {}, release },
+      )
+    for (const region of ['eu-west-1', 'westeurope', 'europe-west1-b', 'EU'])
+      expect(await setupGcp(region).catch((error: Error) => error.message)).toBe(
+        `${region} is not a Google Cloud region: pass --region with one such as europe-west1 or us-central1 (gcloud compute regions list shows them)`,
+      )
+    expect(readdirSync(freshFolder)).toEqual([])
+    await setupGcp('northamerica-northeast1')
+    expect(tfVariablesFrom(readFileSync(join(freshFolder, 'terraform.tfvars'), 'utf8')).region).toBe(
+      'northamerica-northeast1',
+    )
+  } finally {
+    rmSync(freshFolder, { recursive: true, force: true })
+  }
+})
+
 test('run from inside a cloud configuration without --folder, setup --cloud keeps using that folder', async () => {
   const originalDirectory = process.cwd()
   try {
