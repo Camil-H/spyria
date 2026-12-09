@@ -10,10 +10,9 @@ locals {
     medium = { cpu = 2048, memory = 4096, database_class = "db.t4g.medium", zero_cpu = 2048, zero_memory = 4096 }
     large  = { cpu = 4096, memory = 8192, database_class = "db.m7g.large", zero_cpu = 4096, zero_memory = 8192 }
   }
-  size        = local.sizes[var.size]
-  zones       = slice(data.aws_availability_zones.available.names, 0, 2)
-  namespace   = "${var.name}.internal"
-  manages_dns = var.route53_zone_id != ""
+  size      = local.sizes[var.size]
+  zones     = slice(data.aws_availability_zones.available.names, 0, 2)
+  namespace = "${var.name}.internal"
 }
 
 module "secrets" {

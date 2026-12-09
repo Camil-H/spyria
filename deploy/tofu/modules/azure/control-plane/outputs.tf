@@ -25,8 +25,8 @@ output "host_image" {
 }
 
 output "dns_records" {
-  description = "Records to create when the hostname is not in an Azure DNS zone given to the module"
-  value = local.manages_dns ? [] : [
+  description = "Records to create at the DNS provider of the hostname: the hostname, and the TXT record that proves you own it, which Azure checks again when it renews the certificate"
+  value = [
     { name = var.hostname, type = "CNAME", value = azurerm_container_app.server.ingress[0].fqdn },
     { name = "asuid.${var.hostname}", type = "TXT", value = nonsensitive(azurerm_container_app.server.custom_domain_verification_id) },
   ]

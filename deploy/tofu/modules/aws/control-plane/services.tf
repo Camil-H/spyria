@@ -280,6 +280,7 @@ resource "aws_ecs_service" "service" {
   }
   depends_on = [
     aws_lb_listener.https,
+    aws_lb_listener_rule.health_until_bound,
     aws_secretsmanager_secret_version.settings,
     aws_iam_role_policy.read_settings,
     aws_iam_role_policy_attachment.execution,

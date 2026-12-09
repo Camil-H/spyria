@@ -11,13 +11,9 @@ variable "region" {
 }
 variable "hostname" { type = string }
 variable "spyria_version" { type = string }
-variable "route53_zone_id" {
-  type    = string
-  default = ""
-}
-variable "certificate_arn" {
-  type    = string
-  default = ""
+variable "binds_hostname" {
+  type    = bool
+  default = false
 }
 variable "google_client_id" {
   type    = string
@@ -80,8 +76,7 @@ module "control_plane" {
   source                  = "../../modules/aws/control-plane"
   hostname                = var.hostname
   spyria_version          = var.spyria_version
-  route53_zone_id         = var.route53_zone_id
-  certificate_arn         = var.certificate_arn
+  binds_hostname          = var.binds_hostname
   google_client_id        = var.google_client_id
   google_client_secret    = var.google_client_secret
   microsoft_client_id     = var.microsoft_client_id
@@ -97,8 +92,6 @@ module "control_plane" {
     variables = {
       region              = var.region
       hostname            = var.hostname
-      route53_zone_id     = var.route53_zone_id
-      certificate_arn     = var.certificate_arn
       google_client_id    = var.google_client_id
       microsoft_client_id = var.microsoft_client_id
       oidc_issuer         = var.oidc_issuer
@@ -106,6 +99,7 @@ module "control_plane" {
       mail_from           = var.mail_from
       size                = var.size
       state_backend       = var.state_backend
+      binds_hostname      = tostring(var.binds_hostname)
     }
   }
 }

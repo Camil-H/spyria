@@ -91,19 +91,3 @@ resource "google_compute_global_forwarding_rule" "http" {
   port_range            = "80"
   target                = google_compute_target_http_proxy.redirect.id
 }
-
-data "google_dns_managed_zone" "hostname" {
-  count   = var.dns_zone_name == "" ? 0 : 1
-  project = var.project
-  name    = var.dns_zone_name
-}
-
-resource "google_dns_record_set" "hostname" {
-  count        = var.dns_zone_name == "" ? 0 : 1
-  project      = var.project
-  managed_zone = data.google_dns_managed_zone.hostname[0].name
-  name         = "${var.hostname}."
-  type         = "A"
-  ttl          = 300
-  rrdatas      = [google_compute_global_address.public.address]
-}

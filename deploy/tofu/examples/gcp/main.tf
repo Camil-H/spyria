@@ -12,10 +12,6 @@ variable "region" {
 }
 variable "hostname" { type = string }
 variable "spyria_version" { type = string }
-variable "dns_zone_name" {
-  type    = string
-  default = ""
-}
 variable "google_client_id" {
   type    = string
   default = ""
@@ -77,7 +73,6 @@ module "control_plane" {
   region                  = var.region
   hostname                = var.hostname
   spyria_version          = var.spyria_version
-  dns_zone_name           = var.dns_zone_name
   google_client_id        = var.google_client_id
   google_client_secret    = var.google_client_secret
   microsoft_client_id     = var.microsoft_client_id
@@ -94,7 +89,6 @@ module "control_plane" {
       project             = var.project
       region              = var.region
       hostname            = var.hostname
-      dns_zone_name       = var.dns_zone_name
       google_client_id    = var.google_client_id
       microsoft_client_id = var.microsoft_client_id
       oidc_issuer         = var.oidc_issuer

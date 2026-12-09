@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import awsExample from '../../../deploy/tofu/examples/aws/main.tf' with { type: 'text' }
 import azureExample from '../../../deploy/tofu/examples/azure/main.tf' with { type: 'text' }
@@ -12,7 +13,6 @@ import {
   type AssetDownload,
   cosignCheckOf,
   downloadFrom,
-  isCosignInstalled,
   releaseAssetsOf,
   type SignatureCheck,
 } from './release-assets.ts'
@@ -29,6 +29,7 @@ import {
   writeLockfile,
   writeTofuBundle,
 } from './tofu-bundle.ts'
+import { pinnedTools, toolPathOf, toolsFolder } from './tools.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
 export type Cloud = (typeof clouds)[number]
@@ -260,6 +261,11 @@ const googleRegionOf = (region: string) => {
   return region
 }
 
+const bindsHostnameOf = (asker: ReturnType<typeof askerOf>, existing: TfVariables) =>
+  asker.given('bind-hostname')
+    ? asker.choose('bind-hostname', 'Bind the hostname', ['yes', 'no'], 'yes') === 'yes'
+    : existing.binds_hostname === true
+
 const cloudVariablesOf = (
   cloud: Cloud,
   asker: ReturnType<typeof askerOf>,
@@ -267,35 +273,12 @@ const cloudVariablesOf = (
   runner: CommandRunner,
 ): TfVariables => {
   const was = (name: string) => stringOf(existing[name])
-  const optional = optionalAnswerOf(asker, existing)
-  if (cloud === 'aws') {
-    const region = asker.ask('region', 'AWS region', was('region') || 'eu-west-1')
-    const route53ZoneId = optional(
-      'route53-zone-id',
-      'route53_zone_id',
-      'Route 53 zone id of the hostname',
-      'empty to give a certificate',
-    )
+  if (cloud === 'aws')
     return {
-      region,
-      route53_zone_id: route53ZoneId,
-      certificate_arn: route53ZoneId
-        ? ''
-        : optional(
-            'certificate-arn',
-            'certificate_arn',
-            'ARN of an issued ACM certificate for the hostname',
-            'when no Route 53 zone',
-          ),
+      region: asker.ask('region', 'AWS region', was('region') || 'eu-west-1'),
+      binds_hostname: bindsHostnameOf(asker, existing),
     }
-  }
-  if (cloud === 'azure') {
-    const dnsZone = optional(
-      'dns-zone',
-      'dns_zone_name',
-      'Azure DNS zone of the hostname, for example example.com',
-      'empty when DNS is elsewhere',
-    )
+  if (cloud === 'azure')
     return {
       subscription_id: asker.require(
         'subscription',
@@ -303,26 +286,11 @@ const cloudVariablesOf = (
         was('subscription_id') || (asker.given('subscription') ? '' : activeAzureSubscriptionOf(runner)),
       ),
       location: asker.ask('region', 'Azure region', was('location') || 'westeurope'),
-      dns_zone_name: dnsZone,
-      dns_zone_resource_group: dnsZone
-        ? asker.require('dns-zone-resource-group', 'Resource group of that DNS zone', was('dns_zone_resource_group'))
-        : '',
-      binds_hostname:
-        dnsZone !== '' ||
-        (asker.given('bind-hostname')
-          ? asker.choose('bind-hostname', 'Bind the hostname', ['yes', 'no'], 'yes') === 'yes'
-          : existing.binds_hostname === true && was('dns_zone_name') === ''),
+      binds_hostname: bindsHostnameOf(asker, existing),
     }
-  }
   return {
     project: asker.require('project', 'Google Cloud project id', was('project')),
     region: googleRegionOf(asker.ask('region', 'Google Cloud region', was('region') || 'europe-west1')),
-    dns_zone_name: optional(
-      'dns-zone',
-      'dns_zone_name',
-      'Cloud DNS managed zone name of the hostname',
-      'empty when DNS is elsewhere',
-    ),
   }
 }
 
@@ -349,45 +317,35 @@ const assertFolderFor = (folder: string, cloud: Cloud) => {
     throw new Error(`${folder} holds Spyria on ${markedCloud}: pass --folder with a folder for ${cloud}`)
 }
 
+export const setupCommandOf = (cloud: Cloud, folder: string) =>
+  `spyria setup --cloud ${cloud}${folder === join(homedir(), `spyria-${cloud}`) ? '' : ` --folder ${folder}`}`
+
 export const hostUpdateStepsOf = (cloud: Cloud, accessCommand: string) =>
   cloud === 'azure'
     ? `When Spyria asks you to update that host, save the update command it shows as update.sh in the current folder, then run there: ${accessCommand}`
     : `When Spyria asks you to update that host, open a shell on it with ${accessCommand}${cloud === 'aws' ? ' (it needs the Session Manager plugin of the AWS CLI)' : ''}, run sudo -i, then paste the update command it shows.`
 
-const outputsIn = (folder: string) =>
+const outputsIn = (folder: string, tofu: string) =>
   JSON.parse(
-    Bun.spawnSync(['tofu', 'output', '-json'], { cwd: folder, stdout: 'pipe' }).stdout.toString() || '{}',
+    Bun.spawnSync([tofu, 'output', '-json'], { cwd: folder, stdout: 'pipe' }).stdout.toString() || '{}',
   ) as Record<string, { value: unknown }>
 
 const run = (folder: string, command: string[]) =>
   Bun.spawnSync(command, { cwd: folder, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode
 
-export const isAtLeastTofu110 = (version: string) => {
-  const [major = 0, minor = 0] = version.split('.').map(Number)
-  return major > 1 || (major === 1 && minor >= 10)
-}
-
-export const assertOpenTofuIn = (runner: CommandRunner) => {
-  if (!runner.isInstalled('tofu'))
-    throw new Error('OpenTofu is missing: install it (https://opentofu.org/docs/intro/install/), then run this again')
-  const tofuVersion = (JSON.parse(runner.read(['tofu', 'version', '-json']) ?? '{}') as { terraform_version?: string })
-    .terraform_version
-  if (!isAtLeastTofu110(tofuVersion ?? ''))
-    throw new Error(
-      `OpenTofu ${tofuVersion ?? 'of unknown version'} is too old: install 1.10 or later, then run this again`,
-    )
-}
+const pinnedCosignCheckOf =
+  (version: string): SignatureCheck =>
+  async (checksums, bundle) =>
+    cosignCheckOf(version, await toolPathOf('cosign'))(checksums, bundle)
 
 export type ReleaseChecks = {
   download?: (version: string) => AssetDownload
   verify?: (version: string) => SignatureCheck
-  hasCosign?: () => boolean
   warn?: (message: string) => void
 }
 type ReleasedModules = { rootModule: string; bundle?: TofuBundleFiles; lockfile?: string }
 
 export const initCommandFollowing = ({ lockfile }: ReleasedModules) => [
-  'tofu',
   'init',
   '-input=false',
   ...(lockfile === undefined ? ['-upgrade'] : []),
@@ -396,20 +354,12 @@ export const initCommandFollowing = ({ lockfile }: ReleasedModules) => [
 export const releasedModulesOf = async (
   cloud: Cloud,
   version: string,
-  {
-    download = downloadFrom,
-    verify = cosignCheckOf,
-    hasCosign = isCosignInstalled,
-    warn = say.warn,
-  }: ReleaseChecks = {},
+  { download = downloadFrom, verify = pinnedCosignCheckOf, warn = say.warn }: ReleaseChecks = {},
 ): Promise<ReleasedModules> => {
-  const isSignatureChecked = hasCosign()
-  if (!isSignatureChecked)
-    warn(`cosign is missing, so the signature of the modules of Spyria ${version} is not checked, only their checksum`)
   const assets = await releaseAssetsOf(version, {
     download: download(version),
     verify: verify(version),
-    isSignatureChecked,
+    isSignatureChecked: true,
   })
   if (!assets.isListed(tofuBundleName)) {
     warn(
@@ -432,8 +382,8 @@ const writeReleasedModules = (folder: string, { rootModule, bundle, lockfile }: 
   writeFileSync(join(folder, 'main.tf'), rootModule)
 }
 
-const deployedVersionIn = (folder: string) => {
-  const output = Bun.spawnSync(['tofu', 'output', '-raw', 'spyria_version'], {
+const deployedVersionIn = (folder: string, tofu: string) => {
+  const output = Bun.spawnSync([tofu, 'output', '-raw', 'spyria_version'], {
     cwd: folder,
     stdout: 'pipe',
     stderr: 'ignore',
@@ -474,7 +424,13 @@ export const setupCloud = async (
     environment = process.env,
     runner = commandRunner,
     release = {},
-  }: { environment?: ProcessEnvironment; runner?: CommandRunner; release?: ReleaseChecks } = {},
+    tofuPath = () => toolPathOf('tofu'),
+  }: {
+    environment?: ProcessEnvironment
+    runner?: CommandRunner
+    release?: ReleaseChecks
+    tofuPath?: () => Promise<string>
+  } = {},
 ) => {
   const isUnattended = flags.switches.has('unattended')
   const asker = askerOf(flags, isUnattended, environment)
@@ -492,6 +448,7 @@ export const setupCloud = async (
     },
   })
   assertFolderFor(folder, cloud)
+  const setupCommand = setupCommandOf(cloud, folder)
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   chmodSync(folder, 0o700)
   const variablesFile = join(folder, 'terraform.tfvars')
@@ -521,32 +478,34 @@ export const setupCloud = async (
   )
   say.note('Only you can read this folder, since the OpenTofu state it will hold carries every secret.')
   if (flags.switches.has('no-start')) return
-  assertOpenTofuIn(runner)
+  say.step(`Fetching OpenTofu ${pinnedTools.tofu.version} into ${toolsFolder}, unless it is there already`)
+  const tofu = await tofuPath()
   signInTo(cloud, isUnattended, runner)
   if (cloud === 'azure')
     variables = { ...variables, subscription_id: preparedAzureSubscription(String(variables.subscription_id), runner) }
   variables = keepStateInTheCloud(folder, cloud, variables, runner)
   writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
   say.step('Initializing OpenTofu')
-  if (run(folder, ['tofu', 'init', '-input=false', '-migrate-state', '-force-copy']) !== 0)
+  if (run(folder, [tofu, 'init', '-input=false', '-migrate-state', '-force-copy']) !== 0)
     throw new Error('tofu init failed')
-  const deployedVersion = deployedVersionIn(folder)
+  const deployedVersion = deployedVersionIn(folder, tofu)
   if (!flags.values.version && isNewerVersion(deployedVersion, version)) {
     say.note(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
     variables = { ...variables, spyria_version: deployedVersion }
     const deployedModules = await releasedModulesOf(cloud, deployedVersion, release)
     writeReleasedModules(folder, deployedModules)
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
-    if (run(folder, initCommandFollowing(deployedModules)) !== 0) throw new Error('tofu init failed')
+    if (run(folder, [tofu, ...initCommandFollowing(deployedModules)]) !== 0) throw new Error('tofu init failed')
   }
   say.blank()
   say.step('Applying the OpenTofu configuration')
-  if (run(folder, ['tofu', 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
+  if (run(folder, [tofu, 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
     throw new Error(
-      'tofu apply failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
+      `tofu apply failed: fix the cause shown above and run ${setupCommand} again; it picks up where it stopped`,
     )
   if (cloud === 'gcp') removeGoogleDefaultNetwork(String(variables.project), runner)
-  const outputs = outputsIn(folder)
+  const outputs = outputsIn(folder, tofu)
+  const bindsLater = cloud !== 'gcp' && !variables.binds_hostname
   const records = (outputs.dns_records?.value ?? []) as DnsRecord[]
   const runtimeHostLines = [
     'A runtime host VM pairs with it when you create it.',
@@ -563,9 +522,7 @@ export const setupCloud = async (
         ...(cloud === 'azure' && outputs.certificate_command?.value
           ? [`Then serve it over HTTPS with: ${outputs.certificate_command.value}`]
           : []),
-        ...(cloud === 'azure' && !variables.binds_hostname
-          ? ['Once the records exist, run spyria setup --cloud azure again with --bind-hostname yes.']
-          : []),
+        ...(bindsLater ? [`Once the records exist, run ${setupCommand} --bind-hostname yes.`] : []),
         `Create the first workspace from this setup link, which works once: ${outputs.setup_link?.value}`,
         ...runtimeHostLines,
       ].join('\n'),
@@ -574,19 +531,20 @@ export const setupCloud = async (
   }
   await finishHttps({
     hostname: String(variables.hostname),
+    setupCommand,
     records,
-    needsBinding: cloud === 'azure' && !variables.binds_hostname && !asker.given('bind-hostname'),
+    needsBinding: bindsLater && !asker.given('bind-hostname'),
     bindHostname: () => {
       variables = { ...variables, binds_hostname: true }
       writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
-      if (run(folder, ['tofu', 'apply', '-input=false', '-auto-approve']) !== 0)
+      if (run(folder, [tofu, 'apply', '-input=false', '-auto-approve']) !== 0)
         throw new Error(
-          'Binding the hostname failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
+          `Binding the hostname failed: fix the cause shown above and run ${setupCommand} again; it picks up where it stopped`,
         )
     },
-    certificateCommand: () => String(outputsIn(folder).certificate_command?.value ?? ''),
+    certificateCommand: () => String(outputsIn(folder, tofu).certificate_command?.value ?? ''),
     runCertificateCommand: runner.runInTerminal,
-    setupLink: () => String(outputsIn(folder).setup_link?.value ?? ''),
+    setupLink: () => String(outputsIn(folder, tofu).setup_link?.value ?? ''),
     openSetupLink: (link) => {
       const opener = process.platform === 'darwin' ? 'open' : 'xdg-open'
       if (

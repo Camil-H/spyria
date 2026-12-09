@@ -55,8 +55,16 @@ export const servesHttps = (hostname: string) =>
     .then((response) => response.ok)
     .catch(() => false)
 
+export const hasWorkspace = (hostname: string) =>
+  fetch(`https://${hostname}/auth/mode`, { signal: AbortSignal.timeout(10_000) })
+    .then(
+      async (response) => response.ok && ((await response.json()) as { isBeingSetUp?: unknown }).isBeingSetUp === false,
+    )
+    .catch(() => false)
+
 export type HttpsSteps = {
   hostname: string
+  setupCommand: string
   records: DnsRecord[]
   needsBinding: boolean
   bindHostname: () => void
@@ -66,6 +74,7 @@ export type HttpsSteps = {
   openSetupLink: (link: string) => void
   dns?: PublicDns
   isServed?: (hostname: string) => Promise<boolean>
+  isWorkspaceCreated?: (hostname: string) => Promise<boolean>
   clock?: Clock
   log?: (line: string) => void
 }
@@ -80,6 +89,7 @@ export const recordLinesOf = (records: DnsRecord[]) =>
 
 export const finishHttps = async ({
   hostname,
+  setupCommand,
   records,
   needsBinding,
   bindHostname,
@@ -89,27 +99,28 @@ export const finishHttps = async ({
   openSetupLink,
   dns = publicDns,
   isServed = servesHttps,
+  isWorkspaceCreated = hasWorkspace,
   clock = realClock,
   log = say.step,
 }: HttpsSteps) => {
   if (records.length > 0) {
     log(
       [
-        'Create these DNS records where the hostname is managed, unproxied (DNS only in Cloudflare), since the managed certificate is issued only once they point straight at Spyria:',
+        'Create these DNS records at the DNS provider of the hostname, as DNS only (not proxied, in Cloudflare), and keep them as long as Spyria runs: the certificate is issued, and renewed, only while they point straight at Spyria.',
         ...recordLinesOf(records),
-        `Waiting for them in public DNS, up to ${recordsWait / 60_000} minutes. Ctrl-C stops; spyria setup picks up from here.`,
+        `Waiting for them in public DNS, up to ${recordsWait / 60_000} minutes. Ctrl-C stops; ${setupCommand} picks up from here.`,
       ].join('\n'),
     )
     const arePublished = () =>
       Promise.all(records.map((record) => isPublished(record, dns))).then((found) => found.every(Boolean))
     if (!(await waitUntil(arePublished, recordsWait, recordsInterval, clock))) {
-      log('The records are not in public DNS yet: check their names and values, then run spyria setup again.')
+      log(`The records are not in public DNS yet: check their names and values, then run ${setupCommand} again.`)
       return false
     }
     log('The DNS records are in public DNS.')
   }
   if (needsBinding) {
-    log('Binding the hostname to Spyria.')
+    log('Binding the hostname to Spyria, which can take a few minutes.')
     bindHostname()
   }
   if (!(await isServed(hostname))) {
@@ -117,15 +128,21 @@ export const finishHttps = async ({
     if (command) {
       log('Binding the managed certificate of the hostname.')
       if (!runCertificateCommand(command.split(' ')))
-        throw new Error('Binding the certificate failed: fix the cause shown above and run spyria setup again')
+        throw new Error(`Binding the certificate failed: fix the cause shown above and run ${setupCommand} again`)
     }
     log(
       `Waiting for https://${hostname} to answer, up to ${httpsWait / 60_000} minutes while the managed certificate is issued.`,
     )
     if (!(await waitUntil(() => isServed(hostname), httpsWait, httpsInterval, clock))) {
-      log(`https://${hostname} does not answer yet: run spyria setup again later; it picks up from here.`)
+      log(`https://${hostname} does not answer yet: run ${setupCommand} again later; it picks up from here.`)
       return false
     }
+  }
+  if (await isWorkspaceCreated(hostname)) {
+    log(
+      `Spyria answers at https://${hostname}. Its first workspace exists already, so the setup link is spent: sign in there.`,
+    )
+    return true
   }
   const link = setupLink()
   log(

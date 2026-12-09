@@ -105,12 +105,6 @@ variable "region" {
   default     = "europe-west1"
 }
 
-variable "dns_zone_name" {
-  description = "Cloud DNS managed zone holding the hostname: the module points the hostname at the load balancer. Leave empty to create the record of the dns_records output yourself"
-  type        = string
-  default     = ""
-}
-
 variable "upgrade" {
   description = "Where spyria setup keeps the OpenTofu state, and the root variables the upgrade job applies again with a newer spyria_version; null leaves the upgrade job out, so Spyria upgrades only from spyria setup"
   type = object({

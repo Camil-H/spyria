@@ -367,31 +367,10 @@ resource "azurerm_container_app" "gateway" {
   ]
 }
 
-resource "azurerm_dns_cname_record" "hostname" {
-  count               = local.manages_dns ? 1 : 0
-  name                = local.record_name
-  zone_name           = var.dns_zone_name
-  resource_group_name = var.dns_zone_resource_group
-  ttl                 = 300
-  record              = azurerm_container_app.server.ingress[0].fqdn
-}
-
-resource "azurerm_dns_txt_record" "verification" {
-  count               = local.manages_dns ? 1 : 0
-  name                = "asuid.${local.record_name}"
-  zone_name           = var.dns_zone_name
-  resource_group_name = var.dns_zone_resource_group
-  ttl                 = 300
-  record {
-    value = azurerm_container_app.server.custom_domain_verification_id
-  }
-}
-
 resource "azurerm_container_app_custom_domain" "hostname" {
   count            = var.binds_hostname ? 1 : 0
   name             = var.hostname
   container_app_id = azurerm_container_app.server.id
-  depends_on       = [azurerm_dns_cname_record.hostname, azurerm_dns_txt_record.verification]
   lifecycle {
     ignore_changes = [certificate_binding_type, container_app_environment_certificate_id]
   }

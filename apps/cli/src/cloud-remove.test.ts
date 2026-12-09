@@ -96,7 +96,6 @@ const cloudOf = ({ read = () => undefined, succeeds = () => true }: CloudAnswers
     },
     read: (command) => {
       const line = command.join(' ')
-      if (line === 'tofu version -json') return '{"terraform_version":"1.10.5"}'
       ran.push(line)
       return read(line)
     },
@@ -165,7 +164,7 @@ test('on AWS, remove turns off the database protection, destroys, deletes the fi
   })
   await removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', {
     runner: cloud.runner,
-    tofuIn: () => deployment.tofu,
+    tofuIn: async () => deployment.tofu,
     clock: fakeClock(),
   })
   expect(deployment.tofuRuns).toEqual(['init -input=false', 'destroy -input=false -auto-approve'])
@@ -205,7 +204,7 @@ test('with --keep-backups on AWS, the final backup stays; a state bucket holding
   const output = await printedBy(() =>
     removeCloud(flagsOf(deployment.folder, '--yes', '--keep-backups'), 'aws', {
       runner: cloud.runner,
-      tofuIn: () => deployment.tofu,
+      tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
   )
@@ -224,7 +223,7 @@ test('with --keep-backups on AWS, the final backup stays; a state bucket holding
 test('a final backup kept by an earlier removal is deleted by a later one only once the hostname is typed back', async () => {
   const deployment = deploymentOf('aws', [])
   const cloud = cloudOf({ read: awsAnswers({ Versions: null, DeleteMarkers: null }) })
-  const tools = { runner: cloud.runner, tofuIn: () => deployment.tofu, clock: fakeClock() }
+  const tools = { runner: cloud.runner, tofuIn: async () => deployment.tofu, clock: fakeClock() }
   const unattended = await rejectionOf(removeCloud(flagsOf(deployment.folder, '--unattended'), 'aws', tools))
   expect(String(unattended)).toContain('Nothing was removed: pass --yes')
   expect(cloud.ran).toEqual([snapshotLookup])
@@ -255,7 +254,7 @@ test('a state bucket that cannot be read stops remove and keeps the backend file
   const failure = await rejectionOf(
     removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', {
       runner: cloud.runner,
-      tofuIn: () => deployment.tofu,
+      tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
   )
@@ -326,7 +325,7 @@ test('on Google Cloud, remove destroys all but the network and the APIs it depen
   const clock = fakeClock()
   await removeCloud(flagsOf(deployment.folder, '--yes'), 'gcp', {
     runner: cloud.runner,
-    tofuIn: () => deployment.tofu,
+    tofuIn: async () => deployment.tofu,
     clock,
   })
   expect(deployment.tofuRuns).toEqual([
@@ -365,7 +364,7 @@ test('on Google Cloud, addresses Google still holds after the wait stop remove w
   const failure = await rejectionOf(
     removeCloud(flagsOf(deployment.folder, '--yes', '--keep-backups'), 'gcp', {
       runner: cloud.runner,
-      tofuIn: () => deployment.tofu,
+      tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
   )
@@ -384,7 +383,7 @@ test('on Google Cloud, addresses Google still holds after the wait stop remove w
   const output = await printedBy(() =>
     removeCloud(flagsOf(deployment.folder), 'gcp', {
       runner: cloud.runner,
-      tofuIn: () => deployment.tofu,
+      tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
       answerTo: (question) => {
         questions.push(question)
@@ -437,7 +436,7 @@ test("on Azure, remove unbinds the certificate in the deployment's subscription 
   })
   await removeCloud(flagsOf(deployment.folder, '--yes'), 'azure', {
     runner: cloud.runner,
-    tofuIn: () => deployment.tofu,
+    tofuIn: async () => deployment.tofu,
     clock: fakeClock(),
   })
   expect(cloud.ran).toEqual([
@@ -458,7 +457,7 @@ test('on Azure, a binding that cannot be read stops remove before destroying, in
   const failure = await rejectionOf(
     removeCloud(flagsOf(deployment.folder, '--yes'), 'azure', {
       runner: cloud.runner,
-      tofuIn: () => deployment.tofu,
+      tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
   )
@@ -472,7 +471,7 @@ test('Azure refuses --keep-backups before touching anything, since it deletes th
   const failure = await rejectionOf(
     removeCloud(flagsOf(deployment.folder, '--keep-backups'), 'azure', {
       runner: cloud.runner,
-      tofuIn: () => deployment.tofu,
+      tofuIn: async () => deployment.tofu,
     }),
   )
   expect(String(failure)).toContain('Azure deletes the backups of a deleted database')
@@ -483,7 +482,7 @@ test('Azure refuses --keep-backups before touching anything, since it deletes th
 test('nothing is removed without the hostname typed back, or without --yes when unattended', async () => {
   const deployment = deploymentOf('aws', awsResources, awsBackend)
   const cloud = cloudOf()
-  const tools = { runner: cloud.runner, tofuIn: () => deployment.tofu }
+  const tools = { runner: cloud.runner, tofuIn: async () => deployment.tofu }
   const wrongAnswer = await rejectionOf(
     removeCloud(flagsOf(deployment.folder), 'aws', { ...tools, answerTo: () => 'spyria' }),
   )
@@ -498,7 +497,10 @@ test('remove refuses a folder setup did not make for that cloud', async () => {
   const deployment = deploymentOf('gcp', googleResources, googleBackend)
   const cloud = cloudOf()
   const failure = await rejectionOf(
-    removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', { runner: cloud.runner, tofuIn: () => deployment.tofu }),
+    removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', {
+      runner: cloud.runner,
+      tofuIn: async () => deployment.tofu,
+    }),
   )
   expect(String(failure)).toContain('holds no Spyria on AWS: pass --folder')
   expect(deployment.tofuRuns).toEqual([])
@@ -510,7 +512,7 @@ test('run again once everything is gone, remove asks nothing and destroys nothin
   const cloud = cloudOf()
   await removeCloud(flagsOf(deployment.folder, '--unattended'), 'azure', {
     runner: cloud.runner,
-    tofuIn: () => deployment.tofu,
+    tofuIn: async () => deployment.tofu,
   })
   expect(deployment.tofuRuns).toEqual(['init -input=false'])
   expect(cloud.ran).toEqual([])

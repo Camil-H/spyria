@@ -58,17 +58,18 @@ mock_provider "azurerm" {
 }
 
 variables {
-  hostname                = "spyria.example.com"
-  spyria_version          = "1.2.0"
-  oidc_issuer             = "https://login.example.com"
-  oidc_client_id          = "spyria"
-  oidc_client_secret      = "oidc-secret"
-  dns_zone_name           = "example.com"
-  dns_zone_resource_group = "dns"
+  hostname           = "spyria.example.com"
+  spyria_version     = "1.2.0"
+  oidc_issuer        = "https://login.example.com"
+  oidc_client_id     = "spyria"
+  oidc_client_secret = "oidc-secret"
 }
 
 run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_internal" {
   command = apply
+  variables {
+    binds_hostname = true
+  }
   assert {
     condition     = azurerm_container_app.server.template[0].min_replicas == 1 && azurerm_container_app.server.template[0].max_replicas == 1
     error_message = "Exactly one server replica runs"
@@ -118,10 +119,6 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
     error_message = "The apps read their secrets from Key Vault"
   }
   assert {
-    condition     = azurerm_dns_cname_record.hostname[0].name == "spyria" && azurerm_dns_txt_record.verification[0].name == "asuid.spyria"
-    error_message = "With an Azure DNS zone the module creates the hostname's records"
-  }
-  assert {
     condition     = azurerm_container_app_custom_domain.hostname[0].name == "spyria.example.com" && azurerm_container_app_environment_managed_certificate.hostname[0].subject_name == "spyria.example.com" && azurerm_container_app_environment_managed_certificate.hostname[0].domain_control_validation == "CNAME" && output.certificate_command == "az containerapp hostname bind --resource-group spyria --name spyria-server --hostname spyria.example.com --certificate /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.App/managedEnvironments/spyria/managedCertificates/spyria-example-com"
     error_message = "The hostname is added to the server, the module owns its managed certificate, so destroying removes it, and one az command binds it"
   }
@@ -139,28 +136,16 @@ run "the_control_plane_runs_one_server_with_public_ingress_and_keeps_the_rest_in
   }
 }
 
-run "without_an_azure_dns_zone_it_names_the_records_and_can_wait_to_bind" {
+run "before_the_hostname_is_bound_it_names_the_records_to_create_at_any_dns_provider" {
   command = apply
-  variables {
-    dns_zone_name  = ""
-    binds_hostname = false
-  }
   assert {
-    condition     = length(output.dns_records) == 2 && output.dns_records[1].name == "asuid.spyria.example.com" && output.dns_records[1].value == "VERIFICATION"
+    condition     = length(output.dns_records) == 2 && output.dns_records[0].name == "spyria.example.com" && output.dns_records[0].type == "CNAME" && output.dns_records[1].name == "asuid.spyria.example.com" && output.dns_records[1].type == "TXT" && output.dns_records[1].value == "VERIFICATION"
     error_message = "The CNAME and the verification TXT are named"
   }
   assert {
     condition     = length(azurerm_container_app_custom_domain.hostname) == 0 && length(azurerm_container_app_environment_managed_certificate.hostname) == 0 && output.certificate_command == ""
     error_message = "The hostname and its certificate wait for their records"
   }
-}
-
-run "a_dns_zone_needs_its_resource_group" {
-  command = plan
-  variables {
-    dns_zone_resource_group = ""
-  }
-  expect_failures = [var.dns_zone_resource_group]
 }
 
 run "email_sending_gives_the_server_its_from_address_and_its_smtp_url_as_a_secret" {

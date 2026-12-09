@@ -54,8 +54,8 @@ ${heading('Setup flags')}  each answers a question, which setup then skips
 
 ${heading('Cloud setup flags')}  with --cloud
   --region, --project, --subscription, --size
-  --dns-zone, --dns-zone-resource-group, --route53-zone-id, --certificate-arn
-  --bind-hostname yes|no
+  --bind-hostname yes|no    on AWS and Azure, serve the hostname over HTTPS once its DNS
+                            records exist; unattended setup leaves it to a later run
   --open yes|no             open the setup link once HTTPS answers
 
 ${heading('Secrets')}

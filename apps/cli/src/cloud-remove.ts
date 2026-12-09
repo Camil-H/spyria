@@ -2,7 +2,6 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
-  assertOpenTofuIn,
   type Cloud,
   type CommandRunner,
   cloudNames,
@@ -16,6 +15,7 @@ import { hasOwnBackend, type StateBackend, stateFileName } from './cloud-state.t
 import { installFolderOf } from './commands.ts'
 import type { Flags } from './flags.ts'
 import { questionOf, say } from './terminal.ts'
+import { toolPathOf } from './tools.ts'
 
 type StateResource = { address: string; mode: string; type: string; values: Record<string, unknown> }
 type StateModule = { resources?: StateResource[]; child_modules?: StateModule[] }
@@ -24,7 +24,7 @@ export type Tofu = { run: (args: string[]) => boolean; read: (args: string[]) =>
 
 export type RemovalTools = {
   runner?: CommandRunner
-  tofuIn?: (folder: string) => Tofu
+  tofuIn?: (folder: string) => Promise<Tofu>
   clock?: Clock
   answerTo?: (question: string) => string
 }
@@ -49,15 +49,18 @@ const removalTimes: Record<Cloud, string> = {
   gcp: 'one to three hours, since Google releases the network addresses of a deleted service only after one to two hours',
 }
 
-const tofuOf = (folder: string): Tofu => ({
-  run: (args) =>
-    Bun.spawnSync(['tofu', ...args], { cwd: folder, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
-      .exitCode === 0,
-  read: (args) => {
-    const result = Bun.spawnSync(['tofu', ...args], { cwd: folder, stdout: 'pipe', stderr: 'inherit' })
-    return result.exitCode === 0 ? result.stdout.toString() : undefined
-  },
-})
+const tofuOf = async (folder: string): Promise<Tofu> => {
+  const tofu = await toolPathOf('tofu')
+  return {
+    run: (args) =>
+      Bun.spawnSync([tofu, ...args], { cwd: folder, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
+        .exitCode === 0,
+    read: (args) => {
+      const result = Bun.spawnSync([tofu, ...args], { cwd: folder, stdout: 'pipe', stderr: 'inherit' })
+      return result.exitCode === 0 ? result.stdout.toString() : undefined
+    },
+  }
+}
 
 const answerOf = (question: string) => prompt(questionOf(question)) ?? ''
 
@@ -443,9 +446,8 @@ export const removeCloud = async (
     )
   const variablesFile = join(folder, 'terraform.tfvars')
   const variables = existsSync(variablesFile) ? tfVariablesFrom(readFileSync(variablesFile, 'utf8')) : {}
-  assertOpenTofuIn(runner)
+  const tofu = await tofuIn(folder)
   signInTo(cloud, flags.switches.has('unattended'), runner)
-  const tofu = tofuIn(folder)
   say.step('Initializing OpenTofu')
   if (!tofu.run(['init', '-input=false'])) throw new Error('tofu init failed: the message above says why')
   const resources = deployedResourcesOf(tofu)
