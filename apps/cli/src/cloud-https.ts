@@ -1,4 +1,5 @@
 import { Resolver } from 'node:dns/promises'
+import { say } from './terminal.ts'
 
 export type DnsRecord = { name: string; type: string; value: string }
 
@@ -89,7 +90,7 @@ export const finishHttps = async ({
   dns = publicDns,
   isServed = servesHttps,
   clock = realClock,
-  log = console.log,
+  log = say.step,
 }: HttpsSteps) => {
   if (records.length > 0) {
     log(

@@ -1,52 +1,84 @@
 import { commandsOf } from './command-table.ts'
 import { parseFlags } from './flags.ts'
 import { cliVersion } from './release.ts'
+import { paint, say } from './terminal.ts'
 
-const usage = `spyria ${cliVersion}: install and run Spyria on this machine
+const heading = (text: string) => paint('bold', text)
+const usage = `${heading(`spyria ${cliVersion}`)}  install and run Spyria on this machine
 
-  spyria setup                     ask the questions, write ~/spyria and start Spyria (--unattended takes flags only)
-  spyria setup --cloud aws|azure|gcp
-                                   write an OpenTofu configuration of the managed services and apply it
-  spyria upgrade [version]         back up, then run the given or latest release, going back to the old one if it
-                                   does not start, and replace this tool with the one of that release
-  spyria backup [--keep 7]         dump both databases into backups/, keeping the newest
-  spyria restore <file> [--yes]    back up the database it replaces, then restore a dump from backups/ (asks first
-                                   unless --yes)
-  spyria doctor                    check Docker, the services, the server's start check, the disk,
-                                   the .env mode, its credentials, the published ports and, with direct HTTPS,
-                                   the certificate
-  spyria setup-link                print the link that creates the first workspace
-  spyria compose <arguments>       run docker compose on the install, for example spyria compose logs -f server
+${heading('Usage')}
+  spyria <command> [flags]
 
-Setup flags, each a question it then skips (with --cloud: --region, --project, --subscription, --dns-zone,
---dns-zone-resource-group, --route53-zone-id, --certificate-arn, --size, --bind-hostname yes|no, --open yes|no for the
-setup link once HTTPS answers): --name, --hostname,
---https tunnel|direct (tunnel through Cloudflare, the default, or direct HTTPS on this machine's ports 80 and 443; kept
-when you set up again), --google-client-id, --microsoft-client-id (create to register it with az), --oidc-issuer with --oidc-client-id,
---version, --images, --port, --no-host (no runtime host on this machine; kept when you set up again), --host (turn it
-back on; once a workspace exists, with the command of Add runtime host), --no-start, --unattended (no question at all).
-A workspace's own sign-in provider is chosen in Create a workspace, or later in Workspace settings > Single sign-on.
+${heading('Commands')}
+  setup                     ask the questions, write ~/spyria and start Spyria
+                            (--unattended takes flags only)
+  setup --cloud aws|azure|gcp
+                            write an OpenTofu configuration of the managed services
+                            and apply it
+  upgrade [version]         back up, then run the given or latest release, going back
+                            to the old one if it does not start, and replace this tool
+                            with the one of that release
+  backup [--keep 7]         dump both databases into backups/, keeping the newest
+  restore <file> [--yes]    back up the database it replaces, then restore a dump from
+                            backups/ (asks first unless --yes)
+  doctor                    check Docker, the services, the server's start check, the
+                            disk, the .env mode, its credentials, the published ports
+                            and, with direct HTTPS, the certificate
+  setup-link                print the link that creates the first workspace
+  compose <arguments>       run docker compose on the install,
+                            for example spyria compose logs -f server
+  version                   print the version of this tool
 
-Secrets are never flags, so they stay out of your shell history and process list: setup asks for them, or reads them
-from SPYRIA_SETUP_CLOUDFLARE_TOKEN (tunnel only: Account Cloudflare Tunnel Edit, Zone DNS Edit, Zone Read),
-SPYRIA_SETUP_GOOGLE_CLIENT_SECRET, SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET, SPYRIA_SETUP_OIDC_CLIENT_SECRET and
-SPYRIA_SETUP_HOST_CLAIM_URL (the command of Add runtime host). A saved secret is never shown;
-an empty answer keeps it.
-A - answer removes a sign-in app, or a saved optional answer with --cloud.
+${heading('Setup flags')}  each answers a question, which setup then skips
+  --name, --hostname, --version, --images, --port
+  --https tunnel|direct     tunnel through Cloudflare (the default), or direct HTTPS on
+                            this machine's ports 80 and 443; kept when you set up again
+  --google-client-id
+  --microsoft-client-id     create to register it with az
+  --oidc-issuer, --oidc-client-id
+  --no-host                 no runtime host on this machine; kept when you set up again
+  --host                    turn it back on; once a workspace exists, with the command
+                            of Add runtime host
+  --no-start                write the files without starting Spyria
+  --unattended              ask no question at all
 
-Every command takes --folder <path> (default ~/spyria, or the current folder when it holds an install).`
+  A workspace's own sign-in provider is chosen in Create a workspace, or later in
+  Workspace settings > Single sign-on.
+
+${heading('Cloud setup flags')}  with --cloud
+  --region, --project, --subscription, --size
+  --dns-zone, --dns-zone-resource-group, --route53-zone-id, --certificate-arn
+  --bind-hostname yes|no
+  --open yes|no             open the setup link once HTTPS answers
+
+${heading('Secrets')}
+  Secrets are never flags, so they stay out of your shell history and process list:
+  setup asks for them, or reads them from
+    SPYRIA_SETUP_CLOUDFLARE_TOKEN        tunnel only: Account Cloudflare Tunnel Edit,
+                                         Zone DNS Edit, Zone Read
+    SPYRIA_SETUP_GOOGLE_CLIENT_SECRET
+    SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET
+    SPYRIA_SETUP_OIDC_CLIENT_SECRET
+    SPYRIA_SETUP_HOST_CLAIM_URL          the command of Add runtime host
+  A saved secret is never shown; an empty answer keeps it. A - answer removes a sign-in
+  app, or a saved optional answer with --cloud.
+
+${heading('Every command')}
+  --folder <path>           default ~/spyria, or the current folder when it holds an
+                            install`
 
 const flags = parseFlags(process.argv.slice(2))
 const [command] = flags.positionals
 const commands = commandsOf(flags, process.argv)
 const run = command ? commands[command] : undefined
-if (!run || flags.switches.has('help')) {
+if (!command && flags.switches.has('version')) console.log(cliVersion)
+else if (!run || flags.switches.has('help')) {
   console.log(usage)
   if (command && command !== 'help' && !flags.switches.has('help')) process.exitCode = 2
 } else
   try {
     await run()
   } catch (error) {
-    console.error(error instanceof Error ? error.message : error)
+    say.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
   }

@@ -45,6 +45,7 @@ import {
   releaseAssetsOf,
   type SignatureCheck,
 } from './release-assets.ts'
+import { say } from './terminal.ts'
 import { type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
 
 const backupDatabases = ['spyria', 'bifrost'] as const
@@ -108,7 +109,7 @@ export const writeEnvironment = (folder: string, environment: Environment) => {
   chmodSync(environmentFileOf(folder), 0o600)
 }
 
-const step = (message: string) => console.log(`• ${message}`)
+const step = say.step
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const mustSucceed = (exitCode: number | null, what: string) => {
   if (exitCode !== 0) throw new Error(`${what} failed`)
@@ -206,7 +207,7 @@ const removeHostOfThisMachine = (folder: string, environment: Environment) => {
   step('Removing the runtime host of this machine and stopping its runtimes')
   removeHostContainer(folder)
   const stopped = stopRuntimesOf(environment.SPYRIA_DEPLOYMENT || 'spyria')
-  console.log(
+  say.line(
     [
       `The runtime host of this machine is removed and its ${stopped} runtime${stopped === 1 ? ' is' : 's are'} stopped, their files kept.`,
       'Remove it in Workspace settings > Runtimes too, which revokes its token; the Machines guide shows how to delete its runtimes and their files.',
@@ -299,7 +300,7 @@ const awaitCertificate = async (
     step(`Waiting for the certificate of ${hostnameOf(environment)}`)
     await waitForCertificate(folder, environment, waitMilliseconds)
   }
-  step('Spyria answers')
+  say.success('Spyria answers')
 }
 
 export const startStack = async (folder: string, environment: Environment) => {
@@ -383,7 +384,7 @@ export const backup = async (folder: string, flags: Flags) => {
   for (const database of backupDatabases) written.push(await dumpDatabase(folder, database, now))
   const backupsFolder = join(folder, 'backups')
   for (const file of backupsToRemoveOf(readdirSync(backupsFolder), keep)) rmSync(join(backupsFolder, file))
-  for (const path of written) step(`Backed up to ${path}`)
+  for (const path of written) say.success(`Backed up to ${path}`)
   return written
 }
 
@@ -436,7 +437,7 @@ export const restore = async (
   await replaceDatabase(folder, environment, database, path)
   mustSucceed(runCompose(folder, ['up', '-d']), 'Starting Spyria')
   await waitForHealth(environment)
-  step(`Restored ${file}`)
+  say.success(`Restored ${file}`)
 }
 
 const stopDatabaseUsers = (folder: string, profiles: string[]) => {
@@ -531,7 +532,7 @@ export const releaseFilesOf = async (
     download = downloadFrom,
     verify = cosignCheckOf,
     hasCosign = isCosignInstalled,
-    warn = (message: string) => console.log(message),
+    warn = say.warn,
     fileUrlOf = releaseFileUrlOf,
   }: ReleaseFileSources = {},
 ): Promise<ReleaseFiles> => {
@@ -641,9 +642,10 @@ export const upgrade = async (
   }
   report('succeeded')
   await awaitCertificate(folder, readEnvironment(folder), certificateWaitMilliseconds).catch((error: Error) =>
-    console.log(`Spyria ${version} runs, but its address does not answer over HTTPS yet: ${error.message}`),
+    say.warn(`Spyria ${version} runs, but its address does not answer over HTTPS yet: ${error.message}`),
   )
-  console.log(`Spyria ${version} runs. What changed: ${releaseNotesUrlOf(version)}`)
+  say.blank()
+  say.success(`Spyria ${version} runs. What changed: ${releaseNotesUrlOf(version)}`)
   return version
 }
 
@@ -682,8 +684,9 @@ export const doctor = (folder: string) => {
   const diskProblem = diskProblemOf((bavail * bsize) / 1024)
   if (diskProblem) problems.push(diskProblem)
   step(`Version ${environment.SPYRIA_VERSION}, address ${environment.SPYRIA_APP_ORIGIN}`)
-  for (const problem of problems) console.log(`✗ ${problem}`)
-  if (problems.length === 0) console.log('✓ Spyria looks healthy')
+  say.blank()
+  for (const problem of problems) say.problem(problem)
+  if (problems.length === 0) say.success('Spyria looks healthy')
   return problems.length === 0
 }
 

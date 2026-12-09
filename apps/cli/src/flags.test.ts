@@ -86,7 +86,7 @@ test('variables other tools export never answer for setup, and setup names the v
   } finally {
     log.mockRestore()
   }
-  expect(printed).toEqual(['Using SPYRIA_SETUP_OIDC_CLIENT_SECRET from the environment'])
+  expect(printed).toEqual(['  Using SPYRIA_SETUP_OIDC_CLIENT_SECRET from the environment'])
 })
 
 test('a secret typed in a terminal never shows on it, and the terminal echoes again once it is read', async () => {

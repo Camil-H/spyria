@@ -17,6 +17,7 @@ import {
   type SignatureCheck,
 } from './release-assets.ts'
 import { removal } from './setup-steps.ts'
+import { say } from './terminal.ts'
 import {
   bundledLockfileOf,
   bundledRootModuleOf,
@@ -35,6 +36,8 @@ type TfValue = string | boolean | number | string[]
 type TfVariables = Record<string, TfValue>
 
 const examples: Record<Cloud, string> = { aws: awsExample, azure: azureExample, gcp: gcpExample }
+const cloudNames: Record<Cloud, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' }
+const quietCloudCommandLines = { PYTHONWARNINGS: 'ignore', AZURE_CORE_ONLY_SHOW_ERRORS: 'true' }
 const commandLines: Record<Cloud, { name: string; install: string; check: string[] }> = {
   aws: {
     name: 'AWS CLI',
@@ -89,7 +92,7 @@ export const signInTo = (cloud: Cloud, isUnattended: boolean, runner: CommandRun
   const signIn = signInCommandOf(cloud, runner)
   if (isUnattended)
     throw new Error(`OpenTofu uses the ${commandLine.name}'s sign-in: run ${signIn.join(' ')}, then run this again`)
-  console.log(`Signing in with ${signIn.join(' ')}, which OpenTofu then uses.`)
+  say.step(`Signing in with ${signIn.join(' ')}, which OpenTofu then uses`)
   if (!runner.runInTerminal(signIn) || !runner.succeeds(commandLine.check))
     throw new Error(`The sign-in did not complete: run ${signIn.join(' ')}, then run this again`)
 }
@@ -114,7 +117,7 @@ export const preparedAzureSubscription = (subscription: string, runner: CommandR
     throw new Error(
       `The Azure CLI's sign-in has no subscription ${subscription}: az account list shows yours, then run this again`,
     )
-  console.log('Registering the Azure resource providers Spyria uses: a few minutes the first time.')
+  say.step('Registering the Azure resource providers Spyria uses (a few minutes the first time)')
   const register = (namespace: string) => ['az', 'provider', 'register', '--subscription', id, '--namespace', namespace]
   for (const namespace of azureResourceProviders) runner.succeeds(register(namespace))
   for (const namespace of azureResourceProviders)
@@ -132,16 +135,19 @@ export const removeGoogleDefaultNetwork = (project: string, runner: CommandRunne
       gcloud('instances', 'list', '--filter=networkInterfaces.network~/networks/default$', '--format=value(name)'),
     )
   )
-    return console.log('Kept the default network of the project, which Google created: a VM uses it.')
+    return say.note('Kept the default network of the project, which Google created: a VM uses it.')
   const firewallRules = runner.read(gcloud('firewall-rules', 'list', onDefaultNetwork, '--format=value(name)'))
   const removed =
     (!firewallRules || runner.succeeds(gcloud('firewall-rules', 'delete', ...firewallRules.split('\n'), '--quiet'))) &&
     runner.succeeds(gcloud('networks', 'delete', 'default', '--quiet'))
-  console.log(
-    removed
-      ? 'Removed the default network Google created with the Compute API, and its firewall rules open to the internet: Spyria uses its own.'
-      : 'The default network Google created could not be removed: delete it in the console, Spyria does not use it.',
-  )
+  if (removed)
+    say.note(
+      'Removed the default network Google created with the Compute API, and its firewall rules open to the internet: Spyria uses its own.',
+    )
+  else
+    say.warn(
+      'The default network Google created could not be removed: delete it in the console, Spyria does not use it.',
+    )
 }
 
 export const rootModuleOf = (cloud: Cloud, version: string) =>
@@ -366,7 +372,7 @@ export const releasedModulesOf = async (
     download = downloadFrom,
     verify = cosignCheckOf,
     hasCosign = isCosignInstalled,
-    warn = (message: string) => console.log(message),
+    warn = say.warn,
   }: ReleaseChecks = {},
 ): Promise<ReleasedModules> => {
   const isSignatureChecked = hasCosign()
@@ -414,7 +420,7 @@ const keepStateInTheCloud = (
   runner: CommandRunner,
 ): TfVariables => {
   if (hasOwnBackend(folder)) {
-    console.log('This folder names its own OpenTofu backend, so Spyria upgrades from spyria setup only.')
+    say.note('This folder names its own OpenTofu backend, so Spyria upgrades from spyria setup only.')
     return variables
   }
   const backend = stateBackendOf(cloud, variables, {
@@ -444,6 +450,8 @@ export const setupCloud = async (
 ) => {
   const isUnattended = flags.switches.has('unattended')
   const asker = askerOf(flags, isUnattended, environment)
+  for (const [name, value] of Object.entries(quietCloudCommandLines)) process.env[name] ??= value
+  say.title(`Set up Spyria on ${cloudNames[cloud]}`)
   const folder = installFolderOf({
     ...flags,
     values: {
@@ -461,7 +469,7 @@ export const setupCloud = async (
   const variablesFile = join(folder, 'terraform.tfvars')
   const existing = existsSync(variablesFile) ? tfVariablesFrom(readFileSync(variablesFile, 'utf8')) : {}
   const was = (name: string) => stringOf(existing[name])
-  if (Object.keys(existing).length > 0) console.log(`Setting up ${folder} again: its answers are the defaults.`)
+  if (Object.keys(existing).length > 0) say.note(`Setting up ${folder} again: its answers are the defaults.`)
   const version =
     flags.values.version || was('spyria_version') || (cliVersion === 'dev' ? await latestVersion() : cliVersion)
   let variables: TfVariables = {
@@ -473,14 +481,16 @@ export const setupCloud = async (
     size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
     ...cloudVariablesOf(cloud, asker, existing, runner),
   }
+  say.blank()
   const modules = await releasedModulesOf(cloud, version, release)
   writeFileSync(join(folder, markerFile), `${cloud}\n`)
   writeReleasedModules(folder, modules)
   writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
   chmodSync(variablesFile, 0o600)
-  console.log(
-    `Wrote ${folder}, readable by you only, since the OpenTofu state it will hold carries every secret: main.tf (modules of Spyria ${version}${modules.bundle ? ', in tofu/' : ''}) and terraform.tfvars.`,
+  say.success(
+    `Wrote main.tf (modules of Spyria ${version}${modules.bundle ? ', in tofu/' : ''}) and terraform.tfvars in ${folder}`,
   )
+  say.note('Only you can read this folder, since the OpenTofu state it will hold carries every secret.')
   if (flags.switches.has('no-start')) return
   if (Bun.which('tofu') === null)
     throw new Error('OpenTofu is missing: install it (https://opentofu.org/docs/intro/install/), then run this again')
@@ -495,17 +505,20 @@ export const setupCloud = async (
     variables = { ...variables, subscription_id: preparedAzureSubscription(String(variables.subscription_id), runner) }
   variables = keepStateInTheCloud(folder, cloud, variables, runner)
   writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
+  say.step('Initializing OpenTofu')
   if (run(folder, ['tofu', 'init', '-input=false', '-migrate-state', '-force-copy']) !== 0)
     throw new Error('tofu init failed')
   const deployedVersion = deployedVersionIn(folder)
   if (!flags.values.version && isNewerVersion(deployedVersion, version)) {
-    console.log(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
+    say.note(`Spyria ${deployedVersion} runs, upgraded from Workspace settings: this folder follows it.`)
     variables = { ...variables, spyria_version: deployedVersion }
     const deployedModules = await releasedModulesOf(cloud, deployedVersion, release)
     writeReleasedModules(folder, deployedModules)
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
     if (run(folder, initCommandFollowing(deployedModules)) !== 0) throw new Error('tofu init failed')
   }
+  say.blank()
+  say.step('Applying the OpenTofu configuration')
   if (run(folder, ['tofu', 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
     throw new Error(
       'tofu apply failed: fix the cause shown above and run spyria setup again; it picks up where it stopped',
@@ -519,9 +532,10 @@ export const setupCloud = async (
       ? [hostUpdateStepsOf(cloud, String(outputs.runtime_host_access_command.value))]
       : []),
   ]
-  console.log(`\nSpyria ${variables.spyria_version} runs at ${outputs.origin_url?.value}.`)
+  say.blank()
+  say.success(`Spyria ${variables.spyria_version} runs at ${outputs.origin_url?.value}`)
   if (isUnattended) {
-    console.log(
+    say.line(
       [
         ...(records.length > 0 ? ['Create these DNS records first:', ...recordLinesOf(records)] : []),
         ...(cloud === 'azure' && outputs.certificate_command?.value
@@ -560,5 +574,6 @@ export const setupCloud = async (
         runner.runInTerminal([opener, link])
     },
   })
-  console.log(runtimeHostLines.join('\n'))
+  say.blank()
+  say.note(runtimeHostLines.join('\n'))
 }
