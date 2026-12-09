@@ -278,7 +278,9 @@ export const approvalsOf = (page: Page, name: string) => page.getByRole('dialog'
 export const inPopup = async (page: Page, open: () => Promise<void>) => {
   const popup = page.waitForEvent('popup')
   await open()
-  await (await popup).waitForEvent('close')
+  const opened = await popup
+  const closed = opened.waitForEvent('close').catch(() => undefined)
+  if (!opened.isClosed()) await closed
 }
 
 export const openRoles = async (page: Page, roleKind: 'Workspace roles' | 'Chat roles') => {
