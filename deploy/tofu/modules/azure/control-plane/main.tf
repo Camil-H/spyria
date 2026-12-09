@@ -7,8 +7,6 @@ locals {
     large  = { cpu = 3.5, memory = "7Gi", database_sku = "GP_Standard_D8ds_v5", zero_cpu = 3.75, zero_memory = "7.5Gi" }
   }
   size          = local.sizes[var.size]
-  manages_dns   = var.dns_zone_name != ""
-  record_name   = trimsuffix(trimsuffix(var.hostname, var.dns_zone_name), ".")
   app_names     = { server = "${var.name}-server", zero = "${var.name}-zero-cache", gateway = "${var.name}-gateway" }
   database_host = azurerm_postgresql_flexible_server.postgres.fqdn
 }

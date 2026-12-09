@@ -27,7 +27,7 @@ export const downloadFrom =
   }
 
 export const cosignCheckOf =
-  (version: string): SignatureCheck =>
+  (version: string, cosign = 'cosign'): SignatureCheck =>
   async (checksums, bundle) => {
     const signer = releaseSignerOf(version)
     const work = join(tmpdir(), `spyria-${crypto.randomUUID()}`)
@@ -39,7 +39,7 @@ export const cosignCheckOf =
       return (
         Bun.spawnSync(
           [
-            'cosign',
+            cosign,
             'verify-blob',
             checksumsPath,
             '--bundle',

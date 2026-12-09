@@ -25,8 +25,15 @@ output "host_image" {
 }
 
 output "dns_records" {
-  description = "Records to create when the hostname is not in a Route 53 zone given to the module"
-  value       = local.manages_dns ? [] : [{ name = var.hostname, type = "CNAME", value = aws_lb.main.dns_name }]
+  description = "Records to create at the DNS provider of the hostname: the hostname, and the validation record of its certificate, which ACM checks again at every renewal"
+  value = concat(
+    [{ name = var.hostname, type = "CNAME", value = aws_lb.main.dns_name }],
+    [for option in aws_acm_certificate.main.domain_validation_options : {
+      name  = trimsuffix(option.resource_record_name, ".")
+      type  = option.resource_record_type
+      value = trimsuffix(option.resource_record_value, ".")
+    }],
+  )
 }
 
 output "runtime_host_subnet_id" {

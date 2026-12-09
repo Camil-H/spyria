@@ -100,26 +100,10 @@ variable "location" {
   default     = "westeurope"
 }
 
-variable "dns_zone_name" {
-  description = "Azure DNS zone holding the hostname, for example example.com: the module creates its records. Leave empty to create the records of the dns_records output yourself"
-  type        = string
-  default     = ""
-}
-
-variable "dns_zone_resource_group" {
-  description = "Resource group of dns_zone_name"
-  type        = string
-  default     = ""
-  validation {
-    condition     = var.dns_zone_name == "" || var.dns_zone_resource_group != ""
-    error_message = "Set dns_zone_resource_group, the resource group of dns_zone_name."
-  }
-}
-
 variable "binds_hostname" {
-  description = "Binds the hostname with a managed certificate. When DNS is outside Azure, apply once with false, create the dns_records, then apply with true"
+  description = "Binds the hostname with a managed certificate. Apply once with false, create the dns_records, then apply with true and run the certificate_command"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "secret_admin_object_ids" {

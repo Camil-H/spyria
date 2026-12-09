@@ -148,7 +148,12 @@ const reachesCliDockerTest = (file: string) =>
 
 for (const changed of changedFiles) {
   if (isDockerArea(changed) || reachesCliDockerTest(changed)) dockerReasons.push(changed)
-  if (changed.startsWith('deploy/tofu/') || changed === 'deploy/bifrost.json' || changed === 'scripts/check-tofu.ts')
+  if (
+    changed.startsWith('deploy/tofu/') ||
+    changed === 'deploy/bifrost.json' ||
+    changed === 'scripts/check-tofu.ts' ||
+    changed === 'apps/cli/src/tools.ts'
+  )
     tofuReasons.push(changed)
   const isModule = /\.(ts|tsx)$/.test(changed) && /^(apps|packages)\//.test(changed)
   const scriptTest = unitTestOfScript(changed, (file) => existsSync(`${repositoryRoot}${file}`))

@@ -94,20 +94,10 @@ variable "size" {
   }
 }
 
-variable "route53_zone_id" {
-  description = "Route 53 zone holding the hostname: the certificate is validated and the hostname points at the load balancer by itself. Set it or certificate_arn"
-  type        = string
-  default     = ""
-}
-
-variable "certificate_arn" {
-  description = "An issued ACM certificate for the hostname, when the zone is not in Route 53; then create the records of the dns_records output"
-  type        = string
-  default     = ""
-  validation {
-    condition     = var.certificate_arn == "" || can(regex("^arn:aws[a-z-]*:acm:", var.certificate_arn))
-    error_message = "certificate_arn is the ARN of an ACM certificate."
-  }
+variable "binds_hostname" {
+  description = "Serves the hostname over HTTPS with its ACM certificate. Apply once with false, create the dns_records, then apply with true, which waits until ACM issues the certificate"
+  type        = bool
+  default     = false
 }
 
 variable "upgrade" {

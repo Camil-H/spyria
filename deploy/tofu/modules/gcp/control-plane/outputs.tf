@@ -25,8 +25,8 @@ output "host_image" {
 }
 
 output "dns_records" {
-  description = "Record to create when the hostname is not in a Cloud DNS zone given to the module; the managed certificate is issued once it resolves"
-  value       = var.dns_zone_name == "" ? [{ name = var.hostname, type = "A", value = google_compute_global_address.public.address }] : []
+  description = "Record to create at the DNS provider of the hostname: the managed certificate is issued once it resolves, and renewed while it does"
+  value       = [{ name = var.hostname, type = "A", value = google_compute_global_address.public.address }]
 }
 
 output "runtime_host_subnet_id" {

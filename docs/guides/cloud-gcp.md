@@ -2,9 +2,10 @@
 
 ## What you need
 
-- [OpenTofu](https://opentofu.org/docs/intro/install/).
 - The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install). Setup signs you in with `gcloud auth application-default login` when you are not.
 - Owner on the project, since the module enables APIs and grants a service account access to its secrets.
+
+Setup fetches everything else itself. The hostname's DNS can be anywhere: setup prints the record to create there ([DNS](#dns)).
 
 ## Run the installer
 
@@ -17,22 +18,51 @@ Setup asks for:
 
 1. The hostname, such as `spyria.example.com`, and the size: `small`, `medium` or `large` (about 6, 14 or 30 runtimes at once).
 2. The project id and the region (default `europe-west1`): a Google Cloud region such as `us-central1`, as `gcloud compute regions list` names it, not a zone or another cloud's region.
-3. The Cloud DNS managed zone of the hostname, or nothing when the DNS is elsewhere.
-4. Email, optional: a from address, and an SMTP URL with its login, from `SPYRIA_SETUP_SMTP_URL` or a hidden prompt. It lets Spyria email a sign-in code to external guests.
+3. Email, optional: a from address, and an SMTP URL with its login, from `SPYRIA_SETUP_SMTP_URL` or a hidden prompt. It lets Spyria email a sign-in code to external guests.
 
-It writes `~/spyria-gcp/main.tf`, the release's modules in `tofu/`, and `terraform.tfvars` (readable by you only). It takes the modules from the release's OpenTofu bundle (`spyria-tofu.json`) after checking it against the release checksums, whose signature it checks when cosign is installed, so `main.tf` points at `./tofu/modules/…`; a release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, which setup warns nothing verifies. It then runs `tofu init` and `tofu apply`. Enabling the Compute API makes Google create a `default` network with firewall rules open to the internet, which Spyria does not use: setup deletes it and its rules, unless a VM of the project uses it. It then prints the DNS records to create, if any, and the setup link.
+It fetches OpenTofu 1.10.6 and cosign 2.6.1 for your platform into `~/.spyria/tools/`, checks each against the checksum the `spyria` tool pins for it, and reuses them on later runs; an OpenTofu or cosign already installed is used only at those versions. It writes `~/spyria-gcp/main.tf`, the release's modules in `tofu/`, and `terraform.tfvars` (readable by you only). It takes the modules from the release's OpenTofu bundle (`spyria-tofu.json`) once cosign has checked that the Publish workflow signed the release checksums and the bundle matches its checksum, so `main.tf` points at `./tofu/modules/…`; a release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, which setup warns nothing verifies. It then runs `tofu init` and `tofu apply`. Enabling the Compute API makes Google create a `default` network with firewall rules open to the internet, which Spyria does not use: setup deletes it and its rules, unless a VM of the project uses it. It then prints the DNS record to create.
 
 Setup asks for no sign-in app of the whole Spyria, so the first workspace uses its own provider. To let anyone sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
 
-Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--project`, `--region`, `--dns-zone`, `--mail-from`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
+Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--project`, `--region`, `--mail-from`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
 
 Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a private, versioned Cloud Storage bucket of the project (`<project>-spyria-state`), written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
 
+## DNS
+
+Setup prints one record to create at the DNS provider of the hostname, whichever it is (Cloudflare, your registrar, Cloud DNS…):
+
+| Name | Type | Value |
+|---|---|---|
+| the hostname | `A` | the load balancer's address |
+
+- **DNS only:** in Cloudflare, set it to **DNS only**, not proxied: Google issues the certificate only once the hostname points straight at its load balancer.
+- **Keep it as long as Spyria runs.** Google renews the managed certificate only while the hostname points at the load balancer: deleting the record makes the next renewal fail, and HTTPS stops when the certificate expires.
+- **A subdomain or the bare domain:** the record is an `A` record, which any DNS provider allows at the bare domain (`example.com`) too.
+- **CAA records:** if the domain has any, one must allow `pki.goog` or `letsencrypt.org`.
+
 ## After setup
 
-Create the DNS record setup prints, if any. In Cloudflare, set it to **DNS only**: Google issues the certificate only once the hostname points straight at its load balancer.
+Setup waits, in this order:
 
-Setup then waits until the records are in public DNS (up to 30 minutes), waits until `https://<hostname>` answers (up to an hour while the certificate is issued) and offers to open the setup link, which creates the first workspace. Stopped or timed out, `spyria setup --cloud gcp` picks up from there. With `--unattended`, setup does not wait: it prints the records and the setup link (`tofu output -raw setup_link`).
+1. **The record in public DNS**, up to 30 minutes. It asks public resolvers every 15 seconds until the record answers with the load balancer's address.
+2. **HTTPS**, up to an hour, until `https://<hostname>` answers while Google issues the certificate, which it starts once the record resolves.
+3. **The setup link**, which it prints and offers to open. The link creates the first workspace, once.
+
+### Getting the setup link later
+
+If setup stopped before the link (you closed the terminal or pressed Ctrl-C, the DNS wait ran out, or HTTPS took longer than the hour), run it again:
+
+```sh
+spyria setup --cloud gcp
+```
+
+Press Enter at each question to keep the saved answer. It changes nothing when the answers have not changed, picks up the waits where they stopped, then prints the setup link and offers to open it. Once the first workspace exists, it says so and prints the address instead. For a folder other than `~/spyria-gcp`, run it inside that folder or add `--folder`.
+
+- **The DNS wait ran out** (`The records are not in public DNS yet`): check the record's name and value at your DNS provider, that it is not proxied and that it is in the domain's zone; `dig +short A <hostname> @1.1.1.1` shows what public DNS answers. Then run the command again.
+- **The HTTPS wait ran out** (`https://<hostname> does not answer yet`): the certificate is still being issued; `gcloud compute ssl-certificates list` shows its status. Run the command again later.
+
+With `--unattended`, setup does not wait: it prints the record and the setup link.
 
 ## Upgrades
 
@@ -81,8 +111,8 @@ It asks you to type the hostname (`--yes` skips the question), then deletes ever
 What stays:
 
 - the APIs setup enabled;
-- a Cloud DNS zone you created for the hostname;
-- the folder, with your answers in `terraform.tfvars`.
+- the DNS record you created at your DNS provider;
+- the folder, with your answers in `terraform.tfvars`, and the tools setup fetched in `~/.spyria/tools/`.
 
 ## Without the spyria tool
 
@@ -94,7 +124,7 @@ The configuration uses two modules in [`deploy/tofu/modules/gcp`](../../deploy/t
 1. Copy [`deploy/tofu/examples/gcp`](../../deploy/tofu/examples/gcp).
 2. Replace each `source = "../../modules/…"` with `github.com/Camil-H/spyria//deploy/tofu/modules/…?ref=v<version>`.
 3. Set the variables. The example declares every input below except `images`, which you add to the `control_plane` module block. Apply this configuration with `tofu` from then on: `spyria setup --cloud` rewrites `main.tf` and would drop it.
-4. Run `tofu init` and `tofu apply`; `tofu output -raw setup_link` prints the setup link.
+4. Run `tofu init` and `tofu apply` with OpenTofu 1.10 or later, then create the record of `tofu output dns_records` ([DNS](#dns)). `tofu output -raw setup_link` prints the setup link.
 
 Each service carries a digest of its secrets, so applying a changed secret restarts the services in the same apply.
 
@@ -112,4 +142,4 @@ Each service carries a digest of its secrets, so applying a changed secret resta
 | `origin_url` | Where Spyria answers. |
 | `setup_link` | Creates the first workspace, once (sensitive). |
 | `install_host_claim_url` | Pairs a runtime host with the first workspace, once (sensitive). Further hosts, each with its own `host_name`, take the claim URL of **Add runtime host**. |
-| `dns_records` | The records to create when the module does not manage the DNS zone. |
+| `dns_records` | The record to create at the DNS provider of the hostname ([DNS](#dns)). |

@@ -1,18 +1,18 @@
 import './testing/plain-output.ts'
 import { afterAll, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type CommandRunner,
   hostUpdateStepsOf,
   initCommandFollowing,
-  isAtLeastTofu110,
   preparedAzureSubscription,
   releasedModulesOf,
   removeGoogleDefaultNetwork,
   rootModuleOf,
   setupCloud,
+  setupCommandOf,
   signInTo,
   tfVariablesFrom,
   tfVariablesOf,
@@ -54,7 +54,6 @@ const releaseWith = (assets: Record<string, Uint8Array>, checksummed = assets) =
         return asset
       },
       verify: () => async () => true,
-      hasCosign: () => true,
       warn: (message: string) => void warnings.push(message),
     },
   }
@@ -117,7 +116,7 @@ test('the variables file reads back to the answers it was written from', () => {
     oidc_client_secret: ['secret-$', '{x}%{y}-end'].join(''),
     display_name: 'Spyria "Team"',
     binds_hostname: true,
-    dns_zone_name: 'example.com',
+    region: 'eu-west-1',
   }
   expect(tfVariablesFrom(tfVariablesOf(answers))).toEqual(answers)
 })
@@ -131,7 +130,7 @@ test('spyria setup --cloud run again with only a new version upgrades and keeps 
     )
   await setupGcp([
     ...['--version', '1.2.0', '--hostname', 'spyria.example.com', '--project', 'acme-prod'],
-    ...['--size', 'medium', '--region', 'europe-north1', '--dns-zone', 'example'],
+    ...['--size', 'medium', '--region', 'europe-north1'],
   ])
   const before = tfVariablesFrom(readFileSync(join(folder, 'terraform.tfvars'), 'utf8'))
   await setupGcp(['--version', '1.3.0'])
@@ -172,29 +171,31 @@ test('run again by hand, empty keeps an answer and - removes it', async () => {
     questions.push(question ?? '')
     return answersByQuestion.find(([start]) => question?.startsWith(start))?.[1] ?? ''
   }
+  const mailFrom = 'Spyria <no-reply@spyria.example.com>'
   try {
     const setupAzure = (extra: string[] = []) =>
       setupCloud(parseFlags(['setup', '--cloud', 'azure', '--no-start', '--folder', azureFolder, ...extra]), 'azure', {
-        environment: {},
+        environment: { SPYRIA_SETUP_SMTP_URL: 'smtps://resend:secret@smtp.resend.com' },
         release,
       })
     await setupAzure([
       ...['--version', '1.2.0', '--hostname', 'spyria.example.com', '--subscription', 'subscription-1'],
-      ...['--dns-zone', 'example.com', '--dns-zone-resource-group', 'dns'],
+      ...['--mail-from', mailFrom],
     ])
     const saved = () => tfVariablesFrom(readFileSync(join(azureFolder, 'terraform.tfvars'), 'utf8'))
-    expect(saved()).toMatchObject({ dns_zone_name: 'example.com', binds_hostname: true })
+    expect(saved()).toMatchObject({ mail_from: mailFrom, binds_hostname: false })
 
     await setupAzure()
-    expect(questions).toContain('Azure DNS zone of the hostname, for example example.com (- removes it) [example.com]')
-    expect(saved()).toMatchObject({ dns_zone_name: 'example.com', dns_zone_resource_group: 'dns' })
+    expect(questions).toContain(
+      `From address of Spyria's emails, for example Spyria <no-reply@example.com> (- removes it) [${mailFrom}]`,
+    )
+    expect(saved().mail_from).toBe(mailFrom)
 
-    answersByQuestion.push(['Azure DNS zone', '-'])
+    answersByQuestion.push(["From address of Spyria's emails", '-'])
     await setupAzure()
     const removed = saved()
-    expect(removed.dns_zone_name).toBeUndefined()
-    expect(removed.dns_zone_resource_group).toBeUndefined()
-    expect(removed.binds_hostname).toBe(false)
+    expect(removed.mail_from).toBeUndefined()
+    expect(removed.smtp_url).toBeUndefined()
     expect(removed.hostname).toBe('spyria.example.com')
   } finally {
     globalThis.prompt = originalPrompt
@@ -202,43 +203,39 @@ test('run again by hand, empty keeps an answer and - removes it', async () => {
   }
 })
 
-test('on AWS, setup asks for an ACM certificate only when no Route 53 zone is given, since the module makes one in the zone', async () => {
-  const awsFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
-  const questions: string[] = []
-  const answersByQuestion: [string, string][] = [['Route 53 zone id', 'Z0123456789']]
-  const originalPrompt = globalThis.prompt
-  globalThis.prompt = (question?: string) => {
-    questions.push(question ?? '')
-    return answersByQuestion.find(([start]) => question?.startsWith(start))?.[1] ?? ''
-  }
-  const askedForCertificate = () =>
-    questions.some((question) => question.startsWith('ARN of an issued ACM certificate'))
-  try {
-    const setupAws = () =>
-      setupCloud(
+test.each(['aws', 'azure', 'gcp'] as const)(
+  'on %s, setup asks for no DNS zone or certificate, since the records it prints go to any DNS provider, and binds the hostname only once they exist',
+  async (cloud) => {
+    const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+    const questions: string[] = []
+    const originalPrompt = globalThis.prompt
+    globalThis.prompt = (question?: string) => {
+      questions.push(question ?? '')
+      return ''
+    }
+    try {
+      await setupCloud(
         parseFlags([
-          ...['setup', '--cloud', 'aws', '--no-start', '--folder', awsFolder],
-          ...['--version', '1.2.0', '--hostname', 'spyria.example.com'],
+          ...['setup', '--cloud', cloud, '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--subscription', 'subscription-1'],
         ]),
-        'aws',
+        cloud,
         { environment: {}, release },
       )
-    const saved = () => tfVariablesFrom(readFileSync(join(awsFolder, 'terraform.tfvars'), 'utf8'))
-    await setupAws()
-    expect(askedForCertificate()).toBe(false)
-    expect(saved().route53_zone_id).toBe('Z0123456789')
-    expect(saved().certificate_arn).toBeUndefined()
+      expect(questions.filter((question) => /zone|certificate|ARN|bind/i.test(question))).toEqual([])
+      const saved = tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8'))
+      expect(Object.keys(saved).filter((name) => /zone|certificate/.test(name))).toEqual([])
+      expect(saved.binds_hostname).toBe(cloud === 'gcp' ? undefined : false)
+    } finally {
+      globalThis.prompt = originalPrompt
+      rmSync(cloudFolder, { recursive: true, force: true })
+    }
+  },
+)
 
-    questions.length = 0
-    answersByQuestion.unshift(['Route 53 zone id', '-'], ['ARN of an issued ACM certificate', 'arn:aws:acm:x'])
-    await setupAws()
-    expect(askedForCertificate()).toBe(true)
-    expect(saved().route53_zone_id).toBeUndefined()
-    expect(saved().certificate_arn).toBe('arn:aws:acm:x')
-  } finally {
-    globalThis.prompt = originalPrompt
-    rmSync(awsFolder, { recursive: true, force: true })
-  }
+test('the command that picks setup up again names the folder only when it is not the default one', () => {
+  expect(setupCommandOf('aws', join(homedir(), 'spyria-aws'))).toBe('spyria setup --cloud aws')
+  expect(setupCommandOf('gcp', '/srv/spyria-prod')).toBe('spyria setup --cloud gcp --folder /srv/spyria-prod')
 })
 
 test.each(['aws', 'azure', 'gcp'] as const)(
@@ -329,10 +326,11 @@ test('- never becomes an answer, even with nothing saved, and --bind-hostname ta
         { environment, release },
       )
     const saved = () => tfVariablesFrom(readFileSync(join(freshFolder, 'terraform.tfvars'), 'utf8'))
-    await setupAzure(['--dns-zone', '-', '--bind-hostname', 'no'])
-    expect(saved().dns_zone_name).toBeUndefined()
+    await setupAzure(['--bind-hostname', 'no'])
     expect(saved().binds_hostname).toBe(false)
     await setupAzure(['--bind-hostname', 'yes'])
+    expect(saved().binds_hostname).toBe(true)
+    await setupAzure([])
     expect(saved().binds_hostname).toBe(true)
     expect(await setupAzure(['--bind-hostname', 'false']).catch((error: Error) => error.message)).toBe(
       '--bind-hostname must be yes or no',
@@ -416,7 +414,7 @@ test('setup --cloud marks the folders it makes, and writes only into a new or em
       setupCloud(
         parseFlags([
           ...['setup', '--cloud', cloud, '--unattended', '--no-start', '--folder', target, '--version', '1.2.0'],
-          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', '--certificate-arn', 'arn:aws:acm:x'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod'],
         ]),
         cloud,
         { environment: {}, release },
@@ -586,21 +584,14 @@ test('unattended, setup --cloud never opens a sign-in and says which command to 
   expect(unattended.ranInTerminal).toEqual([])
 })
 
-test('setup needs OpenTofu 1.10 or later, which locks the S3 state without a table', () => {
-  expect(isAtLeastTofu110('1.10.6')).toBe(true)
-  expect(isAtLeastTofu110('1.11.0')).toBe(true)
-  expect(isAtLeastTofu110('2.0.0')).toBe(true)
-  expect(isAtLeastTofu110('1.9.1')).toBe(false)
-  expect(isAtLeastTofu110('')).toBe(false)
-})
-
-test('the modules of a release come from its verified OpenTofu bundle, with local sources; a release published before the bundle falls back to GitHub with a warning; a bundle that does not match its checksum, or a release that cannot be downloaded, is refused', async () => {
+test('the modules of a release come from its verified OpenTofu bundle, with local sources, whose signature is always checked; a release published before the bundle falls back to GitHub with a warning; a bundle that does not match its checksum, or a release that cannot be downloaded, is refused', async () => {
   const verified = releaseWith({ 'spyria-tofu.json': releasedBundle })
   const modules = await releasedModulesOf('aws', '1.4.0', verified.checks)
   expect(modules.rootModule).toMatch(/source +=\s"\.\/tofu\/modules\/aws\/control-plane"/)
   expect(modules.rootModule).not.toContain('github.com')
   expect(modules.bundle?.['modules/gcp/control-plane/main.tf']).toBe('locals {}')
   expect(verified.downloaded).toContain('1.4.0 spyria-tofu.json')
+  expect(verified.downloaded).toContain('1.4.0 spyria-checksums.txt.sigstore.json')
   expect(verified.warnings).toEqual([])
 
   const unsigned = await releasedModulesOf('aws', '1.4.0', {
@@ -608,12 +599,6 @@ test('the modules of a release come from its verified OpenTofu bundle, with loca
     verify: () => async () => false,
   }).catch((error: Error) => error.message)
   expect(unsigned).toBe('The checksums of Spyria 1.4.0 are not signed by its Publish workflow')
-
-  const withoutCosign = releaseWith({ 'spyria-tofu.json': releasedBundle })
-  await releasedModulesOf('aws', '1.4.0', { ...withoutCosign.checks, hasCosign: () => false })
-  expect(withoutCosign.warnings).toEqual([
-    'cosign is missing, so the signature of the modules of Spyria 1.4.0 is not checked, only their checksum',
-  ])
 
   const beforeTheBundle = releaseWith({ 'spyria-linux-x64': encoded('binary') })
   const fallback = await releasedModulesOf('aws', '0.1.0-rc.10', beforeTheBundle.checks)
@@ -643,15 +628,15 @@ test('the modules of a release come from its verified OpenTofu bundle, with loca
 test('setup following a deployed release keeps the providers its bundled lockfile pins, and upgrades them only for a release published without one', async () => {
   const pinned = await releasedModulesOf('gcp', '1.4.0', releaseWith({ 'spyria-tofu.json': releasedBundle }).checks)
   expect(pinned.lockfile).toBe('provider "registry.opentofu.org/hashicorp/google" {}')
-  expect(initCommandFollowing(pinned)).toEqual(['tofu', 'init', '-input=false'])
+  expect(initCommandFollowing(pinned)).toEqual(['init', '-input=false'])
 
   const unpinned = await releasedModulesOf('aws', '1.4.0', releaseWith({ 'spyria-tofu.json': releasedBundle }).checks)
   expect(unpinned.lockfile).toBeUndefined()
-  expect(initCommandFollowing(unpinned)).toEqual(['tofu', 'init', '-input=false', '-upgrade'])
+  expect(initCommandFollowing(unpinned)).toEqual(['init', '-input=false', '-upgrade'])
 
   const beforeTheBundle = releaseWith({ 'spyria-linux-x64': encoded('binary') })
   const fallback = await releasedModulesOf('gcp', '0.1.0-rc.10', beforeTheBundle.checks)
-  expect(initCommandFollowing(fallback)).toEqual(['tofu', 'init', '-input=false', '-upgrade'])
+  expect(initCommandFollowing(fallback)).toEqual(['init', '-input=false', '-upgrade'])
 })
 
 test('setup writes the verified bundle into tofu/ of the folder and its provider lockfile beside main.tf, replacing what an earlier release left there, and a release without the bundle leaves none', async () => {

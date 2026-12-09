@@ -20,7 +20,6 @@ variables {
   hostname       = "spyria.example.com"
   spyria_version = "1.2.0"
   project        = "project"
-  dns_zone_name  = "example-com"
 }
 
 run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer_and_keeps_the_rest_internal" {
@@ -66,10 +65,6 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
     error_message = "zero-cache calls the server beside it on localhost"
   }
   assert {
-    condition     = tolist(google_dns_record_set.hostname[0].rrdatas) == tolist(["203.0.113.10"]) && length(output.dns_records) == 0
-    error_message = "With a Cloud DNS zone the hostname points at the load balancer by itself"
-  }
-  assert {
     condition     = !contains(keys(google_secret_manager_secret.setting), "SPYRIA_GOOGLE_CLIENT_SECRET") && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_OIDC_CLIENT_SECRET") && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_SMTP_URL") && contains(keys(google_secret_manager_secret.setting), "SPYRIA_SECRETS_KEY")
     error_message = "Set secrets live in Secret Manager; unset optional ones are left out"
   }
@@ -99,11 +94,8 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
   }
 }
 
-run "without_a_cloud_dns_zone_it_names_the_record_to_create" {
+run "it_names_the_record_to_create_at_any_dns_provider" {
   command = apply
-  variables {
-    dns_zone_name = ""
-  }
   assert {
     condition     = length(output.dns_records) == 1 && output.dns_records[0].value == "203.0.113.10" && output.dns_records[0].type == "A"
     error_message = "The hostname must point at the load balancer's address"

@@ -27,6 +27,7 @@ const stepsOf = (overrides: Partial<HttpsSteps>) => {
   const happened: string[] = []
   const steps: HttpsSteps = {
     hostname: 'spyria.example.com',
+    setupCommand: 'spyria setup --cloud azure',
     records: azureRecords,
     needsBinding: true,
     bindHostname: () => void happened.push('bind'),
@@ -43,6 +44,7 @@ const stepsOf = (overrides: Partial<HttpsSteps>) => {
       happened.includes(
         'certificate az containerapp hostname bind --name spyria-server --hostname spyria.example.com --certificate spyria-example-com',
       ),
+    isWorkspaceCreated: async () => false,
     clock: fakeClock(),
     log: () => undefined,
     ...overrides,
@@ -77,7 +79,11 @@ test('records that never reach public DNS stop setup before anything is bound, a
   expect(await finishHttps(steps)).toBe(false)
   expect(happened).toEqual([])
   expect(clock.elapsed()).toBeGreaterThanOrEqual(30 * 60_000)
-  expect(lines.at(-1)).toContain('run spyria setup again')
+  expect(lines[0]).toContain('keep them as long as Spyria runs')
+  expect(lines[0]).toContain('  asuid.spyria.example.com TXT ABC123')
+  expect(lines.at(-1)).toBe(
+    'The records are not in public DNS yet: check their names and values, then run spyria setup --cloud azure again.',
+  )
 })
 
 test('a CNAME flattened into addresses counts when it reaches the target, and a proxied one does not', async () => {
@@ -114,4 +120,43 @@ test('a certificate command that fails stops setup with the step to run again', 
   const { steps } = stepsOf({ runCertificateCommand: () => false })
   const failure = await finishHttps(steps).catch((error: unknown) => error)
   expect(String(failure)).toContain('Binding the certificate failed')
+})
+
+test('on AWS, the records are the hostname and the certificate validation CNAME, and binding waits for them before HTTPS', async () => {
+  const awsRecords: DnsRecord[] = [
+    { name: 'spyria.example.com', type: 'CNAME', value: 'spyria-123.eu-west-1.elb.amazonaws.com' },
+    { name: '_abc.spyria.example.com', type: 'CNAME', value: '_xyz.acm-validations.aws' },
+  ]
+  let isBound = false
+  const { steps, happened } = stepsOf({
+    setupCommand: 'spyria setup --cloud aws',
+    records: awsRecords,
+    bindHostname: () => {
+      isBound = true
+      happened.push('bind')
+    },
+    certificateCommand: () => '',
+    dns: dnsOf({
+      'CNAME spyria.example.com': ['spyria-123.eu-west-1.elb.amazonaws.com'],
+      'CNAME _abc.spyria.example.com': ['_xyz.acm-validations.aws.'],
+    }),
+    isServed: async () => isBound,
+  })
+  expect(await finishHttps(steps)).toBe(true)
+  expect(happened).toEqual(['bind', 'open https://spyria.example.com/setup?token=one-time'])
+})
+
+test('run again once the first workspace exists, setup prints the address instead of the spent setup link', async () => {
+  const lines: string[] = []
+  const { steps, happened } = stepsOf({
+    needsBinding: false,
+    isServed: async () => true,
+    isWorkspaceCreated: async () => true,
+    log: (line) => void lines.push(line),
+  })
+  expect(await finishHttps(steps)).toBe(true)
+  expect(happened).toEqual([])
+  expect(lines.at(-1)).toBe(
+    'Spyria answers at https://spyria.example.com. Its first workspace exists already, so the setup link is spent: sign in there.',
+  )
 })

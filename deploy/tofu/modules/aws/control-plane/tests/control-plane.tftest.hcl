@@ -18,10 +18,13 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:spyria/settings-abc" }
   }
   mock_resource "aws_acm_certificate" {
-    defaults = { arn = "arn:aws:acm:eu-west-1:123456789012:certificate/abc", domain_validation_options = [] }
+    defaults = { arn = "arn:aws:acm:eu-west-1:123456789012:certificate/abc", domain_validation_options = [{ domain_name = "spyria.example.com", resource_record_name = "_abc.spyria.example.com.", resource_record_type = "CNAME", resource_record_value = "_xyz.acm-validations.aws." }] }
   }
   mock_resource "aws_lb" {
     defaults = { dns_name = "spyria-123.eu-west-1.elb.amazonaws.com", zone_id = "ZLB", arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/spyria/abc" }
+  }
+  mock_resource "aws_lb_listener" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:listener/app/spyria/abc/def" }
   }
   mock_resource "aws_lb_target_group" {
     defaults = { arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:targetgroup/spyria-server/abc" }
@@ -44,9 +47,8 @@ mock_provider "http" {
 }
 
 variables {
-  hostname        = "spyria.example.com"
-  spyria_version  = "1.2.0"
-  route53_zone_id = "Z0123456789"
+  hostname       = "spyria.example.com"
+  spyria_version = "1.2.0"
 }
 
 run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_rest_internal" {
@@ -135,41 +137,40 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
     error_message = "The server runs the published image of the version"
   }
   assert {
-    condition     = aws_route53_record.hostname[0].name == "spyria.example.com" && length(output.dns_records) == 0
-    error_message = "With a Route 53 zone the module points the hostname itself"
+    condition     = output.dns_records == [{ name = "spyria.example.com", type = "CNAME", value = "spyria-123.eu-west-1.elb.amazonaws.com" }, { name = "_abc.spyria.example.com", type = "CNAME", value = "_xyz.acm-validations.aws" }]
+    error_message = "The records to create at any DNS provider are the hostname, pointing at the load balancer, and the validation record of its certificate"
+  }
+  assert {
+    condition     = length(aws_lb_listener.https) == 0 && length(aws_acm_certificate_validation.main) == 0 && aws_acm_certificate.main.validation_method == "DNS"
+    error_message = "Before the hostname is bound, the module requests the certificate but neither waits for it nor serves HTTPS, since a listener needs an issued certificate"
+  }
+  assert {
+    condition     = one(aws_lb_listener_rule.health_until_bound[0].condition).path_pattern[0].values == toset(["/health/live"]) && aws_lb_listener.http.default_action[0].type == "redirect"
+    error_message = "Until HTTPS is served, port 80 forwards only the liveness check, which ECS needs to attach the server, and redirects the rest"
   }
   assert {
     condition     = jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.host == "spyria.abc.eu-west-1.rds.amazonaws.com" && jsondecode(module.settings.gateway_environment.BIFROST_CONFIG).config_store.config.ssl_mode == "verify-full" && module.settings.database_ca_environment.SPYRIA_DATABASE_CA == data.http.database_ca.response_body && data.http.database_ca.url == "https://truststore.pki.rds.amazonaws.com/eu-west-1/eu-west-1-bundle.pem" && one([for container in jsondecode(aws_ecs_task_definition.server.container_definitions) : container.dependsOn if container.name == "migrate"]) == [{ containerName = "database-ca", condition = "SUCCESS" }] && alltrue([for task in [aws_ecs_task_definition.server, aws_ecs_task_definition.zero, aws_ecs_task_definition.gateway] : alltrue([for container in jsondecode(task.container_definitions) : contains([for mount in container.mountPoints : mount.containerPath], "/database-ca")])])
     error_message = "Every container checks the database certificate and its name against the RDS CA bundle of the region, which each task writes to a volume before anything connects"
   }
-  assert {
-    condition     = aws_lb_listener.https.ssl_policy == "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07" && aws_acm_certificate.main[0].key_algorithm == "EC_secp384r1"
-    error_message = "The HTTPS listener follows CNSA 2.0: TLS 1.3 only, AES-256, ML-KEM-1024 with P-384 as the only classical fallback, and a P-384 certificate"
-  }
 }
 
-run "without_a_zone_it_takes_an_issued_certificate_and_names_the_record_to_create" {
+run "once_the_hostname_is_bound_it_serves_https_with_the_issued_certificate" {
   command = apply
   variables {
-    route53_zone_id = ""
-    certificate_arn = "arn:aws:acm:eu-west-1:123456789012:certificate/issued"
+    binds_hostname = true
   }
   assert {
-    condition     = aws_lb_listener.https.certificate_arn == "arn:aws:acm:eu-west-1:123456789012:certificate/issued"
-    error_message = "The listener serves the given certificate"
+    condition     = aws_lb_listener.https[0].certificate_arn == aws_acm_certificate.main.arn && aws_acm_certificate_validation.main[0].certificate_arn == aws_acm_certificate.main.arn
+    error_message = "The HTTPS listener serves the certificate once ACM issued it"
   }
   assert {
-    condition     = length(output.dns_records) == 1 && output.dns_records[0].name == "spyria.example.com" && output.dns_records[0].type == "CNAME" && output.dns_records[0].value == "spyria-123.eu-west-1.elb.amazonaws.com"
-    error_message = "The hostname must point at the load balancer"
+    condition     = aws_lb_listener.https[0].ssl_policy == "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07" && aws_acm_certificate.main.key_algorithm == "EC_secp384r1"
+    error_message = "The HTTPS listener follows CNSA 2.0: TLS 1.3 only, AES-256, ML-KEM-1024 with P-384 as the only classical fallback, and a P-384 certificate"
   }
-}
-
-run "without_a_zone_or_a_certificate_it_refuses" {
-  command = plan
-  variables {
-    route53_zone_id = ""
+  assert {
+    condition     = length(aws_lb_listener_rule.health_until_bound) == 0 && length(output.dns_records) == 2
+    error_message = "Once HTTPS is served, port 80 only redirects, and the records stay the same"
   }
-  expect_failures = [aws_lb_listener.https]
 }
 
 run "it_refuses_an_oidc_app_without_its_client_and_a_bad_name" {
