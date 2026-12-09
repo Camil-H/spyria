@@ -8,6 +8,7 @@ import {
   type Database,
   memberships,
   resetDatabase,
+  retryingDeadlocks,
   runtimeHosts,
   runtimes,
   sessions,
@@ -76,20 +77,6 @@ const aliceMemberId = 'member-alice'
 const barrierMemberId = memberId('member-e2e-barrier')
 const barrierWorkspaceId = workspaceId('workspace-e2e-barrier')
 const barrierTimeoutMilliseconds = 15_000
-const maximumDeadlockAttempts = 5
-const deadlockCode = '40P01'
-const isDeadlock = (error: unknown) => {
-  const { code, cause } = error as { code?: string; cause?: { code?: string } }
-  return code === deadlockCode || cause?.code === deadlockCode
-}
-const retryingDeadlocks = async <Result>(run: () => Promise<Result>): Promise<Result> => {
-  for (let attempt = 1; ; attempt++)
-    try {
-      return await run()
-    } catch (error) {
-      if (attempt === maximumDeadlockAttempts || !isDeadlock(error)) throw error
-    }
-}
 const barrierSessionMilliseconds = 24 * 60 * 60 * 1000
 const workerDatabaseNameOf = (workerIndex: number) => `spyria_e2e_w${workerIndex}`
 const warmChatIds = ['chat-research', 'chat-setup-helper']
@@ -304,47 +291,45 @@ export const test = base.extend<TestOptions, { workerStack: WorkerStack }>({
           gatewaySync?.isPending ? undefined : seededGatewayKeys,
         )
         seededGatewayKeys = writeSeededGatewayKeys
-        const reset = () =>
-          resetDatabase(testDatabase.database, async (transaction) => {
-            await writeSeededGatewayKeys(transaction)
-            if (options.sharedCrm) await shareTestCrm(transaction)
-            await catalogueTestSignInServers(transaction)
-            await transaction.insert(users).values({ id: barrierMemberId, email: 'e2e-barrier@example.com' })
-            await transaction.insert(workspaces).values({
-              workspaceId: barrierWorkspaceId,
-              name: epoch,
-              createdBy: barrierMemberId,
-              createdAt: new Date(),
-            })
-            await transaction
-              .insert(workspaceRoles)
-              .values({ workspaceId: barrierWorkspaceId, id: 'member', name: 'Member', builtIn: true })
-            await transaction.insert(memberships).values({
-              workspaceId: barrierWorkspaceId,
-              userId: barrierMemberId,
-              role: 'member',
-              displayName: 'Barrier',
-            })
-            if (barrierSessionId)
-              await transaction.insert(sessions).values({
-                workspaceId: barrierWorkspaceId,
-                id: barrierSessionId,
-                userId: barrierMemberId,
-                createdAt: new Date(),
-                expiresAt: new Date(Date.now() + barrierSessionMilliseconds),
-              })
-            if (!pairedHost) return
-            await transaction
-              .insert(runtimeHosts)
-              .values({ ...pairedHost.host, removedAt: options.runtimeHost ? null : new Date() })
-            if (!options.runtimeHost || !options.warmRuntimes) return
-            for (const { runtime } of pairedHost.warmRuntimes.values()) {
-              await transaction
-                .insert(runtimes)
-                .values({ ...runtime, hostOnline: true, agentConversationId: null, lastActiveAt: new Date() })
-            }
+        await resetDatabase(testDatabase.database, async (transaction) => {
+          await writeSeededGatewayKeys(transaction)
+          if (options.sharedCrm) await shareTestCrm(transaction)
+          await catalogueTestSignInServers(transaction)
+          await transaction.insert(users).values({ id: barrierMemberId, email: 'e2e-barrier@example.com' })
+          await transaction.insert(workspaces).values({
+            workspaceId: barrierWorkspaceId,
+            name: epoch,
+            createdBy: barrierMemberId,
+            createdAt: new Date(),
           })
-        await retryingDeadlocks(reset)
+          await transaction
+            .insert(workspaceRoles)
+            .values({ workspaceId: barrierWorkspaceId, id: 'member', name: 'Member', builtIn: true })
+          await transaction.insert(memberships).values({
+            workspaceId: barrierWorkspaceId,
+            userId: barrierMemberId,
+            role: 'member',
+            displayName: 'Barrier',
+          })
+          if (barrierSessionId)
+            await transaction.insert(sessions).values({
+              workspaceId: barrierWorkspaceId,
+              id: barrierSessionId,
+              userId: barrierMemberId,
+              createdAt: new Date(),
+              expiresAt: new Date(Date.now() + barrierSessionMilliseconds),
+            })
+          if (!pairedHost) return
+          await transaction
+            .insert(runtimeHosts)
+            .values({ ...pairedHost.host, removedAt: options.runtimeHost ? null : new Date() })
+          if (!options.runtimeHost || !options.warmRuntimes) return
+          for (const { runtime } of pairedHost.warmRuntimes.values()) {
+            await transaction
+              .insert(runtimes)
+              .values({ ...runtime, hostOnline: true, agentConversationId: null, lastActiveAt: new Date() })
+          }
+        })
         return epoch
       }
       const firstEpoch = await writeReset()

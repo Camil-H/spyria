@@ -292,7 +292,7 @@ const cloudVariablesOf = (
       subscription_id: asker.require(
         'subscription',
         'Azure subscription id or name',
-        was('subscription_id') || activeAzureSubscriptionOf(runner),
+        was('subscription_id') || (asker.given('subscription') ? '' : activeAzureSubscriptionOf(runner)),
       ),
       location: asker.ask('region', 'Azure region', was('location') || 'westeurope'),
       dns_zone_name: dnsZone,

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
+import { useEffectEvent, useLayoutEffect, useSyncExternalStore } from 'react'
 
 export type Shortcut = Readonly<{ keys: string; label: string; run: () => void }>
 
@@ -68,7 +68,7 @@ const registerShortcut = (shortcut: Shortcut) => {
 
 export const useShortcut = (keys: string, label: string, run: () => void, isEnabled = true) => {
   const onRun = useEffectEvent(run)
-  useEffect(
+  useLayoutEffect(
     () => (isEnabled ? registerShortcut({ keys, label, run: () => onRun() }) : undefined),
     [keys, label, isEnabled],
   )
