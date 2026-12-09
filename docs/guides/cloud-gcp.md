@@ -16,7 +16,7 @@ spyria setup --cloud gcp
 Setup asks for:
 
 1. The hostname, such as `spyria.example.com`, and the size: `small`, `medium` or `large` (about 6, 14 or 30 runtimes at once).
-2. The project id and the region (default `europe-west1`).
+2. The project id and the region (default `europe-west1`): a Google Cloud region such as `us-central1`, as `gcloud compute regions list` names it, not a zone or another cloud's region.
 3. The Cloud DNS managed zone of the hostname, or nothing when the DNS is elsewhere.
 4. Email, optional: a from address, and an SMTP URL with its login, from `SPYRIA_SETUP_SMTP_URL` or a hidden prompt. It lets Spyria email a sign-in code to external guests.
 
