@@ -210,6 +210,7 @@ const integrationAppPort = 4882
 const integrationFakeMcpPort = 4883
 export const sharedMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/shared/mcp`
 export const memberMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/mcp`
+export const unregisteredMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/unregistered/mcp`
 export const llmGatewayAt = (url: string) =>
   createLlmGateway({ url, adminUser: testGatewayAdmin.user, adminPassword: testGatewayAdmin.password })
 

@@ -1,8 +1,9 @@
-import { githubConnectionId, githubServerName, requirePermissionIn, type WorkspaceId } from '@spyria/kernel'
+import { githubConnectionId, githubServerName, log, requirePermissionIn, type WorkspaceId } from '@spyria/kernel'
 import type { ToolGateway, WorkspaceConnectionRepository } from '../contracts/repositories.ts'
 import type { ProfileTransactor, UnitOfWork } from '../contracts/transactor.ts'
 import {
   ConnectionSetupFailed,
+  ConnectionSignInRefused,
   ConnectionUnreachable,
   DuplicateConnectionName,
   InvalidConnection,
@@ -73,8 +74,14 @@ export const addWorkspaceConnection = async (dependencies: Dependencies, input: 
   const setup =
     signIn === connectionSignIns.member
       ? await gateway.startMemberToolServer({ name: gatewayName, url }).catch(async (error: unknown) => {
+          log.warn({
+            event: 'connection.sign_in_refused',
+            body: "The gateway refused to start a tool server's member sign-in",
+            attributes: { 'workspace.id': workspaceId },
+            error,
+          })
           await gateway.removeToolServer(gatewayName)
-          throw error
+          throw new ConnectionSignInRefused(name)
         })
       : undefined
   const tools = setup ? [] : await registeredTools(gateway, { name: gatewayName, url, secretHeader })

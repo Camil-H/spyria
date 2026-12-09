@@ -24,6 +24,7 @@ const sharedTools = [
   },
 ]
 const sharedUser = 'shared'
+const unregisteredPath = '/unregistered'
 export const sharedToolServer = 'crm'
 export const sharedSecretHeader = 'x-crm-key'
 
@@ -37,7 +38,7 @@ export const createFakeMcp = () => {
     tokens.set(access, grant).set(refresh, grant)
     return { access_token: access, token_type: 'Bearer', expires_in: 3600, refresh_token: refresh, scope: 'read' }
   }
-  const mcp = async (request: Request, base: string, isShared = false) => {
+  const mcp = async (request: Request, base: string, isShared = false, resourcePath = '/mcp') => {
     const user = isShared
       ? (request.headers.get(sharedSecretHeader) ?? sharedUser)
       : tokens.get(request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '')?.user
@@ -47,7 +48,7 @@ export const createFakeMcp = () => {
         {
           status: 401,
           headers: {
-            'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
+            'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource${resourcePath}"`,
           },
         },
       )
@@ -96,14 +97,16 @@ export const createFakeMcp = () => {
       for (const [value, grant] of tokens) if (grant.user === params.get('user')) tokens.delete(value)
       return new Response('expired')
     }
+    const isUnregistered = url.pathname.endsWith(unregisteredPath) || url.pathname.endsWith(`${unregisteredPath}/mcp`)
+    const issuer = isUnregistered ? `${base}${unregisteredPath}` : base
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource'))
-      return Response.json({ resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ['read'] })
+      return Response.json({ resource: `${issuer}/mcp`, authorization_servers: [issuer], scopes_supported: ['read'] })
     if (url.pathname.startsWith('/.well-known/'))
       return Response.json({
-        issuer: base,
+        issuer,
         authorization_endpoint: `${base.replace('host.docker.internal', 'localhost')}/authorize`,
         token_endpoint: `${base}/token`,
-        registration_endpoint: `${base}/register`,
+        ...(!isUnregistered && { registration_endpoint: `${base}/register` }),
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code', 'refresh_token'],
         code_challenge_methods_supported: ['S256'],
@@ -132,6 +135,7 @@ export const createFakeMcp = () => {
     if (url.pathname === '/token') return token(request)
     if (url.pathname === '/mcp') return mcp(request, base)
     if (url.pathname === '/shared/mcp') return mcp(request, base, true)
+    if (url.pathname === `${unregisteredPath}/mcp`) return mcp(request, base, false, `${unregisteredPath}/mcp`)
     return new Response('not found', { status: 404 })
   }
   return {

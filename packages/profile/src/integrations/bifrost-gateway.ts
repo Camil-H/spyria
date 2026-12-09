@@ -69,6 +69,31 @@ type ModelDetails = Prices & {
 const dollarsPerMillionOf = (perToken: number | undefined) =>
   perToken === undefined ? undefined : Number((perToken * 1_000_000).toPrecision(12))
 
+const reasonLength = 300
+const sentTextsOf = (value: unknown): string[] =>
+  typeof value === 'string'
+    ? [value]
+    : value && typeof value === 'object'
+      ? Object.values(value).flatMap(sentTextsOf)
+      : []
+export const reasonOf = (answer: string, sent?: object) => {
+  const parsed = (() => {
+    try {
+      return JSON.parse(answer) as { error?: { message?: unknown } | string; message?: unknown }
+    } catch {
+      return undefined
+    }
+  })()
+  const error = parsed?.error
+  const stated = typeof error === 'object' ? error?.message : (error ?? parsed?.message)
+  const text = typeof stated === 'string' ? stated : answer
+  const redacted = sentTextsOf(sent)
+    .filter((sentText) => sentText.length >= 8)
+    .reduce((reason, sentText) => reason.replaceAll(sentText, '[sent value]'), text)
+  const reason = redacted.replace(/\s+/g, ' ').trim().slice(0, reasonLength)
+  return reason ? `: ${reason}` : ''
+}
+
 export const createLlmGateway = ({
   url,
   adminUser,
@@ -113,7 +138,9 @@ export const createLlmGateway = ({
         ? await send(AbortSignal.timeout(timeoutMilliseconds))
         : await withRetries(send, { timeoutMilliseconds })
     if (!response.ok && response.status !== toleratedStatus)
-      throw new Error(`The gateway answered ${method} ${path.replace(/[0-9a-f-]{36}/g, ':id')} with ${response.status}`)
+      throw new Error(
+        `The gateway answered ${method} ${path.replace(/[0-9a-f-]{36}/g, ':id')} with ${response.status}${reasonOf(await response.text(), body)}`,
+      )
     const text = response.ok ? await response.text() : ''
     return { found: response.ok, body: JSON.parse(text || '{}') as Record<string, unknown> }
   }
