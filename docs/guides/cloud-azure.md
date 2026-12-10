@@ -2,31 +2,43 @@
 
 ## What you need
 
-- The [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli). Setup signs you in with `az login` when you are not.
+- The [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
 - Owner, or Contributor with User Access Administrator, on the subscription, since the module grants Key Vault roles.
-
-Setup fetches everything else itself. The hostname's DNS can be anywhere: setup prints the records to create there ([DNS](#dns)).
 
 ## Run the installer
 
 ```sh
-curl -fsSL https://spyria.dev/install | SPYRIA_SKIP_SETUP=1 sh
-spyria setup --cloud azure
+curl -fsSL https://spyria.dev/install | sh -s -- --cloud azure
 ```
 
-Setup asks for:
+This installs the `spyria` tool, then runs its setup, which asks for:
 
-1. The hostname, a subdomain such as `spyria.example.com`, and the size: `small`, `medium` or `large` (about 6, 14 or 30 runtimes at once).
-2. The subscription, by id or name (default: the one the Azure CLI is signed in to), and the region (default `westeurope`).
-3. Email, optional: a from address, and an SMTP URL with its login, from `SPYRIA_SETUP_SMTP_URL` or a hidden prompt. It lets Spyria email a sign-in code to external guests.
+- The hostname, a subdomain such as `spyria.example.com`.
+- The size: `small`, `medium` or `large` (about 6, 14 or 30 runtimes at once).
+- The subscription, by id or name (by default, the one the Azure CLI is signed in to).
+- The region.
+- Email, optional, which lets Spyria email a sign-in code to [external guests](#external-guests):
+  - a from address, such as `Spyria <no-reply@example.com>`;
+  - an SMTP URL with its login, such as `smtps://user:password@host:465`, also read from `SPYRIA_SETUP_SMTP_URL`.
 
-It fetches OpenTofu 1.10.6 and cosign 2.6.1 for your platform into `~/.spyria/tools/`, checks each against the checksum the `spyria` tool pins for it, and reuses them on later runs; an OpenTofu or cosign already installed is used only at those versions. It writes `~/spyria-azure/main.tf`, the release's modules in `tofu/`, and `terraform.tfvars` (readable by you only). It takes the modules from the release's OpenTofu bundle (`spyria-tofu.json`) once cosign has checked that the Publish workflow signed the release checksums and the bundle matches its checksum, so `main.tf` points at `./tofu/modules/…`; a release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, which setup warns nothing verifies. It registers the Azure resource providers the deployment uses (Container Apps, Compute, PostgreSQL, Key Vault, Managed Identity, Network, Log Analytics and Storage), which takes a few minutes on a new subscription, then runs `tofu init` and `tofu apply`, and prints the DNS records to create.
+Setup then prints the DNS records to add at your DNS provider ([DNS](#dns)). Once it detects them in public DNS, Spyria goes live at `https://<hostname>`.
 
-Setup asks for no sign-in app of the whole Spyria, so the first workspace uses its own provider. To let anyone sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
+In the folder `~/spyria-azure`, it writes:
 
-Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--subscription`, `--region`, `--bind-hostname yes|no`, `--mail-from`, `--version` and `--folder`. `--no-start` writes the folder without applying; `--unattended` asks no question and applies without confirmation.
+- `main.tf`, the OpenTofu configuration;
+- `tofu/`, the release's modules;
+- `terraform.tfvars`, your answers, readable by you only.
 
-Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a storage account of the subscription reached with Entra ID only (resource group `spyria-state`), written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
+On a new subscription, registering the Azure resource providers Spyria uses takes a few minutes the first time.
+
+Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--subscription`, `--region`, `--bind-hostname yes|no`, `--mail-from`, `--version` and `--folder`. `--no-start` writes the folder without applying.
+
+## External guests
+
+Setup asks for no sign-in app of the whole Spyria, so the first workspace signs in with its own provider. External guests, people outside that provider such as a contractor or a client, sign in either way:
+
+- **With a code by email**, once setup has an email address and an SMTP URL.
+- **With an account:** to let them sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
 
 ## DNS
 
@@ -39,21 +51,22 @@ Setup prints two records to create at the DNS provider of the hostname, whicheve
 
 - **DNS only:** in Cloudflare, set both to **DNS only**, not proxied: Azure issues the certificate only once the hostname points straight at the app.
 - **Keep both as long as Spyria runs.** Azure renews the managed certificate only while the hostname points at the app: deleting the CNAME makes the next renewal fail, and HTTPS stops when the certificate expires.
-- **Use a subdomain**, such as `spyria.example.com`: a CNAME at the bare domain (`example.com`) needs a DNS provider that flattens it, such as Cloudflare.
+- **Use a subdomain**, such as `spyria.example.com`. DNS allows no CNAME at the bare domain (`example.com`), which already carries the domain's other records; only a provider that answers it with the target's addresses instead (CNAME flattening, such as Cloudflare's) can point the bare domain at Spyria.
 - **CAA records:** if the domain has any, one must allow `digicert.com`.
 
 ## After setup
 
-Setup waits, in this order:
+Setup waits up to 30 minutes in all, checking every 5 seconds, for each step in turn:
 
-1. **The records in public DNS**, up to 30 minutes. It asks public resolvers every 15 seconds until both records answer with their values.
-2. **The certificate**: it applies again with `binds_hostname = true`, which adds the hostname to the app and creates its managed certificate, then binds it with `az containerapp hostname bind` (the provider cannot bind a managed certificate).
-3. **HTTPS**, up to an hour, until `https://<hostname>` answers while the certificate is issued.
-4. **The setup link**, which it prints and offers to open. The link creates the first workspace, once.
+1. **The DNS records in public DNS**, until both answer with their values.
+2. **The certificate:** it sets `binds_hostname = true` in `terraform.tfvars`, which tells OpenTofu that the records exist, and applies again. OpenTofu adds the hostname to the app and creates its managed certificate, then setup binds it with `az containerapp hostname bind`, since OpenTofu cannot bind a managed certificate.
+3. **HTTPS**, until `https://<hostname>` answers while the certificate is issued.
+
+Then it prints the setup link and offers to open it. The link creates the first workspace, once.
 
 ### Getting the setup link later
 
-If setup stopped before the link (you closed the terminal or pressed Ctrl-C, the DNS wait ran out, or HTTPS took longer than the hour), run it again:
+If setup stopped before the link (you closed the terminal or pressed Ctrl-C, or the 30 minutes ran out), run it again:
 
 ```sh
 spyria setup --cloud azure
@@ -61,22 +74,22 @@ spyria setup --cloud azure
 
 Press Enter at each question to keep the saved answer. It changes nothing when the answers have not changed, picks up the waits where they stopped, then prints the setup link and offers to open it. Once the first workspace exists, it says so and prints the address instead. For a folder other than `~/spyria-azure`, run it inside that folder or add `--folder`.
 
-- **The DNS wait ran out** (`The records are not in public DNS yet`): check each record's name and value at your DNS provider, that it is not proxied and that it is in the domain's zone; `dig +short CNAME <name> @1.1.1.1` and `dig +short TXT asuid.<hostname> @1.1.1.1` show what public DNS answers. Then run the command again.
-- **The HTTPS wait ran out** (`https://<hostname> does not answer yet`): the certificate is still being issued; the portal shows its status under the Container Apps environment, in **Certificates**. Run the command again later.
-
-With `--unattended`, setup does not wait: it prints the records, the command to run once they exist (`spyria setup --cloud azure --bind-hostname yes`, which then prints the `certificate_command` to run), and the setup link.
+- **The records were not found** (`The records are not in public DNS yet`): check each record's name and value at your DNS provider, that it is not proxied and that it is in the domain's zone; `dig +short CNAME <name> @1.1.1.1` and `dig +short TXT asuid.<hostname> @1.1.1.1` show what public DNS answers. Then run the command again.
+- **HTTPS did not answer** (`https://<hostname> does not answer yet`): the certificate is still being issued; the portal shows its status under the Container Apps environment, in **Certificates**. Run the command again later.
 
 ## Upgrades
 
-- A workspace admin upgrades from **Upgrade to …**, next to the version at the bottom of the sidebar: the server starts the upgrade job, a Container Apps job of the `spyria-updater` image whose identity is Owner of the subscription, which applies the new release's root module and modules on the same state. It takes them only from the release's OpenTofu bundle (`spyria-tofu.json`), after cosign verifies that the Publish workflow signed the release checksums and the bundle matches its checksum. Spyria is unavailable for a few minutes; a failed job leaves the old release running, and its log is in the Log Analytics workspace of Spyria.
-- The server may start that job, through Contributor on that job. A server that is taken over could start it with another command or image and act with its rights ([decision 0043](../decisions/0043-upgrades-from-the-app.md)).
-- Migrations only go forward: to go back after a migration that broke data, restore the database to a point in time before the upgrade.
-- `spyria setup --cloud azure --version <new version>` upgrades the control plane and keeps every other answer. Run without `--version`, setup follows a version upgraded from the app.
-- Running `spyria setup --cloud azure` again uses the folder's `terraform.tfvars` as defaults (`-` removes an optional answer) and applies the changes, keeping your own variables there.
+- A workspace admin upgrades from **Upgrade to …**, next to the version at the bottom of the sidebar. Spyria is unavailable for a few minutes; a failed upgrade leaves the old release running, and its log is in the Log Analytics workspace of Spyria.
+- Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a storage account of the subscription reached with Entra ID only (resource group `spyria-state`), written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
 
 ### Updating runtime host VMs
 
-Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, where **Update now** updates them from Spyria. A host older than the release that brought **Update now** updates once with the command shown under it; so does a host that refuses with a reason. The hosts accept no inbound traffic: to run the command, save it as `update.sh` in the current folder and run the `runtime_host_access_command` setup prints (`az vm run-command invoke … --scripts @update.sh`), which runs it as root.
+Upgrades never replace runtime host VMs; they keep their pairing and runtimes. They show **Update available** in Workspace settings, where **Update now** updates them from Spyria.
+
+When a host cannot update from Spyria (it is older than the release that brought **Update now**, or it refuses with a reason), Workspace settings shows a command to run on the host instead. The hosts accept no inbound traffic, so run it through the Azure CLI:
+
+1. Save the command as `update.sh` in the current folder.
+2. Run the `runtime_host_access_command` setup prints (`az vm run-command invoke … --scripts @update.sh`), which runs it on the host as root.
 
 ### Who can apply
 
@@ -88,11 +101,11 @@ Upgrades never replace runtime host VMs; they keep their pairing and runtimes. T
 ## What it runs
 
 - **Server:** Container Apps, one replica, migrations in an init container.
-- **HTTPS:** the app's ingress with a managed certificate. Container Apps accepts TLS 1.2 and 1.3 and offers no setting to require 1.3, and Azure picks the certificate's key type ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)).
+- **HTTPS:** the app's ingress with a managed certificate.
 - **zero-cache and gateway:** apps with internal ingress.
-- **Postgres:** Flexible Server 18 in a delegated subnet, with a lock against deletion outside OpenTofu. Every container checks the database's certificate and name against DigiCert Global Root G2 and Microsoft's 2017 roots, which the module carries. It accepts TLS 1.3 only. Azure's China regions, still on DigiCert Global Root CA, are not supported.
+- **Postgres:** Flexible Server 18 in a delegated subnet, with a lock against deletion outside OpenTofu. Azure's China regions are not supported.
 - **Secrets:** Key Vault, read by a managed identity.
-- **Runtime host:** a Linux VM with no inbound rule. Its runtimes cannot reach the metadata endpoint, the WireServer (`168.63.129.16`) or private ranges.
+- **Runtime host:** a Linux VM with no inbound rule. Its runtimes cannot reach the VM's metadata endpoint (`169.254.169.254`, which hands out the VM's Azure credentials), Azure's WireServer (`168.63.129.16`, which configures the VM) or private address ranges (such as `10.0.0.0/8` and `192.168.0.0/16`, where the database and the internal services are).
 - **zero-cache replica:** ephemeral storage of 4 GiB at `small` and 8 GiB at `medium` and `large`; its first sync may take up to 30 minutes.
 
 ## Good to know
@@ -121,34 +134,19 @@ What stays:
 - the DNS records you created at your DNS provider;
 - the folder, with your answers in `terraform.tfvars`, and the tools setup fetched in `~/.spyria/tools/`.
 
-## Without the spyria tool
+## Settings
 
-The configuration uses two modules in [`deploy/tofu/modules/azure`](../../deploy/tofu/modules/azure):
+`terraform.tfvars` holds the settings below. Change one there, then run `spyria setup --cloud azure` again to apply it; setup keeps your own variables too.
 
-- `control-plane`: the server, zero-cache, the model gateway and a managed Postgres, behind Azure's HTTPS. It needs no Docker; runtimes never run on it.
-- `runtime-host`: a VM running `spyria-host`, which dials out to the control plane.
-
-1. Copy [`deploy/tofu/examples/azure`](../../deploy/tofu/examples/azure).
-2. Replace each `source = "../../modules/…"` with `github.com/Camil-H/spyria//deploy/tofu/modules/…?ref=v<version>`.
-3. Set the variables. The example declares every input below except `images`, which you add to the `control_plane` module block. Apply this configuration with `tofu` from then on: `spyria setup --cloud` rewrites `main.tf` and would drop it.
-4. Run `tofu init` and `tofu apply` with OpenTofu 1.10 or later, create the records of `tofu output dns_records` ([DNS](#dns)), then set `binds_hostname = true`, apply again and run the command of `tofu output -raw certificate_command`. `tofu output -raw setup_link` prints the setup link.
-
-Each service carries a digest of its secrets, so applying a changed secret restarts the services in the same apply.
-
-| Input | Meaning |
+| Setting | Meaning |
 |---|---|
 | `hostname` | Public hostname of Spyria. |
-| `spyria_version`, `images` | Release of the published images, and the registry of a fork's own images. |
-| `binds_hostname` | `false` until the records of `dns_records` exist; `true` adds the hostname to the app with its managed certificate, which `certificate_command` then binds. |
+| `subscription_id`, `location` | Azure subscription and region of the deployment. |
+| `spyria_version` | Release of Spyria. `spyria setup --cloud azure --version <new version>` changes it and keeps every other answer. |
+| `size` | `small`, `medium` or `large`: CPU and memory of the server and zero-cache, and the database's class; for a runtime host, about 6, 14 or 30 runtimes at once. Changing it restarts the runtime host VMs, stopping their running runtimes until the next prompt. |
+| `runtime_host_vm_size` | Optional VM size of the runtime host, of 2, 4 or 8 vCPUs, when the region has no capacity for the one `size` picks. |
+| `binds_hostname` | `false` until the [DNS records](#dns) exist; `true` adds the hostname to the app with its managed certificate. Setup sets it once it finds the records in public DNS. |
+| `secret_admin_object_ids` | The accounts that may apply ([Who can apply](#who-can-apply)). |
 | `google_client_id` and `_secret`, `microsoft_client_id` and `_secret` | Optional account providers: a Google OAuth client and a Microsoft app for any organization and personal accounts, with the redirect URI `https://<hostname>/auth/callback`. |
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
-| `size` | `small`, `medium` or `large`: CPU and memory of the server and zero-cache, and the database's class; for a runtime host, about 6, 14 or 30 runtimes at once. Changing it restarts the runtime host VMs, stopping their running runtimes until the next prompt. |
-
-| Output | Meaning |
-|---|---|
-| `origin_url` | Where Spyria answers. |
-| `setup_link` | Creates the first workspace, once (sensitive). |
-| `install_host_claim_url` | Pairs a runtime host with the first workspace, once (sensitive). Further hosts, each with its own `host_name`, take the claim URL of **Add runtime host**. |
-| `dns_records` | The records to create at the DNS provider of the hostname ([DNS](#dns)). |
-| `certificate_command` | Binds the managed certificate once `binds_hostname` is `true`. |

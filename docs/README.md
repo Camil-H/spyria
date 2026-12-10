@@ -21,7 +21,7 @@ The install guides (install, one page per cloud, manual install, operations, sec
 - [UI design](guides/ui-design.md): the design tokens (type scale, weights, colours) and the shared components every screen uses, and the check that enforces them.
 - [Install on one machine](guides/install.md): `install.sh` and `spyria setup`: the tunnel, the sign-in providers, the runtime host on the machine.
 - [Manual install](guides/self-hosting.md): what `spyria setup` does underneath: requirements, account providers, `.env.prod`, Compose profiles, building from a clone, a Cloudflare example.
-- Install on [AWS](guides/cloud-aws.md), [Azure](guides/cloud-azure.md) or [Google Cloud](guides/cloud-gcp.md): `spyria setup --cloud`, and the OpenTofu modules without the tool.
+- Install on [AWS](guides/cloud-aws.md), [Azure](guides/cloud-azure.md) or [Google Cloud](guides/cloud-gcp.md): `spyria setup --cloud`.
 - [Operations](guides/operations.md): health, logs, traces, jobs, deleting a workspace, connections, disk, backups.
 - [Security](guides/security.md): secrets read from files, rotation intervals, rotating the secrets key.
 - [Troubleshooting](guides/troubleshooting.md): `spyria doctor` and the symptoms that cost the most time.
