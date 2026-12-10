@@ -177,6 +177,43 @@ test('an attachment the runtime never saves is named to the agent as not readabl
   }
 })
 
+test('a runtime chat started from a channel thread carries the thread’s image, which the first prompt saves in the runtime and shows the agent', async () => {
+  const { relay } = await agentHost()
+  const channel = await newRuntimeChat({ type: 'channel' })
+  const image = await uploadTo(channel, 'chart.png', png)
+  const root = await prompt(channel, 'Why does this chart dip?', aliceInAcme, [image])
+  const started = `chat-${crypto.randomUUID()}`
+  const seedId = `message-${crypto.randomUUID()}`
+  expect(
+    await mutate(aliceInAcme, 'conversation.startRuntimeFromMessage', {
+      workspaceId: acme,
+      id: seedId,
+      chatId: started,
+      messageId: root,
+    }),
+  ).toEqual(succeeded)
+  const carried = { id: `${seedId}.1`, name: 'chart.png', mediaType: 'image/png', size: png.length }
+  expect((await messagesOf(started as never))[0]).toMatchObject({ id: seedId, attachments: [carried] })
+  expect(
+    await database.$client`select chat_id, uploader_id, message_id, content from message_attachments where id = ${carried.id}`,
+  ).toEqual([{ chat_id: started, uploader_id: alice, message_id: seedId, content: Buffer.from(png) }] as never)
+
+  const question = await prompt(started as never, 'Explain it.')
+  await answered(question)
+  await turnEnded(started)
+
+  const [text = ''] = relay.prompts
+  const [savedPath = ''] = text.match(/\/\S+\/chart\.png/) ?? []
+  expect(text).toEndWith(
+    `Why does this chart dip?\n\nAttached: chart.png (image/png, 16 B)\n\nAttached files, saved in your workspace: ${savedPath} (image/png, 16 B)\n\nExplain it.`,
+  )
+  expect(savedPath.split('/').slice(-2).join('/')).toBe(`${carried.id}/chart.png`)
+  expect(new Uint8Array(await Bun.file(savedPath).arrayBuffer())).toEqual(png)
+  expect(await repliesTo(question)).toEqual([
+    { kind: 'agent', body: `[t1] Saw image image/png 16 B. ${replyOf(1).body.slice(5)}` },
+  ])
+})
+
 test('prompts the prompter sends while their turn runs join that turn in order, each exactly once, even with two workers', async () => {
   const secondWorker = startJobWorker(database, {
     pollIntervalMilliseconds: 5,

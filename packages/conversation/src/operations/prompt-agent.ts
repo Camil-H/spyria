@@ -26,6 +26,7 @@ import {
 } from '../contracts/agent.ts'
 import type { UnitOfWork } from '../contracts/transactor.ts'
 import { agentNotices, hasOutlivedWait, notReadyNoticeOf } from '../domain/agent-events.ts'
+import type { Attachment } from '../domain/attachments.ts'
 import { noReplyAuthorOf } from '../domain/git-actions.ts'
 import type { Message } from '../domain/message.ts'
 import { authorNameOf } from '../domain/message.ts'
@@ -83,13 +84,13 @@ const savedAttachmentsOf = async (
   {
     chat,
     conversation,
-    prompt,
+    attachments,
     isLastAttempt,
-  }: { chat: AgentChat; conversation: AgentConversation; prompt: Message; isLastAttempt: boolean },
+  }: { chat: AgentChat; conversation: AgentConversation; attachments: readonly Attachment[]; isLastAttempt: boolean },
 ) => {
   const savedPaths = new Map<string, string>()
-  for (const { id, name } of prompt.attachments) {
-    const content = await transactor.run(({ attachments }) => attachments.contentOf(prompt.chatId, id))
+  for (const { id, name } of attachments) {
+    const content = await transactor.run((unitOfWork) => unitOfWork.attachments.contentOf(chat.chatId, id))
     const path =
       content &&
       (await agentClient
@@ -100,8 +101,8 @@ const savedAttachmentsOf = async (
   return savedPaths
 }
 
-const savedAttachmentListOf = (prompt: Message, savedPaths: ReadonlyMap<string, string>) =>
-  prompt.attachments.flatMap(({ id, mediaType }) => {
+const savedAttachmentListOf = (attachments: readonly Attachment[], savedPaths: ReadonlyMap<string, string>) =>
+  attachments.flatMap(({ id, mediaType }) => {
     const path = savedPaths.get(id)
     return path ? [{ path, mediaType }] : []
   })
@@ -127,12 +128,13 @@ const handedToRunningTurn = async (
 ) => {
   const { transactor, agentClient } = dependencies
   const quoted = await transactor.run((unitOfWork) => quotedByPrompt(unitOfWork, prompt))
-  const savedPaths = await savedAttachmentsOf(dependencies, { chat, conversation, prompt, isLastAttempt: true })
+  const { attachments } = prompt
+  const savedPaths = await savedAttachmentsOf(dependencies, { chat, conversation, attachments, isLastAttempt: true })
   return agentClient.joinTurn(
     conversation,
     agentPromptTextOf(prompt, undefined, quoted, savedPaths),
     prompt.id,
-    savedAttachmentListOf(prompt, savedPaths),
+    savedAttachmentListOf(attachments, savedPaths),
   )
 }
 
@@ -544,12 +546,13 @@ export const promptAgent = async (
       seed: await unitOfWork.messages.seedFor(prompt),
       quoted: await quotedByPrompt(unitOfWork, prompt),
     }))
-    const savedPaths = await savedAttachmentsOf(dependencies, { chat, conversation, prompt, isLastAttempt })
+    const attachments = [...(seed?.attachments ?? []), ...prompt.attachments]
+    const savedPaths = await savedAttachmentsOf(dependencies, { chat, conversation, attachments, isLastAttempt })
     await agentClient.sendMessage(
       conversation,
       agentPromptTextOf(prompt, seed, quoted, savedPaths),
       prompt.id,
-      savedAttachmentListOf(prompt, savedPaths),
+      savedAttachmentListOf(attachments, savedPaths),
     )
   } catch (error) {
     if (await runtimes.isWaitingOnHost(chat)) return waitForRuntime({ state: 'host_offline' }, prompt.id)

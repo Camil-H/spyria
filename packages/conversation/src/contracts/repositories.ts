@@ -17,7 +17,7 @@ import type {
 } from '@spyria/kernel'
 import type { AgentEvent } from '../domain/agent-events.ts'
 import type { StepDelegation, StoredStep } from '../domain/agent-steps.ts'
-import type { Attachment, StoredBytes } from '../domain/attachments.ts'
+import type { Attachment, CarriedAttachment, StoredBytes } from '../domain/attachments.ts'
 import type { OpenedPage } from '../domain/browser-pages.ts'
 import type { DevLoopJobPayload, DevLoopJobType } from '../domain/dev-loop.ts'
 import type { ConversationChat, Message, MessageChange } from '../domain/message.ts'
@@ -49,6 +49,13 @@ export type AttachmentRepository = {
   discard(messageId: MessageId): Promise<void>
   storedBytes(uploaderId: MemberId): Promise<StoredBytes>
   contentOf(chatId: ChatId, attachmentId: string): Promise<Uint8Array | undefined>
+  carry(carried: {
+    sourceChatId: ChatId
+    chatId: ChatId
+    messageId: MessageId
+    uploaderId: MemberId
+    attachments: readonly CarriedAttachment[]
+  }): Promise<void>
 }
 
 export type AgentJobs = {

@@ -9,6 +9,7 @@ import {
   chatEventsOf,
   chatRoutingOf,
   chatTurnOf,
+  copySentAttachments,
   deleteMessageAttachments,
   enqueueJob,
   insertAttachment,
@@ -390,6 +391,17 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       storedBytes: (uploaderId) => storedAttachmentBytesOf(tx, contextWorkspaceId, uploaderId),
       contentOf: async (id, attachmentId) =>
         (await sentAttachmentOf(tx, contextWorkspaceId, id, attachmentId))?.content,
+      carry: async ({ sourceChatId, chatId: id, messageId: carriedTo, uploaderId, attachments }) => {
+        if (attachments.length > 0)
+          await copySentAttachments(tx, {
+            workspaceId: contextWorkspaceId,
+            sourceChatId,
+            chatId: id,
+            messageId: carriedTo,
+            uploaderId,
+            copies: attachments.map(({ id: copyId, sourceId }) => ({ id: copyId, sourceId })),
+          })
+      },
     },
     agentJobs: {
       prompt: (message) => enqueue(agentJobTypes.prompt, { messageId: message.id }),
