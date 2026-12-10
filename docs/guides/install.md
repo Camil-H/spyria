@@ -99,7 +99,7 @@ Spyria serves HTTPS itself on ports 80 and 443, with a Let's Encrypt certificate
 
 Spyria serves plain HTTP on `127.0.0.1:3300` (`--port` changes it), and your proxy serves HTTPS at the hostname. The proxy must:
 
-- run on the machine, or forward to one that does, since the port answers on the machine only;
+- run on the machine, or forward to one that does, since the port answers on the machine only. A proxy in its own Docker container cannot reach the machine's `127.0.0.1`: join it to the network `<deployment>-network` (`docker network connect spyria-network <proxy container>`) and forward to `http://server:3000` instead;
 - terminate TLS and forward plain HTTP, the whole origin, without a path prefix;
 - pass WebSocket upgrades (`/zero/`, `/host`, `/api/stream`) and keep long-lived connections open;
 - append the client's address to `X-Forwarded-For`, and be the only way in: rate limits on unauthenticated routes key on that address. Behind more than one proxy, such as a load balancer in front of nginx, set `SPYRIA_TRUSTED_PROXY` to their number ([settings](#settings)).

@@ -102,6 +102,7 @@ When a host cannot update from Spyria (it is older than the release that brought
 ## Good to know
 
 - **zero-cache waits for the migrations** to create its publication and let its role replicate: it waits for the server and the gateway's configuration beside it.
+- **The project's `default` network:** setup deletes it and its firewall rules, open to the internet, which Google creates with the Compute API and Spyria does not use. It keeps them when a VM of the project uses that network.
 - **Health checks:** the platform uses `GET /health/live` (the process and its database), not `/health`, which also fails while zero-cache rebuilds or the gateway restarts ([operations](./operations.md#health)).
 
 ## Removing Spyria
