@@ -1,5 +1,7 @@
 # 0019. Business Source License with a member threshold
 
+Amended by [decision 0046](0046-revenue-or-headcount-threshold.md): free production use depends on the organization's revenue or headcount, not on its number of members.
+
 ## Context
 
 Spyria is meant to be read, run and improved by anyone, and small teams should be able to use it in production for free. At the same time, the project needs a way to fund itself and should not be resold as a competing hosted service.
