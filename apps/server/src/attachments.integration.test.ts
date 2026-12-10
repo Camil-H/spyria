@@ -263,6 +263,88 @@ test('a member cannot keep more than 120 MB of unsent uploads, and a workspace s
   await database.$client`delete from message_attachments where id = any(${hugeRowIds})`
 })
 
+const startFrom = (messageId: string) => {
+  const seedId = `message-${crypto.randomUUID()}`
+  const chatId = `chat-${crypto.randomUUID()}`
+  return resultOf(aliceInAcme, 'conversation.startRuntimeFromMessage', {
+    workspaceId: acme,
+    id: seedId,
+    chatId,
+    messageId,
+  }).then((result) => ({ result, seedId, chatId }))
+}
+const forkOf = (sourceChatId: string) => {
+  const seedId = `message-${crypto.randomUUID()}`
+  const chatId = `chat-${crypto.randomUUID()}`
+  return resultOf(aliceInAcme, 'conversation.forkChat', {
+    workspaceId: acme,
+    id: seedId,
+    chatId,
+    sourceChatId,
+    keepsBranch: false,
+  }).then((result) => ({ result, seedId, chatId }))
+}
+const carriedOf = (seedId: string) => ({
+  id: `${seedId}.1`,
+  name: 'chart.png',
+  mediaType: 'image/png',
+  size: png.length,
+})
+const seedAttachmentsOf = async (seedId: string) =>
+  (await database.query.messages.findFirst({ where: { id: seedId } }))?.attachments
+
+test('an AI chat started from a thread, and a fork of it, carry the quoted attachments onto their seed message, readable in the new chat only', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const { id: rootId } = await sendWith(aliceInAcme, channel, [(await upload(alice, channel, png)).body])
+
+  const started = await startFrom(rootId)
+  expect(started.result).toEqual(succeeded)
+  expect(await seedAttachmentsOf(started.seedId)).toEqual([carriedOf(started.seedId)])
+  const fromStarted = await download(alice, started.chatId, `${started.seedId}.1`)
+  expect(fromStarted.status).toBe(200)
+  expect(new Uint8Array(await fromStarted.arrayBuffer())).toEqual(png)
+  expect((await download(alice, channel, `${started.seedId}.1`)).status).toBe(404)
+
+  const forked = await forkOf(started.chatId)
+  expect(forked.result).toEqual(succeeded)
+  expect(await seedAttachmentsOf(forked.seedId)).toEqual([carriedOf(forked.seedId)])
+  const fromFork = await download(alice, forked.chatId, `${forked.seedId}.1`)
+  expect(fromFork.status).toBe(200)
+  expect(new Uint8Array(await fromFork.arrayBuffer())).toEqual(png)
+  expect(
+    await database.$client`select uploader_id, message_id from message_attachments where id = ${`${forked.seedId}.1`}`,
+  ).toEqual([{ uploader_id: alice, message_id: forked.seedId }] as never)
+})
+
+test('starting or forking an AI chat whose attachments would overflow the workspace storage is refused and creates nothing', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const { id: rootId } = await sendWith(aliceInAcme, channel, [(await upload(alice, channel, png)).body])
+  const started = await startFrom(rootId)
+  expect(started.result).toEqual(succeeded)
+  const hugeRowIds = Array.from({ length: 6 }, (_, index) => `attachment-carry-huge-${index}`)
+  for (const hugeRowId of hugeRowIds)
+    await database.$client`
+      insert into message_attachments (workspace_id, chat_id, id, uploader_id, message_id, name, media_type, size, content, created_at)
+      values (${acme}, ${channel}, ${hugeRowId}, ${alice}, ${rootId}, 'big.png', 'image/png', 1900000000, ${Buffer.from(png)}, now())`
+  try {
+    const storageFull = failedWith(
+      'This workspace has no room left for attachments: delete messages with large files to make room',
+    )
+    const refusedStart = await startFrom(rootId)
+    const refusedFork = await forkOf(started.chatId)
+    expect([refusedStart.result, refusedFork.result]).toEqual([storageFull, storageFull])
+    for (const refused of [refusedStart, refusedFork]) {
+      expect(await database.query.chats.findFirst({ where: { id: refused.chatId } })).toBeUndefined()
+      expect(await database.query.messages.findFirst({ where: { id: refused.seedId } })).toBeUndefined()
+      expect(await database.$client`select id from message_attachments where id = ${`${refused.seedId}.1`}`).toEqual(
+        [] as never,
+      )
+    }
+  } finally {
+    await database.$client`delete from message_attachments where id = any(${hugeRowIds})`
+  }
+})
+
 test('the daily sweep erases uploads left unsent for a day, and keeps fresh and sent ones', async () => {
   const chat = await newChat({ type: 'channel' })
   const abandoned = (await upload(alice, chat, png)).body
