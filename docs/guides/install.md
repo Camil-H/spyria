@@ -101,6 +101,7 @@ Spyria serves plain HTTP on `127.0.0.1:3300` (`--port` changes it), and your pro
 
 - run on the machine, or forward to one that does, since the port answers on the machine only. A proxy in its own Docker container cannot reach the machine's `127.0.0.1`: join it to the network `<deployment>-network` (`docker network connect spyria-network <proxy container>`) and forward to `http://server:3000` instead;
 - terminate TLS and forward plain HTTP, the whole origin, without a path prefix;
+- forward to the server only, never to the model gateway (`gateway:8080`) or another service of the deployment: the gateway's admin API returns tool servers' header secrets in plain text. A proxy that discovers containers by itself (Traefik, nginx-proxy) must not pick up the deployment's other containers;
 - pass WebSocket upgrades (`/zero/`, `/host`, `/api/stream`) and keep long-lived connections open;
 - append the client's address to `X-Forwarded-For`, and be the only way in: rate limits on unauthenticated routes key on that address. Behind more than one proxy, such as a load balancer in front of nginx, set `SPYRIA_TRUSTED_PROXY` to their number ([settings](#settings)).
 
@@ -131,7 +132,7 @@ One Docker Compose project named after the deployment, on the network `<deployme
 - **Postgres**, with the volume `<deployment>-postgres-data`, and the one-shot `migrate`.
 - **Server**, with the web app, on `127.0.0.1:3300`.
 - **zero-cache**, with its replica in `<deployment>-zero-data`.
-- **Model gateway** and its database, in `<deployment>-gateway-data`, never reachable from outside.
+- **Model gateway**, with its database in Postgres and its local data in `<deployment>-gateway-data`. It publishes no port, and the server forwards only its sign-in callback to it: never route a proxy to it ([your own proxy](#your-own-proxy)).
 - **Updater**, which runs upgrades started from the app.
 - **Runtime host**, unless `--no-host`, with its state in `<deployment>-host`; its runtimes are `<deployment>-rt-*`.
 - **Tunnel:** `<deployment>-cloudflared`. **Direct:** `<deployment>-caddy`, with its certificate in `<deployment>-caddy-data`.
