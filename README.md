@@ -37,4 +37,4 @@ Then open the setup link it prints and create the first workspace. The steps are
 
 ## License
 
-Spyria is licensed under the [Business Source License 1.1](LICENSE). Production use is free for an organization with up to 10 members, as long as Spyria is not offered as a competing hosted service; each version converts to the Apache License 2.0 two years after its release. Contributions require the [Contributor License Agreement](CLA.md). See [decision 0019](docs/decisions/0019-business-source-license.md).
+Spyria is licensed under the [Business Source License 1.1](LICENSE). Production use is free for an organization with less than USD 1 million in yearly revenue or fewer than 5 employees, as long as Spyria is not offered as a competing hosted service; each version converts to the Apache License 2.0 two years after its release. Contributions require the [Contributor License Agreement](CLA.md). See decisions [0019](docs/decisions/0019-business-source-license.md) and [0046](docs/decisions/0046-revenue-or-headcount-threshold.md).

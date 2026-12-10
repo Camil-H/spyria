@@ -22,7 +22,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0016](0016-deployment-name-prefix.md) | A deployment name prefixes every Docker object |
 | [0017](0017-one-compose-file-one-origin.md) | One Compose file and one origin |
 | [0018](0018-tests-on-their-own-stack.md) | Tests run on their own Postgres, with fakes for everything external |
-| [0019](0019-business-source-license.md) | Business Source License with a member threshold |
+| [0019](0019-business-source-license.md) | Business Source License with a member threshold (amended by 0046) |
 | [0020](0020-instance-sign-in-apps.md) | One-click Google and Microsoft sign-in through the apps of the instance (amended by 0029) |
 | [0021](0021-ci-on-github-actions-through-develop.md) | CI on GitHub Actions, with `main` fed from a tested `develop` |
 | [0022](0022-no-screenshot-baselines.md) | No screenshot baselines; reviewers judge the looks |
@@ -49,3 +49,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks |
 | [0044](0044-projects-per-person.md) | Projects belong to one person, and each participant files a chat in their own |
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
+| [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
