@@ -348,7 +348,7 @@ test('starting a runtime from a runtime chat message is refused and that chat’
       chatId: started,
       messageId: queued,
     }),
-  ).toEqual(failedWith('A runtime starts only from a channel message'))
+  ).toEqual(failedWith('An AI chat starts only from a channel message'))
   expect(await database.query.chats.findFirst({ where: { id: started } })).toBeUndefined()
   await holds.release('linger')
   await answered(queued)

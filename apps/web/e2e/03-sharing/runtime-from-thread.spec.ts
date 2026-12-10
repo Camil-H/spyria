@@ -32,7 +32,7 @@ const bobsReply = 'Count me in for lunch'
 const alicesReply = 'See you at noon'
 const runtimeName = bobsReply
 const startRuntime = async (message: Locator) =>
-  (await messageActionOf(message, 'Start runtime from this message')).click()
+  (await messageActionOf(message, 'Start AI chat from this message')).click()
 const openMessageAction = async (page: Page, messageText: string, actionName: string) =>
   (await messageActionOf(messageContaining(page, messageText), actionName)).click()
 const runtimeLinkOf = (page: Page) =>
@@ -140,12 +140,12 @@ test.describe('Runtime from a thread', () => {
   }) => {
     await test.step('creates a runtime chat in the same project, seeded, selected and focused', async () => {
       await openChat(page, 'Welcome')
-      await openMessageAction(page, 'Thanks, glad to be here.', 'Start runtime from this message')
+      await openMessageAction(page, 'Thanks, glad to be here.', 'Start AI chat from this message')
       const onboardingGroup = sidebarOf(page).getByRole('group', { name: 'Onboarding' })
       await expect(onboardingGroup.getByRole('link', { name: 'Thanks, glad to be here.' })).toBeVisible()
       await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Thanks, glad to be here.' })).toBeVisible()
       await expect(composerOf(page)).toBeFocused()
-      await expect(mainOf(page).getByRole('img', { name: 'Runtime chat' })).toBeVisible()
+      await expect(mainOf(page).getByRole('img', { name: 'AI chat' })).toBeVisible()
       await expect(mainOf(page)).not.toContainText('Runtime view')
       await expect(mainOf(page)).toContainText('Agent acts as Alice')
       await expect(mainOf(page)).toContainText('Model chosen at first prompt')
@@ -173,10 +173,10 @@ test.describe('Runtime from a thread', () => {
 
     await test.step('creates a loose runtime chat from a message of a loose channel', async () => {
       await openChat(page, 'Standup')
-      await openMessageAction(page, 'Standup at 10.', 'Start runtime from this message')
+      await openMessageAction(page, 'Standup at 10.', 'Start AI chat from this message')
       const looseChatsGroup = sidebarOf(page).getByRole('group', { name: 'Loose chats' })
       await expect(looseChatsGroup.getByRole('link', { name: 'Standup at 10.' })).toBeVisible()
-      await expect(mainOf(page).getByRole('img', { name: 'Runtime chat' })).toBeVisible()
+      await expect(mainOf(page).getByRole('img', { name: 'AI chat' })).toBeVisible()
       await expect(mainOf(page)).not.toContainText('Runtime view')
     })
   })

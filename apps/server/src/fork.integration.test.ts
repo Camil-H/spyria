@@ -38,11 +38,7 @@ test.each(chatAccessRows(readers))(
     const { result, forked } = await forkOf(member, source)
     const isForked = isAllowed && !role.isPublic
     expect(result).toEqual(
-      isForked
-        ? succeeded
-        : isAllowed
-          ? failedWith('Only runtime chats can be forked')
-          : missingPermission('chat.read'),
+      isForked ? succeeded : isAllowed ? failedWith('Only AI chats can be forked') : missingPermission('chat.read'),
     )
     expect(await chatRow(forked)).toEqual(
       isForked
@@ -91,7 +87,7 @@ test('forkChat gives the forker a private runtime chat seeded with the source’
     { user_id: bob, role_id: 'owner' },
   ] as never)
   const wrapper = [
-    'Conversation so far, from the runtime chat Runtime chat:',
+    'Conversation so far, from the AI chat Runtime chat:',
     'Alice (member, human) · 2026-10-17 09:01 UTC\nFind the bug, please.',
     'Agent (agent) · 2026-10-17 09:03 UTC\nFound it.',
     'Alice (member, human) · 2026-10-17 09:08 UTC\nFix it.',

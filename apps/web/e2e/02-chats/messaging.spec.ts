@@ -437,7 +437,7 @@ test.describe('Messaging', () => {
 
     await test.step('offers the actions side by side, with edit and delete on own messages', async () => {
       const ownMessage = messageContaining(page, 'Thanks, glad to be here.')
-      await expect(await messageActionOf(ownMessage, 'Start runtime from this message')).toBeEnabled()
+      await expect(await messageActionOf(ownMessage, 'Start AI chat from this message')).toBeEnabled()
       await expect(await messageActionOf(ownMessage, /^Copy (message|thread) as context$/)).toBeEnabled()
       await expect(await messageActionOf(ownMessage, 'Edit')).toBeEnabled()
       await expect(await messageActionOf(ownMessage, 'Delete')).toBeEnabled()
@@ -445,7 +445,7 @@ test.describe('Messaging', () => {
 
     await test.step('leaves edit and delete out on messages of other members', async () => {
       const othersMessage = messageContaining(page, 'Welcome to the team!')
-      await expect(await messageActionOf(othersMessage, 'Start runtime from this message')).toBeEnabled()
+      await expect(await messageActionOf(othersMessage, 'Start AI chat from this message')).toBeEnabled()
       await expect(await messageActionOf(othersMessage, 'Edit')).toHaveCount(0)
       await expect(await messageActionOf(othersMessage, 'Delete')).toHaveCount(0)
     })
@@ -494,7 +494,7 @@ test.describe('Messaging', () => {
 
     await test.step('shows member and agent messages and the runtime header', async () => {
       await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Invoice bug' })).toBeVisible()
-      await expect(mainOf(page).getByRole('img', { name: 'Runtime chat' })).toBeVisible()
+      await expect(mainOf(page).getByRole('img', { name: 'AI chat' })).toBeVisible()
       await expect(mainOf(page)).not.toContainText('Runtime view')
       await expect(mainOf(page)).toContainText('Agent acts as Alice')
       await expect(chipOf(page, 'spyria')).toHaveText('Sonnet 5.5 (high)')

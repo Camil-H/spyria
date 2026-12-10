@@ -98,7 +98,7 @@ export const MessageActions = ({
     ...quoteActions,
     {
       id: 'runtime',
-      label: isPending ? 'Starting runtime…' : 'Start runtime from this message',
+      label: isPending ? 'Starting AI chat…' : 'Start AI chat from this message',
       icon: SquareTerminal,
       disabled: isPending,
       onClick: startRuntime,

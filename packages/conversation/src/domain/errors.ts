@@ -15,7 +15,7 @@ export const MessageDeleted = errorKind(
 )
 export const NoThreadsInRuntimeChat = errorKind(
   'no_threads_in_runtime_chat',
-  () => 'A runtime chat has no threads',
+  () => 'An AI chat has no threads',
   ConversationError,
 )
 export const InvalidQuotedMessage = errorKind(
@@ -64,10 +64,10 @@ export const OwnerRoleNotAssignable = errorKind(
 )
 export const RuntimeOnlyFromChannel = errorKind(
   'runtime_only_from_channel',
-  () => 'A runtime starts only from a channel message',
+  () => 'An AI chat starts only from a channel message',
   ConversationError,
 )
-export const NotForkable = errorKind('not_forkable', () => 'Only runtime chats can be forked', ConversationError)
+export const NotForkable = errorKind('not_forkable', () => 'Only AI chats can be forked', ConversationError)
 export const PublicChatOpenToAll = errorKind(
   'public_chat_open_to_all',
   () => 'Everyone can read and post in a public chat; make it private to restrict someone',

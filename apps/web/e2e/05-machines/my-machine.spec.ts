@@ -132,7 +132,7 @@ test.describe('My machine', () => {
       await expect(machineSectionOf(page).getByRole('button', { name: 'Remove' })).toBeVisible()
       await expect(machineToolOf(page, 'Claude Code')).toHaveText('Claude CodeSigned in')
       await expect(machineSectionOf(page).getByRole('button', { name: 'Set up Claude Code' })).toHaveCount(0)
-      await expect(machineSectionOf(page)).toContainText('In a new Runtime chat, set Runs on to Local · Claude Code')
+      await expect(machineSectionOf(page)).toContainText('In a new AI chat, set Runs on to Local · Claude Code')
     })
 
     test('As a member whose machine is offline, I get Start with the command that starts it again, or set it up again with a new command that pairs it and closes the dialog once online', {

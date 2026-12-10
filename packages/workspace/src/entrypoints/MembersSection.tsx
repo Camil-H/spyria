@@ -380,8 +380,7 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
       {removing && (
         <Dialog label="Remove member" subject={removing.name} onClose={() => setRemoving(null)}>
           <p className="text-sm text-muted">
-            They lose access at once. The runtime chats they own freeze until someone who manages members transfers
-            them.
+            They lose access at once. The AI chats they own freeze until someone who manages members transfers them.
           </p>
           <ErrorMessage message={errorMessage} />
           <button type="button" className={dangerButtonClass} disabled={isPending} onClick={() => remove(removing)}>

@@ -455,7 +455,7 @@ test('a fork sends nothing until the forker’s first prompt, which reaches the 
   expect(await routing(fork, bobInAcme, { runsOn: 'runtime' })).toEqual(succeeded)
   expect(relay.prompts).toEqual([])
   const wrapper = (await database.query.messages.findFirst({ where: { chatId: fork } }))?.body
-  expect(wrapper).toStartWith('Conversation so far, from the runtime chat Runtime chat:')
+  expect(wrapper).toStartWith('Conversation so far, from the AI chat Runtime chat:')
   expect(wrapper).toContain('Find the bug.')
   expect(wrapper).toEndWith('Found it.')
   routeWith({ tier: 'small', confidence: 'high', effort: 'low' })

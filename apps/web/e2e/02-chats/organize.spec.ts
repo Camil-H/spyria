@@ -275,7 +275,7 @@ test.describe('Organize', () => {
       await page.getByRole('button', { name: 'Confirm' }).click()
       await expect(chatRowIn(looseChatsOf(page), 'Scratchpad')).toBeVisible()
       await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Scratchpad' })).toBeVisible()
-      await expect(mainOf(page).getByRole('img', { name: 'Runtime chat' })).toBeVisible()
+      await expect(mainOf(page).getByRole('img', { name: 'AI chat' })).toBeVisible()
       await expect(mainOf(page)).not.toContainText('Runtime view')
     })
   })

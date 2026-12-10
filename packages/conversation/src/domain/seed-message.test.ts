@@ -86,7 +86,7 @@ test('a forked runtime chat quotes its member and agent messages under the runti
     ),
   ).toBe(
     [
-      'Conversation so far, from the runtime chat Invoice bug:',
+      'Conversation so far, from the AI chat Invoice bug:',
       '',
       'Alice (member, human) · 2026-10-17 09:05 UTC',
       'Find the bug.',
@@ -209,7 +209,7 @@ test('the seed message quotes a prompt of the quality gates by its first paragra
   })
   expect(String(seedMessageBodyOf(runtimeChatHeaderOf('Invoice bug'), [loopPrompt]))).toBe(
     [
-      'Conversation so far, from the runtime chat Invoice bug:',
+      'Conversation so far, from the AI chat Invoice bug:',
       'Quality gates (automatic prompt) · 2026-10-17 09:05 UTC\nLint failed. Fix it.',
     ].join('\n\n'),
   )
@@ -219,7 +219,7 @@ test('the seed message cuts a message longer than the limit and says how much it
   const body = `${'a'.repeat(quotedMessageMaxLength)}${'b'.repeat(25)}`
   expect(String(seedMessageBodyOf(runtimeChatHeaderOf('Logs'), [quoted('Alice', body, '09:05')]))).toBe(
     [
-      'Conversation so far, from the runtime chat Logs:',
+      'Conversation so far, from the AI chat Logs:',
       `Alice (member, human) · 2026-10-17 09:05 UTC\n${'a'.repeat(quotedMessageMaxLength)}\n… (25 more characters left out)`,
     ].join('\n\n'),
   )
@@ -237,7 +237,7 @@ test('a history over the limit keeps its first message and the newest that fit, 
   const quoteLength = kept[0]?.length ?? 0
   const keptCount = Math.floor((quotedHistoryMaxLength - (first?.length ?? 0)) / quoteLength)
   expect([header, first, leftOutLine]).toEqual([
-    'Conversation so far, from the runtime chat Long:',
+    'Conversation so far, from the AI chat Long:',
     'Alice (member, human) · 2026-10-17 09:05 UTC\nThe task.',
     `${messageCount - 1 - keptCount} earlier messages are left out here; read them in the source chat.`,
   ])
