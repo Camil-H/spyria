@@ -69,7 +69,7 @@ test('once the records are in public DNS, setup binds the hostname and its certi
     'certificate az containerapp hostname bind --name spyria-server --hostname spyria.example.com --certificate spyria-example-com',
     'open https://spyria.example.com/setup?token=one-time',
   ])
-  expect(clock.elapsed()).toBe(30_000)
+  expect(clock.elapsed()).toBe(10_000)
 })
 
 test('records that never reach public DNS stop setup before anything is bound, and say to run it again', async () => {
@@ -158,5 +158,25 @@ test('run again once the first workspace exists, setup prints the address instea
   expect(happened).toEqual([])
   expect(lines.at(-1)).toBe(
     'Spyria answers at https://spyria.example.com. Its first workspace exists already, so the setup link is spent: sign in there.',
+  )
+})
+
+test('the DNS records and HTTPS share one 30-minute wait, so time spent on the records shortens the wait for HTTPS', async () => {
+  const clock = fakeClock()
+  const published = dnsOf({
+    'CNAME spyria.example.com': ['spyria-server.happy.centralus.azurecontainerapps.io.'],
+    'TXT asuid.spyria.example.com': ['ABC123'],
+  })
+  const lines: string[] = []
+  const { steps } = stepsOf({
+    clock,
+    dns: { ...published, txt: async (name) => (clock.now() >= 20 * 60_000 ? published.txt(name) : []) },
+    isServed: async () => false,
+    log: (line) => void lines.push(line),
+  })
+  expect(await finishHttps(steps)).toBe(false)
+  expect(clock.elapsed()).toBe(30 * 60_000)
+  expect(lines.at(-1)).toBe(
+    'https://spyria.example.com does not answer yet: run spyria setup --cloud azure again later; it picks up from here.',
   )
 })
