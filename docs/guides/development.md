@@ -1,6 +1,6 @@
 # Development
 
-This guide takes you from a fresh clone to a running Spyria on your machine: the web app, the server, the sync layer, the model gateway and, when you need agents, a runtime host. It also lists the commands you use every day and where to start reading the code. For the test suites, see [Testing](./testing.md); for a production deployment, see [Manual install](./self-hosting.md).
+This guide takes you from a fresh clone to a running Spyria on your machine: the web app, the server, the sync layer, the model gateway and, when you need agents, a runtime host. It also lists the commands you use every day and where to start reading the code. For the test suites, see [Testing](./testing.md); for a production deployment, see [Install on your own machine](./install.md).
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ The seed adds no model API key. To prompt an agent, add a real provider key (Ope
 
 The server refuses to start without `SPYRIA_TOKEN_SECRET`, `SPYRIA_SECRETS_KEY`, `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_REDIRECT_URI`, `SPYRIA_APP_ORIGIN`, `SPYRIA_GATEWAY_URL`, `SPYRIA_GATEWAY_ADMIN_USER` and `SPYRIA_GATEWAY_ADMIN_PASSWORD`. `bun run dev` sets a dev value for each one (a random token secret per start, and a fixed secrets key so runtimes keep working across restarts), so nothing is needed to get going.
 
-Every setting is listed with its dev default and a comment in `.env.example`. To change one, copy it to `.env.dev`: `bun run dev` and `bun run operator` read that file. Production reads `.env.prod` instead (see [Manual install](./self-hosting.md)). Both files are git-ignored.
+Every setting is listed with its dev default and a comment in `.env.example`. To change one, copy it to `.env.dev`: `bun run dev` and `bun run operator` read that file. Production reads the `.env` of its install folder instead (see [settings](./install.md#settings)). Both files are git-ignored.
 
 ## The model gateway in development
 
@@ -111,7 +111,7 @@ Agents run in runtimes (containers of Spyria's runtime image with spyria-agent) 
 
 ### Build the runtime image
 
-In development nothing is pulled: hosts run the image built here, by its content ID (a published deployment pulls `spyria-agent` by digest instead, see [install on one machine](./install.md)). Build Spyria's runtime image before the first runtime:
+In development nothing is pulled: hosts run the image built here, by its content ID (a published deployment pulls `spyria-agent` by digest instead, see [install on your own machine](./install.md)). Build Spyria's runtime image before the first runtime:
 
 ```sh
 bun run agent:build          # compile spyria-agent and build the image; cached by Docker
@@ -161,7 +161,7 @@ A removed host stops its runtimes, or deletes them when that box is ticked, then
 
 ### Deployment names
 
-Every Docker object Spyria names comes from `SPYRIA_DEPLOYMENT` (default `spyria`). Another deployment on the same Docker daemon, such as `spyria-prod`, uses the image, container and state volume `spyria-prod-host`, runtimes `spyria-prod-rt-*`, sign-ins `spyria-prod-cred-*` and harnesses `spyria-prod-harnesses`, and its Add host and sign-in commands carry these names. Neither host ever sees the other's runtimes. See [Manual install](./self-hosting.md).
+Every Docker object Spyria names comes from `SPYRIA_DEPLOYMENT` (default `spyria`). Another deployment on the same Docker daemon, such as `spyria-prod`, uses the image, container and state volume `spyria-prod-host`, runtimes `spyria-prod-rt-*`, sign-ins `spyria-prod-cred-*` and harnesses `spyria-prod-harnesses`, and its Add host and sign-in commands carry these names. Neither host ever sees the other's runtimes. See [several deployments on one machine](./operations.md#several-deployments-on-one-machine).
 
 ### Claude Code and Codex on your own machine
 
@@ -191,6 +191,20 @@ The host image installs exactly `apps/host/bun.lock`. After changing a host depe
 1. run `bun install` at the root;
 2. regenerate `apps/host/bun.lock` from a copy of `apps/host/package.json` and the root `bun.lock` in a temporary folder (`bun install --lockfile-only`), keeping the root's versions;
 3. run `bun run check:locks`, which fails while the host lock disagrees with its manifest or resolves a package the root lock does not, and while Pi's `package-lock.json` disagrees with its manifest.
+
+## Production images from a clone
+
+Runs the production Compose file with images built on the machine, for your own build or a fork. Use an `.env.prod` laid out like the `.env` `spyria setup` writes ([settings](./install.md#settings)).
+
+```sh
+bun install && bun run agent:build
+docker compose --env-file .env.prod -f deploy/compose.prod.yml -f deploy/compose.build.yml up -d --build
+```
+
+- `deploy/compose.build.yml` builds the server and host images and mounts the runtime image's content ID from `apps/agent/image-id` (written by `bun run agent:build`).
+- Hosts then accept only that content ID: every host needs the same local build.
+- `SPYRIA_VERSION` is still required; any value works.
+- Every runtime host on another machine needs both images: `docker build -t <deployment>-host apps/host` from the same version, and the runtime image with the exact content ID in `apps/agent/image-id`. A rebuild may change the ID; `docker save <image id> | ssh <machine> docker load` keeps it (same CPU architecture only).
 
 ## Project layout
 

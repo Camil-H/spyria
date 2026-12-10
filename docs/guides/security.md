@@ -19,7 +19,7 @@ The other Compose services are not Spyria's:
 - Postgres reads `POSTGRES_PASSWORD_FILE` itself.
 - zero-cache and the gateway read their secrets from the environment only. So `SPYRIA_POSTGRES_PASSWORD` and `SPYRIA_GATEWAY_ADMIN_PASSWORD` always stay in `.env`, and must match the values in the files.
 
-An install made by `spyria setup` keeps its secrets in `.env`: `spyria compose` runs only the Compose file it installed. On an install made by hand, put the files in an override file and add it to the alias (`-f compose.prod.yml -f compose.secrets.yml`):
+An install made by `spyria setup` keeps its secrets in `.env`: `spyria compose` runs only the Compose file it installed. When you run the Compose file yourself ([production images from a clone](./development.md#production-images-from-a-clone)), put the files in an override file and add it (`-f deploy/compose.prod.yml -f compose.secrets.yml`):
 
 ```yaml
 services:
@@ -48,7 +48,7 @@ On a cloud install, the upgrade job applies the release's OpenTofu bundle (`spyr
 
 ## Rotation intervals
 
-Rotate a secret at once when it may have leaked or someone who held it leaves. Write each new value in `.env` (`.env.prod` on an install made by hand), and also in its file when a service [reads it from a file](#secrets-in-files).
+Rotate a secret at once when it may have leaked or someone who held it leaves. Write each new value in `.env`, and also in its file when a service [reads it from a file](#secrets-in-files).
 
 | Secret | Rotate | How |
 |---|---|---|
@@ -78,7 +78,7 @@ Good to know:
 
 `SPYRIA_SECRETS_KEY` seals stored secrets (SSO client secrets, GitHub App credentials, members' GitHub tokens) and derives the key the server uses to reach each runtime. To replace it:
 
-1. In `.env` (`.env.prod` on an install made by hand):
+1. In `.env`:
    - Move the current `SPYRIA_SECRETS_KEY` into `SPYRIA_PREVIOUS_SECRETS_KEYS` (comma-separated after any key already there).
    - Set `SPYRIA_SECRETS_KEY` to a new value of at least 32 characters, for example from `openssl rand -hex 32`.
 

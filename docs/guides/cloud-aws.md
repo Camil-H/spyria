@@ -32,7 +32,7 @@ Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--regi
 
 ## External guests
 
-Setup asks for no sign-in app of the whole Spyria, so the first workspace signs in with its own provider. External guests, people outside that provider such as a contractor or a client, sign in either way:
+External guests, people outside the workspace's own sign-in provider such as a contractor or a client, sign in either way:
 
 - **With a code by email**, once setup has an email address and an SMTP URL.
 - **With an account:** to let them sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
@@ -104,15 +104,14 @@ When a host cannot update from Spyria (it is older than the release that brought
 
 - **The first start takes a few minutes:** zero-cache waits for the migrations, then copies the database before Spyria answers.
 - **Health checks:** the load balancer uses `GET /health/live` (the process and its database), not `/health`, which also fails while zero-cache rebuilds or the gateway restarts ([operations](./operations.md#health)).
-- **Client addresses:** `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` makes rate limits key on the client's address, not the load balancer's.
 
-## Removing it
+## Removing Spyria
 
 ```sh
 spyria remove --cloud aws
 ```
 
-It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the account. It takes about 20 minutes. If it stops, run it again: it picks up where it stopped.
+It asks you to type the hostname, then deletes every resource setup made. It takes about 20 minutes. If it stops, run it again: it picks up where it stopped.
 
 1. It turns off the database's deletion protection and runs `tofu destroy`.
 2. It deletes the database's final snapshot, `spyria-final`, once RDS has finished it. With `--keep-backups`, the snapshot stays until you delete it in RDS, or until a later `spyria remove --cloud aws` without it, which asks first.

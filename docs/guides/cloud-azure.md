@@ -35,7 +35,7 @@ Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--subs
 
 ## External guests
 
-Setup asks for no sign-in app of the whole Spyria, so the first workspace signs in with its own provider. External guests, people outside that provider such as a contractor or a client, sign in either way:
+External guests, people outside the workspace's own sign-in provider such as a contractor or a client, sign in either way:
 
 - **With a code by email**, once setup has an email address and an SMTP URL.
 - **With an account:** to let them sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
@@ -91,13 +91,6 @@ When a host cannot update from Spyria (it is older than the release that brought
 1. Save the command as `update.sh` in the current folder.
 2. Run the `runtime_host_access_command` setup prints (`az vm run-command invoke … --scripts @update.sh`), which runs it on the host as root.
 
-### Who can apply
-
-- Planning reads the Key Vault's secrets, so only accounts granted them can apply. With `secret_admin_object_ids` empty, the account applying is granted.
-- To let others apply (another admin, a CI service principal), list every applying account's object id, yours included, on one line in `terraform.tfvars`, such as `secret_admin_object_ids = ["<yours>", "<ci>"]`, and apply once from an account that already can.
-- An unlisted account is refused before anything changes, so no apply takes access from another.
-- The module waits two minutes for each Key Vault grant to take effect.
-
 ## What it runs
 
 - **Server:** Container Apps, one replica, migrations in an init container.
@@ -110,20 +103,18 @@ When a host cannot update from Spyria (it is older than the release that brought
 
 ## Good to know
 
-- **Size for the zero-cache replica.** zero-cache keeps its SQLite replica on the container's local storage (SQLite's write-ahead log does not work on network file systems) and rebuilds it from Postgres on start. It answers only after that first sync. Check that the replica's room and first sync under [What it runs](#what-it-runs) fit the database with room to grow.
 - **zero-cache waits for the migrations** to create its publication and let its role replicate: a first container waits up to 10 minutes for both.
 - **Health checks:** the platform uses `GET /health/live` (the process and its database), not `/health`, which also fails while zero-cache rebuilds or the gateway restarts ([operations](./operations.md#health)).
-- **Client addresses:** `SPYRIA_TRUSTED_PROXY=x-forwarded-for:1` makes rate limits key on the client's address, not the load balancer's.
 - **Region and capacity.** A new subscription may be offered no Postgres Flexible Server in some regions (`ParameterOutOfRange: The value of the 'Version' should be in: []`): `az postgres flexible-server list-skus --location <region>` lists the versions a region offers you. When a region is out of capacity for the runtime host's VM (`SkuNotAvailable`), set another size of 2, 4 or 8 vCPUs, such as `runtime_host_vm_size = "Standard_D2as_v5"`, in `terraform.tfvars` and run setup again.
 - **Replication slot:** Azure does not let `max_slot_wal_keep_size` be set, so zero-cache's slot keeps its WAL without a cap; the database's storage grows by itself instead of filling up.
 
-## Removing it
+## Removing Spyria
 
 ```sh
 spyria remove --cloud azure
 ```
 
-It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the subscription. It takes about 30 minutes. If it stops, run it again: it picks up where it stopped.
+It asks you to type the hostname, then deletes every resource setup made. It takes about 30 minutes. If it stops, run it again: it picks up where it stopped.
 
 1. It unbinds the hostname's managed certificate, which Azure does not delete while it is bound.
 2. It runs `tofu destroy`, which deletes the resource group `spyria` with the database, the certificate and the Key Vault, which it purges. Azure deletes the database's backups with it, so `--keep-backups` is refused: back the database up yourself first.
@@ -146,7 +137,7 @@ What stays:
 | `size` | `small`, `medium` or `large`: CPU and memory of the server and zero-cache, and the database's class; for a runtime host, about 6, 14 or 30 runtimes at once. Changing it restarts the runtime host VMs, stopping their running runtimes until the next prompt. |
 | `runtime_host_vm_size` | Optional VM size of the runtime host, of 2, 4 or 8 vCPUs, when the region has no capacity for the one `size` picks. |
 | `binds_hostname` | `false` until the [DNS records](#dns) exist; `true` adds the hostname to the app with its managed certificate. Setup sets it once it finds the records in public DNS. |
-| `secret_admin_object_ids` | The accounts that may apply ([Who can apply](#who-can-apply)). |
+| `secret_admin_object_ids` | The object ids of the accounts that may apply, yours included; empty grants the account applying. |
 | `google_client_id` and `_secret`, `microsoft_client_id` and `_secret` | Optional account providers: a Google OAuth client and a Microsoft app for any organization and personal accounts, with the redirect URI `https://<hostname>/auth/callback`. |
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
