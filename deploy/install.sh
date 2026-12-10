@@ -21,6 +21,26 @@ fail() {
 warn() { printf '%s!%s %s\n' "$yellow" "$reset" "$1"; }
 succeed() { printf '%s✓%s %s\n' "$green" "$reset" "$1"; }
 
+cloud=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cloud)
+      [ $# -ge 2 ] || fail "--cloud takes aws, azure or gcp"
+      cloud=$2
+      shift 2
+      ;;
+    --cloud=*)
+      cloud=${1#--cloud=}
+      shift
+      ;;
+    *) fail "unknown option $1: the installer takes --cloud aws, azure or gcp" ;;
+  esac
+done
+case "$cloud" in
+  "" | aws | azure | gcp) ;;
+  *) fail "--cloud takes aws, azure or gcp" ;;
+esac
+
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
@@ -38,7 +58,7 @@ ask() {
   [ "$answer" = y ] || [ "$answer" = Y ]
 }
 
-if [ "${SPYRIA_SKIP_SETUP:-}" != 1 ]; then
+if [ "${SPYRIA_SKIP_SETUP:-}" != 1 ] && [ -z "$cloud" ]; then
   if ! command -v docker >/dev/null 2>&1; then
     if [ "$os" = darwin ]; then
       fail "Docker is missing: install Docker Desktop (https://www.docker.com/products/docker-desktop/) or OrbStack (https://orbstack.dev), start it, then run this again."
@@ -100,7 +120,8 @@ esac
 
 [ "${SPYRIA_SKIP_SETUP:-}" = 1 ] && exit 0
 if ! (: </dev/tty) 2>/dev/null; then
-  echo "No terminal to ask the setup questions: run spyria setup, or spyria setup --unattended with its flags (spyria --help)."
+  echo "No terminal to ask the setup questions: run spyria setup${cloud:+ --cloud $cloud}, or spyria setup${cloud:+ --cloud $cloud} --unattended with its flags (spyria --help)."
   exit 0
 fi
+[ -n "$cloud" ] && exec "$install_dir/spyria" setup --cloud "$cloud" </dev/tty
 exec "$install_dir/spyria" setup </dev/tty
