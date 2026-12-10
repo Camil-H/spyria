@@ -1,6 +1,6 @@
 # Operations
 
-Day-2 tasks once a deployment runs. Commands use `spyria compose <arguments>`, which runs Docker Compose on the install folder (`~/spyria` by default, or `--folder`); on a [manual install](./self-hosting.md#install), read it as its `spyria-compose` alias.
+Day-2 tasks once a deployment runs. Commands use `spyria compose <arguments>`, which runs Docker Compose on the install folder (`~/spyria` by default, or `--folder`).
 
 ## Health
 
@@ -30,10 +30,10 @@ spyria compose logs -f server    # or host
 
 Tracing is opt-in.
 
-- To export traces and logs over OTLP/HTTP, set `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env.prod`, plus `OTEL_EXPORTER_OTLP_HEADERS` if your collector needs a token.
+- To export traces and logs over OTLP/HTTP, set `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env`, plus `OTEL_EXPORTER_OTLP_HEADERS` if your collector needs a token.
 - Without it, nothing leaves the machine; logs still go to stdout.
 - The host passes the endpoint to its runtimes, so a turn is one trace: HTTP request, job, host, agent, each model call.
-- 10% of new traces are sampled (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1`); child spans follow their parent. Set both in `.env.prod` to change it.
+- 10% of new traces are sampled (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1`); child spans follow their parent. Set both in `.env` to change it.
 
 Good to know:
 - The gateway exports no spans (Bifrost's tracing plugin writes full prompts and answers into them). A trace ends at the server's model call span: model, token counts, gateway request id.
@@ -52,20 +52,13 @@ Until the first workspace exists, only the setup link creates one. To print it a
 spyria setup-link
 ```
 
-On a [manual install](./self-hosting.md), run it in the server container instead:
-
-```sh
-spyria-compose exec server bun apps/server/src/operator-cli.ts setup-link
-```
-
-Both are refused once a workspace exists.
+It is refused once a workspace exists.
 
 ## Account providers
 
 The Google, Microsoft and OIDC apps people sign in with are deployment settings. To add one or replace a client id or secret (for example when a secret expires):
 
-- **`spyria setup` install:** run `spyria setup` again. An empty answer keeps a saved app; `-` removes it.
-- **Install made by hand:** set them in `.env.prod` ([manual install](./self-hosting.md#account-providers)), or in the secret files when [read from files](./security.md#secrets-in-files).
+- **Install on your own machine:** run `spyria setup` again. An empty answer keeps a saved app; `-` removes it ([external guests](./install.md#external-guests)).
 - **Cloud with `spyria setup --cloud`:** set the app in `terraform.tfvars` and run setup again ([AWS](./cloud-aws.md#external-guests), [Azure](./cloud-azure.md#external-guests), [Google Cloud](./cloud-gcp.md#external-guests)).
 
 The server reads them when it restarts.
@@ -75,7 +68,7 @@ Good to know:
 
 ## Email
 
-Spyria sends email only when `SPYRIA_SMTP_URL` and `SPYRIA_MAIL_FROM` are set: it emails a sign-in code to external guests. To set, change or remove them, run `spyria setup` again (answer `-` to the from address to remove them), set them in `.env.prod` for an install made by hand, or set `smtp_url` and `mail_from` in `terraform.tfvars` on a cloud and run setup again. The server reads them when it restarts.
+Spyria sends email only when `SPYRIA_SMTP_URL` and `SPYRIA_MAIL_FROM` are set: it emails a sign-in code to external guests. To set, change or remove them, run `spyria setup` again (answer `-` to the from address to remove them) or set `smtp_url` and `mail_from` in `terraform.tfvars` on a cloud and run setup again. The server reads them when it restarts.
 
 ## Jobs
 
@@ -162,7 +155,7 @@ Published deployments run the host image of Spyria's version, `ghcr.io/<owner>/s
 A host runs only the runtime image the server names:
 
 - Published deployment: the `spyria-agent` image of the server's version, pulled by digest from the deployment's registry when the first runtime starts. Any other registry, name or tag is refused.
-- Built from a clone: the local content ID that `bun run agent:build` wrote on the server's machine; each host must hold it ([from a clone](./self-hosting.md#from-a-clone)).
+- Built from a clone: the local content ID that `bun run agent:build` wrote on the server's machine; each host must hold it ([production images from a clone](./development.md#production-images-from-a-clone)).
 - Until then, a prompt answers "Spyria's runtime image is not built: run bun run agent:build" ([troubleshooting](./troubleshooting.md#a-prompt-says-the-runtime-image-is-missing)).
 
 ### Host memory
@@ -270,7 +263,7 @@ What holds state:
 | `<deployment>-host` | The workspace host's pairing token. | Optional: a lost token means adding the host again. |
 | `<deployment>-zero-data` | zero-cache's replica, rebuilt from Postgres. | No. |
 | `<deployment>-updater-state` | The state of the last upgrade started from the app. | No. |
-| `.env` (`.env.prod` on an install made by hand), and the files of any [secret read from a file](./security.md#secrets-in-files) | Every secret, including `SPYRIA_SECRETS_KEY` (and `SPYRIA_PREVIOUS_SECRETS_KEYS` during a [rotation](./security.md#rotating-the-secrets-key)) and `SPYRIA_GATEWAY_ENCRYPTION_KEY`. | Yes, separately and securely: without these keys the stored SSO secrets, GitHub App keys and members' API keys cannot be decrypted. |
+| `.env`, and the files of any [secret read from a file](./security.md#secrets-in-files) | Every secret, including `SPYRIA_SECRETS_KEY` (and `SPYRIA_PREVIOUS_SECRETS_KEYS` during a [rotation](./security.md#rotating-the-secrets-key)) and `SPYRIA_GATEWAY_ENCRYPTION_KEY`. | Yes, separately and securely: without these keys the stored SSO secrets, GitHub App keys and members' API keys cannot be decrypted. |
 
 Good to know:
 - For a consistent dump of both databases by hand (restore it with `psql` into an empty Postgres; `spyria restore` does not take it):

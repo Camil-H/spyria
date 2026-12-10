@@ -1,9 +1,18 @@
-# Install on one machine
+# Install on your own machine
+
+Install Spyria on a server you run, at home or at a provider, or on your own computer. For a managed cloud, see [AWS](./cloud-aws.md), [Azure](./cloud-azure.md) or [Google Cloud](./cloud-gcp.md).
 
 ## What you need
 
-- A Linux machine or a Mac.
-- Docker. On Linux the script offers to install Docker Engine with Docker's own script; on a Mac, use Docker Desktop or OrbStack.
+- A Linux machine or a Mac with Docker. On Linux the installer offers to install Docker Engine with Docker's own script; on a Mac, use Docker Desktop or OrbStack.
+- A hostname, such as `spyria.example.com`.
+- What the way people reach Spyria needs:
+
+| Your situation | Choose | You also need |
+|---|---|---|
+| A laptop, or a machine that cannot open ports to the internet | [Tunnel](#tunnel) | The hostname on a domain of your Cloudflare account, and a Cloudflare API token |
+| A server reachable from the internet on ports 80 and 443, directly or through port forwarding | [Direct](#direct) | An A or AAAA record pointing the hostname at the machine |
+| A reverse proxy or load balancer that already serves HTTPS, or a private network with its own certificates | [Your own proxy](#your-own-proxy) | A proxy on the machine that terminates TLS and forwards to Spyria |
 
 ## Run the installer
 
@@ -11,44 +20,32 @@
 curl -fsSL https://spyria.dev/install | sh
 ```
 
-Setup asks for:
+This installs the `spyria` tool, then runs its setup, which asks for:
 
-1. **Deployment name and install folder.**
-   - The deployment name, `spyria` by default, starts the name of every Docker container and volume of the install, so two installs on one machine stay apart.
-   - The install folder, `~/spyria` by default, holds the configuration, its secrets and the backups.
-2. **Hostname**, such as `spyria.example.com`.
-3. **How people reach Spyria**:
-   - `tunnel` (the default): through a Cloudflare tunnel, with no open port, for a laptop or a machine that cannot open ports. The hostname must be on a domain of your Cloudflare account.
-   - `direct`: without a tunnel. The machine must serve ports 80 and 443 and be reachable from the internet (behind a VPC or NAT, forward these ports to it: see [direct HTTPS behind a VPC or NAT](#direct-https-behind-a-vpc-or-nat)).
-   - With `direct`, setup checks, and stops before writing anything if one fails:
-     - that the hostname has an A or AAAA record;
-     - on rootless Docker, that ports below 1024 are allowed (`sudo sysctl net.ipv4.ip_unprivileged_port_start=80`);
-     - that ports 80 and 443 are free on the machine.
-4. **Cloudflare API token** (tunnel only), with the permissions setup names when it asks.
-   - The tool creates a tunnel to the server and its DNS record; no port opens on the machine.
-   - A hostname with other DNS records (an A or AAAA record of a website, say) is refused: delete them or choose another.
-5. **Account providers** (each optional). People sign in to Spyria with these accounts, create workspaces and join the ones they are invited to.
-   - **Google**: an OAuth client (any Google account, Gmail included).
-   - **Microsoft**: an app for any organizational directory and personal accounts. Answer `create` to register it with `az`; later runs reuse it.
-   - **OIDC provider**: issuer URL, client id and secret.
-   - With none, people sign in only through the first workspace's own provider, and nobody can create more workspaces.
-6. **Email** (optional): a from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login. It lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own.
+1. **Install folder**, `~/spyria` by default. It holds the configuration, its secrets and the backups.
+2. **Deployment name**, `spyria` by default. It starts the name of every Docker container and volume of the install, so two installs on one machine stay apart.
+3. **Hostname**.
+4. **How people reach Spyria:** `tunnel`, `direct` or `proxy` (see the table above).
+5. **Cloudflare API token** (tunnel only), with the permissions setup names when it asks. It is used once and never stored.
+6. **Account providers** and **email**, each optional ([External guests](#external-guests)).
 
-## After setup
+In the install folder, it writes:
 
-Setup starts Spyria with a runtime host on the machine and prints the **setup link**. Open it and create the first workspace by signing in.
+- `compose.yml`, the Docker Compose file of the release;
+- `bifrost.json`, the model gateway's configuration;
+- `Caddyfile`, used by direct HTTPS only;
+- `.env`, your answers and the deployment's secrets, readable by you only;
+- `backups/`, for [backups](./operations.md#backups) and upgrades.
 
-## Unattended install
-
-Every question is also a flag (`spyria --help`); a flag setup does not know is refused. The list of accessible flags is:
+Every question is also a flag (`spyria --help`); a flag setup does not know is refused:
 
 | Flag | Answer |
 |---|---|
 | `--unattended` | Asks no question: every answer comes from a flag or its default. |
 | `--folder <path>` | Install folder (default `~/spyria`). |
 | `--name <name>` | Deployment name (default `spyria`). |
-| `--hostname <hostname>` | Hostname, such as `spyria.example.com`. |
-| `--https tunnel\|direct` | How people reach Spyria (default `tunnel`). |
+| `--hostname <hostname>` | Hostname. |
+| `--https tunnel\|direct\|proxy` | How people reach Spyria (default `tunnel`). |
 | `--google-client-id <id>` | Google account provider. |
 | `--microsoft-client-id <id>\|create` | Microsoft account provider; `create` registers it with `az`. |
 | `--oidc-issuer <url>`, `--oidc-client-id <id>` | OIDC account provider. |
@@ -60,23 +57,59 @@ Every question is also a flag (`spyria --help`); a flag setup does not know is r
 | `--host` | Turns the runtime host back on. |
 | `--no-start` | Writes the folder without starting Spyria. |
 
-Secrets are never flags, so they stay out of your shell history. Setup reads them from these environment variables:
-
-- `SPYRIA_SETUP_CLOUDFLARE_TOKEN`
-- `SPYRIA_SETUP_GOOGLE_CLIENT_SECRET`
-- `SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET`
-- `SPYRIA_SETUP_OIDC_CLIENT_SECRET`
-- `SPYRIA_SETUP_SMTP_URL`
-- `SPYRIA_SETUP_HOST_CLAIM_URL`
+Secrets are never flags, so they stay out of your shell history. Setup reads them from `SPYRIA_SETUP_CLOUDFLARE_TOKEN`, `SPYRIA_SETUP_GOOGLE_CLIENT_SECRET`, `SPYRIA_SETUP_MICROSOFT_CLIENT_SECRET`, `SPYRIA_SETUP_OIDC_CLIENT_SECRET`, `SPYRIA_SETUP_SMTP_URL` and `SPYRIA_SETUP_HOST_CLAIM_URL`:
 
 ```sh
 printf 'Cloudflare API token: '; stty -echo; read -r SPYRIA_SETUP_CLOUDFLARE_TOKEN; stty echo; echo
-printf 'Google client secret: '; stty -echo; read -r SPYRIA_SETUP_GOOGLE_CLIENT_SECRET; stty echo; echo
-export SPYRIA_SETUP_CLOUDFLARE_TOKEN SPYRIA_SETUP_GOOGLE_CLIENT_SECRET
-spyria setup --unattended --hostname spyria.example.com --google-client-id <client id>
+export SPYRIA_SETUP_CLOUDFLARE_TOKEN
+spyria setup --unattended --hostname spyria.example.com
 ```
 
-## Upgrade
+## External guests
+
+People sign in to Spyria with an account provider, create workspaces and join the ones they are invited to. With none, people sign in only through the first workspace's own provider, and nobody can create more workspaces. External guests, people outside the workspace's own sign-in provider such as a contractor or a client, sign in either way:
+
+- **With a code by email**, once setup has a from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login. Any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own.
+- **With an account**, through one of these apps, each with the redirect URI `https://<hostname>/auth/callback`:
+  - **Google:** in Google Cloud › APIs & Services › Credentials, an OAuth client of type *Web application* with an *External* consent screen and the scopes `openid`, `email` and `profile`. Any Google account signs in, Gmail included.
+  - **Microsoft:** in Microsoft Entra › App registrations, an app for *Accounts in any organizational directory and personal Microsoft accounts*, with a web redirect URI and a client secret. Answer `create` to have setup register it with `az`. A tenant that blocks user consent needs its Entra admin to consent on the first sign-in.
+  - **Another OIDC provider:** its issuer URL, a client id and secret, with the scopes `openid`, `email` and `profile`. The provider must confirm the addresses it returns: a token saying `email_verified: false` is refused, one without the claim is trusted ([decision 0042](../decisions/0042-generic-oidc-trusts-an-unstated-confirmation.md)).
+
+To add, replace or remove one later, run `spyria setup` again: an empty answer keeps a saved app; `-` removes it.
+
+## How people reach Spyria
+
+### Tunnel
+
+Spyria reaches Cloudflare through a tunnel, so no port opens on the machine.
+
+- Setup creates the tunnel and the hostname's DNS record with your API token.
+- A hostname with other DNS records (an A or AAAA record of a website, say) is refused: delete them or choose another.
+
+### Direct
+
+Spyria serves HTTPS itself on ports 80 and 443, with a Let's Encrypt certificate.
+
+- Before writing anything, setup checks that the hostname has an A or AAAA record, that ports 80 and 443 are free on the machine and, on rootless Docker, that ports below 1024 are allowed (`sudo sysctl net.ipv4.ip_unprivileged_port_start=80`).
+- Then it waits for `https://<hostname>/health`. If no certificate is issued, it prints the last certificate error: usually the hostname does not point at the machine, or a firewall or the provider closes ports 80 and 443.
+- The machine needs no public address of its own, only ports 80 and 443 reachable at the hostname's address: a VM in a private subnet with a public or elastic IP, a NAT gateway, firewall or home router forwarding TCP 80 and 443 to it, or a load balancer passing TCP through.
+- It does not work on a private-only network or with a hostname pointing at a private address (`10.x`, `192.168.x`), since no certificate can be issued, nor behind a load balancer that serves HTTPS with its own certificate: choose your own proxy instead.
+
+### Your own proxy
+
+Spyria serves plain HTTP on `127.0.0.1:3300` (`--port` changes it), and your proxy serves HTTPS at the hostname. The proxy must:
+
+- run on the machine, or forward to one that does, since the port answers on the machine only. A proxy in its own Docker container cannot reach the machine's `127.0.0.1`: join it to the network `<deployment>-network` (`docker network connect spyria-network <proxy container>`) and forward to `http://server:3000` instead;
+- terminate TLS and forward plain HTTP, the whole origin, without a path prefix;
+- forward to the server only, never to the model gateway (`gateway:8080`) or another service of the deployment: the gateway's admin API returns tool servers' header secrets in plain text. A proxy that discovers containers by itself (Traefik, nginx-proxy) must not pick up the deployment's other containers;
+- pass WebSocket upgrades (`/zero/`, `/host`, `/api/stream`) and keep long-lived connections open;
+- append the client's address to `X-Forwarded-For`, and be the only way in: rate limits on unauthenticated routes key on that address. Behind more than one proxy, such as a load balancer in front of nginx, set `SPYRIA_TRUSTED_PROXY` to their number ([settings](#settings)).
+
+## After setup
+
+Setup starts Spyria with a runtime host on the machine and prints the **setup link**. Open it and create the first workspace by signing in. To print the link again, run `spyria setup-link`; it is refused once a workspace exists.
+
+## Upgrades
 
 Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. Or, on the machine:
 
@@ -92,16 +125,68 @@ Both pull the new images (changing nothing if that fails), stop Spyria, back up 
 - Runtimes move to the new runtime image the next time they start; running ones keep theirs until they stop.
 - Runtime hosts on other machines show **Update available** in Workspace settings (or on the member's profile), or **Update needed** when the host is too old and takes no work until updated. Either badge opens **Update now**, which updates a connected host from Spyria, including one too old that stays connected for it, and the command that updates it in place: run the command when the host is **Offline**, refuses with a reason, or is older than the release that brought **Update now** (once). A host too old for this Spyria that can update itself stays **Online** with **Update needed**, runs no chat, and **Update now** updates it.
 
+## What it runs
+
+One Docker Compose project named after the deployment, on the network `<deployment>-network`:
+
+- **Postgres**, with the volume `<deployment>-postgres-data`, and the one-shot `migrate`.
+- **Server**, with the web app, on `127.0.0.1:3300`.
+- **zero-cache**, with its replica in `<deployment>-zero-data`.
+- **Model gateway**, with its database in Postgres and its local data in `<deployment>-gateway-data`. It publishes no port, and the server forwards only its sign-in callback to it: never route a proxy to it ([your own proxy](#your-own-proxy)).
+- **Updater**, which runs upgrades started from the app.
+- **Runtime host**, unless `--no-host`, with its state in `<deployment>-host`; its runtimes are `<deployment>-rt-*`.
+- **Tunnel:** `<deployment>-cloudflared`. **Direct:** `<deployment>-caddy`, with its certificate in `<deployment>-caddy-data`.
+
 ## Good to know
 
-- On a laptop, Spyria is unreachable while the machine sleeps and running agent turns are interrupted. Docker and Compose's restart policies bring everything back on wake or restart.
-- With direct HTTPS, setup waits for `https://<hostname>/health`. If no certificate is issued, setup prints the last certificate error: usually the hostname does not point at the machine, or ports 80 and 443 are closed by a firewall or the provider.
+- **On a laptop**, Spyria is unreachable while the machine sleeps, and running agent turns are interrupted. Docker and Compose's restart policies bring everything back on wake or restart.
+- **Run one server:** agent streams, host connections and rate limits live in its process.
+- **Outbound traffic from runtimes is not filtered.** On a cloud VM, block the metadata endpoint (`169.254.169.254`) and private ranges in the provider's firewall.
+- **Verify an image** (keyless, from Spyria's Publish workflow):
 
-### Direct HTTPS behind a VPC or NAT
+  ```sh
+  cosign verify ghcr.io/camil-h/spyria-server:<version> \
+    --certificate-identity-regexp '^https://github.com/Camil-H/spyria/' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  ```
 
-The machine itself needs no public IP: you only need to reach ports 80 and 443 at the hostname's address.
+## Removing Spyria
 
-- **What works:** a cloud VM in a private subnet with a public or elastic IP; a NAT gateway, firewall or home router forwarding TCP 80 and 443 to the machine; a load balancer passing TCP through without serving HTTPS itself.
-- **What does not work:**
-  - a private-only network (reached over a VPN, no inbound internet), or a hostname pointing at a private address (`10.x`, `192.168.x`): no certificate can be issued. Use the tunnel, or the [manual install](./self-hosting.md) with your own certificate;
-  - a load balancer that serves HTTPS with its own certificate: Spyria must then run behind it without serving HTTPS itself, which is the [manual install](./self-hosting.md).
+In the install folder, for the default deployment `spyria`:
+
+```sh
+spyria backup                    # optional: a last backup into backups/
+spyria compose down --volumes
+```
+
+This deletes the containers and the volumes of the Compose project: the databases, the gateway's keys and the host's state. Then remove the runtimes the host created ([removing a runtime host](./operations.md#removing-a-runtime-host)), and the install folder once you no longer need its backups.
+
+What stays:
+
+- with a tunnel, the tunnel and its DNS record in your Cloudflare account;
+- with direct HTTPS or your own proxy, the DNS record at your DNS provider;
+- the account provider apps you created.
+
+## Settings
+
+`.env` in the install folder holds the settings below. To change one, run `spyria setup` again and give the new answer: it keeps every other answer and the secrets. Set the others in `.env`, then run `spyria compose up -d`.
+
+| Setting | Meaning |
+|---|---|
+| `SPYRIA_DEPLOYMENT` | Deployment name: lowercase letters, digits, dashes. |
+| `SPYRIA_VERSION` | Release running, without `v`. `spyria upgrade` changes it. |
+| `SPYRIA_IMAGES` | Image registry and namespace, default `ghcr.io/camil-h`. Only for a fork's own published images; a mirror of the originals does not work. |
+| `SPYRIA_APP_ORIGIN` | `https://<hostname>`. |
+| `SPYRIA_HTTPS` | `tunnel`, `direct` or `proxy`. |
+| `SPYRIA_LOCAL_PORT` | The server's port on the machine, default `3300`. |
+| `SPYRIA_TRUSTED_PROXY` | Where rate limits find the client's address: set by setup to `cloudflare` with a tunnel and `x-forwarded-for:1` otherwise. Your own proxy only: `x-forwarded-for:2` or `3` when that many proxies, each appending to `X-Forwarded-For`, stand in front of Spyria; setup keeps it. With fewer than set, clients could choose their own address; with more, every client shares the proxy's. |
+| `SPYRIA_GOOGLE_CLIENT_ID` and `_SECRET`, `SPYRIA_MICROSOFT_CLIENT_ID` and `_SECRET` | Optional account providers ([External guests](#external-guests)). |
+| `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_CLIENT_SECRET` | Optional account provider of any other OIDC provider, all three or none. |
+| `SPYRIA_SMTP_URL`, `SPYRIA_MAIL_FROM` | Optional email sending, both or none. |
+| `SPYRIA_RELEASE_CHECK` | `off` stops the server asking GitHub for the newest release. |
+| `SPYRIA_ACME_EMAIL` | Direct only: optional contact address for Let's Encrypt. |
+| `SPYRIA_DOCKER_GROUP` | Group of the Docker socket for the host and the updater: `0` on macOS, `stat -c %g /var/run/docker.sock` on Linux. Setup sets it. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | Optional export of traces and logs ([operations](./operations.md#traces)). |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Trace sampling, default 10% of new traces. |
+
+The secrets (`SPYRIA_TOKEN_SECRET`, `SPYRIA_SECRETS_KEY`, the passwords) are generated by setup and kept when it runs again. Never change `SPYRIA_SECRETS_KEY` or `SPYRIA_GATEWAY_ENCRYPTION_KEY` directly ([rotating the secrets key](./security.md#rotating-the-secrets-key)).

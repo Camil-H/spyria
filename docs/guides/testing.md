@@ -39,7 +39,14 @@ bun run load:websockets    # server memory under many agent-stream sockets; not 
 
 `check:bundle` builds the app and fails when the main chunk is over 250,000 bytes, when it contains code that belongs in a lazy chunk, when it holds more than one React version, when React, react-dom, react-router or Zero is installed more than once across the web app and the packages, or when any client asset contains server-only SQL (for example `into events` or `skip locked`).
 
-`smoke:prod` is described in [Manual install](./self-hosting.md).
+`smoke:prod`: `bun run agent:build` then `bun run smoke:prod` (a few minutes). It runs the production file with `compose.build.yml` under a throwaway name (`spyria-smoke-<random>`) and generated secrets, then checks:
+
+- every healthcheck and `/health`;
+- `index.html` and a hashed asset, with cache headers;
+- `/auth/mode` reports setup, and offers the first workspace only with the setup token;
+- `/zero` reaches zero-cache through the server (HTTP and WebSocket).
+
+It removes everything it created, even on failure, and skips the optional profiles.
 
 `check:tofu` runs in CI when the modules change. Before a release, a real apply per cloud by hand proves what mock providers cannot: Postgres 18 in the chosen region, logical replication with the managed admin role, the platform's WebSocket limits, and HTTPS without Cloudflare.
 

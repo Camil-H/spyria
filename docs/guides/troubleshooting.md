@@ -41,6 +41,15 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 
 - Cause: the production check failed.
 - Fix: `spyria compose logs server` lists every problem; `spyria doctor` shows them too.
+- With `SPYRIA_ENV=production` (set by the image), the server refuses to start on a bad setting and prints `Spyria cannot start in production:` with one line per problem. It checks that:
+
+  - `SPYRIA_AUTH_MODE` is `sso`;
+  - `SPYRIA_TOKEN_SECRET` has at least 64 characters, `SPYRIA_SECRETS_KEY` and `SPYRIA_SETUP_TOKEN` at least 32, and are not a development default (`spyria` or `spyria-dev-…`);
+  - `SPYRIA_APP_ORIGIN` starts with `https://` and `SPYRIA_OIDC_REDIRECT_URI` is on it;
+  - `SPYRIA_GATEWAY_URL`, `SPYRIA_GATEWAY_ADMIN_USER` and `SPYRIA_GATEWAY_ADMIN_PASSWORD` are set, the login not a development default;
+  - `SPYRIA_INSTALL_HOST_TOKEN`, if set, is 16 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`;
+  - the three `SPYRIA_OIDC_*` keys are all set or none;
+  - `SPYRIA_TRUSTED_PROXY` is unset, `cloudflare`, or `x-forwarded-for:1` to `3`.
 
 ### `502` from the proxy
 
@@ -58,7 +67,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### The setup link says the deployment is being set up
 
 - Cause: the link lacks the setup token, or a workspace already exists.
-- Fix: `spyria setup-link` prints the link again while no workspace exists ([on a manual install](./operations.md#first-workspace)).
+- Fix: `spyria setup-link` prints the link again while no workspace exists.
 
 ### "Your provider did not confirm this address"
 
@@ -106,7 +115,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### The host profile cannot reach Docker
 
 - Cause: `SPYRIA_DOCKER_GROUP` is not the group of `/var/run/docker.sock` (Linux), or Docker runs rootless.
-- Fix: set `SPYRIA_DOCKER_GROUP` to the output of `stat -c %g /var/run/docker.sock` ([manual install](./self-hosting.md)).
+- Fix: set `SPYRIA_DOCKER_GROUP` to the output of `stat -c %g /var/run/docker.sock` ([settings](./install.md#settings)).
 
 ### Runtimes stop starting after many chats
 

@@ -205,15 +205,15 @@ const mailOf = (asker: Asker, existing: Environment) => {
 }
 
 const httpsQuestion =
-  'How will people reach Spyria? tunnel goes through Cloudflare with no open port; direct serves HTTPS itself on ports 80 and 443, which must be reachable from the internet'
+  "How will people reach Spyria? tunnel goes through Cloudflare with no open port; direct serves HTTPS itself on ports 80 and 443, which must be reachable from the internet; proxy serves plain HTTP on this machine's local port for your own reverse proxy, which serves HTTPS"
 
 const switchingLinesOf = (existing: Environment, https: HttpsMode, deployment: string) => {
-  if (https === 'direct' && existing.CLOUDFLARE_TUNNEL_TOKEN)
+  if (https !== 'tunnel' && existing.CLOUDFLARE_TUNNEL_TOKEN)
     return [
       'The Cloudflare tunnel of this deployment stops and its token leaves .env.',
-      `The tunnel ${deployment}-${hostnameOf(existing.SPYRIA_APP_ORIGIN)} and its DNS record stay in Cloudflare: in DNS > Records, replace the CNAME record of the hostname with an A or AAAA record to an address that reaches this machine from the internet, and delete the tunnel in Zero Trust > Networks > Tunnels.`,
+      `The tunnel ${deployment}-${hostnameOf(existing.SPYRIA_APP_ORIGIN)} and its DNS record stay in Cloudflare: in DNS > Records, replace the CNAME record of the hostname with an A or AAAA record to an address that reaches ${https === 'direct' ? 'this machine' : 'your proxy'} from the internet, and delete the tunnel in Zero Trust > Networks > Tunnels.`,
     ]
-  if (https === 'tunnel' && existing.SPYRIA_HTTPS === 'direct')
+  if (https !== 'direct' && existing.SPYRIA_HTTPS === 'direct')
     return [`Caddy stops; its certificates stay in the volume ${deployment}-caddy-data.`]
   return []
 }
@@ -388,7 +388,11 @@ export const setup = async (
   await startStack(folder, environment)
   const setupLink = readCompose(folder, operatorCommandOf(['setup-link']))
   say.blank()
-  say.success(`Spyria ${version} runs at ${origin}`)
+  say.success(
+    https === 'proxy'
+      ? `Spyria ${version} answers on http://127.0.0.1:${localPort}: point your proxy for ${origin} at it`
+      : `Spyria ${version} runs at ${origin}`,
+  )
   say.line(
     [
       setupLink.exitCode === 0

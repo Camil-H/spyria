@@ -95,7 +95,7 @@ export const withSecrets = (existing: Environment): Environment => ({
   SPYRIA_GATEWAY_ADMIN_USER: existing.SPYRIA_GATEWAY_ADMIN_USER || `admin-${randomBytes(4).toString('hex')}`,
 })
 
-export const httpsModes = ['tunnel', 'direct'] as const
+export const httpsModes = ['tunnel', 'direct', 'proxy'] as const
 export type HttpsMode = (typeof httpsModes)[number]
 
 export type SetupAnswers = InstallMachine & {
@@ -140,13 +140,23 @@ const hostPairingOf = (answers: SetupAnswers, existing: Environment) => {
   return { SPYRIA_INSTALL_HOST_TOKEN: installHostToken, SPYRIA_HOST_CLAIM_URL: hostClaimUrlOf(installHostToken) }
 }
 
+const forwardedForHops = /^x-forwarded-for:[1-3]$/
+
+const trustedProxyOf = (https: HttpsMode, tunnelToken: string | undefined, existing: Environment) => {
+  if (tunnelToken) return 'cloudflare'
+  if (https === 'direct') return 'x-forwarded-for:1'
+  if (https === 'tunnel') return ''
+  const kept = existing.SPYRIA_HTTPS === 'proxy' ? existing.SPYRIA_TRUSTED_PROXY : undefined
+  return kept && forwardedForHops.test(kept) ? kept : 'x-forwarded-for:1'
+}
+
 export const environmentOf = (answers: SetupAnswers, existing: Environment = {}): Environment => {
   if (!isDeploymentName(answers.deployment))
     throw new Error('The deployment name takes lowercase letters, digits and dashes')
   if (!answers.origin.startsWith('https://')) throw new Error('The address of Spyria must start with https://')
   const secrets = withSecrets(existing)
   const servesDirectly = answers.https === 'direct'
-  const tunnelToken = servesDirectly ? undefined : answers.tunnelToken
+  const tunnelToken = answers.https === 'tunnel' ? answers.tunnelToken : undefined
   const profiles = [
     ...(answers.runsHost ? ['host'] : []),
     ...(tunnelToken ? ['cloudflare'] : []),
@@ -164,7 +174,7 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     ...hostPairingOf(answers, existing),
     COMPOSE_PROFILES: profiles.join(','),
     SPYRIA_HTTPS: answers.https,
-    SPYRIA_TRUSTED_PROXY: servesDirectly ? 'x-forwarded-for:1' : tunnelToken ? 'cloudflare' : '',
+    SPYRIA_TRUSTED_PROXY: trustedProxyOf(answers.https, tunnelToken, existing),
     CLOUDFLARE_TUNNEL_TOKEN: tunnelToken ?? '',
     SPYRIA_GOOGLE_CLIENT_ID: answers.instanceApps.google?.clientId ?? '',
     SPYRIA_GOOGLE_CLIENT_SECRET: answers.instanceApps.google?.clientSecret ?? '',

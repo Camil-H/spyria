@@ -52,6 +52,29 @@ test('a first setup generates every secret, the install code and the settings of
   })
 })
 
+test('behind your own proxy, no tunnel or Caddy runs, and rate limits key on the client address the proxy appends', () => {
+  const environment = environmentOf({ ...answers, https: 'proxy' })
+  expect(environment).toMatchObject({
+    COMPOSE_PROFILES: 'host',
+    SPYRIA_HTTPS: 'proxy',
+    SPYRIA_TRUSTED_PROXY: 'x-forwarded-for:1',
+    SPYRIA_LOCAL_PORT: '3300',
+    CLOUDFLARE_TUNNEL_TOKEN: '',
+  })
+})
+
+test('behind your own proxy, setting up again keeps the hop count set by hand, and leaving proxy mode resets it', () => {
+  const proxied = environmentOf({ ...answers, https: 'proxy' })
+  const twoHops = { ...proxied, SPYRIA_TRUSTED_PROXY: 'x-forwarded-for:2' }
+  expect(environmentOf({ ...answers, https: 'proxy' }, twoHops).SPYRIA_TRUSTED_PROXY).toBe('x-forwarded-for:2')
+  expect(
+    environmentOf({ ...answers, https: 'proxy' }, { ...proxied, SPYRIA_TRUSTED_PROXY: 'cloudflare' })
+      .SPYRIA_TRUSTED_PROXY,
+  ).toBe('x-forwarded-for:1')
+  expect(environmentOf({ ...answers, https: 'direct' }, twoHops).SPYRIA_TRUSTED_PROXY).toBe('x-forwarded-for:1')
+  expect(environmentOf(answers, twoHops).SPYRIA_TRUSTED_PROXY).toBe('cloudflare')
+})
+
 test('setting up again keeps every secret, so stored secrets and runtimes keep working', () => {
   const first = environmentOf(answers)
   const again = environmentOf({ ...answers, version: '1.3.0', runsHost: false, tunnelToken: undefined }, first)

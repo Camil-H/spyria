@@ -36,8 +36,10 @@ ${heading('Commands')}
 
 ${heading('Setup flags')}  each answers a question, which setup then skips
   --name, --hostname, --version, --images, --port
-  --https tunnel|direct     tunnel through Cloudflare (the default), or direct HTTPS on
-                            this machine's ports 80 and 443; kept when you set up again
+  --https tunnel|direct|proxy
+                            tunnel through Cloudflare (the default), direct HTTPS on
+                            this machine's ports 80 and 443, or plain HTTP on --port
+                            for your own reverse proxy; kept when you set up again
   --google-client-id
   --microsoft-client-id     create to register it with az
   --oidc-issuer, --oidc-client-id

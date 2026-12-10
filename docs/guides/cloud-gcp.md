@@ -16,7 +16,7 @@ This installs the `spyria` tool, then runs its setup, which asks for:
 - The hostname, such as `spyria.example.com`.
 - The size: `small`, `medium` or `large` (about 6, 14 or 30 runtimes at once).
 - The project id.
-- The region: a Google Cloud region such as `us-central1`, as `gcloud compute regions list` names it, not a zone or another cloud's region.
+- The region: a Google Cloud region such as `us-central1`, as `gcloud compute regions list` names it.
 - Email, optional, which lets Spyria email a sign-in code to [external guests](#external-guests):
   - a from address, such as `Spyria <no-reply@example.com>`;
   - an SMTP URL with its login, such as `smtps://user:password@host:465`, also read from `SPYRIA_SETUP_SMTP_URL`.
@@ -29,13 +29,11 @@ In the folder `~/spyria-gcp`, it writes:
 - `tofu/`, the release's modules;
 - `terraform.tfvars`, your answers, readable by you only.
 
-Enabling the Compute API makes Google create a `default` network with firewall rules open to the internet, which Spyria does not use: setup deletes it and its rules, unless a VM of the project uses it.
-
 Every question is also a flag (`spyria --help`): `--hostname`, `--size`, `--project`, `--region`, `--mail-from`, `--version` and `--folder`. `--no-start` writes the folder without applying.
 
 ## External guests
 
-Setup asks for no sign-in app of the whole Spyria, so the first workspace signs in with its own provider. External guests, people outside that provider such as a contractor or a client, sign in either way:
+External guests, people outside the workspace's own sign-in provider such as a contractor or a client, sign in either way:
 
 - **With a code by email**, once setup has an email address and an SMTP URL.
 - **With an account:** to let them sign in with a Google or Microsoft account, personal ones included, or through another OIDC provider, add its `google_client_id` and `google_client_secret`, `microsoft_client_id` and `microsoft_client_secret`, or `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` to `terraform.tfvars` (redirect URI `https://<hostname>/auth/callback`), then run setup again: it keeps them.
@@ -103,18 +101,17 @@ When a host cannot update from Spyria (it is older than the release that brought
 
 ## Good to know
 
-- **Size for the zero-cache replica.** zero-cache keeps its SQLite replica on the container's local storage (SQLite's write-ahead log does not work on network file systems) and rebuilds it from Postgres on start. It answers only after that first sync. Check that the replica's room and first sync under [What it runs](#what-it-runs) fit the database with room to grow.
 - **zero-cache waits for the migrations** to create its publication and let its role replicate: it waits for the server and the gateway's configuration beside it.
+- **The project's `default` network:** setup deletes it and its firewall rules, open to the internet, which Google creates with the Compute API and Spyria does not use. It keeps them when a VM of the project uses that network.
 - **Health checks:** the platform uses `GET /health/live` (the process and its database), not `/health`, which also fails while zero-cache rebuilds or the gateway restarts ([operations](./operations.md#health)).
-- **Client addresses:** `SPYRIA_TRUSTED_PROXY=x-forwarded-for:2` makes rate limits key on the client's address, not the load balancer's.
 
-## Removing it
+## Removing Spyria
 
 ```sh
 spyria remove --cloud gcp
 ```
 
-It asks you to type the hostname (`--yes` skips the question), then deletes every resource setup made, and nothing else in the project. It takes one to three hours, since Google releases the network only late. It waits until the end; if it stops, run it again: it picks up where it stopped.
+It asks you to type the hostname, then deletes every resource setup made. It takes one to three hours, since Google releases the network only late. It waits until the end; if it stops, run it again: it picks up where it stopped.
 
 1. It turns off the database's deletion protection. The database's backups go with it; with `--keep-backups`, Cloud SQL keeps them and takes a final one, until you delete them.
 2. It destroys everything but the network and the APIs it depends on.
