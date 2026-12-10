@@ -168,4 +168,4 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### On Google Cloud, the certificate stays provisioning
 
 - Cause: the hostname's `A` record must point at the load balancer's address before Google issues it.
-- Fix: point it there; issuing takes up to an hour.
+- Fix: point it there. Issuing can take up to an hour, longer than setup waits: run `spyria setup --cloud gcp` again later to get the setup link.

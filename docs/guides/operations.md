@@ -66,8 +66,7 @@ The Google, Microsoft and OIDC apps people sign in with are deployment settings.
 
 - **`spyria setup` install:** run `spyria setup` again. An empty answer keeps a saved app; `-` removes it.
 - **Install made by hand:** set them in `.env.prod` ([manual install](./self-hosting.md#account-providers)), or in the secret files when [read from files](./security.md#secrets-in-files).
-- **Cloud with `spyria setup --cloud`:** set the OIDC app in `terraform.tfvars` and run setup again. The `main.tf` it writes, and rewrites on every run, does not pass Google or Microsoft apps: those need a configuration you apply without the spyria tool ([AWS](./cloud-aws.md#without-the-spyria-tool), [Azure](./cloud-azure.md#without-the-spyria-tool), [Google Cloud](./cloud-gcp.md#without-the-spyria-tool)).
-- **Cloud without the tool:** set them in your configuration and run `tofu apply`.
+- **Cloud with `spyria setup --cloud`:** set the app in `terraform.tfvars` and run setup again ([AWS](./cloud-aws.md#external-guests), [Azure](./cloud-azure.md#external-guests), [Google Cloud](./cloud-gcp.md#external-guests)).
 
 The server reads them when it restarts.
 

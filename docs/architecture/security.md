@@ -164,7 +164,7 @@ The database is encrypted at rest by the cloud (AES-256) on [AWS](../guides/clou
 
 ## In transit
 
-Public HTTPS on AWS, Google Cloud and the self-hosted Caddy, and the managed databases, accept TLS 1.3 only, with the CNSA 2.0 algorithms wherever Spyria chooses them ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)). Azure's ingress still accepts TLS 1.2, and behind a Cloudflare Tunnel the edge's TLS is set in Cloudflare. The guides for [AWS](../guides/cloud-aws.md), [Azure](../guides/cloud-azure.md) and [Google Cloud](../guides/cloud-gcp.md) say what each platform sets instead.
+Public HTTPS on AWS, Google Cloud and the self-hosted Caddy, and the managed databases, accept TLS 1.3 only, with the CNSA 2.0 algorithms wherever Spyria chooses them ([decision 0041](../decisions/0041-cnsa-2-for-tls-and-hashes.md)). Azure's ingress still accepts TLS 1.2, and behind a Cloudflare Tunnel the edge's TLS is set in Cloudflare. Decision 0041 says what each platform sets.
 
 ## What is logged, and what never is
 

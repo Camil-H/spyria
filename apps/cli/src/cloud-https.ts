@@ -79,10 +79,8 @@ export type HttpsSteps = {
   log?: (line: string) => void
 }
 
-export const recordsWait = 30 * 60_000
-export const httpsWait = 60 * 60_000
-const recordsInterval = 15_000
-const httpsInterval = 20_000
+export const goLiveWait = 30 * 60_000
+const checkInterval = 5_000
 
 export const recordLinesOf = (records: DnsRecord[]) =>
   records.map((record) => `  ${record.name} ${record.type} ${record.value}`)
@@ -103,17 +101,19 @@ export const finishHttps = async ({
   clock = realClock,
   log = say.step,
 }: HttpsSteps) => {
+  const deadline = clock.now() + goLiveWait
+  const timeLeft = () => deadline - clock.now()
   if (records.length > 0) {
     log(
       [
         'Create these DNS records at the DNS provider of the hostname, as DNS only (not proxied, in Cloudflare), and keep them as long as Spyria runs: the certificate is issued, and renewed, only while they point straight at Spyria.',
         ...recordLinesOf(records),
-        `Waiting for them in public DNS, up to ${recordsWait / 60_000} minutes. Ctrl-C stops; ${setupCommand} picks up from here.`,
+        `Waiting for them in public DNS, then for HTTPS, up to ${goLiveWait / 60_000} minutes in all. Ctrl-C stops; ${setupCommand} picks up from here.`,
       ].join('\n'),
     )
     const arePublished = () =>
       Promise.all(records.map((record) => isPublished(record, dns))).then((found) => found.every(Boolean))
-    if (!(await waitUntil(arePublished, recordsWait, recordsInterval, clock))) {
+    if (!(await waitUntil(arePublished, timeLeft(), checkInterval, clock))) {
       log(`The records are not in public DNS yet: check their names and values, then run ${setupCommand} again.`)
       return false
     }
@@ -130,10 +130,8 @@ export const finishHttps = async ({
       if (!runCertificateCommand(command.split(' ')))
         throw new Error(`Binding the certificate failed: fix the cause shown above and run ${setupCommand} again`)
     }
-    log(
-      `Waiting for https://${hostname} to answer, up to ${httpsWait / 60_000} minutes while the managed certificate is issued.`,
-    )
-    if (!(await waitUntil(() => isServed(hostname), httpsWait, httpsInterval, clock))) {
+    log(`Waiting for https://${hostname} to answer while the managed certificate is issued.`)
+    if (!(await waitUntil(() => isServed(hostname), timeLeft(), checkInterval, clock))) {
       log(`https://${hostname} does not answer yet: run ${setupCommand} again later; it picks up from here.`)
       return false
     }

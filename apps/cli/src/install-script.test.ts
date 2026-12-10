@@ -46,10 +46,15 @@ const refusingCosign = cosignOf(1, 'Error: none of the expected identities match
 
 const install = (
   release: string,
-  { cosign, docker, environment = {} }: { cosign?: string; docker?: string; environment?: Record<string, string> } = {},
+  {
+    cosign,
+    docker,
+    environment = {},
+    options = [],
+  }: { cosign?: string; docker?: string; environment?: Record<string, string>; options?: string[] } = {},
 ) => {
   const installDir = mkdtempSync(join(work, 'install-'))
-  const result = Bun.spawnSync(['sh', installScript], {
+  const result = Bun.spawnSync(['sh', installScript, ...options], {
     env: {
       PATH: [...(docker ? [docker] : []), fakeTools, ...(cosign ? [cosign] : []), '/usr/bin', '/bin'].join(':'),
       HOME: work,
@@ -164,4 +169,34 @@ test('install.sh removes its download folder before it hands the terminal over t
   expect(result.stdout.toString()).toContain('setup ran with setup')
   expect(result.exitCode).toBe(0)
   expect(readdirSync(temporary)).toEqual([])
+})
+
+test('install.sh --cloud aws installs without Docker, which a cloud install does not need, then hands the terminal over to spyria setup --cloud aws', () => {
+  const installDir = mkdtempSync(join(work, 'install-'))
+  const command = ['sh', installScript, '--cloud', 'aws']
+  const inTerminal =
+    process.platform === 'darwin'
+      ? ['script', '-q', '/dev/null', ...command]
+      : ['script', '-qec', command.join(' '), '/dev/null']
+  const result = Bun.spawnSync(inTerminal, {
+    env: {
+      PATH: `${stoppedDockerTools}:${fakeTools}:/usr/bin:/bin`,
+      HOME: work,
+      SPYRIA_DOWNLOAD_BASE: `file://${releaseWith('#!/bin/sh\necho "setup ran with $*"\n')}`,
+      SPYRIA_INSTALL_DIR: installDir,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  expect(result.stdout.toString()).toContain('setup ran with setup --cloud aws')
+  expect(result.exitCode).toBe(0)
+})
+
+test('install.sh refuses a cloud it does not know, or an option it does not take, before it downloads anything', () => {
+  for (const options of [['--cloud', 'heroku'], ['--cloud'], ['--local']]) {
+    const { installDir, exitCode, output } = install(releaseWith('#!/bin/sh\necho spyria\n'), { options })
+    expect(exitCode).toBe(1)
+    expect(output).toMatch(/--cloud (takes aws, azure or gcp|aws, azure or gcp)/)
+    expect(() => statSync(join(installDir, 'spyria'))).toThrow()
+  }
 })
