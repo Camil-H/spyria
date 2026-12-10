@@ -102,7 +102,7 @@ Spyria serves plain HTTP on `127.0.0.1:3300` (`--port` changes it), and your pro
 - run on the machine, or forward to one that does, since the port answers on the machine only;
 - terminate TLS and forward plain HTTP, the whole origin, without a path prefix;
 - pass WebSocket upgrades (`/zero/`, `/host`, `/api/stream`) and keep long-lived connections open;
-- append the client's address to `X-Forwarded-For`, and be the only way in: rate limits on unauthenticated routes key on that address.
+- append the client's address to `X-Forwarded-For`, and be the only way in: rate limits on unauthenticated routes key on that address. Behind more than one proxy, such as a load balancer in front of nginx, set `SPYRIA_TRUSTED_PROXY` to their number ([settings](#settings)).
 
 ## After setup
 
@@ -178,6 +178,7 @@ What stays:
 | `SPYRIA_APP_ORIGIN` | `https://<hostname>`. |
 | `SPYRIA_HTTPS` | `tunnel`, `direct` or `proxy`. |
 | `SPYRIA_LOCAL_PORT` | The server's port on the machine, default `3300`. |
+| `SPYRIA_TRUSTED_PROXY` | Where rate limits find the client's address: set by setup to `cloudflare` with a tunnel and `x-forwarded-for:1` otherwise. Your own proxy only: `x-forwarded-for:2` or `3` when that many proxies, each appending to `X-Forwarded-For`, stand in front of Spyria; setup keeps it. With fewer than set, clients could choose their own address; with more, every client shares the proxy's. |
 | `SPYRIA_GOOGLE_CLIENT_ID` and `_SECRET`, `SPYRIA_MICROSOFT_CLIENT_ID` and `_SECRET` | Optional account providers ([External guests](#external-guests)). |
 | `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_CLIENT_SECRET` | Optional account provider of any other OIDC provider, all three or none. |
 | `SPYRIA_SMTP_URL`, `SPYRIA_MAIL_FROM` | Optional email sending, both or none. |

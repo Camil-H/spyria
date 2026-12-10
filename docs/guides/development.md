@@ -194,7 +194,7 @@ The host image installs exactly `apps/host/bun.lock`. After changing a host depe
 
 ## Production images from a clone
 
-Runs the production Compose file with images built on the machine, for your own build or a fork. Use an `.env.prod` laid out like the `.env` `spyria setup` writes ([settings](./install.md#settings)).
+Runs the production Compose file with images built on the machine, for your own build or a fork. Copy `.env.example` to `.env.prod` and fill every key marked `[prod]`: Compose reads only those, and refuses to start without `SPYRIA_VERSION`, `SPYRIA_GATEWAY_ENCRYPTION_KEY`, `SPYRIA_UPDATER_TOKEN`, `SPYRIA_INSTALL_FOLDER` and `SPYRIA_INSTALL_USER`. Give each secret letters and digits only (the Postgres password goes into a URL), for example `openssl rand -hex 32`, and the deployment a [name](./operations.md#several-deployments-on-one-machine) of its own: the default `spyria` is the development stack's. The server's [start checks](./troubleshooting.md#the-server-keeps-restarting) list what it refuses.
 
 ```sh
 bun install && bun run agent:build
