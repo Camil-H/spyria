@@ -95,7 +95,7 @@ export const withSecrets = (existing: Environment): Environment => ({
   SPYRIA_GATEWAY_ADMIN_USER: existing.SPYRIA_GATEWAY_ADMIN_USER || `admin-${randomBytes(4).toString('hex')}`,
 })
 
-export const httpsModes = ['tunnel', 'direct'] as const
+export const httpsModes = ['tunnel', 'direct', 'proxy'] as const
 export type HttpsMode = (typeof httpsModes)[number]
 
 export type SetupAnswers = InstallMachine & {
@@ -146,7 +146,7 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
   if (!answers.origin.startsWith('https://')) throw new Error('The address of Spyria must start with https://')
   const secrets = withSecrets(existing)
   const servesDirectly = answers.https === 'direct'
-  const tunnelToken = servesDirectly ? undefined : answers.tunnelToken
+  const tunnelToken = answers.https === 'tunnel' ? answers.tunnelToken : undefined
   const profiles = [
     ...(answers.runsHost ? ['host'] : []),
     ...(tunnelToken ? ['cloudflare'] : []),
@@ -164,7 +164,7 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     ...hostPairingOf(answers, existing),
     COMPOSE_PROFILES: profiles.join(','),
     SPYRIA_HTTPS: answers.https,
-    SPYRIA_TRUSTED_PROXY: servesDirectly ? 'x-forwarded-for:1' : tunnelToken ? 'cloudflare' : '',
+    SPYRIA_TRUSTED_PROXY: tunnelToken ? 'cloudflare' : answers.https === 'tunnel' ? '' : 'x-forwarded-for:1',
     CLOUDFLARE_TUNNEL_TOKEN: tunnelToken ?? '',
     SPYRIA_GOOGLE_CLIENT_ID: answers.instanceApps.google?.clientId ?? '',
     SPYRIA_GOOGLE_CLIENT_SECRET: answers.instanceApps.google?.clientSecret ?? '',

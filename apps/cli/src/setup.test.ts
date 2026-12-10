@@ -629,6 +629,31 @@ test('setting up again without --https keeps the saved mode; tunnel to direct re
   }
 })
 
+test('switching to proxy drops the tunnel token and says how to point the hostname at your proxy, and stops Caddy when it served directly', async () => {
+  const install = mkdtempSync(join(tmpdir(), 'spyria-setup-'))
+  try {
+    await directSetupIn(install, ['--hostname', 'spyria.example.com'], {
+      processEnvironment: { SPYRIA_SETUP_CLOUDFLARE_TOKEN: 't' },
+    })
+    const fromTunnel = await printedBy(() => directSetupIn(install, ['--https', 'proxy']))
+    const proxied = readEnvironment(install)
+    expect(proxied).toMatchObject({
+      SPYRIA_HTTPS: 'proxy',
+      COMPOSE_PROFILES: 'host',
+      SPYRIA_TRUSTED_PROXY: 'x-forwarded-for:1',
+    })
+    expect(proxied.CLOUDFLARE_TUNNEL_TOKEN).toBeUndefined()
+    expect(fromTunnel).toContain('an address that reaches your proxy from the internet')
+
+    await directSetupIn(install, ['--https', 'direct'])
+    const fromDirect = await printedBy(() => directSetupIn(install, ['--https', 'proxy']))
+    expect(fromDirect).toContain(`Caddy stops; its certificates stay in the volume ${deployment}-caddy-data.`)
+    expect(readEnvironment(install)).toMatchObject({ SPYRIA_HTTPS: 'proxy', COMPOSE_PROFILES: 'host' })
+  } finally {
+    rmSync(install, { recursive: true, force: true })
+  }
+})
+
 test('setting up again in direct mode does not take the ports its own Caddy holds for taken', async () => {
   const install = mkdtempSync(join(tmpdir(), 'spyria-setup-'))
   try {

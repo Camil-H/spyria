@@ -52,6 +52,17 @@ test('a first setup generates every secret, the install code and the settings of
   })
 })
 
+test('behind your own proxy, no tunnel or Caddy runs, and rate limits key on the client address the proxy appends', () => {
+  const environment = environmentOf({ ...answers, https: 'proxy' })
+  expect(environment).toMatchObject({
+    COMPOSE_PROFILES: 'host',
+    SPYRIA_HTTPS: 'proxy',
+    SPYRIA_TRUSTED_PROXY: 'x-forwarded-for:1',
+    SPYRIA_LOCAL_PORT: '3300',
+    CLOUDFLARE_TUNNEL_TOKEN: '',
+  })
+})
+
 test('setting up again keeps every secret, so stored secrets and runtimes keep working', () => {
   const first = environmentOf(answers)
   const again = environmentOf({ ...answers, version: '1.3.0', runsHost: false, tunnelToken: undefined }, first)
