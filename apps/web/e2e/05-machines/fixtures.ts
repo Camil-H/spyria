@@ -44,7 +44,7 @@ export const newMachineSession = async (page: Page, name: string, option = 'Loca
   await expect(chipOf(page, 'any')).toHaveText(`${option.replace('Local · ', '')} · subscription`)
   return chatId
 }
-export const urlOf = (command: string) => `${viteUrl}/h/${command.match(/\/h\/([A-Z0-9]{8})\b/)?.[1]}`
+export const urlOf = (command: string) => `${viteUrl}/h/${command.match(/ sh -s -- ([A-Z0-9]{8})\b/)?.[1]}`
 export const addMachine = async (page: Page) => {
   await openProfile(page, 'My machine')
   await machineSectionOf(page).getByRole('button', { name: 'Add my machine' }).click()

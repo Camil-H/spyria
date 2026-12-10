@@ -13,6 +13,8 @@ Agents run either on the workspace's runtime hosts (Pi) or on a member's own mac
 | Runs | Pi, for any member's AI chats | Claude Code and Codex, for its owner only |
 | Model calls | the prompter's key, through Spyria's gateway | the owner's subscription |
 
+Both are added with one command to run on the machine, `curl -fsSL <your Spyria address>/host.sh | sh -s -- <code>`. It downloads a short script from Spyria that checks Docker is running and starts the host's container; **Read the script**, next to the command, shows exactly what it runs ([Operations](../guides/operations.md#the-host-command)).
+
 ## Versions and updates
 
 - **Update needed**: the host is too old for this Spyria and takes no work until it is updated. A host from the release that brought **Update now** or later stays connected and **Online**, runs no chat, and **Update now** updates it; an older one is refused and shows **Offline**. A chat waiting on such a host says so ("Your machine needs an update" on a member's machine, "The runtime host needs an update" on a workspace host), and the Runtimes card of Workspace settings counts the workspace hosts that need one.

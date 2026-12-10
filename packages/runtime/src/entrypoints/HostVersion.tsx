@@ -33,7 +33,7 @@ const UpdateNow = ({ host, onUpdated }: { host: VersionedHost; onUpdated: () => 
 }
 
 export const HostVersion = ({ host }: { host: VersionedHost }) => {
-  const { deployment, version, hostImage } = useSession()
+  const { deployment, version } = useSession()
   const [isDialogOpen, setDialogOpen] = useState(false)
   const update = hostUpdateOf(host, version)
   if (host.hostVersion === null && !update) return null
@@ -56,10 +56,10 @@ export const HostVersion = ({ host }: { host: VersionedHost }) => {
           <p className="text-sm text-muted">{updateMessageOf(host, update, version)}</p>
           {updatesFromSpyria && <UpdateNow host={host} onUpdated={closeDialog} />}
           <CommandBox
+            runsHostScript
             command={hostCommandOf({
               deployment,
               origin: location.origin,
-              image: hostImage,
               personal: host.ownerId !== null,
               update: true,
             })}

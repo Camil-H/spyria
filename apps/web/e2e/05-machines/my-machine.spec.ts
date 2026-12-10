@@ -49,8 +49,7 @@ test.describe('My machine', () => {
       )
       await expect(dialog).toContainText('Never run it on a machine others use.')
       const command = await dialog.getByRole('textbox', { name: 'Command' }).inputValue()
-      expect(command).toContain('docker run')
-      expect(command).toMatch(/ spyria-host --personal https?:\/\/\S+\/h\/[A-HJ-NP-Z2-9]{8}$/)
+      expect(command).toMatch(/^curl -fsSL \S+\/host\.sh \| sh -s -- [A-HJ-NP-Z2-9]{8} --personal$/)
       await dialog.getByRole('button', { name: 'Close' }).click()
 
       pair(urlOf(command), { personal: true, signedIn: ['claude-code'] })
@@ -116,9 +115,8 @@ test.describe('My machine', () => {
       await expect(dialog).toContainText('within 15 minutes, from the Spyria repo folder')
       const commandBox = dialog.getByRole('textbox', { name: 'Command' })
       const command = await commandBox.inputValue()
-      expect(command).toMatch(/^docker build -q -t spyria-host apps\/host >\/dev\/null && docker rm -f spyria-host /)
       expect(command).toMatch(
-        / spyria-host --personal http:\/\/host\.docker\.internal:\d+\/h\/[A-HJ-NP-Z2-9]{8} && docker exec -it spyria-host spyria-host login claude-code$/,
+        /^curl -fsSL \S+\/host\.sh \| sh -s -- [A-HJ-NP-Z2-9]{8} --personal && docker exec -it spyria-host spyria-host login claude-code$/,
       )
       await expect(dialog).toContainText('Your machine: Waiting for the host')
 
@@ -152,7 +150,7 @@ test.describe('My machine', () => {
       await dialog.getByRole('button', { name: 'Set up again' }).click()
       await expect(dialog).toContainText('Your machine: Waiting for the host')
       const command = await commandBoxes.nth(1).inputValue()
-      expect(command).toMatch(/ spyria-host --personal http:\/\/host\.docker\.internal:\d+\/h\/[A-HJ-NP-Z2-9]{8}$/)
+      expect(command).toMatch(/^curl -fsSL \S+\/host\.sh \| sh -s -- [A-HJ-NP-Z2-9]{8} --personal$/)
       pair(urlOf(command), { personal: true, signedIn: ['claude-code'] })
       await expect(dialog).toHaveCount(0)
       await expect(startButtonOf()).toHaveCount(0)
@@ -170,7 +168,7 @@ test.describe('My machine', () => {
         'docker exec -it spyria-host spyria-host login codex',
       )
       await expect(dialog.getByRole('textbox')).toHaveCount(1)
-      await expect(dialog).not.toContainText('docker build')
+      await expect(dialog).not.toContainText('host.sh')
       await expect(dialog).not.toContainText('is ready')
     })
   })
