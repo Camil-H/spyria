@@ -4,6 +4,7 @@ import type { WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
   ErrorMessage,
+  focusRing,
   IconButton,
   overlineClass,
   ResizeHandle,
@@ -11,12 +12,23 @@ import {
   useIsNarrow,
   useShortcut,
 } from '@spyria/ui'
-import { CircleUser, FolderPlus, Hash, PanelLeftClose, PanelLeftOpen, Search, Settings, SquarePen } from 'lucide-react'
+import {
+  CircleUser,
+  FolderPlus,
+  Hash,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Settings,
+  SquarePen,
+} from 'lucide-react'
 import { type CSSProperties, lazy, type ReactNode, Suspense, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { getSidebar } from '../queries/get-sidebar.ts'
 import { listJoinableChats } from '../queries/list-joinable-chats.ts'
 import { type ChatAdornment, ChatRow } from './ChatRow.tsx'
+import { CreateSheet } from './CreateSheet.tsx'
 import { NameDialog } from './NameDialog.tsx'
 import { NewChatDialog } from './NewChatDialog.tsx'
 import { ProjectGroup } from './ProjectGroup.tsx'
@@ -82,7 +94,7 @@ export const Sidebar = ({
   const chatAction = useGuardedAction()
   const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id) }
   const looseChatDrop = useChatDrop({ workspaceId, group: looseGroup, chatAction })
-  const [openDialog, setOpenDialog] = useState<'project' | 'chat' | 'chats' | 'search' | null>(null)
+  const [openDialog, setOpenDialog] = useState<'create' | 'project' | 'chat' | 'chats' | 'search' | null>(null)
   const closeDialog = () => setOpenDialog(null)
   const { isCollapsed: isCollapsedOnWideScreens, toggleCollapsed } = useCollapsed()
   const isNarrow = useIsNarrow()
@@ -98,6 +110,13 @@ export const Sidebar = ({
   useShortcut('i', 'Profile', () => navigate(`/w/${workspaceId}/profile`))
   const dialogs = (
     <>
+      {openDialog === 'create' && (
+        <CreateSheet
+          onNewChat={() => setOpenDialog('chat')}
+          onNewProject={() => setOpenDialog('project')}
+          onClose={closeDialog}
+        />
+      )}
       {openDialog === 'project' && (
         <NameDialog
           label="New project"
@@ -139,10 +158,12 @@ export const Sidebar = ({
         <div className={`${headerRowClass} justify-between gap-2`}>
           {!isNarrow && <IconButton label={toggleLabel} shortcut="l" icon={PanelLeftClose} onClick={toggleCollapsed} />}
           <WorkspaceSwitcher workspaceId={workspaceId} />
-          <div className="flex shrink-0 gap-1">
-            <IconButton label="New project" shortcut="p" icon={FolderPlus} onClick={() => setOpenDialog('project')} />
-            <IconButton label="New chat" shortcut="c" icon={SquarePen} onClick={() => setOpenDialog('chat')} />
-          </div>
+          {!isNarrow && (
+            <div className="flex shrink-0 gap-1">
+              <IconButton label="New project" shortcut="p" icon={FolderPlus} onClick={() => setOpenDialog('project')} />
+              <IconButton label="New chat" shortcut="c" icon={SquarePen} onClick={() => setOpenDialog('chat')} />
+            </div>
+          )}
         </div>
         {topItem?.({ workspaceId, isCollapsed })}
         {searchDialog && (
@@ -193,7 +214,7 @@ export const Sidebar = ({
           </fieldset>
         </div>
         <ErrorMessage message={chatAction.errorMessage} />
-        <div className="flex flex-col">
+        <div className="flex flex-col max-md:pr-16">
           <button
             type="button"
             aria-keyshortcuts="B"
@@ -219,6 +240,16 @@ export const Sidebar = ({
           </NavLink>
           <SpyriaVersion workspaceId={workspaceId} />
         </div>
+        {isNarrow && (
+          <button
+            type="button"
+            aria-label="Create"
+            onClick={() => setOpenDialog('create')}
+            className={`fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 flex size-14 items-center justify-center rounded-full bg-accent text-accent-ink shadow-md hover:bg-accent-hover ${focusRing}`}
+          >
+            <Plus aria-hidden className="size-6" />
+          </button>
+        )}
         {!isNarrow && (
           <ResizeHandle
             label="Resize sidebar"
