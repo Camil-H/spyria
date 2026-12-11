@@ -50,3 +50,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0044](0044-projects-per-person.md) | Projects belong to one person, and each participant files a chat in their own |
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
 | [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
+| [0047](0047-mobile-is-the-responsive-web-app.md) | Mobile is the responsive web app, one screen at a time, with no native app in v1 |
