@@ -91,10 +91,30 @@ export const ChatFrozen = errorKind(
 )
 export const AttachmentNotAllowed = errorKind(
   'attachment_not_allowed',
-  () => 'Attach an image, a sound, a video or a PDF of up to 20 MB',
+  () => 'Attach a file of up to 100 MB',
   ConversationError,
 )
-export const AttachmentTooLarge = errorKind('attachment_too_large', () => 'The file is over 20 MB', ConversationError)
+export const AttachmentTooLarge = errorKind('attachment_too_large', () => 'The file is over 100 MB', ConversationError)
+export const ReplacedPathNotValid = errorKind(
+  'replaced_path_not_valid',
+  () => 'A new version replaces a file inside the workspace',
+  ConversationError,
+)
+export const WorkspaceFileUnavailable = errorKind(
+  'workspace_file_unavailable',
+  () => 'This file is no longer in the workspace, or the runtime is not running',
+  ConversationError,
+)
+export const WorkspaceDownloadTooLarge = errorKind(
+  'workspace_download_too_large',
+  () => 'This is over 2 GB: download the folders inside it one by one',
+  ConversationError,
+)
+export const WorkspaceFileChanged = errorKind(
+  'workspace_file_changed',
+  () => 'A file changed while the folder was packed: download it again',
+  ConversationError,
+)
 export const TooManyPendingUploads = errorKind(
   'too_many_pending_uploads',
   () => 'Send or remove the files you already attached before adding more',

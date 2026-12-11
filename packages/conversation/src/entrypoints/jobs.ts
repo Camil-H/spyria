@@ -52,7 +52,13 @@ import {
 } from '../operations/model-calls.ts'
 import { joinRunningTurn, promptAgent, startAgentSession } from '../operations/prompt-agent.ts'
 import { applyPullRequestEvent, publishBranch } from '../operations/publish-branch.ts'
-import { readRuntimeMedia, readWorkspace, snapshotWorkspace, wakeWorkspace } from '../operations/read-workspace.ts'
+import {
+  downloadWorkspaceFiles,
+  readRuntimeMedia,
+  readWorkspace,
+  snapshotWorkspace,
+  wakeWorkspace,
+} from '../operations/read-workspace.ts'
 import { recordAgentEventEndingLostTurns } from '../operations/record-agent-event.ts'
 import { answerToolApproval } from '../operations/request-tool-approval.ts'
 import { restartAgentSession } from '../operations/restart-session.ts'
@@ -210,6 +216,8 @@ export const createAgentHandlers = ({
       watchMemberBrowser(dependenciesOf(chat.workspaceId), { chat, memberId: member, viewer }),
     readRuntimeMedia: (chat: AgentChat, member: MemberId, path: string) =>
       readRuntimeMedia(dependenciesOf(chat.workspaceId), { chat, memberId: member, path }),
+    downloadWorkspaceFiles: (chat: AgentChat, member: MemberId, path: string) =>
+      downloadWorkspaceFiles(dependenciesOf(chat.workspaceId), { chat, memberId: member, path }),
     publishBranch: (input: Parameters<typeof publishBranch>[1]) =>
       publishBranch(dependenciesOf(input.chat.workspaceId), input),
     callSpyriaTool: (input: Parameters<typeof callSpyriaTool>[1]) =>

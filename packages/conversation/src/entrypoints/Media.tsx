@@ -17,6 +17,7 @@ import { ChatMediaContext, useConversationCommands } from './providers.tsx'
 
 const nearViewportMargin = '300px'
 const mediaClassName = 'max-h-80 max-w-full rounded-md border border-line'
+const previewClassName = 'max-h-[70dvh] w-full rounded-md border border-line'
 const mediaButtonClassName = `flex max-w-full items-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-left text-sm hover:bg-hover ${focusRing}`
 
 const useMediaUrl = (path: string, isWanted: boolean) => {
@@ -205,7 +206,7 @@ export const AttachmentList = ({ attachments }: { attachments: readonly Attachme
   if (!chat || attachments.length === 0) return null
   return (
     <ul aria-label="Attachments" className="mt-1 flex flex-wrap items-start gap-2">
-      {attachments.map(({ id, name, mediaType, size }) => (
+      {attachments.map(({ id, name, mediaType, size, replaces }) => (
         <li key={id} className="max-w-full">
           <MediaOf
             path={chatAttachmentPathOf(chat.chatId, id)}
@@ -213,6 +214,11 @@ export const AttachmentList = ({ attachments }: { attachments: readonly Attachme
             kind={mediaKindOf(mediaType)}
             detail={fileSizeOf(size)}
           />
+          {replaces && (
+            <span className="mt-0.5 block truncate text-xs text-muted" title={replaces}>
+              New version of {replaces}
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -241,5 +247,40 @@ export const RuntimeMedia = ({
       detail=""
       isOnDemand={isOnDemand}
     />
+  )
+}
+
+const noPreview = 'No preview for this file now: download it to open it on your computer.'
+
+const PreviewOf = ({ url, name, kind }: { url: string; name: string; kind: MediaKind }) => {
+  if (kind === 'image') return <LoadedImage url={url} name={name} />
+  if (kind === 'video')
+    // biome-ignore lint/a11y/useMediaCaption: runtime files come without a caption track
+    return <video src={url} controls className={previewClassName} />
+  if (kind === 'audio')
+    // biome-ignore lint/a11y/useMediaCaption: runtime files come without a caption track
+    return <audio src={url} controls className="w-full" />
+  return (
+    <>
+      <iframe src={url} title={name} className="h-[70dvh] w-full rounded-md border border-line" />
+      <a href={url} target="_blank" rel="noopener" className="self-start text-sm text-link underline">
+        Open large
+      </a>
+    </>
+  )
+}
+
+export const RuntimeFilePreview = ({ chatId, path }: { chatId: string; path: string }) => {
+  const name = path.split('/').at(-1) || path
+  const { url, failure } = useMediaUrl(`${chatMediaPathOf(chatId)}?${new URLSearchParams({ path })}`, true)
+  if (failure) return <p className="text-sm text-muted">{noPreview}</p>
+  if (!url)
+    return (
+      <span role="img" aria-label={`Loading ${name}`} className="block h-48 w-full animate-pulse rounded-md bg-hover" />
+    )
+  return (
+    <div className="flex flex-col gap-2">
+      <PreviewOf url={url} name={name} kind={runtimeMediaKindOf(path)} />
+    </div>
   )
 }

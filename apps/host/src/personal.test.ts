@@ -242,6 +242,8 @@ test.each([
   ['GET', '/api/workspace/fetch'],
   ['POST', '/api/workspace/status'],
   ['POST', '/api/workspace/media'],
+  ['POST', '/api/workspace/chunk'],
+  ['GET', '/api/workspace/download'],
 ])('a personal host refuses %s %s', (method, path) => {
   expect(isAllowedOnPersonalHost(method, path)).toBe(false)
 })
@@ -270,6 +272,7 @@ test.each([
   ['GET', '/api/workspace/tree?path=src%2Futil'],
   ['GET', '/api/workspace/file?path=README.md'],
   ['GET', '/api/workspace/media?path=out%2Fchart.png'],
+  ['GET', '/api/workspace/chunk?token=0b6f2c1e-1f8a-4c55-9f0e-6f1d2a3b4c5d&start=0&end=4194304'],
   ['GET', '/api/workspace/changes?base=main'],
   ['GET', '/api/workspace/commits?base=main'],
   ['GET', '/api/workspace/status?base=main'],
@@ -282,6 +285,7 @@ test.each([
   ['POST', '/api/workspace/repository'],
   ['POST', '/api/workspace/screenshot'],
   ['POST', '/api/workspace/checks'],
+  ['POST', '/api/workspace/download'],
   ['WS', `/sockets/events/${conversationId}`],
   ['WS', `/sockets/events/${conversationId}?after=42`],
 ])('a personal host forwards %s %s', (method, path) => {

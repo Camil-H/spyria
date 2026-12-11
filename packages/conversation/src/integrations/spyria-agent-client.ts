@@ -18,13 +18,16 @@ import { hasAdaptiveThinking, piModelOf } from '../domain/session-routing.ts'
 import { catalogueToolsPath, spyriaToolsPath } from '../domain/spyria-tools.ts'
 import { spyriaToolTimeoutSeconds } from '../domain/tool-calls.ts'
 import { webSearchTimeoutSeconds, webToolsPath } from '../domain/web-search.ts'
+import type { DownloadFailure, PreparedDownload } from '../domain/workspace-downloads.ts'
 
 export type AgentLlm = { model: string }
 
 const requestTimeoutMilliseconds = 30_000
 const checkoutTimeoutMilliseconds = 120_000
 const bundleTimeoutMilliseconds = 110_000
-const attachmentTimeoutMilliseconds = 60_000
+const attachmentTimeoutMilliseconds = 120_000
+const downloadTimeoutMilliseconds = 120_000
+const downloadFailures: readonly DownloadFailure[] = ['missing', 'too_large', 'changed']
 const notFoundStatus = 404
 const conflictStatus = 409
 
@@ -272,12 +275,12 @@ export const createSpyriaAgentClient = (): AgentClient => ({
     if (response.status >= 300) throw new Error(`spyria-agent answered the join with ${response.status}`)
     return true
   },
-  saveAttachment: async (conversation, { id, name, content }) => {
+  saveAttachment: async (conversation, { id, name, content, replaces }) => {
     const saved = await call(
       conversation,
       'POST',
       `/api/conversations/${conversation.conversationId}/attachments`,
-      { id, name, content: Buffer.from(content).toString('base64') },
+      { id, name, content: Buffer.from(content).toString('base64'), ...(replaces ? { replaces } : { isUpload: true }) },
       attachmentTimeoutMilliseconds,
     )
     if (typeof saved?.path !== 'string') throw new Error('spyria-agent saved the attachment without saying where')
@@ -322,6 +325,22 @@ export const createSpyriaAgentClient = (): AgentClient => ({
   readWorkspace: (endpoint, path) => call(endpoint, 'GET', path),
   readMedia: async (endpoint, path) => {
     const response = await send(endpoint, 'GET', `/api/workspace/media?${new URLSearchParams({ path })}`)
+    if (response.status !== 200) return undefined
+    const { content } = JSON.parse(response.body) as { content?: unknown }
+    return typeof content === 'string' ? new Uint8Array(Buffer.from(content, 'base64')) : undefined
+  },
+  prepareDownload: async (endpoint, path) => {
+    const response = await send(endpoint, 'POST', '/api/workspace/download', { path }, downloadTimeoutMilliseconds)
+    const answer = JSON.parse(response.body || '{}') as Partial<PreparedDownload> & { error?: unknown }
+    const failure = downloadFailures.find((known) => known === answer.error)
+    if (response.status === 422 && failure) return { failure }
+    if (response.status !== 200 || typeof answer.token !== 'string' || typeof answer.name !== 'string')
+      return { failure: 'missing' }
+    return { token: answer.token, name: answer.name, size: Number(answer.size) }
+  },
+  readDownloadChunk: async (endpoint, token, { start, end }) => {
+    const query = new URLSearchParams({ token, start: String(start), end: String(end) })
+    const response = await send(endpoint, 'GET', `/api/workspace/chunk?${query}`)
     if (response.status !== 200) return undefined
     const { content } = JSON.parse(response.body) as { content?: unknown }
     return typeof content === 'string' ? new Uint8Array(Buffer.from(content, 'base64')) : undefined

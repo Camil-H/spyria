@@ -30,6 +30,7 @@ import {
 } from './checkout.ts'
 import { createChecksRunner } from './checks.ts'
 import { asksToRunACommand } from './command-request.ts'
+import { createDownloads } from './downloads.ts'
 import { outputTailOf } from './output-tail.ts'
 import { connectPi } from './pi.ts'
 import { agentProtocolVersion, agentVersion } from './protocol.ts'
@@ -154,11 +155,12 @@ const keptCommandOutputCharacters = 1_000_000
 const conversationRoute =
   /^\/api\/conversations\/([\w-]+)(?:\/(events|joins|attachments|interrupt|restart|switch_acp_model)|\/questions\/([\w-]+))?$/
 const socketRoute = /^\/sockets\/events\/([\w-]+)$/
-const workspaceRoute = /^\/api\/workspace\/(tree|file|media|changes|commits|status|checks)$/
+const workspaceRoute = /^\/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)$/
 const branchReads = { changes: changesOf, commits: commitLogOf, status: statusOf }
 const workspaceActions = { bundle: bundleOf, commit: commitOf, fetch: fetchOf, merge: mergeOf, pushed: pushedOf }
 const actionsRunningHooks = ['commit', 'merge']
-const workspaceActionRoute = /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks)$/
+const workspaceActionRoute =
+  /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download)$/
 const setupToolCallId = 'spyria-setup'
 const setupCallOf = (command: string) => ({ toolCallId: setupToolCallId, title: command, kind: 'execute' })
 const setupStartOf = (command: string) => ({
@@ -355,6 +357,9 @@ export const startAgent = ({
     ...toolEnvironmentOf({ ...inheritedEnvironmentOf(), ...packageCacheEnvironment }, homeDirectory),
     ...secretEnvironmentOf(secrets),
   })
+  const attachmentDirectories = { attachments: attachmentsDirectory, workspace: workspaceDirectory }
+  const savingPlaces = { ...attachmentDirectories, uploadedPaths: new Map<string, string>() }
+  const downloads = createDownloads(workspaceDirectory, inheritedEnvironmentOf)
   const checksRunner = createChecksRunner({ cwd: workspaceDirectory, environment: () => toolEnvironmentWith({}) })
   const actions = {
     ...workspaceActions,
@@ -362,6 +367,7 @@ export const startAgent = ({
       repositoryCopyOf(repositoriesDirectory, body, env),
     screenshot: createScreenshotTaker(browserDirectory),
     checks: async (_directory: string, body: unknown) => checksRunner.start(body),
+    download: (_directory: string, body: object) => downloads.prepare(body),
   }
   const conversations = new Map<string, Conversation>()
   const timedOutConnections = new WeakMap<AdapterConnection, Promise<AcpError>>()
@@ -770,6 +776,10 @@ export const startAgent = ({
     const environment = inheritedEnvironmentOf()
     const path = parameters.get('path') ?? ''
     if (read === 'checks') return Response.json(checksRunner.status())
+    if (read === 'chunk') {
+      const chunk = await downloads.chunk(parameters)
+      return chunk ? Response.json(chunk) : Response.json({ error: 'Not found' }, { status: 404 })
+    }
     if (read === 'tree') return Response.json(await treeOf(workspaceDirectory, path, environment))
     if (read === 'changes' || read === 'commits' || read === 'status')
       return Response.json(await branchReads[read](workspaceDirectory, parameters.get('base') ?? '', environment))
@@ -966,7 +976,7 @@ export const startAgent = ({
     const startedAt = performance.now()
     const promptParams = async () => ({
       sessionId: conversation.sessionId,
-      prompt: await promptBlocksOf(attachmentsDirectory, body.content ?? [], conversation.promptCapabilities),
+      prompt: await promptBlocksOf(attachmentDirectories, body.content ?? [], conversation.promptCapabilities),
     })
     const turnEnded = (stopReason: unknown) =>
       log.info({
@@ -1111,7 +1121,7 @@ export const startAgent = ({
     if (!running || !sessionId) return Response.json({ error: 'The agent has no turn running' }, { status: 409 })
     running.steeredPromptIds.add(promptId)
     try {
-      const prompt = await promptBlocksOf(attachmentsDirectory, body.content ?? [], conversation.promptCapabilities)
+      const prompt = await promptBlocksOf(attachmentDirectories, body.content ?? [], conversation.promptCapabilities)
       if (isPi) await conversation.connection.request('session/steer', { sessionId, prompt, steerId: promptId })
       else await handedOverAcp(conversation, running, promptId, prompt)
     } catch (error) {
@@ -1205,7 +1215,7 @@ export const startAgent = ({
     if (method === 'GET' && !action) return Response.json({ id: conversation.id, ...summaryOf(conversation) })
     if (method === 'DELETE' && !action) return remove(conversation)
     if (method !== 'POST') return Response.json({ error: 'Not found' }, { status: 404 })
-    if (action === 'attachments') return saveAttachment(attachmentsDirectory, await request.json())
+    if (action === 'attachments') return saveAttachment(savingPlaces, await request.json())
     if (action === 'events')
       return prompt(conversation, await request.json(), {
         traceparent: request.headers.get('traceparent'),
@@ -1290,6 +1300,7 @@ export const startAgent = ({
     port: Number(server.port),
     stop: () => {
       for (const conversation of conversations.values()) remove(conversation)
+      void downloads.forgetAll()
       void server.stop(true)
     },
   }

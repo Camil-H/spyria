@@ -63,13 +63,33 @@ test.each(chatAccessRows(posters))(
   },
 )
 
-test('an upload of an SVG named as a PNG is refused by its content and stores nothing', async () => {
+test('an SVG named as a PNG is kept as a plain file by its content, only ever served as a download, and an empty file is refused', async () => {
   const svgNamedAsPng = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')
   const chat = await newChat({ type: 'channel' })
+  const uploaded = await upload(alice, chat, svgNamedAsPng)
+  expect(uploaded).toEqual({
+    status: 201,
+    body: {
+      id: expect.any(String),
+      name: 'chart.png',
+      mediaType: 'application/octet-stream',
+      size: svgNamedAsPng.length,
+    },
+  })
+  await sendWith(aliceInAcme, chat, [uploaded.body])
+  const served = await download(alice, chat, String(uploaded.body.id))
+  expect(Object.fromEntries(served.headers)).toEqual(
+    expect.objectContaining({
+      'content-type': 'application/octet-stream',
+      'content-disposition': "attachment; filename*=UTF-8''chart.png",
+      'content-security-policy': "default-src 'none'; sandbox",
+      'x-content-type-options': 'nosniff',
+    }),
+  )
   const before = await storedCount()
-  expect(await upload(alice, chat, svgNamedAsPng)).toEqual({
+  expect(await upload(alice, chat, new Uint8Array())).toEqual({
     status: 415,
-    body: { error: 'attachment_not_allowed', message: 'Attach an image, a sound, a video or a PDF of up to 20 MB' },
+    body: { error: 'attachment_not_allowed', message: 'Attach a file of up to 100 MB' },
   })
   expect(await storedCount()).toBe(before)
 })
@@ -205,15 +225,15 @@ test('a member who may not post is refused before the upload is read', async () 
   expect((await upload(bob, chat, new TextEncoder().encode('<svg/>'))).status).toBe(403)
 })
 
-test('an upload over 20 MB is refused as it streams in, without a size header, or at once from its size header', async () => {
+test('an upload over 100 MB is refused as it streams in, without a size header, or at once from its size header', async () => {
   const chat = await newChat({ type: 'channel' })
   const before = await storedCount()
-  expect(await uploadStream(alice, chat, 21 * 1024 * 1024)).toEqual({
+  expect(await uploadStream(alice, chat, 101 * 1024 * 1024)).toEqual({
     status: 413,
-    body: { error: 'attachment_too_large', message: 'The file is over 20 MB' },
+    body: { error: 'attachment_too_large', message: 'The file is over 100 MB' },
     sent: expect.any(Number),
   })
-  const declared = await uploadStream(alice, chat, 21 * 1024 * 1024, { 'content-length': String(21 * 1024 * 1024) })
+  const declared = await uploadStream(alice, chat, 101 * 1024 * 1024, { 'content-length': String(101 * 1024 * 1024) })
   expect(declared.status).toBe(413)
   expect(await storedCount()).toBe(before)
 })
@@ -241,12 +261,12 @@ test('a file name keeps no line break, quote or path, and is sent in the header 
   )
 })
 
-test('a member cannot keep more than 120 MB of unsent uploads, and a workspace stores at most 10 GB', async () => {
+test('a member cannot keep more than 600 MB of unsent uploads, and a workspace stores at most 10 GB', async () => {
   const chat = await newChat({ type: 'channel' })
   const fakeRow = (id: string, size: number, messageId: string | null) => database.$client`
     insert into message_attachments (workspace_id, chat_id, id, uploader_id, message_id, name, media_type, size, content, created_at)
     values (${acme}, ${chat}, ${id}, ${alice}, ${messageId}, 'big.png', 'image/png', ${size}, ${Buffer.from(png)}, now())`
-  await fakeRow('attachment-pending-big', 120 * 1024 * 1024, null)
+  await fakeRow('attachment-pending-big', 600 * 1024 * 1024, null)
   expect(await upload(alice, chat, png)).toEqual({
     status: 413,
     body: {

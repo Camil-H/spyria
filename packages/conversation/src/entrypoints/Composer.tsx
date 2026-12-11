@@ -10,12 +10,18 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  use,
   useEffect,
   useId,
   useRef,
   useState,
 } from 'react'
-import { type Attachment, fileSizeOf, maximumAttachmentsPerMessage, maximumMediaBytes } from '../domain/attachments.ts'
+import {
+  type Attachment,
+  fileSizeOf,
+  maximumAttachmentBytes,
+  maximumAttachmentsPerMessage,
+} from '../domain/attachments.ts'
 import { mentionCandidatesOf, mentionQueryAt, mentionTextOf } from '../domain/mentions.ts'
 import { getDraft } from '../queries/get-draft.ts'
 import { getLastSentText } from '../queries/get-last-sent-text.ts'
@@ -29,16 +35,21 @@ import {
   type TextEdit,
 } from './composer-formatting.ts'
 import { type MarkdownStyle, styledRunsOf } from './composer-markdown.ts'
-import { type ComposerQuote, useConversationCommands } from './providers.tsx'
+import { type ComposerQuote, NewVersionInboxContext, useConversationCommands } from './providers.tsx'
 
 const isBlank = (text: string) => text.trim() === ''
 const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 const sendKeyLabel = isApplePlatform ? '⌘↵' : 'Ctrl+Enter'
-const acceptedFiles =
-  'image/png,image/jpeg,image/gif,image/webp,audio/*,video/mp4,video/webm,video/quicktime,application/pdf'
 const iconButtonClass = `rounded-full p-2 pointer-coarse:p-3 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`
 
-type PendingAttachment = Readonly<{ key: string; name: string; attachment?: Attachment; failure?: string }>
+type PendingAttachment = Readonly<{
+  key: string
+  name: string
+  replaces?: string | undefined
+  attachment?: Attachment
+  failure?: string
+}>
+type FileToAttach = Readonly<{ file: File; replaces?: string | undefined }>
 
 const selectionOf = (textarea: HTMLTextAreaElement) => ({
   text: textarea.value,
@@ -151,12 +162,17 @@ const PendingAttachments = ({
   onRemove: (key: string) => void
 }) => (
   <ul aria-label="Files to send" className="flex flex-wrap gap-1 px-2 pt-2">
-    {pending.map(({ key, name, attachment, failure }) => (
+    {pending.map(({ key, name, replaces, attachment, failure }) => (
       <li
         key={key}
         className="flex max-w-full items-center gap-1.5 rounded-md border border-line bg-app py-0.5 pr-0.5 pl-2 text-xs"
       >
         <span className="max-w-40 shrink-0 truncate">{name}</span>
+        {replaces && (
+          <span className="min-w-0 truncate text-muted" title={replaces}>
+            new version of {replaces}
+          </span>
+        )}
         <span className="min-w-0 truncate text-muted" title={failure} role={failure ? 'alert' : undefined}>
           {failure ?? (attachment ? fileSizeOf(attachment.size) : 'Uploading…')}
         </span>
@@ -262,27 +278,45 @@ export const Composer = ({
   }
   const updatePending = (key: string, fields: Pick<PendingAttachment, 'attachment' | 'failure'>) =>
     setPending((current) => current.map((item) => (item.key === key ? { ...item, ...fields } : item)))
-  const attach = (files: readonly File[]) => {
+  const attachWithPaths = (files: readonly FileToAttach[]) => {
     const room = Math.max(0, maximumAttachmentsPerMessage - pending.length)
-    const added = files.map((file, index) => ({
+    const added = files.map(({ file, replaces }, index) => ({
       file,
+      replaces,
       key: crypto.randomUUID(),
       name: file.name,
       failure:
         index >= room
           ? `not added: up to ${maximumAttachmentsPerMessage} per message`
-          : file.size > maximumMediaBytes
-            ? 'over 20 MB'
+          : file.size > maximumAttachmentBytes
+            ? 'over 100 MB'
             : undefined,
     }))
     setPending((current) => [...current, ...added.map(({ file, ...item }) => item)])
-    for (const { file, key, failure } of added)
+    for (const { file, replaces, key, failure } of added)
       if (!failure)
         commands.uploadAttachment({ workspaceId, chatId, file }).then(
-          (attachment) => updatePending(key, { attachment }),
+          (attachment) => updatePending(key, { attachment: replaces ? { ...attachment, replaces } : attachment }),
           (error: unknown) => updatePending(key, { failure: messageOf(error) }),
         )
   }
+  const attach = (files: readonly File[]) => attachWithPaths(files.map((file) => ({ file })))
+  const latestAttachWithPaths = useRef(attachWithPaths)
+  useEffect(() => {
+    latestAttachWithPaths.current = attachWithPaths
+  })
+  const newVersions = use(NewVersionInboxContext)
+  useEffect(() => {
+    if (threadRootId) return
+    const takeNewVersions = () => {
+      const versions = newVersions.take(chatId)
+      if (versions.length === 0) return
+      latestAttachWithPaths.current(versions)
+      textareaRef.current?.focus()
+    }
+    takeNewVersions()
+    return newVersions.listen(takeNewVersions)
+  }, [newVersions, chatId, threadRootId])
   const send = async () => {
     if (isUnsendable) return
     const sentPending = pending
@@ -447,14 +481,13 @@ export const Composer = ({
             ref={fileInputRef}
             type="file"
             multiple
-            accept={acceptedFiles}
             hidden
             onChange={(event) => {
               attach([...(event.target.files ?? [])])
               event.target.value = ''
             }}
           />
-          <Shortcut label="Attach an image, a sound, a video or a PDF (up to 20 MB)">
+          <Shortcut label="Attach files (up to 100 MB each)">
             <Trigger
               type="button"
               aria-label="Attach files"

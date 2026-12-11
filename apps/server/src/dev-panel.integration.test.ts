@@ -1,9 +1,10 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { chatFileDownloadsPath } from '@spyria/conversation/server'
 import type { ChatId } from '@spyria/kernel'
 import { gitIn, startGitHubStack } from './testing/github-stack.ts'
-import { acme, alice, bob, sessionTokenOf, succeeded, waitFor } from './testing/testing.ts'
+import { acme, alice, bob, failedWith, sessionTokenOf, succeeded, waitFor } from './testing/testing.ts'
 
 setDefaultTimeout(30_000)
 const { stack, request, configureGitHubApp, newDevChat, promptAndWait, workspaceOf, snapshotOf, runtimeWorkspaceOf } =
@@ -193,4 +194,106 @@ test('a slow .spyria/setup.sh no longer holds the launch past the relay limit: t
   ).toEqual([
     'The setup command "sh .spyria/setup.sh" failed with exit code 127; the session started anyway.\ninstalling the docs toolchain\ndocs-tool: command not found',
   ])
+})
+
+const downloadFrom = async (id: ChatId, path: string, userId?: string) =>
+  app.request(chatFileDownloadsPath, {
+    method: 'POST',
+    body: new URLSearchParams({
+      chatId: id,
+      path,
+      ...(userId && { session: await sessionTokenOf(database, acme, userId) }),
+    }),
+  })
+
+test('a file downloads whole through the server in pieces, a folder as a zip under its name, the workspace under the chat name; only for readers, only inside the workspace', async () => {
+  await stack.agentHost('download host')
+  const { id } = await newDevChat()
+  const { workspace } = await runtimeWorkspaceOf(id)
+  const layered = new Uint8Array(5 * 1024 * 1024 + 123).map((_, index) => (index * 31) % 251)
+  mkdirSync(join(workspace, 'brand'), { recursive: true })
+  writeFileSync(join(workspace, 'brand/hero été.psd'), layered)
+  writeFileSync(join(workspace, 'brand/notes.txt'), 'kerning')
+
+  const file = await downloadFrom(id, 'brand/hero été.psd', alice)
+  expect(file.status).toBe(200)
+  expect(Object.fromEntries(file.headers)).toEqual(
+    expect.objectContaining({
+      'content-type': 'application/octet-stream',
+      'content-length': String(layered.length),
+      'content-disposition': `attachment; filename="hero _t_.psd"; filename*=UTF-8''hero%20%C3%A9t%C3%A9.psd`,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    }),
+  )
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(layered)
+
+  const folder = await downloadFrom(id, 'brand', alice)
+  expect(folder.headers.get('content-disposition')).toContain("filename*=UTF-8''brand.zip")
+  const zip = Buffer.from(await folder.arrayBuffer())
+  expect(zip.subarray(0, 4)).toEqual(Buffer.from('PK\x03\x04', 'latin1'))
+  expect(zip.includes(Buffer.from('brand/notes.txt'))).toBe(true)
+  expect(zip.includes(Buffer.from(layered.subarray(0, 4096)))).toBe(true)
+  expect((await downloadFrom(id, '', alice)).headers.get('content-disposition')).toContain(
+    "filename*=UTF-8''Fix%20totals.zip",
+  )
+
+  for (const outside of ['../../etc/hosts', '/etc/hosts', 'missing.psd']) {
+    const refused = await downloadFrom(id, outside, alice)
+    expect(refused.status).toBe(404)
+    expect(await refused.text()).toBe('This file is no longer in the workspace, or the runtime is not running')
+  }
+  expect((await downloadFrom(id, 'brand/notes.txt', bob)).status).toBe(403)
+  expect((await downloadFrom(id, 'brand/notes.txt')).status).toBe(401)
+})
+
+const uploadTo = async (id: ChatId, name: string, content: Uint8Array<ArrayBuffer>) => {
+  const response = await app.request(`/api/chats/${id}/attachments?${new URLSearchParams({ name })}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${await sessionTokenOf(database, acme, alice)}` },
+    body: content,
+  })
+  expect(response.status).toBe(201)
+  return (await response.json()) as { id: string; name: string; mediaType: string; size: number }
+}
+
+test('a new version sent in the chat replaces its file in the runtime, another file lands in uploads/ kept out of commits, and a path outside the workspace is refused', async () => {
+  await stack.agentHost('round trip host')
+  const { id } = await newDevChat()
+  const { workspace } = await runtimeWorkspaceOf(id)
+  mkdirSync(join(workspace, 'brand'), { recursive: true })
+  writeFileSync(join(workspace, 'brand/hero.psd'), '8BPS first version')
+  const newVersion = new TextEncoder().encode('8BPS final version')
+  const brief = new TextEncoder().encode('%PDF-1.7 brief')
+
+  const replacing = { ...(await uploadTo(id, 'hero final.psd', newVersion)), replaces: 'brand/hero.psd' }
+  expect(replacing.mediaType).toBe('application/octet-stream')
+  const uploaded = await uploadTo(id, 'brief.pdf', brief)
+  const promptId = await stack.prompt(id, 'stub:ls', undefined, [replacing, uploaded])
+  await stack.answered(promptId)
+
+  expect(readFileSync(join(workspace, 'brand/hero.psd'), 'utf8')).toBe('8BPS final version')
+  expect(readFileSync(join(workspace, 'uploads/brief.pdf'), 'utf8')).toBe('%PDF-1.7 brief')
+  expect(readFileSync(join(workspace, 'uploads/.gitignore'), 'utf8')).toBe('*\n')
+  const uncommitted = gitIn(workspace, 'status', '--porcelain')
+  expect(uncommitted).toContain('brand/hero.psd')
+  expect(uncommitted).not.toContain('uploads')
+  const [sent] = await database.$client`select attachments from messages where id = ${promptId}`
+  expect(
+    sent?.attachments.map(({ name, replaces }: { name: string; replaces?: string }) => ({ name, replaces })),
+  ).toEqual([
+    { name: 'hero final.psd', replaces: 'brand/hero.psd' },
+    { name: 'brief.pdf', replaces: undefined },
+  ])
+
+  const outside = { ...(await uploadTo(id, 'x.psd', newVersion)), replaces: '../../etc/passwd' }
+  expect(
+    await stack.mutate({ workspaceId: acme, userId: alice }, 'conversation.sendMessage', {
+      workspaceId: acme,
+      id: `message-${crypto.randomUUID()}`,
+      chatId: id,
+      text: 'Here',
+      attachments: [outside],
+    }),
+  ).toEqual(failedWith('A new version replaces a file inside the workspace'))
 })

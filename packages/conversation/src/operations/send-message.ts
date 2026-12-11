@@ -7,7 +7,7 @@ import {
   requireChatPermission,
 } from '@spyria/kernel'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
-import { type Attachment, maximumAttachmentsPerMessage } from '../domain/attachments.ts'
+import { type Attachment, maximumAttachmentsPerMessage, sentAttachmentsOf } from '../domain/attachments.ts'
 import { AttachmentNotFound, NoLlmKey, RunsOnNotChosen, TooManyAttachments } from '../domain/errors.ts'
 import { newMessage, quotedMessageOf, requireOpenChat, threadRootOf } from '../domain/message.ts'
 import { MessageBody } from '../domain/message-body.ts'
@@ -46,14 +46,15 @@ export const sendMessage = (
       throw new NoLlmKey(noLlmKeyNoticeOf(await members.displayNameOf(authorId)))
     const claimed = await unitOfWork.attachments.claim(chatId, authorId, attachments)
     if (claimed.length !== attachments.length) throw new AttachmentNotFound()
+    const sent = sentAttachmentsOf(claimed, attachments, chat.type === 'runtime')
     const message = newMessage({
       id: messageId(id),
       workspaceId: chat.workspaceId,
       chatId,
       kind: 'member',
       authorId,
-      body: MessageBody(text, { allowsBlank: claimed.length > 0 }),
-      attachments: claimed,
+      body: MessageBody(text, { allowsBlank: sent.length > 0 }),
+      attachments: sent,
       createdAt: new Date(),
       replyToId: null,
       threadRootId: threadRoot,
@@ -61,7 +62,7 @@ export const sendMessage = (
     })
     if (chat.visibility === 'public') await unitOfWork.chats.join(chatId, authorId)
     await unitOfWork.messages.record({ type: 'message.posted', actor: memberActor(authorId), message })
-    await unitOfWork.attachments.link(message.id, claimed)
+    await unitOfWork.attachments.link(message.id, sent)
     if (chat.type === 'runtime') await stopDevLoopForMessage(unitOfWork, chatId, authorId)
     if (chat.localSession && authorId !== chat.ownerId)
       await appendNotice(unitOfWork, message, localSessionNotices.ownerOnly)

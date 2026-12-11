@@ -18,6 +18,15 @@ The agent runs in the owner's runtime, but each prompt uses the **prompter's own
 
 What a tool returns is visible to everyone in the chat. Every call is recorded with its prompter, owner and approval. Sessions on a member's own machine take prompts from the owner only.
 
+## Files
+
+A message carries up to six files of any type, 100 MB each. Images, sound, video and PDFs show in the chat; any other file is offered as a download. In an AI chat, the next prompt saves each file in the runtime's workspace, in `uploads/`, for the agent to open; in a chat on a GitHub repository, `uploads/` stays out of commits.
+
+The **Files** tab shows the runtime's workspace. Images, video, sound and PDFs show as they are, text and code highlighted. While the runtime runs:
+
+- **Download** a file, a folder as a zip, or the whole workspace with **Download all**, up to 2 GB.
+- To finish a file elsewhere (Photoshop, Figma), open it, then choose **Send a new version**, or drop the new file on it. The file joins your message as a new version of its path; once sent, it replaces the file in the runtime and the agent is told. The earlier version stays downloadable from the chat.
+
 ## Starting an AI chat from a channel thread
 
 **Start AI chat from this message** turns a channel discussion into an AI chat you own, seeded with the whole thread as context. Its images and files come along: they show on the AI chat's first message, and the first prompt saves them in the runtime for the agent to open. A fork carries those of its source chat the same way. The thread's other authors join as Readers, and the two chats link to each other.

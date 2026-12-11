@@ -93,6 +93,7 @@ export {
   webSearchUnavailable,
   webToolsPath,
 } from './domain/web-search.ts'
+export { chatFileDownloadsPath } from './domain/workspace-downloads.ts'
 export { isWorkspaceRead } from './domain/workspace-reads.ts'
 export type { AgentStream, ConversationCommands } from './entrypoints/commands.ts'
 export {

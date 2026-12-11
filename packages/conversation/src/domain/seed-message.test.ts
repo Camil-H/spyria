@@ -132,6 +132,23 @@ test('the attachments of a prompt are given to the agent by the paths they were 
   ).toBe('Attached files, saved in your workspace: /workspace/attachments/a2/report.pdf (application/pdf, 2 KB)')
 })
 
+test('a new version is given to the agent at the path of the file it replaced, named as replacing the earlier one', () => {
+  const hero = { id: 'a1', name: 'hero final.png', mediaType: 'image/png', size: 2048, replaces: 'brand/hero.png' }
+  expect(
+    agentPromptTextOf(
+      { body: MessageBody('Tightened the kerning'), attachments: [hero] },
+      undefined,
+      undefined,
+      new Map([['a1', '/workspace/project/brand/hero.png']]),
+    ),
+  ).toBe(
+    [
+      'Tightened the kerning',
+      'Attached files, saved in your workspace: /workspace/project/brand/hero.png (image/png, 2 KB), a new version of this file that replaced the earlier one',
+    ].join('\n\n'),
+  )
+})
+
 test('the seed message names the attachments of each earlier message, which it carries, deleted messages left out', () => {
   const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 150 * 1024 }
   const report = { id: 'a2', name: 'report.pdf', mediaType: 'application/pdf', size: 2048 }

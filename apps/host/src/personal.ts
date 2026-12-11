@@ -11,8 +11,8 @@ const allowedRequests = [
     `^POST ${conversationPath}/(events|joins|attachments|interrupt|restart|switch_acp_model|questions/${conversationId})$`,
   ),
   new RegExp(`^WS /sockets/events/${conversationId}(\\?after=\\d+)?$`),
-  /^GET \/api\/workspace\/(tree|file|media|changes|commits|status|checks)(\?[\w%=&.~+-]*)?$/,
-  /^POST \/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks)$/,
+  /^GET \/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)(\?[\w%=&.~+-]*)?$/,
+  /^POST \/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download)$/,
 ]
 const tokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g
 const claudeTokenValue = /"(?:accessToken|refreshToken)"\s*:\s*"([^"]{8,})"/g
@@ -57,9 +57,9 @@ export const isAllowedOnPersonalHost = (method: string, path: string) =>
 export const redacted = (text: string, secrets: readonly string[]) =>
   secrets.reduce((result, secret) => result.replaceAll(secret, '[redacted]'), text).replace(tokenFormat, '[redacted]')
 
-const mediaPath = /^\/api\/workspace\/media(\?|$)/
+const fileContentPath = /^\/api\/workspace\/(media|chunk)(\?|$)/
 
-const decodedMediaOf = (body: string) => {
+const decodedFileOf = (body: string) => {
   try {
     const { content } = JSON.parse(body) as { content?: unknown }
     return typeof content === 'string' ? Buffer.from(content, 'base64').toString('latin1') : ''
@@ -68,9 +68,9 @@ const decodedMediaOf = (body: string) => {
   }
 }
 
-export const isMediaHoldingSecret = (path: string, body: string, secrets: readonly string[]) => {
-  if (!mediaPath.test(path)) return false
-  const decoded = decodedMediaOf(body)
+export const isFileHoldingSecret = (path: string, body: string, secrets: readonly string[]) => {
+  if (!fileContentPath.test(path)) return false
+  const decoded = decodedFileOf(body)
   return redacted(decoded, secrets) !== decoded
 }
 

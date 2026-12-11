@@ -358,7 +358,7 @@ const LiveBrowserTab = ({
   chatId,
   actionsSlot,
   onReconnect,
-}: Omit<TabProps, 'Markdown'> & { onReconnect: () => void }) => {
+}: Pick<TabProps, 'workspaceId' | 'chatId' | 'actionsSlot'> & { onReconnect: () => void }) => {
   const live = useLiveBrowser(workspaceId, chatId)
   const canBrowse = live.state.state === 'running' && live.state.canBrowse
   return (
