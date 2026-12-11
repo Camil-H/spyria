@@ -133,12 +133,12 @@ import {
   verifyDomainClaim,
 } from './auth/domain-claims.ts'
 import { createOidc, type OidcSettings } from './auth/oidc.ts'
-import { type AuthMode, createAuthRoutes } from './auth/routes.ts'
+import { type AuthMode, createAuthRoutes, sessionIdInCookieOf } from './auth/routes.ts'
 import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, type SecretsKeyring, secretsKeyringOf } from './auth/secret-box.ts'
 import { sessionEndingsOf } from './auth/session-endings.ts'
 import { createSessionAuthenticator, errorByStatus } from './auth/session-tokens.ts'
-import { findMemberIn } from './auth/sessions.ts'
+import { findLiveSessions, findMemberIn } from './auth/sessions.ts'
 import { addressesToCheck, hasNoWorkspace, readSsoSettings, signInPresetOf, stopWorkspaceSso } from './auth/sso.ts'
 import {
   disconnectGitHub,
@@ -501,6 +501,12 @@ export const createApp = ({
       const isConnected = await finishGitHubConnection(databaseOf, githubDependencies, tokenSecret, {
         code,
         state,
+        isSignedInHereAs: async (database, { workspaceId, userId }) => {
+          const sessionId = sessionIdInCookieOf(context, workspaceId)
+          if (!sessionId) return false
+          const sessions = await findLiveSessions(database, [[workspaceId, sessionId]])
+          return sessions.some((session) => session.userId === userId)
+        },
       }).catch(() => false)
       return context.html(githubConnectionPage(isConnected), isConnected ? 200 : 400)
     })
