@@ -2,6 +2,7 @@ import { type ChatPermission, type MemberId, requireChatPermission } from '@spyr
 import type { AgentChat } from '../contracts/agent.ts'
 import { allowedRuntimeMediaFormatOf, isRuntimeMediaPath } from '../domain/attachments.ts'
 import { RuntimeMediaUnavailable } from '../domain/errors.ts'
+import { isFrozen } from '../domain/message.ts'
 import {
   agentWorkspacePathOf,
   branchReads,
@@ -61,6 +62,7 @@ export const snapshotWorkspace = async (dependencies: Dependencies, chat: AgentC
 }
 
 export const wakeWorkspace = async (dependencies: Dependencies, input: Input) => {
-  const { type, localSession } = await permittedChat(dependencies, input, 'chat.post')
-  if (type === 'runtime' && localSession !== null) await dependencies.runtimes.ensureRunning(input.chat)
+  const chat = await permittedChat(dependencies, input, 'chat.post')
+  if (chat.type === 'runtime' && chat.localSession !== null && !isFrozen(chat))
+    await dependencies.runtimes.ensureRunning(input.chat)
 }

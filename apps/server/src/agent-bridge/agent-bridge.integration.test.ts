@@ -927,6 +927,11 @@ test('a prompt queued behind the turn that the owner removal stops is skipped wi
   ])
   await waitFor(async () => (await runtimeOf(chat)).state === 'stopped')
   await holds.release('linger')
+  const woken = await app.request(`/api/chats/${chat}/workspace/wake`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${await sessionTokenOf(database, acme, bob)}` },
+  })
+  expect(woken.status).toBe(204)
   await Bun.sleep(500)
   expect((await runtimeOf(chat)).state).toBe('stopped')
   expect(await turnOf(chat)).toBeNull()

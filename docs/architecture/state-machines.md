@@ -118,7 +118,7 @@ Conventions used below:
 - At most one turn per chat, serialized by `select … for update` on the chat row.
 - A later prompt from the same author, first in line, joins the running turn. A prompt from anyone else waits.
 - A turn is started only for a prompt whose author may still post in the chat, has a model key when the chat needs one, and whose chat is not frozen. A prompt that fails these checks is skipped with a notice.
-- A frozen chat (a runtime chat whose owner was removed or whose guest access ended) never starts its runtime: its waiting prompts are skipped with "This chat is frozen: its owner left the workspace".
+- A frozen chat (a runtime chat whose owner was removed or whose guest access ended) never starts its runtime, neither for a prompt nor when a participant opens its workspace panel: its waiting prompts are skipped with "This chat is frozen: its owner left the workspace".
 
 | From | To | Trigger | Guard |
 |---|---|---|---|
@@ -224,7 +224,7 @@ Each finding below was confirmed by reading the code. The regression tests named
 
 - **Frozen chats:** when the owner's removal stopped a turn, closing it queued the next prompt. That prompt (from another participant, so not joined into the turn) restarted the runtime and ran a turn in the frozen chat. A prompt job already queued, or a message sent while the removal committed, did the same.
 - **Approvals:** a participant removed from a chat could still answer the tool approval they were the answerer of.
-- **Fix:** `beginAgentTurn` skips waiting prompts of a frozen chat with the frozen notice, under the chat lock. `promptAgent` and `startAgentSession` return before starting the runtime of a frozen chat. `answerToolApproval` requires `chat.post`.
+- **Fix:** `beginAgentTurn` skips waiting prompts of a frozen chat with the frozen notice, under the chat lock. `promptAgent`, `startAgentSession` and `wakeWorkspace` (the workspace panel) return before starting the runtime of a frozen chat. `answerToolApproval` requires `chat.post`.
 - **Tests:** `agent-bridge.integration.test.ts` and `guest-rights.integration.test.ts`.
 
 **5. Runtime lifecycle.** Availability and capacity.
