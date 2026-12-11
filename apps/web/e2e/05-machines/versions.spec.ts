@@ -82,7 +82,7 @@ test.describe('Host updates from Spyria', () => {
     const host = hosts.fake(
       await addHost(page, 'Updating box'),
       {},
-      { hostVersion: outOfDateVersion, protocolVersion: 6 },
+      { hostVersion: outOfDateVersion, protocolVersion: 7 },
     )
     const dialog = await openUpdateDialog(page, 'Updating box')
     await expect(dialog).toContainText(`This host runs ${outOfDateVersion} and Spyria is ${e2eSpyriaVersion}`)
@@ -105,7 +105,7 @@ test.describe('Host updates from Spyria', () => {
       {},
       {
         hostVersion: outOfDateVersion,
-        protocolVersion: 6,
+        protocolVersion: 7,
         updateRefusal: reason,
       },
     )
@@ -118,14 +118,15 @@ test.describe('Host updates from Spyria', () => {
     await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveValue(/ sh -s -- --update$/)
   })
 
-  test('As an Admin with a host on an older protocol, I see only the command and that updating from Spyria comes with this update', {
+  test('As an Admin with a host on an older protocol that updates itself, I see it takes no work until it is updated, and update it from Spyria', {
     tag: ['@spec-58'],
   }, async ({ page, hosts }) => {
-    const host = hosts.fake(await addHost(page, 'Older box'), {}, { hostVersion: outOfDateVersion, protocolVersion: 5 })
-    const dialog = await openUpdateDialog(page, 'Older box')
-    await expect(dialog.getByRole('textbox', { name: 'Command' })).toBeVisible()
-    await expect(dialog).toContainText('After this update, you can update this host from here.')
-    await expect(dialog.getByRole('button', { name: 'Update now' })).toHaveCount(0)
-    expect(host.updateRequests).toEqual([])
+    const host = hosts.fake(await addHost(page, 'Older box'), {}, { hostVersion: outOfDateVersion, protocolVersion: 6 })
+    await expect(hostRowOf(page, 'Older box')).toContainText('Online')
+    await hostRowOf(page, 'Older box').getByRole('button', { name: 'Update needed' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Update needed' })
+    await expect(dialog).toContainText('takes no work until it is updated')
+    await dialog.getByRole('button', { name: 'Update now' }).click()
+    await expect.poll(() => host.updateRequests).toEqual([e2eSpyriaVersion])
   })
 })

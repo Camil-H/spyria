@@ -984,7 +984,7 @@ const gibibyte = 1024 ** 3
 const sha512 = (value: string) => createHash('sha512').update(value).digest('hex')
 
 export const fakeHostVersion = 'test'
-export const fakeHostProtocolVersion = 5
+export const fakeHostProtocolVersion = 7
 const fakeHostHeartbeatMilliseconds = 60 * 60_000
 export const fakeAgentProtocolVersion = 3
 

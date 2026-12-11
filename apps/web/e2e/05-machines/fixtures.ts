@@ -56,7 +56,7 @@ export const addMachine = async (page: Page) => {
 
 const hostProgram = new URL('../../../host/src/main.ts', import.meta.url).pathname
 export const gibibyte = 1024 ** 3
-export const fakeHostVersions = { hostVersion: e2eSpyriaVersion, protocolVersion: 5 }
+export const fakeHostVersions = { hostVersion: e2eSpyriaVersion, protocolVersion: 7 }
 
 type HostSystem = { cpus: number; memoryBytes: number; rootless: boolean; limitsEnforced: boolean }
 type HostProcess = { output: () => string; exited: Promise<number | null>; stop: () => Promise<void> }
