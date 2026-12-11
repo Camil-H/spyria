@@ -29,8 +29,7 @@ import { useUsageCommands } from './providers.tsx'
 type DollarsByPeriod = Readonly<Record<BudgetPeriod, string>>
 
 const cellClass = 'px-2 py-1.5'
-const budgetRowClass =
-  'border-t border-line max-md:grid max-md:grid-cols-3 max-md:gap-y-1 max-md:py-2 max-md:first:border-t-0'
+const budgetRowClass = 'border-t border-line max-md:grid max-md:grid-cols-3 max-md:gap-y-1 max-md:py-2'
 const nameCellClass = `${cellClass} text-left max-md:col-span-2`
 const memberCountLabelOf = (count: number) => `${count} ${count === 1 ? 'member' : 'members'}`
 const limitLabelOf = (limitMicros: number | null) => (limitMicros === null ? 'No limit' : formatCost(limitMicros))
@@ -77,7 +76,7 @@ const RoleBudgetRow = ({
   const { errorMessage, isPending, run } = useGuardedAction()
   const save = () => run(() => onSave(dollarAmountsOf(dollars)))
   return (
-    <tr className={`${budgetRowClass} align-top`}>
+    <tr className={`${budgetRowClass} align-top max-md:first:border-t-0`}>
       <th scope="row" className={`${nameCellClass} font-normal max-md:font-medium`}>
         {role.name}
       </th>

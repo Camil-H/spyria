@@ -72,9 +72,18 @@ test.describe('Phone', () => {
     await expect(mainOf(page)).not.toContainText('Never shown.')
   })
 
-  test('As a member on a phone, I create a chat from the + button and open the chat’s members full screen', {
+  test('As a member on a phone, I close the sheet of the + button with a tap above it, create a chat from it and open the chat’s members full screen', {
     tag: ['@spec-62'],
   }, async ({ page }) => {
+    await test.step('keeps the sheet open on a tap inside it and closes it with a tap above it', async () => {
+      await sidebarOf(page).getByRole('button', { name: 'Create' }).tap()
+      const sheet = page.getByRole('dialog', { name: 'Create' })
+      await sheet.getByRole('heading', { name: 'Create' }).tap()
+      await expect(sheet).toBeVisible()
+      await page.touchscreen.tap(phoneWidth / 2, 10)
+      await expect(sheet).toHaveCount(0)
+    })
+
     await test.step('creates a chat from the sheet of the + button', async () => {
       await sidebarOf(page).getByRole('button', { name: 'Create' }).tap()
       const sheet = page.getByRole('dialog', { name: 'Create' })

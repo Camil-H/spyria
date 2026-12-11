@@ -17,7 +17,7 @@ test.describe('GitHub setup', () => {
     await page.goto('/')
   })
 
-  test("As an admin, I connect GitHub in one click: GitHub creates the app with Spyria's permissions and events, I pick repositories, and Spyria shows the app connected (its status, no creation form until I ask to create a new App, the status on the settings card)", {
+  test("As an admin, I connect GitHub in one click: GitHub creates the app with Spyria's permissions and events, I pick repositories, and Spyria shows the app connected (its status, no creation form until I ask to create a new App and none again once I cancel, the status on the settings card)", {
     tag: ['@spec-51'],
   }, async ({ page }) => {
     await sidebarOf(page).getByRole('link', { name: 'Workspace settings' }).click()
@@ -51,11 +51,14 @@ test.describe('GitHub setup', () => {
     await page.getByRole('menuitem', { name: 'Create a new App' }).click()
     await expect(creation.getByRole('button', { name: 'Create the GitHub App on GitHub' })).toBeVisible()
     await expect(section).toContainText('The new App replaces the connected one')
+    await section.getByRole('button', { name: 'Cancel' }).click()
+    await expect(creation).toHaveCount(0)
+    await expect(section).not.toContainText('The new App replaces the connected one')
     await page.getByRole('link', { name: 'Back to Workspace settings' }).click()
     await expect(card).toHaveAccessibleDescription('The GitHub App dev chats clone and push with GitHub App connected')
   })
 
-  test("As an admin, I choose to create the GitHub App manually and see how, with this workspace's webhook and callback URLs, folded until I open it; once saved, its private key and secrets show only as set and the granted repositories are listed", {
+  test("As an admin, I choose to create the GitHub App manually and see how, with this workspace's webhook and callback URLs, folded until I open it; once saved, its private key and secrets show only as set, the granted repositories are listed, and Cancel folds the credentials again", {
     tag: ['@spec-51', '@spec-39'],
   }, async ({ page }) => {
     await openSettings(page, 'GitHub')
@@ -94,6 +97,8 @@ test.describe('GitHub setup', () => {
     await expect(section.getByText(`${appOrigin}/api/github/webhooks`, { exact: true })).toBeHidden()
     await section.getByText('How to create the GitHub App').click()
     await expect(section.getByText(`${appOrigin}/api/github/webhooks`, { exact: true })).toBeVisible()
+    await section.getByRole('button', { name: 'Cancel' }).click()
+    await expect(section.getByLabel('App id')).toHaveCount(0)
   })
 
   test('As an admin, I tick which roles may use each granted repository, and a member of a role I untick no longer finds that repository when starting a dev chat', {
