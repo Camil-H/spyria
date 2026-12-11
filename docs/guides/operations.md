@@ -141,14 +141,16 @@ How admins add hosts and what members see is in [Machines](../features/machines.
 
 ### The host command
 
-**Add runtime host** (and **Add my machine** for a member) gives a `docker run` command that starts `spyria-host`:
+**Add runtime host** (and **Add my machine** for a member) gives a one-line command, `curl -fsSL <origin>/host.sh | sh -s -- <code>`. It downloads the setup script from Spyria (`/host.sh`, the same for everyone, with no secret in it; **Read the script** opens it) and passes the single-use code as an argument, so fetching the script carries no secret. The script checks that Docker is running, then starts `spyria-host`:
 
 - with all capabilities dropped, `no-new-privileges` and a read-only root filesystem;
 - with its state volume `<deployment>-host`, which keeps the host's pairing token, so a restarted host stays paired;
-- with the Docker socket, rootless or rooted, detected by the command;
-- with a single-use claim URL that expires after 15 minutes.
+- with the Docker socket, rootless or rooted, detected by the script;
+- paired by the single-use code, which expires after 15 minutes.
 
-Published deployments run the host image of Spyria's version, `ghcr.io/<owner>/spyria-host:<version>`, pulled by Docker. When Spyria's origin is `localhost`, the command builds the host image itself and points the container at `host.docker.internal` ([development](./development.md#build-and-pair-the-host)).
+Its steps run only once the whole script has downloaded, so a cut connection changes nothing. To add a host with a cloud `runtime-host` module instead, pass `<origin>/h/<code>` as its `claim_url`, with the code the command ends with. The update command runs the same script with `--update`: it replaces the container on the current image and keeps the state volume.
+
+Published deployments run the host image of Spyria's version, `ghcr.io/<owner>/spyria-host:<version>`, pulled by Docker. When Spyria's origin is `localhost`, the script builds the host image itself and points the container at `host.docker.internal` ([development](./development.md#build-and-pair-the-host)).
 
 ### Runtime image
 
@@ -174,7 +176,7 @@ For more, set smaller pools in `/etc/docker/daemon.json` (4,096 networks) and re
 
 ### Behind an outbound proxy
 
-- Set `HTTPS_PROXY` (`HTTP_PROXY` for an `http://` origin) and `NO_PROXY` in the shell before running the host command; it passes them on.
+- Set `HTTPS_PROXY` (`HTTP_PROXY` for an `http://` origin) and `NO_PROXY` in the shell before running the host command; `curl` uses them to fetch the script, which passes them on.
 - Only the connection to Spyria uses the proxy: not relayed runtime calls, not the host's health check. Runtimes get no proxy settings.
 
 ### Removing a runtime host

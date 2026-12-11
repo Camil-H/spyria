@@ -8,6 +8,7 @@ import {
   quotedHistoryMaxLength,
   quotedMessageMaxLength,
   runtimeChatHeaderOf,
+  seedAttachmentsOf,
   seedMessageBodyOf,
 } from './seed-message.ts'
 
@@ -67,7 +68,7 @@ test('the seed message leaves deleted messages out', () => {
 
 test('the prompt sent to the agent is the seed message, a blank line, then the prompt, only when a seed message is given', () => {
   const prompt = { body: MessageBody('Summarise it.'), attachments: [] }
-  expect(agentPromptTextOf(prompt, { body: MessageBody('Conversation so far…') })).toBe(
+  expect(agentPromptTextOf(prompt, { body: MessageBody('Conversation so far…'), attachments: [] })).toBe(
     'Conversation so far…\n\nSummarise it.',
   )
   expect(agentPromptTextOf(prompt, undefined)).toBe('Summarise it.')
@@ -85,7 +86,7 @@ test('a forked runtime chat quotes its member and agent messages under the runti
     ),
   ).toBe(
     [
-      'Conversation so far, from the runtime chat Invoice bug:',
+      'Conversation so far, from the AI chat Invoice bug:',
       '',
       'Alice (member, human) · 2026-10-17 09:05 UTC',
       'Find the bug.',
@@ -131,19 +132,55 @@ test('the attachments of a prompt are given to the agent by the paths they were 
   ).toBe('Attached files, saved in your workspace: /workspace/attachments/a2/report.pdf (application/pdf, 2 KB)')
 })
 
-test('attachments of earlier messages are named to the agent as not readable, images included', () => {
+test('the seed message names the attachments of each earlier message, which it carries, deleted messages left out', () => {
   const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 150 * 1024 }
+  const report = { id: 'a2', name: 'report.pdf', mediaType: 'application/pdf', size: 2048 }
+  const messages = [
+    quoted('Alice', 'Look', '09:05', { attachments: [photo] }),
+    quoted('Bob', 'Gone', '09:06', { attachments: [report], status: 'deleted' }),
+  ]
+  expect(String(seedMessageBodyOf(channelThreadHeaderOf('Welcome'), messages))).toContain(
+    'Alice (member, human) · 2026-10-17 09:05 UTC\nLook\n\nAttached: photo.png (image/png, 150 KB)',
+  )
+  expect(seedAttachmentsOf(messages)).toEqual([photo])
+})
+
+test('the attachments of messages left out of a long history are not carried', () => {
+  const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 1024 }
+  const chart = { id: 'a2', name: 'chart.png', mediaType: 'image/png', size: 1024 }
+  const longBody = 'x'.repeat(quotedMessageMaxLength - 100)
+  const messageCount = Math.ceil(quotedHistoryMaxLength / longBody.length) + 3
+  const messages = Array.from({ length: messageCount }, (_, index) =>
+    quoted('Alice', longBody, '09:05', {
+      attachments: index === 1 ? [photo] : index === messageCount - 1 ? [chart] : [],
+    }),
+  )
+  expect(seedAttachmentsOf(messages)).toEqual([chart])
+})
+
+test('the attachments the seed message carries are given to the agent by the paths they were saved at, before the prompt', () => {
+  const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 1024 }
+  const seed = { body: MessageBody('Conversation so far…'), attachments: [photo] }
   expect(
-    String(
-      seedMessageBodyOf(channelThreadHeaderOf('Welcome'), [quoted('Alice', 'Look', '09:05', { attachments: [photo] })]),
+    agentPromptTextOf(
+      { body: MessageBody('Describe it.'), attachments: [] },
+      seed,
+      undefined,
+      new Map([['a1', '/workspace/attachments/a1/photo.png']]),
     ),
-  ).toContain('Alice (member, human) · 2026-10-17 09:05 UTC\nLook\n\nAttached, not readable by you: photo.png')
+  ).toBe(
+    [
+      'Conversation so far…',
+      'Attached files, saved in your workspace: /workspace/attachments/a1/photo.png (image/png, 1 KB)',
+      'Describe it.',
+    ].join('\n\n'),
+  )
 })
 
 test('a prompt that replies to a message quotes it to the agent with its author and time, after the seed message, unless it was deleted', () => {
   const prompt = { body: MessageBody('Why?'), attachments: [] }
   const answer = quoted('Agent', 'The tax is applied twice.\nSee invoice.ts.', '09:07', { kind: 'agent' })
-  expect(agentPromptTextOf(prompt, { body: MessageBody('Conversation so far…') }, answer)).toBe(
+  expect(agentPromptTextOf(prompt, { body: MessageBody('Conversation so far…'), attachments: [] }, answer)).toBe(
     [
       'Conversation so far…',
       '',
@@ -172,7 +209,7 @@ test('the seed message quotes a prompt of the quality gates by its first paragra
   })
   expect(String(seedMessageBodyOf(runtimeChatHeaderOf('Invoice bug'), [loopPrompt]))).toBe(
     [
-      'Conversation so far, from the runtime chat Invoice bug:',
+      'Conversation so far, from the AI chat Invoice bug:',
       'Quality gates (automatic prompt) · 2026-10-17 09:05 UTC\nLint failed. Fix it.',
     ].join('\n\n'),
   )
@@ -182,7 +219,7 @@ test('the seed message cuts a message longer than the limit and says how much it
   const body = `${'a'.repeat(quotedMessageMaxLength)}${'b'.repeat(25)}`
   expect(String(seedMessageBodyOf(runtimeChatHeaderOf('Logs'), [quoted('Alice', body, '09:05')]))).toBe(
     [
-      'Conversation so far, from the runtime chat Logs:',
+      'Conversation so far, from the AI chat Logs:',
       `Alice (member, human) · 2026-10-17 09:05 UTC\n${'a'.repeat(quotedMessageMaxLength)}\n… (25 more characters left out)`,
     ].join('\n\n'),
   )
@@ -200,7 +237,7 @@ test('a history over the limit keeps its first message and the newest that fit, 
   const quoteLength = kept[0]?.length ?? 0
   const keptCount = Math.floor((quotedHistoryMaxLength - (first?.length ?? 0)) / quoteLength)
   expect([header, first, leftOutLine]).toEqual([
-    'Conversation so far, from the runtime chat Long:',
+    'Conversation so far, from the AI chat Long:',
     'Alice (member, human) · 2026-10-17 09:05 UTC\nThe task.',
     `${messageCount - 1 - keptCount} earlier messages are left out here; read them in the source chat.`,
   ])

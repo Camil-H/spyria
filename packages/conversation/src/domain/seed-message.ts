@@ -16,6 +16,12 @@ const attachmentListOf = (attachments: readonly Attachment[]) =>
 const attachedLineOf = (attachments: readonly Attachment[]) =>
   attachments.length === 0 ? '' : `Attached, not readable by you: ${attachmentListOf(attachments)}`
 
+const carriedLineOf = (attachments: readonly Attachment[]) =>
+  attachments.length === 0 ? '' : `Attached: ${attachmentListOf(attachments)}`
+
+const withCarriedAttachmentsNoted = ({ body, attachments }: Pick<Message, 'body' | 'attachments'>) =>
+  [body, carriedLineOf(attachments)].filter(Boolean).join('\n\n')
+
 const withAttachmentsNoted = ({ body, attachments }: Pick<Message, 'body' | 'attachments'>) =>
   [body, attachedLineOf(attachments)].filter(Boolean).join('\n\n')
 
@@ -41,7 +47,7 @@ const quotedTimeOf = (at: Date) => `${at.toISOString().slice(0, 16).replace('T',
 export const channelThreadHeaderOf = (channelName: string) =>
   `Conversation so far, from the channel thread in #${channelName}:`
 export const copiedThreadHeaderOf = (channelName: string) => `Conversation from channel thread in #${channelName}`
-export const runtimeChatHeaderOf = (chatName: string) => `Conversation so far, from the runtime chat ${chatName}:`
+export const runtimeChatHeaderOf = (chatName: string) => `Conversation so far, from the AI chat ${chatName}:`
 
 const speakerKindOf = (message: QuotedMessage) =>
   message.kind === 'agent' ? 'agent' : isDevLoopPrompt(message) ? 'automatic prompt' : 'member, human'
@@ -60,7 +66,7 @@ const shortenedOf = (text: string) =>
     : text
 
 const quoteOf = (message: QuotedMessage) =>
-  `${speakerOf(message)}\n${shortenedOf(isDevLoopPrompt(message) ? firstParagraphOf(message.body) : withAttachmentsNoted(message))}`
+  `${speakerOf(message)}\n${shortenedOf(isDevLoopPrompt(message) ? firstParagraphOf(message.body) : withCarriedAttachmentsNoted(message))}`
 
 const leftOutLineOf = (count: number) =>
   count === 1
@@ -76,34 +82,42 @@ const newestWithin = (quotes: readonly string[], room: number) => {
   return quotes.slice(firstKept)
 }
 
-const withinHistoryLimit = ([first, ...rest]: readonly string[]) => {
-  if (first === undefined) return []
-  const newest = newestWithin(rest, quotedHistoryMaxLength - first.length)
-  const leftOut = rest.length - newest.length
-  return [first, ...(leftOut > 0 ? [leftOutLineOf(leftOut)] : []), ...newest]
-}
-
 const liveOf = (messages: readonly QuotedMessage[]) => messages.filter((message) => message.status === 'live')
+
+const keptWithinHistoryLimit = (messages: readonly QuotedMessage[]) => {
+  const [first, ...rest] = liveOf(messages)
+  if (first === undefined) return { kept: [], leftOut: 0 }
+  const newest = newestWithin(rest.map(quoteOf), quotedHistoryMaxLength - quoteOf(first).length)
+  return { kept: [first, ...rest.slice(rest.length - newest.length)], leftOut: rest.length - newest.length }
+}
 
 const wholeQuoteOf = (message: QuotedMessage) => `${speakerOf(message)}\n${withAttachmentsNoted(message)}`
 
 export const copiedThreadBodyOf = (header: string, messages: readonly QuotedMessage[]) =>
   MessageBody([header, ...liveOf(messages).map(wholeQuoteOf)].join('\n\n'))
 
-export const seedMessageBodyOf = (header: string, messages: readonly QuotedMessage[]) =>
-  MessageBody([header, ...withinHistoryLimit(liveOf(messages).map(quoteOf))].join('\n\n'))
+export const seedMessageBodyOf = (header: string, messages: readonly QuotedMessage[]) => {
+  const { kept, leftOut } = keptWithinHistoryLimit(messages)
+  const [first, ...newest] = kept.map(quoteOf)
+  return MessageBody(
+    [header, ...(first ? [first] : []), ...(leftOut > 0 ? [leftOutLineOf(leftOut)] : []), ...newest].join('\n\n'),
+  )
+}
+
+export const seedAttachmentsOf = (messages: readonly QuotedMessage[]) =>
+  keptWithinHistoryLimit(messages).kept.flatMap((message) => (isDevLoopPrompt(message) ? [] : message.attachments))
 
 const inReplyToOf = (quoted: QuotedMessage) =>
   `In reply to ${speakerOf(quoted)}:\n${withAttachmentsNoted(quoted).replace(/^/gm, '> ')}`
 
 export const agentPromptTextOf = (
   prompt: Pick<Message, 'body' | 'attachments'>,
-  seed: Pick<Message, 'body'> | undefined,
+  seed: Pick<Message, 'body' | 'attachments'> | undefined,
   quoted?: QuotedMessage | undefined,
   savedPaths: ReadonlyMap<string, string> = new Map(),
 ) =>
   [
-    ...(seed ? [seed.body] : []),
+    ...(seed ? [withPromptAttachmentsNoted(seed, savedPaths)] : []),
     ...(quoted?.status === 'live' ? [inReplyToOf(quoted)] : []),
     withPromptAttachmentsNoted(prompt, savedPaths),
   ].join('\n\n')

@@ -21,7 +21,7 @@ export const updateChatRouting = (
   transactor.run(async ({ chats, routing, agentJobs }) => {
     const chat = await chats.get(chatId)
     await requireChatPermission(chats, chatId, memberId, 'session.configure')
-    if (chat.type !== 'runtime') throw new InvalidRouting('Only runtime chats have a model')
+    if (chat.type !== 'runtime') throw new InvalidRouting('Only AI chats have a model')
     if ((sessionModel ?? (chat.localSession ? undefined : reasoningEffort)) !== undefined && chat.harness)
       throw new InvalidRouting(
         `This session runs ${harnesses[chat.harness].name}; its model is chosen by ${harnesses[chat.harness].name}`,

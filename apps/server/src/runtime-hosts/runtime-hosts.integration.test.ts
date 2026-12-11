@@ -36,11 +36,7 @@ const gateway = createRuntimeHostGateway({
   secretsKeyring: testSecretsKeyring,
   databases: () => [database],
   pingIntervalMilliseconds: 100,
-  hostUpdateCommandOf: hostUpdateCommandOf({
-    deployment: defaultDeployment,
-    origin: testAuthSettings.appOrigin,
-    image: 'ghcr.io/camil-h/spyria-host:1.2.0',
-  }),
+  hostUpdateCommandOf: hostUpdateCommandOf({ deployment: defaultDeployment, origin: testAuthSettings.appOrigin }),
 })
 const serverVersion = '1.2.0'
 const app = createApp({ database, ...testAuthSettings, runtimeHosts: gateway, version: serverVersion })
@@ -176,6 +172,19 @@ const pairedHost = async (
 
 const openStore = (member: Member) => openZeroStore(createZeroStore, member.userId, [member.workspaceId])
 
+test('anyone fetches the host script without signing in, set to this instance’s origin, and never cached', async () => {
+  const response = await app.request('/host.sh')
+  expect(response.status).toBe(200)
+  expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  const script = await response.text()
+  expect(script).toStartWith('#!/bin/sh\n')
+  expect(script).toContain("connect_url='http://host.docker.internal:5190'")
+  expect(script).toContain('docker build -q -t spyria-host apps/host')
+  expect(script).toContain(' spyria-host $personal "$connect_url"')
+  expect(script).not.toContain('SPYRIA_DEPLOYMENT')
+})
+
 test('an admin adds a host and receives a one-time code whose hash only is stored', async () => {
   const { status, body } = await addHost(aliceInAcme, '  Home server  ')
   expect(status).toBe(201)
@@ -277,12 +286,10 @@ test('a claim of an unknown, used, expired or removed code and a hello without a
     'machine hello without personal': 'This host was paired as your machine: restart spyria-host with --personal',
     'workspace host hello with personal':
       'This host was paired as a workspace host: restart spyria-host without --personal',
-    'hello without versions': expect.stringMatching(
-      /^This host is out of date: update it with docker rm -f spyria-host .* -v spyria-host:\/state ghcr\.io\/camil-h\/spyria-host:1\.2\.0 http:\/\/host\.docker\.internal:5190$/,
-    ),
-    'hello below the minimum protocol': expect.stringMatching(
-      /^This host is out of date: update it with docker rm -f spyria-host .* -v spyria-host:\/state ghcr\.io\/camil-h\/spyria-host:1\.2\.0 http:\/\/host\.docker\.internal:5190$/,
-    ),
+    'hello without versions':
+      'This host is out of date: update it with curl -fsSL http://localhost:5190/host.sh | sh -s -- --update',
+    'hello below the minimum protocol':
+      'This host is out of date: update it with curl -fsSL http://localhost:5190/host.sh | sh -s -- --update',
   })
 })
 

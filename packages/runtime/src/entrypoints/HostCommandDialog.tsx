@@ -1,8 +1,8 @@
 import type { HarnessId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
-import { CopyButton, Dialog, ghostButtonClass } from '@spyria/ui'
+import { CopyButton, Dialog, ghostButtonClass, inlineActionClass } from '@spyria/ui'
 import { useEffect, useState } from 'react'
-import { hostCommandOf } from '../domain/host-command.ts'
+import { hostCommandOf, hostScriptPath } from '../domain/host-command.ts'
 
 export const useCloseOnceDone = (isDone: boolean, close: () => void) => {
   const [wasDoneWhenOpened] = useState(isDone)
@@ -20,16 +20,23 @@ export const PersonalNotice = ({ toolName }: { toolName?: string }) => (
   </p>
 )
 
-export const CommandBox = ({ command }: { command: string }) => (
+export const CommandBox = ({ command, runsHostScript = false }: { command: string; runsHostScript?: boolean }) => (
   <>
     <textarea
       readOnly
       aria-label="Command"
-      rows={7}
+      rows={3}
       value={command}
       className="resize-none overflow-auto rounded-md border border-line bg-app p-2 font-mono text-xs text-ink"
     />
-    <CopyButton text={command} className={ghostButtonClass} />
+    <div className="flex items-center gap-4">
+      <CopyButton text={command} className={ghostButtonClass} />
+      {runsHostScript && (
+        <a href={hostScriptPath} target="_blank" rel="noreferrer" className={`text-sm ${inlineActionClass}`}>
+          Read the script
+        </a>
+      )}
+    </div>
   </>
 )
 
@@ -41,8 +48,13 @@ export const HostCommand = ({ code, personal, signIn }: { code: string; personal
         Run this command in a terminal within 15 minutes
         {location.hostname === 'localhost' && !hostImage && ', from the Spyria repo folder'}. The code works once.
       </p>
+      <p className="text-sm text-muted">
+        It downloads a short script from Spyria that checks Docker is running, then starts one container. That container
+        connects out to Spyria, opens no port, and runs each AI chat in its own sandboxed container.
+      </p>
       <CommandBox
-        command={hostCommandOf({ deployment, origin: location.origin, code, personal, signIn, image: hostImage })}
+        runsHostScript
+        command={hostCommandOf({ deployment, origin: location.origin, code, personal, signIn })}
       />
     </>
   )

@@ -3,6 +3,7 @@ import {
   allowedMediaFormatOf,
   allowedRuntimeMediaFormatOf,
   attachmentNameOf,
+  carriedAttachmentsOf,
   fileSizeOf,
   isRuntimeMediaPath,
   maximumMediaBytes,
@@ -94,4 +95,16 @@ test('the space left is checked against the pending uploads of the member and th
   expect(() => requireRoomFor(1, { pendingOfMember: 0, inWorkspace: maximumWorkspaceAttachmentBytes })).toThrow(
     AttachmentStorageFull,
   )
+})
+
+test('carried attachments take ids from their message, in order, in the only form a runtime saves: letters, digits, _ and -, at most 64', () => {
+  const photo = { id: 'upload-1', name: 'photo.png', mediaType: 'image/png', size: 10 }
+  const report = { id: 'upload-2', name: 'report.pdf', mediaType: 'application/pdf', size: 20 }
+  const seedId = `message-${crypto.randomUUID()}`
+  const carried = carriedAttachmentsOf(seedId, [photo, report])
+  expect(carried).toEqual([
+    { ...photo, id: `${seedId}-1`, sourceId: 'upload-1' },
+    { ...report, id: `${seedId}-2`, sourceId: 'upload-2' },
+  ])
+  for (const { id } of carried) expect(id).toMatch(/^[\w-]{1,64}$/)
 })

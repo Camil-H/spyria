@@ -993,6 +993,42 @@ export const redactDeletedMessageEvents = async (
 export const deleteMessageAttachments = (tx: Transaction, workspaceId: string, messageId: string) =>
   onServer(tx, 'delete from message_attachments where workspace_id = $1 and message_id = $2', [workspaceId, messageId])
 
+export const copySentAttachments = (
+  tx: Transaction,
+  {
+    workspaceId,
+    sourceChatId,
+    chatId,
+    messageId,
+    uploaderId,
+    copies,
+  }: {
+    workspaceId: string
+    sourceChatId: string
+    chatId: string
+    messageId: string
+    uploaderId: string
+    copies: { id: string; sourceId: string }[]
+  },
+) =>
+  onServer(
+    tx,
+    `insert into message_attachments (workspace_id, chat_id, id, uploader_id, message_id, name, media_type, size, content, created_at)
+     select source.workspace_id, $3, copy.id, $4, $5, source.name, source.media_type, source.size, source.content, now()
+     from unnest($6::text[], $7::text[]) as copy(id, source_id)
+     join message_attachments source on source.workspace_id = $1 and source.chat_id = $2 and source.id = copy.source_id
+       and source.message_id is not null`,
+    [
+      workspaceId,
+      sourceChatId,
+      chatId,
+      uploaderId,
+      messageId,
+      copies.map(({ id }) => id),
+      copies.map(({ sourceId }) => sourceId),
+    ],
+  )
+
 export const sentAttachmentOf = (tx: Transaction, workspaceId: string, chatId: string, id: string) =>
   firstOnServer<StoredAttachment & { content: Uint8Array<ArrayBuffer> }>(
     tx,

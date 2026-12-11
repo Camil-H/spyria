@@ -610,7 +610,7 @@ test('a fork of a dev chat checks out the original working branch, kept with its
   })
   expect(bobs.repository).toMatchObject({ working_branch: sourceBranch, start_branch: sourceBranch })
   expect(bobs.answer).toContain('totals.ts')
-  expect(bobs.sent).toContain('Conversation so far, from the runtime chat Fix totals:')
+  expect(bobs.sent).toContain('Conversation so far, from the AI chat Fix totals:')
   expect(bobs.cards).toEqual([card])
 
   const alices = await forkAs(aliceInAcme, false)
@@ -622,6 +622,6 @@ test('a fork of a dev chat checks out the original working branch, kept with its
     start_branch: sourceBranch,
   })
   expect(alices.answer).toContain('totals.ts')
-  expect(alices.sent).toContain('Conversation so far, from the runtime chat Fix totals:')
+  expect(alices.sent).toContain('Conversation so far, from the AI chat Fix totals:')
   expect(alices.cards).toEqual([])
 }, 60_000)

@@ -43,6 +43,7 @@ export default defineConfig({
       '/gateway-oauth': serverUrl,
       '/api': { target: serverUrl, ws: true },
       '^/host$': { target: serverUrl, ws: true },
+      '^/host\\.sh$': serverUrl,
     },
   },
 })

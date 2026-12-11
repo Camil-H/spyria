@@ -55,7 +55,7 @@ test.describe('Fork', () => {
     await expect(messageItemsOf(bobPage).nth(0)).toContainText(
       new RegExp(
         [
-          'Conversation so far, from the runtime chat Research:',
+          'Conversation so far, from the AI chat Research:',
           `Alice \\(member, human\\) · ${quotedTime}\\nFind the bug\\.`,
           `Agent \\(agent\\) · ${quotedTime}\\nFound it\\.$`,
         ].join('\\n\\n'),

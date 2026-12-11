@@ -21,16 +21,16 @@ test.describe('Host versions', () => {
     const machine = machineSectionOf(page)
     await test.step('an out-of-date host is refused with the update command as the reason', async () => {
       const outdated = pair(url, { personal: true, signedIn: [], outdated: true })
-      expect(await outdated.closed).toMatch(/^This host is out of date: update it with docker /)
+      expect(await outdated.closed).toMatch(
+        /^This host is out of date: update it with curl -fsSL \S+\/host\.sh \| sh -s -- --update --personal$/,
+      )
     })
     await test.step('my machine shows Update needed, and the command keeps its state volume and needs no code', async () => {
       await machine.getByRole('button', { name: 'Update needed' }).click()
       const dialog = page.getByRole('dialog', { name: 'Update needed' })
       await expect(dialog).toContainText('refused until it is updated')
       const updateCommand = await dialog.getByRole('textbox', { name: 'Command' }).inputValue()
-      expect(updateCommand).toContain('docker rm -f spyria-host')
-      expect(updateCommand).not.toContain('docker volume rm')
-      expect(updateCommand).toMatch(/ spyria-host --personal https?:\/\/[^/]+$/)
+      expect(updateCommand).toMatch(/^curl -fsSL \S+\/host\.sh \| sh -s -- --update --personal$/)
       await dialog.getByRole('button', { name: 'Close' }).click()
     })
     await test.step('an updated host reconnects and the badge goes away', async () => {
@@ -39,7 +39,7 @@ test.describe('Host versions', () => {
       await start.getByRole('button', { name: 'Set up again' }).click()
       const commands = start.getByRole('textbox', { name: 'Command' })
       await expect(commands).toHaveCount(2)
-      await expect(commands.last()).toHaveValue(/\/h\/[A-Z0-9]{8}\b/)
+      await expect(commands.last()).toHaveValue(/ sh -s -- [A-Z0-9]{8} --personal$/)
       const newCommand = await commands.last().inputValue()
       await start.getByRole('button', { name: 'Close' }).click()
       pair(urlOf(newCommand), { personal: true, signedIn: [] })
@@ -115,7 +115,7 @@ test.describe('Host updates from Spyria', () => {
     host.finishUpdate()
     await expect(dialog.getByRole('alert')).toHaveText(reason)
     await expect(dialog.getByRole('button', { name: 'Update now' })).toBeEnabled()
-    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveValue(/docker rm -f spyria-/)
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveValue(/ sh -s -- --update$/)
   })
 
   test('As an Admin with a host on an older protocol, I see only the command and that updating from Spyria comes with this update', {

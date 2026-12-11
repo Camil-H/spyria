@@ -34,7 +34,7 @@ test.describe('Sidebar', () => {
     })
     await test.step('hints the chat type with an icon and shows no type text or owner name', async () => {
       const invoiceBugRow = chatRowIn(projectGroupOf(page, 'Billing'), 'Invoice bug')
-      await expect(invoiceBugRow.getByRole('img', { name: 'Runtime chat' })).toBeVisible()
+      await expect(invoiceBugRow.getByRole('img', { name: 'AI chat' })).toBeVisible()
       await expect(invoiceBugRow).toHaveText('Invoice bug')
       const welcomeRow = chatRowIn(projectGroupOf(page, 'Onboarding'), 'Welcome')
       await expect(welcomeRow.getByRole('img', { name: 'Channel' })).toBeVisible()
@@ -43,7 +43,7 @@ test.describe('Sidebar', () => {
     })
     await test.step('explains the chat type in a tooltip when hovering its icon', async () => {
       for (const [groupName, chatName, typeName] of [
-        ['Billing', 'Invoice bug', 'Runtime chat'],
+        ['Billing', 'Invoice bug', 'AI chat'],
         ['Onboarding', 'Welcome', 'Channel'],
       ] as const)
         await expect(async () => {

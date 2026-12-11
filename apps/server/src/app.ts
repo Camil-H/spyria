@@ -64,6 +64,8 @@ import {
 } from '@spyria/profile/server'
 import {
   addRuntimeHostFromRequest,
+  hostScriptOf,
+  hostScriptPath,
   hostUpdateCommandOf,
   renewClaimCodeFromRequest,
   runtimeHostsPath,
@@ -290,7 +292,7 @@ export const createApp = ({
     databases: () => [database],
     secretsKeyring: secretsKeyring ?? secretsKeyringOf(randomBytes(32).toString('hex')),
     relayModelCall: llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit }),
-    hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin, image: hostImage }),
+    hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin }),
   }),
   agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, deployment }),
   spyriaAgentImage,
@@ -457,6 +459,12 @@ export const createApp = ({
       zeroUrl ? createZeroForwarding(zeroUrl, watchZeroSession) : (context) => context.notFound(),
     )
     .get('/host', rateLimited('hostConnection'), runtimeHosts.upgrade)
+    .get(hostScriptPath, (context) =>
+      context.body(hostScriptOf({ deployment, origin: appOrigin, image: hostImage }), 200, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      }),
+    )
     .get('/api/stream', agentBridge.stream(authenticate, databaseOf))
     .get('/api/browser', agentBridge.browserStream(authenticate, databaseOf))
     .post(

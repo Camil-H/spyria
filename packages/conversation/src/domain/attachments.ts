@@ -55,9 +55,13 @@ export const allowedMediaFormatOf = (bytes: Uint8Array) => {
 
 export type StoredBytes = Readonly<{ pendingOfMember: number; inWorkspace: number }>
 
+export const requireWorkspaceRoomFor = (size: number, stored: StoredBytes) => {
+  if (stored.inWorkspace + size > maximumWorkspaceAttachmentBytes) throw new AttachmentStorageFull()
+}
+
 export const requireRoomFor = (size: number, stored: StoredBytes) => {
   if (stored.pendingOfMember + size > maximumPendingBytesPerMember) throw new TooManyPendingUploads()
-  if (stored.inWorkspace + size > maximumWorkspaceAttachmentBytes) throw new AttachmentStorageFull()
+  requireWorkspaceRoomFor(size, stored)
 }
 
 export const allowedRuntimeMediaFormatOf = (bytes: Uint8Array) => {
@@ -93,3 +97,8 @@ export const isRuntimeMediaPath = (source: string) =>
 
 export const runtimeMediaKindOf = (path: string): MediaKind =>
   runtimeVideoExtensions.test(path) ? 'video' : runtimeAudioExtensions.test(path) ? 'audio' : 'image'
+
+export type CarriedAttachment = Attachment & Readonly<{ sourceId: string }>
+
+export const carriedAttachmentsOf = (messageId: string, attachments: readonly Attachment[]): CarriedAttachment[] =>
+  attachments.map((attachment, index) => ({ ...attachment, id: `${messageId}-${index + 1}`, sourceId: attachment.id }))

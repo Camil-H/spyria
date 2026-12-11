@@ -10,7 +10,7 @@ export const ProjectNotFound = errorKind(
 )
 export const SourceChatArchived = errorKind(
   'source_chat_archived',
-  () => 'A runtime chat cannot start from an archived chat',
+  () => 'An AI chat cannot start from an archived chat',
   WorkspaceError,
 )
 export const InvalidEmail = errorKind('invalid_email', (email: string) => `${email} is not an email`, WorkspaceError)

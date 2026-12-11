@@ -143,7 +143,7 @@ test.describe('Chat permissions', () => {
       await expect(sendButtonOf(leePage)).toBeDisabled()
       await expect(mainOf(leePage)).toContainText(readerNotice)
       const welcomeMessage = messageContaining(leePage, 'Thanks, glad to be here.')
-      await expect(await messageActionOf(welcomeMessage, 'Start runtime from this message')).toBeEnabled()
+      await expect(await messageActionOf(welcomeMessage, 'Start AI chat from this message')).toBeEnabled()
       await expect(await messageActionOf(welcomeMessage, 'Edit')).toHaveCount(0)
       await expect(await messageActionOf(welcomeMessage, 'Delete')).toHaveCount(0)
       await leePage.context().close()

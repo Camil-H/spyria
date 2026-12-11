@@ -2,8 +2,9 @@ import { type ChatId, type MemberId, memberActor, messageId as toMessageId, type
 import type { MemberDirectory } from '../contracts/repositories.ts'
 import type { RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
 import type { UnitOfWork } from '../contracts/transactor.ts'
+import { carriedAttachmentsOf, requireWorkspaceRoomFor } from '../domain/attachments.ts'
 import { authorNameOf, type Message, newMessage } from '../domain/message.ts'
-import { seedMessageBodyOf } from '../domain/seed-message.ts'
+import { seedAttachmentsOf, seedMessageBodyOf } from '../domain/seed-message.ts'
 
 type Seed = {
   id: string
@@ -27,13 +28,19 @@ const quotedMessagesOf = async (members: MemberDirectory, messages: readonly Mes
   }))
 }
 
+const totalSizeOf = (attachments: readonly { size: number }[]) =>
+  attachments.reduce((total, { size }) => total + size, 0)
+
 export const seedRuntimeChat = async (
-  { messages, members }: UnitOfWork,
+  { messages, members, attachments }: UnitOfWork,
   runtimeChatStarter: RuntimeChatStarter,
   { id, workspaceId, chatId, sourceChatId, name, memberId, header, quoted, keepsBranch }: Seed,
 ) => {
-  await runtimeChatStarter.start({ id: chatId, sourceChatId, name, ownerId: memberId, keepsBranch })
   const seedId = toMessageId(id)
+  const quotedMessages = await quotedMessagesOf(members, quoted)
+  const carried = carriedAttachmentsOf(seedId, seedAttachmentsOf(quotedMessages))
+  if (carried.length > 0) requireWorkspaceRoomFor(totalSizeOf(carried), await attachments.storedBytes(memberId))
+  await runtimeChatStarter.start({ id: chatId, sourceChatId, name, ownerId: memberId, keepsBranch })
   await messages.record({
     type: 'message.posted',
     actor: memberActor(memberId),
@@ -43,9 +50,11 @@ export const seedRuntimeChat = async (
       chatId,
       kind: 'member',
       authorId: memberId,
-      body: seedMessageBodyOf(header, await quotedMessagesOf(members, quoted)),
+      body: seedMessageBodyOf(header, quotedMessages),
+      attachments: carried.map(({ sourceId, ...attachment }) => attachment),
       createdAt: new Date(),
       replyToId: seedId,
     }),
   })
+  await attachments.carry({ sourceChatId, chatId, messageId: seedId, uploaderId: memberId, attachments: carried })
 }

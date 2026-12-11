@@ -253,15 +253,15 @@ Some behaviour needs real accounts and cannot run in CI. Run these by hand when 
 
 ### Model routing with a real key
 
-With a real Anthropic key, prompt a new runtime chat and check that `routing_decisions.classifier_output` is filled (the gateway translating `response_format: json_schema` for Anthropic). If it stays empty, every session runs on the prompter's best reachable medium model.
+With a real Anthropic key, prompt a new AI chat and check that `routing_decisions.classifier_output` is filled (the gateway translating `response_format: json_schema` for Anthropic). If it stays empty, every session runs on the prompter's best reachable medium model.
 
 ### Real GitHub and Notion tools
 
-Set both tool servers up (see [Development](./development.md#tools-mcp-servers-in-development)), connect them in your profile, then in a runtime chat with a real key ask the agent to list your GitHub repositories and to search your Notion workspace. The chat shows "Used <tool> (GitHub)" and "Used <tool> (Notion)" steps.
+Set both tool servers up (see [Development](./development.md#tools-mcp-servers-in-development)), connect them in your profile, then in an AI chat with a real key ask the agent to list your GitHub repositories and to search your Notion workspace. The chat shows "Used <tool> (GitHub)" and "Used <tool> (Notion)" steps.
 
 ### Claude Code on a subscription
 
-- After `spyria-host login claude-code`, a real turn in a runtime chat that runs on **Local · Claude Code** answers on the subscription.
+- After `spyria-host login claude-code`, a real turn in an AI chat that runs on **Local · Claude Code** answers on the subscription.
 - Ask the agent to print `~/.claude/.credentials.json`: the stored step shows `[redacted]`, and searching the chat's events in Postgres for `sk-ant-` finds nothing.
 - The session keeps working after the token expires and refreshes, and after its runtime is removed (the sign-in survives in the `<deployment>-cred-claude-code` volume).
 - VS Code's "Dev Containers: Attach to Running Container" opens the runtime.
@@ -270,7 +270,7 @@ Set both tool servers up (see [Development](./development.md#tools-mcp-servers-i
 
 - `spyria-host login codex` completes with the device code (note whether ChatGPT asked to enable device code sign-in); `auth.json` in the `<deployment>-cred-codex` volume is `0600` with `auth_mode: "chatgpt"`.
 - Check the refresh token's shape without printing values: `jq '.tokens | map_values(.[0:6] + "…" + (length|tostring))' auth.json`. `id_token` and `access_token` start with `eyJ`; if `refresh_token` has a stable prefix, add it to the redaction formats in `apps/host/src/personal.ts`.
-- A real turn in a runtime chat that runs on **Local · Codex** answers on the plan's default model (the model shows in the stored events).
+- A real turn in an AI chat that runs on **Local · Codex** answers on the plan's default model (the model shows in the stored events).
 - Two Codex sessions started at the same moment both answer, and neither is signed out (the refresh token rotates at every session start).
 - Ask the agent to print `~/.codex/auth.json`: the stored step shows `[redacted]`, and searching the chat's events in Postgres for `eyJ` (and the refresh token's prefix) finds nothing.
 - Stop a Codex turn mid-command, then send a prompt that refers to the earlier one: the answer uses that context.

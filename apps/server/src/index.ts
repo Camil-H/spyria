@@ -84,7 +84,7 @@ const runtimeHosts = createRuntimeHostGateway({
   awaitsFirstWorkspace: async (claimCode) =>
     isSameSecret(installHostToken, claimCode) && (await hasNoWorkspace(database.$client)),
   secretsKeyring,
-  hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin, image: hostImage }),
+  hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin }),
   databases: () => [database],
   afterHello: (helloDatabase, host) => agentBridge.forDatabase(helloDatabase).resumeHost(host),
   relayModelCall: createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit: rateLimiter }),

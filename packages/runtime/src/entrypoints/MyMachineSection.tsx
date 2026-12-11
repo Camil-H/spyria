@@ -109,7 +109,7 @@ const UseToolDialog = ({
       {isOnline ? (
         isSignedIn ? (
           <p className="text-sm">
-            {toolName} is ready: in a new Runtime chat, set Runs on to Local · {toolName}
+            {toolName} is ready: in a new AI chat, set Runs on to Local · {toolName}
           </p>
         ) : (
           <>
@@ -210,7 +210,7 @@ export const MyMachineSection = ({ workspaceId, memberId }: { workspaceId: Works
       {!localSessions && <p className="text-sm text-muted">Your workspace turned off sessions on members' machines</p>}
       {localSessions && connectedTools.length > 0 && (
         <p className="text-sm text-muted">
-          In a new Runtime chat, set Runs on to{' '}
+          In a new AI chat, set Runs on to{' '}
           {connectedTools.map((tool) => `Local · ${harnesses[tool].name}`).join(' or ')}
         </p>
       )}

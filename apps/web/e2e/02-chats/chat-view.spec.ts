@@ -52,14 +52,14 @@ test.describe('Chat view', () => {
     await test.step('reveals the message actions on keyboard focus', async () => {
       const messageActions = messageActionsOf(messageContaining(page, 'Thanks, glad to be here.'))
       await expect(messageActions).toHaveCSS('opacity', '0')
-      await messageActions.getByRole('button', { name: 'Start runtime from this message' }).focus()
+      await messageActions.getByRole('button', { name: 'Start AI chat from this message' }).focus()
       await expect(messageActions).toHaveCSS('opacity', '1')
     })
     await test.step('stops Tab once on the message actions and moves between them with the arrow keys, Home and End', async () => {
       const messageActions = messageActionsOf(messageContaining(page, 'Thanks, glad to be here.'))
       const actionNamed = (name: string) => messageActions.getByRole('button', { name, exact: true })
       await expect(messageActions.locator('button[tabindex="0"]')).toHaveCount(1)
-      await expect(actionNamed('Start runtime from this message')).toBeFocused()
+      await expect(actionNamed('Start AI chat from this message')).toBeFocused()
       await page.keyboard.press('ArrowRight')
       await expect(actionNamed('Copy message as context')).toBeFocused()
       await page.keyboard.press('End')
