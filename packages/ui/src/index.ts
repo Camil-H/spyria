@@ -1,3 +1,4 @@
+export { Provider as TooltipProvider } from '@radix-ui/react-tooltip'
 export { AddButton } from './AddButton.tsx'
 export { AgentAvatar, MemberAvatar } from './Avatar.tsx'
 export { CopyButton } from './CopyButton.tsx'

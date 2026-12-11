@@ -1,4 +1,4 @@
-import { IconButton } from '@spyria/ui'
+import { IconButton, TooltipProvider } from '@spyria/ui'
 import { Moon, Sun, SunMoon } from 'lucide-react'
 import { useState } from 'react'
 import { nextColorModeOf } from '../domain/color-mode.ts'
@@ -10,14 +10,16 @@ const colorModeIcons = { light: Sun, dark: Moon, system: SunMoon } as const
 export const ColorModeToggle = () => {
   const [colorMode, setColorMode] = useState(storedColorMode)
   return (
-    <IconButton
-      label={`Appearance: ${colorModeLabels[colorMode]}`}
-      icon={colorModeIcons[colorMode]}
-      onClick={() => {
-        const nextColorMode = nextColorModeOf(colorMode)
-        rememberColorMode(nextColorMode)
-        setColorMode(nextColorMode)
-      }}
-    />
+    <TooltipProvider delayDuration={300}>
+      <IconButton
+        label={`Appearance: ${colorModeLabels[colorMode]}`}
+        icon={colorModeIcons[colorMode]}
+        onClick={() => {
+          const nextColorMode = nextColorModeOf(colorMode)
+          rememberColorMode(nextColorMode)
+          setColorMode(nextColorMode)
+        }}
+      />
+    </TooltipProvider>
   )
 }
