@@ -38,7 +38,7 @@ export const Dialog = ({
       event.preventDefault()
       onClose()
     }}
-    className={`fixed inset-0 z-40 m-auto flex h-fit max-h-[calc(100dvh-4rem)] ${isWide ? 'w-[min(36rem,calc(100vw-2rem))]' : 'w-80'} flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-raised p-5 text-ink shadow-2xl backdrop:bg-black/40 ${isSheetOnNarrow ? bottomSheetOnNarrowClass : fullScreenOnNarrowClass}`}
+    className={`fixed inset-0 z-40 m-auto flex h-fit max-h-[calc(100dvh-4rem)] ${isWide ? 'w-[min(36rem,calc(100vw-2rem))]' : 'w-80'} flex-col gap-3 rounded-xl max-md:overflow-y-auto border border-line bg-raised p-5 text-ink shadow-2xl backdrop:bg-black/40 ${isSheetOnNarrow ? bottomSheetOnNarrowClass : fullScreenOnNarrowClass}`}
   >
     <h2 className="text-subheading">{label}</h2>
     {subject && <p className="-mt-2 truncate text-sm text-muted">{subject}</p>}
