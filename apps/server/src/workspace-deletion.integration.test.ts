@@ -139,6 +139,30 @@ test('deleting a workspace ends its sessions, tokens and sign-ins at once, keeps
   }
 })
 
+test('deleting a workspace cancels its queued work but keeps the queued cleanup that alone knows a removed key, tool server or container', async () => {
+  try {
+    await database.$client`
+      insert into jobs (workspace_id, id, type, payload, run_at, attempts, state) values
+      (${globex}, 'key-removal-before-deletion', 'profile.gateway-sync',
+        ${JSON.stringify({ memberId: alice, key: { provider: 'openai', id: 'removed-key' } })}::jsonb, now() + interval '1 hour', 0, 'queued'),
+      (${globex}, 'server-removal-before-deletion', 'profile.tool-server-removal',
+        ${JSON.stringify({ gatewayName: 'removed-server' })}::jsonb, now() + interval '1 hour', 0, 'queued'),
+      (${globex}, 'discard-before-deletion', 'runtime.discard', '{}', now() + interval '1 hour', 0, 'queued'),
+      (${globex}, 'prompt-before-deletion', 'agent.prompt', '{}', now() + interval '1 hour', 0, 'queued')`
+    expect(await deleteAs(aliceInGlobex)).toEqual(succeeded)
+
+    expect(await jobStateOf(globex, 'key-removal-before-deletion')).toBe('queued')
+    expect(await jobStateOf(globex, 'server-removal-before-deletion')).toBe('queued')
+    expect(await jobStateOf(globex, 'discard-before-deletion')).toBe('queued')
+    expect(await jobStateOf(globex, 'prompt-before-deletion')).toBeUndefined()
+  } finally {
+    await database.$client`
+      delete from jobs where workspace_id = ${globex} and id in
+        ('key-removal-before-deletion', 'server-removal-before-deletion', 'discard-before-deletion')`
+    await restoreWorkspace(database, globex)
+  }
+})
+
 test('the purge erases every row of the workspace with its chat history, gateway keys, shared connections and members who belong nowhere else, and leaves other workspaces untouched', async () => {
   const wayne = 'workspace-wayne'
   const aliceInWayne = { workspaceId: wayne, userId: alice }

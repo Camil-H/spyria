@@ -1135,9 +1135,10 @@ export const scheduleWorkspaceDeletion = (tx: Transaction, workspaceId: string, 
        or provider_workspace_id in (select workspace_id from deleted)),
      released_domains as (delete from domain_claims where workspace_id in (select workspace_id from deleted)),
      cancelled_jobs as (
-       delete from jobs where workspace_id in (select workspace_id from deleted) and state = 'queued')
+       delete from jobs where workspace_id in (select workspace_id from deleted) and state = 'queued'
+         and type <> all($3::text[]))
      select workspace_id from deleted`,
-    [workspaceId, purgeAt],
+    [workspaceId, purgeAt, workspaceCleanupJobTypes],
   )
 
 export const lockDuePurge = async (tx: Transaction, workspaceId: string) =>
