@@ -246,6 +246,7 @@ const statusByErrorCode: Record<string, number> = {
   workspace_file_unavailable: 404,
   workspace_download_too_large: 413,
   workspace_file_changed: 409,
+  workspace_downloads_busy: 429,
   web_page_unreachable: 502,
   web_page_not_public: 403,
   web_page_too_large: 413,

@@ -3,6 +3,7 @@ import type { AgentChat } from '../contracts/agent.ts'
 import { allowedMediaFormatOf, isRuntimeMediaPath } from '../domain/attachments.ts'
 import {
   RuntimeMediaUnavailable,
+  WorkspaceDownloadsBusy,
   WorkspaceDownloadTooLarge,
   WorkspaceFileChanged,
   WorkspaceFileUnavailable,
@@ -58,6 +59,7 @@ const downloadRefusals: Record<DownloadFailure, () => Error> = {
   missing: () => new WorkspaceFileUnavailable(),
   too_large: () => new WorkspaceDownloadTooLarge(),
   changed: () => new WorkspaceFileChanged(),
+  busy: () => new WorkspaceDownloadsBusy(),
 }
 
 export const downloadWorkspaceFiles = async (dependencies: Dependencies, input: Input & { path: string }) => {
@@ -69,15 +71,22 @@ export const downloadWorkspaceFiles = async (dependencies: Dependencies, input: 
     .catch((): { failure: DownloadFailure } => ({ failure: 'missing' }))
   if ('failure' in prepared) throw downloadRefusals[prepared.failure]()
   let position = 0
+  const forget = () => dependencies.agentClient.forgetDownload(endpoint, prepared.token).catch(() => undefined)
   const body = new ReadableStream<Uint8Array>({
     pull: async (controller) => {
       if (position >= prepared.size) return controller.close()
       const range = chunkRangeOf(position, prepared.size)
-      const chunk = await dependencies.agentClient.readDownloadChunk(endpoint, prepared.token, range)
-      if (!chunk || chunk.length !== range.end - range.start) return controller.error(new WorkspaceFileUnavailable())
+      const chunk = await dependencies.agentClient
+        .readDownloadChunk(endpoint, prepared.token, range)
+        .catch(() => undefined)
+      if (!chunk || chunk.length !== range.end - range.start) {
+        await forget()
+        return controller.error(new WorkspaceFileUnavailable())
+      }
       controller.enqueue(chunk.subarray(range.skippedBytes))
       position = range.end
     },
+    cancel: forget,
   })
   return { name: downloadNameOf(input.path, prepared.name, chatName), size: prepared.size, body }
 }

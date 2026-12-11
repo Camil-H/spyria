@@ -7,12 +7,14 @@ import { FileChangedWhileZipped, maximumZipEntries, writeZip, type ZipEntry } fr
 export const maximumDownloadBytes = 2 * 1024 * 1024 * 1024
 export const maximumDownloadChunkBytes = 5 * 1024 * 1024
 const keptMilliseconds = 15 * 60_000
+const idleZipMilliseconds = 5 * 60_000
+const sweepMilliseconds = 60_000
 const maximumKeptZips = 3
 const tokenFormat = /^[0-9a-f-]{36}$/
 
 type Prepared = { file: string; size: number; zipDirectory?: string; lastReadAt: number }
 type Environment = () => Record<string, string>
-export type DownloadFailure = 'missing' | 'too_large' | 'changed'
+export type DownloadFailure = 'missing' | 'too_large' | 'changed' | 'busy'
 
 class FolderTooLarge extends Error {}
 
@@ -45,14 +47,18 @@ export const createDownloads = (root: string, environment: Environment, now = Da
     prepared.delete(token)
     if (download?.zipDirectory) await rm(download.zipDirectory, { recursive: true, force: true })
   }
-  const forgetStale = async () => {
-    const stale = [...prepared].filter(([, { lastReadAt }]) => now() - lastReadAt > keptMilliseconds)
-    const zips = [...prepared].filter(([, { zipDirectory }]) => zipDirectory)
-    const overflow = zips.sort(([, first], [, second]) => first.lastReadAt - second.lastReadAt)
-    await Promise.all(
-      [...stale, ...overflow.slice(0, Math.max(0, zips.length - maximumKeptZips + 1))].map(([token]) => forget(token)),
-    )
+  const idleFor = (milliseconds: number) =>
+    [...prepared].filter(([, { lastReadAt }]) => now() - lastReadAt > milliseconds).map(([token]) => token)
+  const forgetStale = () => Promise.all(idleFor(keptMilliseconds).map(forget))
+  const keptZips = () => [...prepared.values()].filter(({ zipDirectory }) => zipDirectory)
+  const hasRoomForZip = async () => {
+    if (keptZips().length < maximumKeptZips) return true
+    const idleZips = idleFor(idleZipMilliseconds).filter((token) => prepared.get(token)?.zipDirectory)
+    await Promise.all(idleZips.map(forget))
+    return keptZips().length < maximumKeptZips
   }
+  const sweep = setInterval(() => void forgetStale(), sweepMilliseconds)
+  sweep.unref()
   const kept = (download: Omit<Prepared, 'lastReadAt'>, name: string) => {
     const token = crypto.randomUUID()
     prepared.set(token, { ...download, lastReadAt: now() })
@@ -62,6 +68,7 @@ export const createDownloads = (root: string, environment: Environment, now = Da
     const name = basename(path) || 'files'
     const entries = await zipEntriesOf(root, directory, path, path === '' ? '' : name, environment)
     await forgetStale()
+    if (!(await hasRoomForZip())) return { failure: 'busy' satisfies DownloadFailure }
     const zipDirectory = await mkdtemp(join(tmpdir(), 'spyria-download-'))
     const file = join(zipDirectory, `${name}.zip`)
     const handle = await open(file, 'wx')
@@ -114,5 +121,13 @@ export const createDownloads = (root: string, environment: Environment, now = Da
       await handle.close()
     }
   }
-  return { prepare, chunk, forgetAll: () => Promise.all([...prepared.keys()].map(forget)) }
+  const forgetDownload = async ({ token }: { token?: unknown }) => {
+    if (typeof token === 'string' && tokenFormat.test(token)) await forget(token)
+    return {}
+  }
+  const stop = () => {
+    clearInterval(sweep)
+    return Promise.all([...prepared.keys()].map(forget))
+  }
+  return { prepare, chunk, forget: forgetDownload, stop }
 }

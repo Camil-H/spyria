@@ -286,6 +286,7 @@ test.each([
   ['POST', '/api/workspace/screenshot'],
   ['POST', '/api/workspace/checks'],
   ['POST', '/api/workspace/download'],
+  ['POST', '/api/workspace/forget'],
   ['WS', `/sockets/events/${conversationId}`],
   ['WS', `/sockets/events/${conversationId}?after=42`],
 ])('a personal host forwards %s %s', (method, path) => {

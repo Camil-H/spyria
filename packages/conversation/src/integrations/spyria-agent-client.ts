@@ -27,7 +27,7 @@ const checkoutTimeoutMilliseconds = 120_000
 const bundleTimeoutMilliseconds = 110_000
 const attachmentTimeoutMilliseconds = 120_000
 const downloadTimeoutMilliseconds = 120_000
-const downloadFailures: readonly DownloadFailure[] = ['missing', 'too_large', 'changed']
+const downloadFailures: readonly DownloadFailure[] = ['missing', 'too_large', 'changed', 'busy']
 const notFoundStatus = 404
 const conflictStatus = 409
 
@@ -337,6 +337,9 @@ export const createSpyriaAgentClient = (): AgentClient => ({
     if (response.status !== 200 || typeof answer.token !== 'string' || typeof answer.name !== 'string')
       return { failure: 'missing' }
     return { token: answer.token, name: answer.name, size: Number(answer.size) }
+  },
+  forgetDownload: async (endpoint, token) => {
+    await send(endpoint, 'POST', '/api/workspace/forget', { token })
   },
   readDownloadChunk: async (endpoint, token, { start, end }) => {
     const query = new URLSearchParams({ token, start: String(start), end: String(end) })

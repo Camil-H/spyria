@@ -159,6 +159,7 @@ export type AgentClient = {
   readWorkspace(endpoint: AgentEndpoint, path: string): Promise<object | undefined>
   readMedia(endpoint: AgentEndpoint, path: string): Promise<Uint8Array<ArrayBuffer> | undefined>
   prepareDownload(endpoint: AgentEndpoint, path: string): Promise<PreparedDownload | { failure: DownloadFailure }>
+  forgetDownload(endpoint: AgentEndpoint, token: string): Promise<void>
   readDownloadChunk(
     endpoint: AgentEndpoint,
     token: string,

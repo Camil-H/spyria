@@ -136,3 +136,36 @@ test('a download not read for fifteen minutes is forgotten', async () => {
   await clocked.prepare({ path: 'readme.md' })
   expect(await clocked.chunk(new URLSearchParams({ token: download.token, start: '0', end: '1' }))).toBeUndefined()
 })
+
+test('a zip still being read is never removed for a new one: a fourth folder waits until one is idle for five minutes, and a file download removes no zip', async () => {
+  let now = 0
+  const clocked = createDownloads(workspace, environment, () => now)
+  const zips = []
+  for (let index = 0; index < 3; index++) zips.push((await clocked.prepare({ path: 'brand' })) as { token: string })
+  expect(await clocked.prepare({ path: 'brand' })).toEqual({ failure: 'busy' })
+  expect(await clocked.prepare({ path: 'readme.md' })).toMatchObject({ name: 'readme.md' })
+  const readable = async ({ token }: { token: string }) =>
+    (await clocked.chunk(new URLSearchParams({ token, start: '0', end: '1' }))) !== undefined
+  expect(await Promise.all(zips.map(readable))).toEqual([true, true, true])
+
+  now = 4 * 60_000
+  expect(await clocked.prepare({ path: 'brand' })).toEqual({ failure: 'busy' })
+  now = 5 * 60_000 + 1
+  const [first, second, third] = zips as [{ token: string }, { token: string }, { token: string }]
+  await readable(second)
+  await readable(third)
+  expect(await clocked.prepare({ path: 'brand' })).toMatchObject({ name: 'brand.zip' })
+  expect(await readable(first)).toBe(false)
+  expect(await readable(second)).toBe(true)
+  await clocked.stop()
+})
+
+test('a download the server gives up on is forgotten at once and its zip removed', async () => {
+  const before = zipFolders()
+  const download = await prepared('brand')
+  expect(zipFolders().length).toBe(before.length + 1)
+  expect(await downloads.forget({ token: download.token })).toEqual({})
+  expect(zipFolders()).toEqual(before)
+  expect(await chunkOf(download.token, 0, 1)).toBeUndefined()
+  expect(await downloads.forget({ token: '../etc' })).toEqual({})
+})

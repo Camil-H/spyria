@@ -1,10 +1,21 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { lineReaderOf } from './acp.ts'
 import { formShapes, startAgent } from './agent.ts'
+import { maximumAttachmentBytes } from './attachments.ts'
 import { refreshLockOf } from './refresh-lock.ts'
 import { startTelemetry } from './telemetry.ts'
 import { type AgentEvent, apiKey, clientOf, createAgentTestbed, kindOf, questionAt, textOf } from './testing.ts'
@@ -1318,4 +1329,17 @@ test('a sub-conversation answers its own questions with a free assumption where 
 
 test('the question form shapes are keyed by the harness ids of the registry', () => {
   expect(Object.keys(formShapes)).toEqual(['claude-code', 'codex'])
+})
+
+test('an attachment of 100 MB, the largest a member may send, is saved whole through the agent request limit', async () => {
+  const { call, create } = started()
+  const id = await create(launchOf())
+  const content = Buffer.alloc(maximumAttachmentBytes, 7)
+  const saved = await call('POST', `/api/conversations/${id}/attachments`, {
+    id: 'largest',
+    name: 'layers.psd',
+    content: content.toString('base64'),
+  })
+  expect(saved.status).toBe(200)
+  expect(statSync(String(saved.body.path)).size).toBe(maximumAttachmentBytes)
 })

@@ -4,7 +4,7 @@ export const chatFileDownloadsPath = '/api/chat-file-downloads'
 export const downloadChunkBytes = 4 * 1024 * 1024
 export const secretOverlapBytes = 4096
 
-export type DownloadFailure = 'missing' | 'too_large' | 'changed'
+export type DownloadFailure = 'missing' | 'too_large' | 'changed' | 'busy'
 export type PreparedDownload = Readonly<{ token: string; name: string; size: number }>
 
 export const chunkRangeOf = (start: number, size: number) => {

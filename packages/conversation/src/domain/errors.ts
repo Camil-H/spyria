@@ -110,6 +110,11 @@ export const WorkspaceDownloadTooLarge = errorKind(
   () => 'This is over 2 GB: download the folders inside it one by one',
   ConversationError,
 )
+export const WorkspaceDownloadsBusy = errorKind(
+  'workspace_downloads_busy',
+  () => 'Other folders are being downloaded from this chat: try again in a few minutes',
+  ConversationError,
+)
 export const WorkspaceFileChanged = errorKind(
   'workspace_file_changed',
   () => 'A file changed while the folder was packed: download it again',

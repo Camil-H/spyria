@@ -11,6 +11,7 @@ import {
   unspawnedConnection,
 } from './acp.ts'
 import {
+  maximumRequestBodyBytes,
   noPromptCapabilities,
   type PromptBlock,
   type PromptCapabilities,
@@ -160,7 +161,7 @@ const branchReads = { changes: changesOf, commits: commitLogOf, status: statusOf
 const workspaceActions = { bundle: bundleOf, commit: commitOf, fetch: fetchOf, merge: mergeOf, pushed: pushedOf }
 const actionsRunningHooks = ['commit', 'merge']
 const workspaceActionRoute =
-  /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download)$/
+  /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/
 const setupToolCallId = 'spyria-setup'
 const setupCallOf = (command: string) => ({ toolCallId: setupToolCallId, title: command, kind: 'execute' })
 const setupStartOf = (command: string) => ({
@@ -368,6 +369,7 @@ export const startAgent = ({
     screenshot: createScreenshotTaker(browserDirectory),
     checks: async (_directory: string, body: unknown) => checksRunner.start(body),
     download: (_directory: string, body: object) => downloads.prepare(body),
+    forget: (_directory: string, body: object) => downloads.forget(body),
   }
   const conversations = new Map<string, Conversation>()
   const timedOutConnections = new WeakMap<AdapterConnection, Promise<AcpError>>()
@@ -1239,6 +1241,7 @@ export const startAgent = ({
 
   const server = Bun.serve({
     port,
+    maxRequestBodySize: maximumRequestBodyBytes,
     fetch: async (request, server) => {
       const { pathname, searchParams } = new URL(request.url)
       if (request.method === 'GET' && pathname === '/ready')
@@ -1300,7 +1303,7 @@ export const startAgent = ({
     port: Number(server.port),
     stop: () => {
       for (const conversation of conversations.values()) remove(conversation)
-      void downloads.forgetAll()
+      void downloads.stop()
       void server.stop(true)
     },
   }
