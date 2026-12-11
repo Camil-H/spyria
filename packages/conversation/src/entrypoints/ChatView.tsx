@@ -4,6 +4,7 @@ import { type ChatId, type MessageId, chatId as toChatId, type WorkspaceId } fro
 import { useSession } from '@spyria/session'
 import {
   buttonClass,
+  calloutClass,
   chatTypeIconOf,
   ErrorMessage,
   focusRing,
@@ -16,6 +17,7 @@ import {
 import { ArrowLeft, Folder, GitBranch, TextSearch } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { isOpenQuestion } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
@@ -207,6 +209,12 @@ export const ChatView = ({
       step?.type === 'question' && step.approval ? [`${step.approval.tool} (${step.approval.server})`] : [],
     ),
   )
+  const questionWaitingOnViewer = live.messages.findLast(
+    ({ step }) =>
+      step?.type === 'question' &&
+      isOpenQuestion(step) &&
+      (step.kind === 'approval' ? step.approval?.answererId === memberId : mayPrompt),
+  )
   const status = runtimeStatus({
     canRetry: conversation.canPost,
     canManage: conversation.canConfigure,
@@ -368,6 +376,17 @@ export const ChatView = ({
           }
           aboveBox={
             <>
+              {questionWaitingOnViewer && (
+                <Link
+                  to={`?${new URLSearchParams({ [linkedMessageParam]: questionWaitingOnViewer.id })}`}
+                  className={`${calloutClass} flex items-center justify-between gap-2 py-2 text-xs md:hidden ${focusRing}`}
+                >
+                  {questionWaitingOnViewer.step?.type === 'question' && questionWaitingOnViewer.step.kind === 'approval'
+                    ? 'The agent asks for your approval'
+                    : 'The agent is waiting for your answer'}
+                  <span className="font-medium">Show</span>
+                </Link>
+              )}
               {conversation.type === 'runtime' && machineNotice}
               {conversation.type === 'runtime' && budgetNotice}
               {mayPrompt && isSharedRuntime && ownPrompt?.isComplete && ownPrompt.rows.length === 0 && (
