@@ -11,10 +11,13 @@ export const discardUnknownRuntimes = async (
   { workspaceId, hostId }: Input,
 ) => {
   const runtimeIdsOnHost = await provider.runtimeIdsOn({ workspaceId, hostId })
-  const { known, warmIds } = await transactor.run(async ({ runtimes, warmRuntimes }) => ({
-    known: await runtimes.findByIds(workspaceId, runtimeIdsOnHost),
-    warmIds: new Set((await warmRuntimes.findByIds(workspaceId, runtimeIdsOnHost)).map(({ id }) => id as string)),
-  }))
+  const { known, warmIds } = await transactor.run(async ({ runtimes, warmRuntimes }) => {
+    const warm = await warmRuntimes.findByIds(workspaceId, runtimeIdsOnHost)
+    return {
+      warmIds: new Set(warm.map(({ id }) => id as string)),
+      known: await runtimes.findByIds(workspaceId, runtimeIdsOnHost),
+    }
+  })
   const notWarm = runtimeIdsOnHost.filter((runtimeId) => !warmIds.has(runtimeId))
   const removals = await Promise.allSettled(
     unknownRuntimeIdsOf(notWarm, known).map((runtimeId) => provider.remove({ workspaceId, hostId, runtimeId })),

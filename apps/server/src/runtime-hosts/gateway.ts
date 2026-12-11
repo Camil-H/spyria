@@ -187,7 +187,10 @@ export const createRuntimeHostGateway = ({
     connection.incomingBodies.clear()
     if (!identified || connectionByHost.get(keyOf(identified.host)) !== connection) return
     connectionByHost.delete(keyOf(identified.host))
-    inOrder(identified.token, () => identified.handlers.offline(identified.host)).catch((error) =>
+    const offlineUnlessReconnected = async () => {
+      if (!connectionByHost.has(keyOf(identified.host))) await identified.handlers.offline(identified.host)
+    }
+    inOrder(identified.token, offlineUnlessReconnected).catch((error) =>
       log.error({
         event: 'runtime_host.offline_failed',
         body: 'Marking a runtime host offline failed',

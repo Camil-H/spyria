@@ -33,6 +33,7 @@ export type RuntimeRepository = {
   lockOnHost(workspaceId: WorkspaceId, hostId: RuntimeHostId): Promise<Runtime[]>
   lockWaitingOnHost(workspaceId: WorkspaceId, hostId: RuntimeHostId): Promise<Runtime[]>
   lockIdle(workspaceId: WorkspaceId, cutoffs: IdleCutoffs): Promise<Runtime[]>
+  lockAbandoned(workspaceId: WorkspaceId, changedBefore: number): Promise<Runtime[]>
   findByChat(workspaceId: WorkspaceId, chatId: ChatId): Promise<Runtime | undefined>
   findByIds(workspaceId: WorkspaceId, ids: readonly string[]): Promise<Runtime[]>
   launchOptionsOf(

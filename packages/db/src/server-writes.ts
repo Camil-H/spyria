@@ -289,6 +289,8 @@ const runtimeLocks = {
   idle: `(state = 'running' and last_active_at < to_timestamp($2::double precision / 1000)
     or (state = 'stopped' or state = 'failed' and host_id is not null)
       and last_active_at < to_timestamp($3::double precision / 1000)) for update skip locked`,
+  abandoned: `state in ('creating', 'starting', 'installing', 'stopping', 'removing')
+    and state_changed_at < to_timestamp($2::double precision / 1000) for update skip locked`,
 }
 
 export const lockRuntimes = async (
@@ -316,17 +318,27 @@ const hostLoads = `select id as "hostId", status = 'online' and protocol_version
   from runtime_hosts where workspace_id = $1 and removed_at is null`
 type HostLoadRow = { hostId: string; online: boolean; outOfDate: boolean; cap: number; running: number }
 
-export const lockRuntimeHostLoads = (tx: Transaction, workspaceId: string, chatId: string) =>
-  onServer<HostLoadRow>(
+// Counted after the lock, in its own statement: in read committed, a statement that waits on `for update` keeps the
+// snapshot it started with, so its counts would miss the runtimes placed by the transaction it waited for.
+const lockedHostLoads = async (tx: Transaction, hostFilter: string, parameters: string[]) => {
+  await onServer(
     tx,
-    `${hostLoads} and owner_id is not distinct from
-       (select case when local_session then owner_user_id end from chats where workspace_id = $1 and id = $2)
-     order by id for update`,
+    `select 1 from runtime_hosts where workspace_id = $1 and removed_at is null and ${hostFilter} order by id for update`,
+    parameters,
+  )
+  return onServer<HostLoadRow>(tx, `${hostLoads} and ${hostFilter} order by id`, parameters)
+}
+
+export const lockRuntimeHostLoads = (tx: Transaction, workspaceId: string, chatId: string) =>
+  lockedHostLoads(
+    tx,
+    `owner_id is not distinct from
+       (select case when local_session then owner_user_id end from chats where workspace_id = $1 and id = $2)`,
     [workspaceId, chatId],
   )
 
 export const lockWorkspaceHostLoads = (tx: Transaction, workspaceId: string) =>
-  onServer<HostLoadRow>(tx, `${hostLoads} and owner_id is null order by id for update`, [workspaceId])
+  lockedHostLoads(tx, 'owner_id is null', [workspaceId])
 
 export type WarmRuntimeRow = {
   workspaceId: string

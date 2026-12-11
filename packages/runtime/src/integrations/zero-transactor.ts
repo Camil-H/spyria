@@ -155,6 +155,8 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
         runtimesWithIds(workspaceId, await lockRuntimes(tx, workspaceId, 'waitingOnHost', hostId)),
       lockIdle: async (workspaceId, { stopBefore, removeBefore }) =>
         runtimesWithIds(workspaceId, await lockRuntimes(tx, workspaceId, 'idle', stopBefore, removeBefore)),
+      lockAbandoned: async (workspaceId, changedBefore) =>
+        runtimesWithIds(workspaceId, await lockRuntimes(tx, workspaceId, 'abandoned', changedBefore)),
       findByIds: runtimesWithIds,
       findByChat: async (workspaceId, chatId) => {
         const row = await tx.run(zql.runtimes.where('workspaceId', workspaceId).where('chatId', chatId).one())
