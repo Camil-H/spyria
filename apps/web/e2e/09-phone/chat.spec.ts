@@ -43,38 +43,20 @@ test.describe('Phone', () => {
     })
   })
 
-  test('As a prompter on a phone, the chat list tells me the agent waits for my answer, and the bar above the composer leads me to the question', {
+  test('As a prompter on a phone, the bar above the composer leads me to the agent’s question and I answer it with a tap', {
     tag: ['@spec-62'],
   }, async ({ page }) => {
     await openChatOnPhone(page, 'Research')
     await sendOnPhone(page, 'stub:ask')
     await expect(questionOf(page)).toBeVisible()
     const waitingBar = mainOf(page).getByRole('link', { name: /The agent is waiting for your answer/ })
-    await expect(waitingBar).toBeVisible()
-
-    await test.step('says it in the chat list after I read the chat', async () => {
-      await backToChats(page)
-      await expect(chatLinkOf(page, 'Research')).toContainText('Needs an answer')
-      await expect(
-        chatLinkOf(page, 'Research').getByRole('img', { name: 'The agent is waiting for an answer' }),
-      ).toBeVisible()
-    })
-
-    await test.step('leads to the question and answers it with a tap', async () => {
-      await openChatOnPhone(page, 'Research')
-      await waitingBar.tap()
-      await expect(questionOf(page)).toBeInViewport()
-      await questionOf(page).getByRole('radio', { name: 'SQLite', exact: true }).tap()
-      await questionOf(page).getByRole('button', { name: 'Submit' }).tap()
-      await turnEnded(page)
-      await expect(questionOf(page)).toContainText('Answered by Alice')
-      await expect(waitingBar).toHaveCount(0)
-    })
-
-    await test.step('no longer flags the chat once answered', async () => {
-      await backToChats(page)
-      await expect(chatLinkOf(page, 'Research')).not.toContainText('Needs an answer')
-    })
+    await waitingBar.tap()
+    await expect(questionOf(page)).toBeInViewport()
+    await questionOf(page).getByRole('radio', { name: 'SQLite', exact: true }).tap()
+    await questionOf(page).getByRole('button', { name: 'Submit' }).tap()
+    await turnEnded(page)
+    await expect(questionOf(page)).toContainText('Answered by Alice')
+    await expect(waitingBar).toHaveCount(0)
   })
 
   test('As a prompter on a phone, I stop the agent’s turn', {

@@ -1,15 +1,17 @@
 import {
-  chatLinkOf,
+  addLlmKey,
+  addParticipant,
   expect,
   mainOf,
   messageItemsOf,
-  openPrompterWithKey,
+  openChat,
   type Page,
   research,
   sendMessage,
   test,
   workingIndicatorOf,
 } from '../06-connectors/fixtures'
+import { openPageAs } from '../stack'
 import { openChatOnPhone } from './fixtures'
 
 const approvalCardOf = (page: Page) => messageItemsOf(page).getByRole('region', { name: 'Tool approval' })
@@ -22,16 +24,17 @@ test.describe('Phone approvals', () => {
   test('As a chat owner on a phone, I approve a guest’s tool call from the bar that leads to it', {
     tag: ['@spec-62'],
   }, async ({ page, browser, workerStack, agentScript }) => {
-    const bobPage = await openPrompterWithKey(browser, workerStack, research)
+    await addParticipant(workerStack, research, 'member-bob', 'prompter')
+    const bobPage = await openPageAs(browser, workerStack, 'member-bob')
+    await bobPage.setViewportSize({ width: 1280, height: 800 })
+    await addLlmKey(bobPage, 'Mistral')
+    await openChat(bobPage, 'Research')
     await agentScript(research, {
       steps: [{ tool: 'crm-update', arguments: { text: 'Renewal on 1 May' } }],
       text: 'Updated the record.',
     })
     await sendMessage(bobPage, 'Bob asks to update the record')
     await expect(approvalCardOf(bobPage)).toContainText("Waiting for Alice's approval")
-    await expect(
-      chatLinkOf(bobPage, 'Research').getByRole('img', { name: 'The agent is waiting for an answer' }),
-    ).toHaveCount(0)
 
     await openChatOnPhone(page, 'Research')
     await mainOf(page)

@@ -17,7 +17,7 @@ Members want to follow and steer their agents away from their desk. Spyria alrea
 | Chat | Full width, steps folded, the header trimmed; Enter adds a line and the Send button sends; opening a chat does not pop up the keyboard |
 | Machine status | A note above the composer when the chat's machine is offline or asleep |
 | Question, approval | A bar above the composer leads to the one waiting on you; buttons are 44 px tall on touch screens |
-| Sidebar badges | A chat whose agent waits for your answer or approval stays flagged until you give it, and says so in words; this stands in for notifications |
+| Sidebar badges | The unread icons as on a wide screen. A badge for chats whose agent waits on you is a follow-up: an open question or approval is only streamed to an open chat, never stored, so the chat list cannot know of it until the server keeps it |
 | Pull request card | Counts the changed files and lines and links to them on GitHub |
 | Side panel | Replaced by a row under the chat header listing Files, Usage, Connected tools and Members, each opening full screen |
 | Changes, Browser | Not on narrow screens: GitHub's diff reads well on a phone, and the agent's browser cannot be used on one |
@@ -29,5 +29,5 @@ Members want to follow and steer their agents away from their desk. Spyria alrea
 ## Consequences
 
 - Every new screen works at 360 px or states why not; the guide [UI design](../guides/ui-design.md) says how.
-- No push notifications: no service worker in v1, so a member sees waiting chats when they open the app.
+- No push notifications: no service worker in v1, so a member sees an agent's question or approval when they open its chat.
 - A web manifest for a home-screen icon stays optional and out of v1.
