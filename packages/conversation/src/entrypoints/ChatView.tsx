@@ -4,17 +4,20 @@ import { type ChatId, type MessageId, chatId as toChatId, type WorkspaceId } fro
 import { useSession } from '@spyria/session'
 import {
   buttonClass,
+  calloutClass,
   chatTypeIconOf,
   ErrorMessage,
   focusRing,
   IconButton,
+  iconButtonClass,
   SegmentedChoice,
   useGuardedAction,
   useShortcut,
 } from '@spyria/ui'
-import { Folder, GitBranch, TextSearch } from 'lucide-react'
+import { ArrowLeft, Folder, GitBranch, TextSearch } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { isAnswerableBy } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
@@ -76,13 +79,17 @@ const workspaceChipClass =
 
 export const ChatView = ({
   headerActions,
+  belowHeader,
   runtimeStatus,
+  machineNotice,
   blockedNotice,
   budgetNotice,
   frozenActions,
 }: {
   headerActions: ReactNode
+  belowHeader: ReactNode
   runtimeStatus: (access: { canRetry: boolean; canManage: boolean; isAgentWorking: boolean }) => ReactNode
+  machineNotice: ReactNode
   blockedNotice: ReactNode
   budgetNotice: ReactNode
   frozenActions: ReactNode
@@ -204,6 +211,9 @@ export const ChatView = ({
       step?.type === 'question' && step.approval ? [`${step.approval.tool} (${step.approval.server})`] : [],
     ),
   )
+  const questionWaitingOnViewer = live.messages.findLast(
+    ({ step }) => step?.type === 'question' && isAnswerableBy(step, { memberId, mayPrompt }),
+  )
   const status = runtimeStatus({
     canRetry: conversation.canPost,
     canManage: conversation.canConfigure,
@@ -212,11 +222,17 @@ export const ChatView = ({
   const branch = live.workspace?.branch ?? conversation.gitBranch
   const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(conversation.type)
   return (
-    <div key={chatId} className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+    <div
+      key={chatId}
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 py-6 max-md:gap-3 max-md:px-3 max-md:pt-[max(0.75rem,env(safe-area-inset-top))] max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
       <Provider delayDuration={300}>
         <header>
           <div className="flex items-center gap-x-3">
-            <div className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-2">
+            <div className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-2 max-md:max-w-none max-md:flex-1 max-md:shrink">
+              <Link to={`/w/${workspaceId}`} aria-label="All chats" className={`${iconButtonClass} -ml-2 md:hidden`}>
+                <ArrowLeft aria-hidden size={18} />
+              </Link>
               <ChatTypeIcon aria-label={chatTypeLabel} role="img" size={20} className="shrink-0 text-muted" />
               <h1 className="truncate text-title">{conversation.title}</h1>
               {conversation.pullRequest && (
@@ -233,7 +249,7 @@ export const ChatView = ({
             <div className="ml-auto flex min-w-0 items-center gap-x-2 whitespace-nowrap">
               {conversation.type === 'runtime' && (
                 <>
-                  <span className="min-w-0 truncate text-sm text-muted">
+                  <span className="min-w-0 truncate text-sm text-muted max-md:hidden">
                     Agent acts as <strong className="font-semibold text-ink">{conversation.ownerName}</strong>
                   </span>
                   <ForkButton action={forkAction} isIcon />
@@ -253,6 +269,7 @@ export const ChatView = ({
                 : `Started from #${conversation.origin.name}`}
             </Link>
           )}
+          {belowHeader}
         </header>
         {findState.find && (
           <FindBar
@@ -359,6 +376,18 @@ export const ChatView = ({
           }
           aboveBox={
             <>
+              {questionWaitingOnViewer && (
+                <Link
+                  to={`?${new URLSearchParams({ [linkedMessageParam]: questionWaitingOnViewer.id })}`}
+                  className={`${calloutClass} flex items-center justify-between gap-2 py-2 text-xs md:hidden ${focusRing}`}
+                >
+                  {questionWaitingOnViewer.step?.type === 'question' && questionWaitingOnViewer.step.kind === 'approval'
+                    ? 'The agent asks for your approval'
+                    : 'The agent is waiting for your answer'}
+                  <span className="font-medium">Show</span>
+                </Link>
+              )}
+              {conversation.type === 'runtime' && machineNotice}
               {conversation.type === 'runtime' && budgetNotice}
               {mayPrompt && isSharedRuntime && ownPrompt?.isComplete && ownPrompt.rows.length === 0 && (
                 <p role="note" className="text-xs text-muted">

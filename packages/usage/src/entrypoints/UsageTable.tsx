@@ -28,31 +28,33 @@ export const UsageTable = ({
   total: UsageTotals
   hasShare?: boolean
 }) => (
-  <table aria-label={label} className="w-full text-sm">
-    <thead className="text-xs text-muted">
-      <tr>
-        {[heading, 'Tokens', 'Cost', 'Requests', ...(hasShare ? ['Share'] : [])].map((title, index) => (
-          <th key={title} scope="col" className={`${index === 0 ? 'px-2 py-1.5 text-left' : cellClass} font-medium`}>
-            {title}
-          </th>
-        ))}
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map((row) => (
-        <tr key={row.key} className="border-t border-line">
-          <th scope="row" className="px-2 py-1.5 text-left font-normal">
-            {row.name}
-          </th>
-          <Cells totals={row} share={hasShare ? (row.share ?? 0) : undefined} />
+  <div className="overflow-x-auto">
+    <table aria-label={label} className="w-full text-sm">
+      <thead className="text-xs text-muted">
+        <tr>
+          {[heading, 'Tokens', 'Cost', 'Requests', ...(hasShare ? ['Share'] : [])].map((title, index) => (
+            <th key={title} scope="col" className={`${index === 0 ? 'px-2 py-1.5 text-left' : cellClass} font-medium`}>
+              {title}
+            </th>
+          ))}
         </tr>
-      ))}
-      <tr className="border-t border-line font-semibold">
-        <th scope="row" className="px-2 py-1.5 text-left">
-          Total
-        </th>
-        <Cells totals={total} share={hasShare ? 1 : undefined} />
-      </tr>
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className="border-t border-line">
+            <th scope="row" className="px-2 py-1.5 text-left font-normal">
+              {row.name}
+            </th>
+            <Cells totals={row} share={hasShare ? (row.share ?? 0) : undefined} />
+          </tr>
+        ))}
+        <tr className="border-t border-line font-semibold">
+          <th scope="row" className="px-2 py-1.5 text-left">
+            Total
+          </th>
+          <Cells totals={total} share={hasShare ? 1 : undefined} />
+        </tr>
+      </tbody>
+    </table>
+  </div>
 )

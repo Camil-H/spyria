@@ -191,6 +191,7 @@ The suite lives in `apps/web/e2e`, in segments that run in this order of depende
 | `06-connectors` | The profile, LLM keys, the tools catalogue and members' tool connections, guest rights, the GitHub account. |
 | `07-dev-mode` | GitHub setup, dev chats, the workspace panel, the dev panel's diff, branch actions, pull requests. |
 | `08-admin` | Workspace settings, audit log, spend, budgets. |
+| `09-phone` | The Playwright project `phone`, on a 360 px touch screen: the chat list as home, a chat, the agent's question, a tool approval, Stop, the + button and a chat's screens. |
 
 Rules:
 

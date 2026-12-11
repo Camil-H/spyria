@@ -8,28 +8,13 @@ import {
 } from '@radix-ui/react-tooltip'
 import { useQuery } from '@spyria/db/react'
 import { useSession } from '@spyria/session'
-import { ResizeHandle, ShortcutKeys, tooltipClass, useShortcut } from '@spyria/ui'
-import { ChartColumn, FileDiff, FolderTree, Globe, type LucideIcon, Plug, Users } from 'lucide-react'
-import { Activity, type ComponentType, type CSSProperties, lazy, type ReactNode, Suspense, useState } from 'react'
+import { ResizeHandle, ShortcutKeys, tooltipClass, useIsNarrow, useShortcut } from '@spyria/ui'
+import { Activity, type CSSProperties, type ReactNode, useState } from 'react'
 import { getPanelTabs, type PanelTabId } from '../queries/get-panel-tabs.ts'
-import { BrowserTab } from './BrowserTab.tsx'
-import { FilesTab } from './FilesTab.tsx'
+import { TabBody, panelTabs as tabs } from './panel-tabs.tsx'
 import { minimumPanelWidth, panelToggleLabelOf, panelWidthVariable, usePanel } from './providers.tsx'
-import type { PanelProps, TabProps } from './TabProps.ts'
+import type { PanelProps } from './TabProps.ts'
 import { tabClass } from './ui.ts'
-
-const ChangesTab = lazy(() => import('./ChangesTab.tsx'))
-const ConnectionsTab = lazy(() => import('./ConnectionsTab.tsx'))
-const MembersTab = lazy(() => import('./MembersTab.tsx'))
-
-const tabs: Record<PanelTabId, { label: string; Icon: LucideIcon; Component: ComponentType<TabProps> | null }> = {
-  changes: { label: 'Changes', Icon: FileDiff, Component: ChangesTab },
-  files: { label: 'Files', Icon: FolderTree, Component: FilesTab },
-  browser: { label: 'Browser', Icon: Globe, Component: BrowserTab },
-  usage: { label: 'Usage', Icon: ChartColumn, Component: null },
-  connections: { label: 'Connected tools', Icon: Plug, Component: ConnectionsTab },
-  members: { label: 'Members', Icon: Users, Component: MembersTab },
-}
 
 const tabShortcutOf = (index: number) => `r ${index + 1}`
 
@@ -55,24 +40,11 @@ const TabTrigger = ({ tabId, index }: { tabId: PanelTabId; index: number }) => {
   )
 }
 
-const TabPanel = ({ tabId, usageTab, ...panelProps }: PanelProps & { tabId: PanelTabId; usageTab: ReactNode }) => {
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
-  const { label, Component } = tabs[tabId]
-  return (
-    <Content value={tabId} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-line px-4 py-1.5">
-        <h2 className="mr-auto text-sm font-medium">{label}</h2>
-        <div
-          ref={setActionsSlot}
-          className="flex flex-wrap items-center justify-end gap-2 [&>button]:whitespace-nowrap"
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 text-ink">
-        <Suspense>{Component ? <Component {...panelProps} actionsSlot={actionsSlot} /> : usageTab}</Suspense>
-      </div>
-    </Content>
-  )
-}
+const TabPanel = ({ tabId, usageTab, ...panelProps }: PanelProps & { tabId: PanelTabId; usageTab: ReactNode }) => (
+  <Content value={tabId} className="flex min-h-0 flex-1 flex-col">
+    <TabBody tabId={tabId} usageTab={usageTab} {...panelProps} />
+  </Content>
+)
 
 const TabShortcut = ({ tabId, index, onSelect }: { tabId: PanelTabId; index: number; onSelect: () => void }) => {
   useShortcut(tabShortcutOf(index), `Panel: ${tabs[tabId].label}`, onSelect)
@@ -84,6 +56,7 @@ export const SidePanel = ({ usageTab, ...panelProps }: PanelProps & { usageTab: 
   const { memberId } = useSession()
   const tabIds = useQuery(getPanelTabs, workspaceId, chatId, memberId)
   const { isOpen, width, maximumWidth, resizeTo, fitWithin, toggle, open } = usePanel()
+  const isNarrow = useIsNarrow()
   const [selected, setSelected] = useState<{ chatId: string; tabId: string }>()
   if (selected && selected.chatId !== chatId) setSelected(undefined)
   const selectedTabId =
@@ -97,7 +70,7 @@ export const SidePanel = ({ usageTab, ...panelProps }: PanelProps & { usageTab: 
     observer.observe(row)
     return () => observer.disconnect()
   }
-  if (!tabIds || !selectedTabId) return null
+  if (!tabIds || !selectedTabId || isNarrow) return null
   return (
     <>
       {tabIds.map((tabId, index) => (

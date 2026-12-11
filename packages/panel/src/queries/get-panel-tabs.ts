@@ -16,3 +16,8 @@ export const getPanelTabs = (workspaceId: WorkspaceId, chatId: ChatId, viewerId:
   const takesPart = participantIn(snapshot, workspaceId, viewerId)(chat) !== undefined
   return takesPart ? allTabs : runtimeTabsOfReaders
 }
+
+const narrowScreenTabs: readonly PanelTabId[] = ['files', 'usage', 'connections', 'members']
+
+export const getChatScreens = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: MemberId) => (snapshot: Snapshot) =>
+  getPanelTabs(workspaceId, chatId, viewerId)(snapshot)?.filter((tabId) => narrowScreenTabs.includes(tabId)) ?? []

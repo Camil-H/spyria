@@ -45,6 +45,18 @@ const PullRequestCard = ({ step }: { step: PullRequestStep }) => {
         Checks {checksOf(step)}
         {step.review && ` · ${reviewLabels[step.review]}`} · {step.commits} {step.commits === 1 ? 'commit' : 'commits'}
       </p>
+      {step.changes && (
+        <a
+          href={`${step.url}/files`}
+          target="_blank"
+          rel="noreferrer"
+          className={`self-start text-xs underline pointer-coarse:py-2 ${focusRing}`}
+        >
+          {step.changes.files} {step.changes.files === 1 ? 'file' : 'files'} changed{' '}
+          <span className="text-success">+{step.changes.additions}</span>{' '}
+          <span className="text-danger">−{step.changes.deletions}</span>
+        </a>
+      )}
       {comments.length > 0 && (
         <ul aria-label="Review comments" className="flex flex-col gap-1 border-l-2 border-line pl-2 text-xs">
           {comments.map((comment) => (

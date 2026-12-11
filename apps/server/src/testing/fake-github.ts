@@ -244,6 +244,19 @@ export const startFakeGitHub = () => {
     branchHeadOf(repository, branch)
       ? git(bareOf(repository), 'log', '--format=%s', `${base}..refs/heads/${branch}`).split('\n').filter(Boolean)
       : []
+  const changesOf = (repository: string, branch: string, base: string) => {
+    const files = branchHeadOf(repository, branch)
+      ? git(bareOf(repository), 'diff', '--numstat', `refs/heads/${base}...refs/heads/${branch}`)
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => line.split('\t').map((count) => Number(count) || 0))
+      : []
+    return {
+      changed_files: files.length,
+      additions: files.reduce((total, [added = 0]) => total + added, 0),
+      deletions: files.reduce((total, [, deleted = 0]) => total + deleted, 0),
+    }
+  }
   const isMergeable = (repository: string, branch: string, base: string) =>
     Bun.spawnSync(['git', 'merge-tree', '--write-tree', `refs/heads/${base}`, `refs/heads/${branch}`], {
       cwd: bareOf(repository),
@@ -263,6 +276,7 @@ export const startFakeGitHub = () => {
     head: { sha: laggingHead ?? branchHeadOf(repository, head), ref: head },
     mergeable: isConflicting === undefined ? isMergeable(repository, head, base) : !isConflicting,
     commits: commitSubjectsOf(repository, head, base).length,
+    ...changesOf(repository, head, base),
   })
   const fakeCommentJsonOf = ({ author, body }: FakeComment) => ({ user: { login: author }, body })
   const issueJsonOf = (origin: string, issue: FakeIssue) => ({

@@ -183,6 +183,7 @@ test('a member whose GitHub access allows it pushes and opens a pull request wit
       checks: {},
       review: null,
       comments: [],
+      changes: { files: 1, additions: 1, deletions: 1 },
     },
   })
   const [posted] = await database.$client`

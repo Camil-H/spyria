@@ -155,69 +155,71 @@ export const Decomposition = ({
     )
   return (
     <LabelledSection title="Spend decomposition" titleClass="text-sm font-medium" className="mt-6 flex flex-col gap-3">
-      <table aria-label="Spend decomposition" className="w-full text-sm">
-        <thead className="text-xs text-muted">
-          <tr>
-            <td aria-hidden className={operatorClass} />
-            {['Factor', 'This period', 'Previous period', 'Change'].map((title, index) => (
-              <th
-                key={title}
-                scope="col"
-                className={`${index === 0 ? 'px-2 py-1.5 text-left' : cellClass} font-medium`}
-              >
-                {title}
+      <div className="overflow-x-auto">
+        <table aria-label="Spend decomposition" className="w-full text-sm">
+          <thead className="text-xs text-muted">
+            <tr>
+              <td aria-hidden className={operatorClass} />
+              {['Factor', 'This period', 'Previous period', 'Change'].map((title, index) => (
+                <th
+                  key={title}
+                  scope="col"
+                  className={`${index === 0 ? 'px-2 py-1.5 text-left' : cellClass} font-medium`}
+                >
+                  {title}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {decomposition.factors
+              .filter((factor) => !isPersonal || factor.name !== 'users')
+              .map((factor, index) => {
+                const isBiggestMover = factor.name === decomposition.biggestMover
+                const label = factorLabels[factor.name]
+                return (
+                  <Fragment key={factor.name}>
+                    <tr
+                      aria-current={isBiggestMover || undefined}
+                      onClick={() => toggle(factor.name)}
+                      className={`border-t border-line ${toggleRowClass} ${isBiggestMover ? 'bg-selected font-semibold' : ''}`}
+                    >
+                      <td aria-hidden className={operatorClass}>
+                        {index > 0 && '×'}
+                      </td>
+                      <th scope="row" className="px-2 py-1.5 text-left font-normal">
+                        <RowToggle label={label} isOpen={openRow === factor.name} controls={chartIdOf(factor.name)} />
+                        {isBiggestMover && <span className="ml-1 text-xs text-muted"> · Biggest mover</span>}
+                      </th>
+                      <td className={cellClass}>{formatFactor(factor.name, factor.current)}</td>
+                      <td className={cellClass}>{formatFactor(factor.name, factor.previous)}</td>
+                      <td className={cellClass}>{formatChange(factor.change)}</td>
+                    </tr>
+                    {chartRowOf(factor.name, label)}
+                  </Fragment>
+                )
+              })}
+            <tr onClick={() => toggle('total')} className={`border-t border-line font-semibold ${toggleRowClass}`}>
+              <td aria-hidden className={operatorClass}>
+                =
+              </td>
+              <th scope="row" className="px-2 py-1.5 text-left">
+                <RowToggle label="Total spend" isOpen={openRow === 'total'} controls={chartIdOf('total')} />
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {decomposition.factors
-            .filter((factor) => !isPersonal || factor.name !== 'users')
-            .map((factor, index) => {
-              const isBiggestMover = factor.name === decomposition.biggestMover
-              const label = factorLabels[factor.name]
-              return (
-                <Fragment key={factor.name}>
-                  <tr
-                    aria-current={isBiggestMover || undefined}
-                    onClick={() => toggle(factor.name)}
-                    className={`border-t border-line ${toggleRowClass} ${isBiggestMover ? 'bg-selected font-semibold' : ''}`}
-                  >
-                    <td aria-hidden className={operatorClass}>
-                      {index > 0 && '×'}
-                    </td>
-                    <th scope="row" className="px-2 py-1.5 text-left font-normal">
-                      <RowToggle label={label} isOpen={openRow === factor.name} controls={chartIdOf(factor.name)} />
-                      {isBiggestMover && <span className="ml-1 text-xs text-muted"> · Biggest mover</span>}
-                    </th>
-                    <td className={cellClass}>{formatFactor(factor.name, factor.current)}</td>
-                    <td className={cellClass}>{formatFactor(factor.name, factor.previous)}</td>
-                    <td className={cellClass}>{formatChange(factor.change)}</td>
-                  </tr>
-                  {chartRowOf(factor.name, label)}
-                </Fragment>
-              )
-            })}
-          <tr onClick={() => toggle('total')} className={`border-t border-line font-semibold ${toggleRowClass}`}>
-            <td aria-hidden className={operatorClass}>
-              =
-            </td>
-            <th scope="row" className="px-2 py-1.5 text-left">
-              <RowToggle label="Total spend" isOpen={openRow === 'total'} controls={chartIdOf('total')} />
-            </th>
-            <td className={cellClass}>{formatCost(decomposition.current.costMicros)}</td>
-            <td className={cellClass}>{formatCost(decomposition.previous.costMicros)}</td>
-            <td className={cellClass}>
-              {formatChange(
-                decomposition.previous.costMicros === 0
-                  ? null
-                  : decomposition.current.costMicros / decomposition.previous.costMicros - 1,
-              )}
-            </td>
-          </tr>
-          {chartRowOf('total', 'Total spend')}
-        </tbody>
-      </table>
+              <td className={cellClass}>{formatCost(decomposition.current.costMicros)}</td>
+              <td className={cellClass}>{formatCost(decomposition.previous.costMicros)}</td>
+              <td className={cellClass}>
+                {formatChange(
+                  decomposition.previous.costMicros === 0
+                    ? null
+                    : decomposition.current.costMicros / decomposition.previous.costMicros - 1,
+                )}
+              </td>
+            </tr>
+            {chartRowOf('total', 'Total spend')}
+          </tbody>
+        </table>
+      </div>
     </LabelledSection>
   )
 }

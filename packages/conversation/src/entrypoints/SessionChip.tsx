@@ -115,7 +115,7 @@ export const SessionChip = (chip: {
         <div
           role="dialog"
           aria-label="Session"
-          className="absolute bottom-full left-0 z-50 mb-1 w-80 rounded-lg border border-line bg-raised p-3 text-sm shadow-lg"
+          className="absolute bottom-full left-0 z-50 mb-1 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-line bg-raised p-3 text-sm shadow-lg"
         >
           <fieldset disabled={!chip.canConfigure} className="flex min-w-0 flex-col gap-3">
             <Suspense fallback={null}>

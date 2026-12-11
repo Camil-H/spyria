@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { agentNotices, stoppedByNoticeOf } from './agent-events.ts'
-import { agentStatusOf } from './agent-status.ts'
+import { agentStatusOf, isAnswerableBy } from './agent-status.ts'
 
 const answer = { kind: 'agent', body: 'Done, the tests pass.', step: null } as const
 const question = (fields: Record<string, unknown> = {}) =>
@@ -45,4 +45,21 @@ test.each([
   ['a runtime asleep before the agent ever answered has no status', false, undefined, null],
 ] as const)('%s', (_, isTurnActive, latestActivity, status) => {
   expect(agentStatusOf({ isTurnActive, isRuntimeAsleep: true, latestActivity })).toBe(status)
+})
+
+const approvalFor = (answererId: string, fields: Record<string, unknown> = {}) =>
+  question({ kind: 'approval', approval: { answererId }, ...fields }).step
+const alice = { memberId: 'member-alice', mayPrompt: true }
+const reader = { memberId: 'member-lee', mayPrompt: false }
+
+test.each([
+  ['an open question waits for a member who may prompt', question().step, alice, true],
+  ['an open question does not wait for a member who only reads', question().step, reader, false],
+  ['an answered question waits for nobody', question({ answers: {} }).step, alice, false],
+  ['an approval waits for its answerer', approvalFor('member-alice'), alice, true],
+  ['an approval does not wait for another prompter', approvalFor('member-bob'), alice, false],
+  ['a decided approval waits for nobody', approvalFor('member-alice', { approved: true }), alice, false],
+  ['an answer is not a question', answer.step, alice, false],
+] as const)('%s', (_, step, answerer, isAnswerable) => {
+  expect(isAnswerableBy(step, answerer)).toBe(isAnswerable)
 })

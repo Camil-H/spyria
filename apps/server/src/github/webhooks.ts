@@ -13,6 +13,9 @@ export type GitHubPullRequest = {
   updated_at?: string
   mergeable?: boolean | null
   commits?: number
+  changed_files?: number
+  additions?: number
+  deletions?: number
 }
 type Check = { id: number; head_sha: string; conclusion: string | null; pull_requests?: { number: number }[] }
 type WebhookComment = {
@@ -46,27 +49,40 @@ export const pullRequestStepOf = (
   repository: string,
   pullRequest: GitHubPullRequest,
   previous?: PullRequestStep,
-): PullRequestStep => ({
-  type: 'pull_request',
-  repository,
-  number: pullRequest.number,
-  url: pullRequest.html_url,
-  title: pullRequest.title,
-  state:
-    pullRequest.merged || pullRequest.merged_at || previous?.state === 'merged'
-      ? 'merged'
-      : pullRequest.state === 'closed'
-        ? 'closed'
-        : pullRequest.draft
-          ? 'draft'
-          : 'open',
-  headSha: pullRequest.head.sha,
-  commits: pullRequest.commits ?? previous?.commits ?? 0,
-  checks: previous?.headSha === pullRequest.head.sha ? previous.checks : {},
-  review: previous?.review ?? null,
-  comments: previous?.comments ?? [],
-  ...((pullRequest.updated_at ?? previous?.updatedAt) && { updatedAt: pullRequest.updated_at ?? previous?.updatedAt }),
-})
+): PullRequestStep => {
+  const changes =
+    pullRequest.changed_files !== undefined
+      ? {
+          files: pullRequest.changed_files,
+          additions: pullRequest.additions ?? 0,
+          deletions: pullRequest.deletions ?? 0,
+        }
+      : previous?.changes
+  return {
+    type: 'pull_request',
+    repository,
+    number: pullRequest.number,
+    url: pullRequest.html_url,
+    title: pullRequest.title,
+    state:
+      pullRequest.merged || pullRequest.merged_at || previous?.state === 'merged'
+        ? 'merged'
+        : pullRequest.state === 'closed'
+          ? 'closed'
+          : pullRequest.draft
+            ? 'draft'
+            : 'open',
+    headSha: pullRequest.head.sha,
+    commits: pullRequest.commits ?? previous?.commits ?? 0,
+    checks: previous?.headSha === pullRequest.head.sha ? previous.checks : {},
+    review: previous?.review ?? null,
+    comments: previous?.comments ?? [],
+    ...(changes && { changes }),
+    ...((pullRequest.updated_at ?? previous?.updatedAt) && {
+      updatedAt: pullRequest.updated_at ?? previous?.updatedAt,
+    }),
+  }
+}
 
 const isOlderThan = (pullRequest: GitHubPullRequest, step: PullRequestStep) =>
   pullRequest.updated_at !== undefined &&

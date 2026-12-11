@@ -34,6 +34,8 @@
   --text-overline--font-weight: var(--font-weight-medium);
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
+  --text-input: 1rem;
+  --text-input--line-height: 1.5rem;
   --text-subheading: 1rem;
   --text-subheading--line-height: 1.5rem;
   --text-subheading--font-weight: var(--font-weight-medium);

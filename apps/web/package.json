@@ -6,8 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p .",
-    "test:e2e": "playwright test --project=one-at-a-time --project=e2e",
-    "test:e2e:smoke": "playwright test --project=one-at-a-time --project=e2e --grep @smoke"
+    "test:e2e": "playwright test --project=one-at-a-time --project=e2e --project=phone",
+    "test:e2e:smoke": "playwright test --project=one-at-a-time --project=e2e --project=phone --grep @smoke"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "5.3.0",

@@ -141,7 +141,7 @@ const QuestionCard = ({ message }: { message: ConversationMessage }) => {
           {isPending ? (
             <>
               {question.options.map((option) => (
-                <label key={option.value} className="flex items-baseline gap-2">
+                <label key={option.value} className="flex items-baseline gap-2 pointer-coarse:py-2">
                   <input
                     type={question.multi ? 'checkbox' : 'radio'}
                     name={`${step.questionId}-${question.id}`}

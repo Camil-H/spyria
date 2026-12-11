@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { acme, alice, createMockSnapshot, lee } from '@spyria/db'
 import { chatId } from '@spyria/kernel'
-import { getPanelTabs } from './get-panel-tabs.ts'
+import { getChatScreens, getPanelTabs } from './get-panel-tabs.ts'
 
 const snapshot = createMockSnapshot()
 
@@ -20,4 +20,15 @@ test('a runtime chat shows its changes first, then its files, the member’s own
 test('the owner’s connections show only to the chat’s participants, not to a member who only reads it', () => {
   expect(getPanelTabs(acme, chatId('chat-invoice-bug'), lee)(snapshot)).toContain('connections')
   expect(getPanelTabs(acme, chatId('chat-research'), lee)(snapshot)).not.toContain('connections')
+})
+
+test('a narrow screen offers files, usage, connected tools and members, never the changes or the browser', () => {
+  expect(getChatScreens(acme, chatId('chat-invoice-bug'), alice)(snapshot)).toEqual([
+    'files',
+    'usage',
+    'connections',
+    'members',
+  ])
+  expect(getChatScreens(acme, chatId('chat-welcome'), alice)(snapshot)).toEqual(['members'])
+  expect(getChatScreens(acme, chatId('chat-missing'), alice)(snapshot)).toEqual([])
 })

@@ -56,6 +56,13 @@ test('a pull request from the API or a pull_request webhook sets the state, keep
       pull_request: { ...apiPullRequest, head: { sha: 'bbb' }, commits: 2 },
     }),
   ).toMatchObject({ headSha: 'bbb', commits: 2, checks: {} })
+  const changed = pullRequestStepOf('acme/app', { ...apiPullRequest, changed_files: 3, additions: 12, deletions: 4 })
+  expect(changed.changes).toEqual({ files: 3, additions: 12, deletions: 4 })
+  expect(pullRequestStepOf('acme/app', apiPullRequest, changed).changes).toEqual({
+    files: 3,
+    additions: 12,
+    deletions: 4,
+  })
   const closed = { ...apiPullRequest, state: 'closed' }
   expect(updatedPullRequest(opened, 'pull_request', { action: 'closed', pull_request: closed }).state).toBe('closed')
   expect(

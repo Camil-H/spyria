@@ -38,3 +38,12 @@ export const agentStatusOf = ({
   if (isFailure(latestActivity)) return 'error'
   return isRuntimeAsleep ? 'sleeping' : 'done'
 }
+
+type Answerer = Readonly<{ memberId: string; mayPrompt: boolean }>
+
+export const isAnswerableBy = (step: AgentActivity['step'], { memberId, mayPrompt }: Answerer) => {
+  if (!isOpenQuestion(step)) return false
+  if (step?.kind !== 'approval') return mayPrompt
+  const approval = step.approval as { answererId?: unknown } | undefined
+  return approval?.answererId === memberId
+}

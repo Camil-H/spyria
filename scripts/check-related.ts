@@ -86,8 +86,8 @@ const isDockerArea = (file: string) =>
     file,
   )
 const e2eSegmentsByArea: [RegExp, string[]][] = [
-  [/^packages\/conversation\//, ['02-chats', '03-sharing', '04-agent', '07-dev-mode']],
-  [/^packages\/panel\//, ['02-chats', '03-sharing', '07-dev-mode']],
+  [/^packages\/conversation\//, ['02-chats', '03-sharing', '04-agent', '07-dev-mode', '09-phone']],
+  [/^packages\/panel\//, ['02-chats', '03-sharing', '07-dev-mode', '09-phone']],
   [/^packages\/profile\//, ['06-connectors']],
   [/^packages\/runtime\//, ['04-agent', '05-machines']],
   [/^packages\/usage\//, ['08-admin']],

@@ -111,6 +111,10 @@ test.describe('Pull requests', () => {
     await expect(card).toContainText('open')
     await expect(card).toContainText('Checks pending')
     await expect(card).toContainText('1 commit')
+    await expect(card.getByRole('link', { name: /^1 file changed \+\d+ −\d+$/ })).toHaveAttribute(
+      'href',
+      /\/pull\/1\/files$/,
+    )
     await expect(chipOf(page, 'open')).toBeVisible()
     await expect(tabPanelOf(page).getByRole('button', { name: 'Open pull request' })).toHaveCount(0)
   })

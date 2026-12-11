@@ -18,6 +18,7 @@ The body text is 14 px (`text-sm`): text without a size class is body text.
 | Subsection | `text-sm font-medium` | 14 / 20 | medium | `h3` and `h4` titling a block inside a section, side panel titles, form group titles |
 | Group title | `text-xs font-medium text-muted` | 12 / 16 | medium | A small title above a group of rows: a commit in the changes list, the parts of a chart |
 | Body | `text-sm` | 14 / 20 | normal | Paragraphs, rows, fields, menus, buttons, Markdown |
+| Touch field | `pointer-coarse:text-input` | 16 / 24 | normal | Text fields and the composer on touch screens, where a smaller size makes phones zoom in on focus (`fieldClass` includes it) |
 | Caption | `text-xs` | 12 / 16 | normal | Metadata, timestamps, counts, hints, small buttons, tooltips, table column headers (`rowHeaderClass`) |
 | Overline | `overlineClass` | 12 / 16, tracked, uppercase | medium | Group labels above a list: sidebar groups, tool groups, the Spyria wordmark |
 | Chart label | `text-chart-label` | 11, in chart units | normal | Axis and value labels inside an SVG chart, sized to its `viewBox` |
@@ -80,6 +81,7 @@ Every element you can tab to shows keyboard focus with `focusRing`, which the bu
 - **Radius:** `rounded-md` for fields, menu items and icon buttons; `rounded-full` for buttons, pills, avatars and dots; `rounded-lg` for cards, menus and segmented choices; `rounded-xl` for dialogs, toasts and the composer; `rounded-2xl` for the sign-in and empty-state cards.
 - **Elevation:** surfaces sit on `raised` with a `line` border. Shadows mark what floats: `shadow-md` for a floating button, `shadow-lg` for menus and tooltips, `shadow-xl` for toasts and the sign-in cards, `shadow-2xl` for dialogs.
 - **Spacing:** Tailwind's 4 px scale. `gap-1` to `gap-3` inside a component, `gap-4` to `gap-6` between the blocks of a page, `px-4 py-3` in rows and callouts.
+- **Narrow screens and touch:** below 768 px (`max-md:`, or `useIsNarrow` in code) the app shows one screen at a time: the chat list, then a chat, then one of its screens; dialogs fill the screen. On touch screens (`pointer-coarse:`) anything you tap is at least 44 px, and the shared classes (`iconButtonClass`, `fieldClass`) already are. Keep `h-dvh`, not `h-screen`, so the phone's address bar and keyboard never hide the bottom of a page.
 - **Icons:** [Lucide](https://lucide.dev) only, `size-4` next to body text, `size-3.5` next to captions, 18 px inside an `IconButton` (16 px when small), `aria-hidden` when a word says the same thing. The one exception is a tool server's logo: `ServiceIcon` finds the service by the server's address and then its name (`service-brands.ts`) and draws its logo from [Simple Icons](https://simpleicons.org) in its brand colour (the text colour for a near-black logo, so it shows in dark mode), or the brand's official mark, unaltered, from `apps/web/public/service-marks` for a service Simple Icons leaves out (Microsoft 365, Slack, Canva, Granola, Salesforce, Firecrawl). An unknown server shows its name's first letter. Brand colours are the only colours outside the tokens.
 
 ## Words

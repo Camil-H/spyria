@@ -1,8 +1,7 @@
 import { focusRing } from '@spyria/ui'
 
 export const menuTriggerClass = `flex items-center rounded-md p-1.5 text-muted hover:bg-hover hover:text-ink data-[state=open]:bg-hover ${focusRing}`
-export const fullScreenClass =
-  'flex h-screen flex-col items-center justify-center gap-4 bg-app p-6 text-center text-ink'
+export const fullScreenClass = 'flex h-dvh flex-col items-center justify-center gap-4 bg-app p-6 text-center text-ink'
 export const navLinkClass =
   (layoutClass: string) =>
   ({ isActive }: { isActive: boolean }) =>

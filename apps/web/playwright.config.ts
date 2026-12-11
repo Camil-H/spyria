@@ -39,7 +39,13 @@ export default defineConfig({
     {
       name: 'e2e',
       testDir: 'e2e',
-      testIgnore: ['00-platform/**', ...oneAtATimeFiles],
+      testIgnore: ['00-platform/**', '09-phone/**', ...oneAtATimeFiles],
+      dependencies: ['platform'],
+    },
+    {
+      name: 'phone',
+      testDir: 'e2e/09-phone',
+      use: { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true },
       dependencies: ['platform'],
     },
   ],
