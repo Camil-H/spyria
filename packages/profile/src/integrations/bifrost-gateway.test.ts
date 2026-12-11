@@ -543,3 +543,28 @@ test("a refusal that wraps the provider's own answer names only the provider's e
   expect(reasonOf(JSON.stringify({ error: { message: gatewayMessage } }))).toBe(explanation)
   expect(reasonOf(gatewayMessage)).toBe(explanation)
 })
+
+test("a refusal whose provider gives an empty explanation keeps the gateway's own text", () => {
+  expect(reasonOf('registration failed with status 400: {"error":"invalid_client","error_description":""}')).toBe(
+    'registration failed with status 400: {"error":"invalid_client","error_description":""}',
+  )
+  expect(reasonOf('registration failed with status 400: {"error":"invalid_client","error_description":"   "}')).toBe(
+    'registration failed with status 400: {"error":"invalid_client","error_description":" "}',
+  )
+})
+
+test('a refusal never shows part of a value sent with the request, even one that looks like a provider answer', () => {
+  const sentHeaderValue = '{"error_description":"sk-live-123456789"}'
+  const refusal = JSON.stringify({ error: { message: `header x-key=${sentHeaderValue} refused` } })
+  const reason = reasonOf(refusal, { headers: { 'x-key': sentHeaderValue } })
+  expect(reason).toBe('header x-key=[sent value] refused')
+  expect(reason).not.toContain('sk-live')
+})
+
+test('a provider explanation that decodes to a value sent with the request is redacted', () => {
+  const sentSecret = 'secret"value-123'
+  const providerAnswer = JSON.stringify({ error_description: `client ${sentSecret} is not allowed` })
+  expect(reasonOf(`registration failed: ${providerAnswer}`, { clientSecret: sentSecret })).toBe(
+    'client [sent value] is not allowed',
+  )
+})
