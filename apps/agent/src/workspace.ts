@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, posix, relative, sep } from 'node:path'
 
@@ -35,15 +35,25 @@ export const insideWorkspace = async (root: string, path: string) => {
   return workspace && (resolved === workspace || resolved?.startsWith(`${workspace}${sep}`)) ? resolved : undefined
 }
 
+export const excludedPatternOf = (path: string) =>
+  `/${path.replace(/[\\*?[]/g, '\\$&').replace(/ +$/, (spaces) => '\\ '.repeat(spaces.length))}`
+
+const ownExclusionsOf = async (root: string) =>
+  new Set((await readFile(join(root, '.git', 'info', 'exclude'), 'utf8').catch(() => '')).split('\n'))
+
 export const visibleEntriesOf = async (root: string, directory: string, path: string, env: Record<string, string>) => {
   const entries = (await readdir(directory, { withFileTypes: true }).catch(() => [])).filter(
     (entry) => entry.name !== '.git',
   )
   const paths = entries.map((entry) => posix.join(path, entry.name))
-  const ignored = new Set((await git(root, ['check-ignore', '--stdin'], env, paths.join('\n'))).split('\n'))
+  const [ignored, ownExclusions] = await Promise.all([
+    git(root, ['check-ignore', '--stdin'], env, paths.join('\n')).then((output) => new Set(output.split('\n'))),
+    ownExclusionsOf(root),
+  ])
   return entries.flatMap((entry, index) => {
     const entryPath = paths[index] ?? entry.name
-    return ignored.has(entryPath) ? [] : [{ entry, path: entryPath }]
+    const isHidden = ignored.has(entryPath) && !ownExclusions.has(excludedPatternOf(entryPath))
+    return isHidden ? [] : [{ entry, path: entryPath }]
   })
 }
 

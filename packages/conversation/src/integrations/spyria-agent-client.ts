@@ -26,6 +26,7 @@ const requestTimeoutMilliseconds = 30_000
 const checkoutTimeoutMilliseconds = 120_000
 const bundleTimeoutMilliseconds = 110_000
 const attachmentTimeoutMilliseconds = 120_000
+export const attachmentPieceBytes = 2 * 1024 * 1024
 const downloadTimeoutMilliseconds = 120_000
 const downloadFailures: readonly DownloadFailure[] = ['missing', 'too_large', 'changed', 'busy']
 const notFoundStatus = 404
@@ -276,13 +277,35 @@ export const createSpyriaAgentClient = (): AgentClient => ({
     return true
   },
   saveAttachment: async (conversation, { id, name, content, replaces }) => {
-    const saved = await call(
-      conversation,
-      'POST',
-      `/api/conversations/${conversation.conversationId}/attachments`,
-      { id, name, content: Buffer.from(content).toString('base64'), ...(replaces ? { replaces } : { isUpload: true }) },
-      attachmentTimeoutMilliseconds,
-    )
+    const target = replaces ? { replaces } : { isUpload: true }
+    const bytes = Buffer.from(content)
+    const savedWhole = (attachment: object) =>
+      call(
+        conversation,
+        'POST',
+        `/api/conversations/${conversation.conversationId}/attachments`,
+        attachment,
+        attachmentTimeoutMilliseconds,
+      )
+    const savedPiece = (offset: number) =>
+      call(
+        conversation,
+        'POST',
+        `/api/conversations/${conversation.conversationId}/attachment_pieces`,
+        {
+          id,
+          name,
+          content: bytes.subarray(offset, offset + attachmentPieceBytes).toString('base64'),
+          offset,
+          isLast: offset + attachmentPieceBytes >= bytes.length,
+          ...target,
+        },
+        attachmentTimeoutMilliseconds,
+      )
+    let saved: Record<string, unknown> | undefined
+    if (bytes.length <= attachmentPieceBytes)
+      saved = await savedWhole({ id, name, content: bytes.toString('base64'), ...target })
+    else for (let offset = 0; offset < bytes.length; offset += attachmentPieceBytes) saved = await savedPiece(offset)
     if (typeof saved?.path !== 'string') throw new Error('spyria-agent saved the attachment without saying where')
     return saved.path
   },

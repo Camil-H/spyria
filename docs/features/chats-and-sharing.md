@@ -20,7 +20,7 @@ What a tool returns is visible to everyone in the chat. Every call is recorded w
 
 ## Files
 
-A message carries up to six files of any type, 100 MB each. Images, sound, video and PDFs show in the chat; any other file is offered as a download. In an AI chat, the next prompt saves each file in the runtime's workspace, in `uploads/`, for the agent to open; in a chat on a GitHub repository, `uploads/` stays out of commits.
+A message carries up to six files of any type, 100 MB each. Images, sound, video and PDFs show in the chat; any other file is offered as a download. In an AI chat, the next prompt saves each file in the runtime's workspace, in `uploads/`, for the agent to open; in a chat on a GitHub repository, the files saved there stay out of commits while still showing in the Files tab.
 
 The **Files** tab shows the runtime's workspace. Images, video, sound and PDFs show as they are, text and code highlighted. While the runtime runs:
 

@@ -1331,15 +1331,20 @@ test('the question form shapes are keyed by the harness ids of the registry', ()
   expect(Object.keys(formShapes)).toEqual(['claude-code', 'codex'])
 })
 
-test('an attachment of 100 MB, the largest a member may send, is saved whole through the agent request limit', async () => {
+test('an attachment of 100 MB, the largest a member may send, is saved whole from pieces each well under the default request limit', async () => {
   const { call, create } = started()
   const id = await create(launchOf())
-  const content = Buffer.alloc(maximumAttachmentBytes, 7)
-  const saved = await call('POST', `/api/conversations/${id}/attachments`, {
-    id: 'largest',
-    name: 'layers.psd',
-    content: content.toString('base64'),
-  })
+  const pieceBytes = 2 * 1024 * 1024
+  const piece = Buffer.alloc(pieceBytes, 7).toString('base64')
+  let saved = { status: 0, body: {} as Record<string, unknown> }
+  for (let offset = 0; offset < maximumAttachmentBytes; offset += pieceBytes)
+    saved = await call('POST', `/api/conversations/${id}/attachment_pieces`, {
+      id: 'largest',
+      name: 'layers.psd',
+      content: piece,
+      offset,
+      isLast: offset + pieceBytes >= maximumAttachmentBytes,
+    })
   expect(saved.status).toBe(200)
   expect(statSync(String(saved.body.path)).size).toBe(maximumAttachmentBytes)
 })

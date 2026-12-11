@@ -73,15 +73,13 @@ export const createDownloads = (root: string, environment: Environment, now = Da
   const writtenZip = async (name: string, entries: readonly ZipEntry[]) => {
     const zipDirectory = await mkdtemp(join(tmpdir(), 'spyria-download-'))
     const file = join(zipDirectory, `${name}.zip`)
-    const handle = await open(file, 'wx')
     try {
-      const size = await writeZip(handle, entries)
-      return kept({ file, size, zipDirectory }, `${name}.zip`)
+      const handle = await open(file, 'wx')
+      const size = await writeZip(handle, entries).finally(() => handle.close())
+      return { file, size, zipDirectory }
     } catch (error) {
       await rm(zipDirectory, { recursive: true, force: true })
       throw error
-    } finally {
-      await handle.close()
     }
   }
   const zipped = async (directory: string, path: string) => {
@@ -89,11 +87,10 @@ export const createDownloads = (root: string, environment: Environment, now = Da
     const entries = await zipEntriesOf(root, directory, path, path === '' ? '' : name, environment)
     await forgetStale()
     if (!(await hasClaimedZipRoom())) return { failure: 'busy' satisfies DownloadFailure }
-    try {
-      return await writtenZip(name, entries)
-    } finally {
+    const zip = await writtenZip(name, entries).finally(() => {
       zipsBeingWritten -= 1
-    }
+    })
+    return kept(zip, `${name}.zip`)
   }
   const prepare = async ({ path }: { path?: unknown }) => {
     const resolved = typeof path === 'string' ? await insideWorkspace(root, path) : undefined

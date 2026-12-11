@@ -265,6 +265,7 @@ test.each([
   ['POST', `/api/conversations/${conversationId}/events`],
   ['POST', `/api/conversations/${conversationId}/joins`],
   ['POST', `/api/conversations/${conversationId}/attachments`],
+  ['POST', `/api/conversations/${conversationId}/attachment_pieces`],
   ['POST', `/api/conversations/${conversationId}/interrupt`],
   ['POST', `/api/conversations/${conversationId}/restart`],
   ['POST', `/api/conversations/${conversationId}/switch_acp_model`],

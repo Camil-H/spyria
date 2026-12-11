@@ -11,7 +11,6 @@ import {
   unspawnedConnection,
 } from './acp.ts'
 import {
-  maximumRequestBodyBytes,
   noPromptCapabilities,
   type PromptBlock,
   type PromptCapabilities,
@@ -154,7 +153,7 @@ const subAnswerText = 'No member is available; decide yourself and state your as
 const terminalToolStatuses = ['completed', 'failed']
 const keptCommandOutputCharacters = 1_000_000
 const conversationRoute =
-  /^\/api\/conversations\/([\w-]+)(?:\/(events|joins|attachments|interrupt|restart|switch_acp_model)|\/questions\/([\w-]+))?$/
+  /^\/api\/conversations\/([\w-]+)(?:\/(events|joins|attachments|attachment_pieces|interrupt|restart|switch_acp_model)|\/questions\/([\w-]+))?$/
 const socketRoute = /^\/sockets\/events\/([\w-]+)$/
 const workspaceRoute = /^\/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)$/
 const branchReads = { changes: changesOf, commits: commitLogOf, status: statusOf }
@@ -1217,7 +1216,8 @@ export const startAgent = ({
     if (method === 'GET' && !action) return Response.json({ id: conversation.id, ...summaryOf(conversation) })
     if (method === 'DELETE' && !action) return remove(conversation)
     if (method !== 'POST') return Response.json({ error: 'Not found' }, { status: 404 })
-    if (action === 'attachments') return saveAttachment(savingPlaces, await request.json())
+    if (action === 'attachments' || action === 'attachment_pieces')
+      return saveAttachment(savingPlaces, await request.json())
     if (action === 'events')
       return prompt(conversation, await request.json(), {
         traceparent: request.headers.get('traceparent'),
@@ -1241,7 +1241,6 @@ export const startAgent = ({
 
   const server = Bun.serve({
     port,
-    maxRequestBodySize: maximumRequestBodyBytes,
     fetch: async (request, server) => {
       const { pathname, searchParams } = new URL(request.url)
       if (request.method === 'GET' && pathname === '/ready')

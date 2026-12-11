@@ -257,7 +257,7 @@ const uploadTo = async (id: ChatId, name: string, content: Uint8Array<ArrayBuffe
   return (await response.json()) as { id: string; name: string; mediaType: string; size: number }
 }
 
-test('a new version sent in the chat replaces its file in the runtime, another file lands in uploads/ kept out of commits, and a path outside the workspace is refused', async () => {
+test('a new version sent in the chat replaces its file in the runtime, another file lands in uploads/, listed but kept out of commits, and a path outside the workspace is refused', async () => {
   await stack.agentHost('round trip host')
   const { id } = await newDevChat()
   const { workspace } = await runtimeWorkspaceOf(id)
@@ -274,10 +274,11 @@ test('a new version sent in the chat replaces its file in the runtime, another f
 
   expect(readFileSync(join(workspace, 'brand/hero.psd'), 'utf8')).toBe('8BPS final version')
   expect(readFileSync(join(workspace, 'uploads/brief.pdf'), 'utf8')).toBe('%PDF-1.7 brief')
-  expect(readFileSync(join(workspace, 'uploads/.gitignore'), 'utf8')).toBe('*\n')
-  const uncommitted = gitIn(workspace, 'status', '--porcelain')
+  const uncommitted = gitIn(workspace, 'status', '--porcelain', '--untracked-files=all')
   expect(uncommitted).toContain('brand/hero.psd')
   expect(uncommitted).not.toContain('uploads')
+  const uploads = (await read(alice, id, 'tree', 'uploads')).body as { entries: { path: string }[] }
+  expect(uploads.entries.map(({ path }) => path)).toEqual(['uploads/brief.pdf'])
   const [sent] = await database.$client`select attachments from messages where id = ${promptId}`
   expect(
     sent?.attachments.map(({ name, replaces }: { name: string; replaces?: string }) => ({ name, replaces })),
@@ -298,7 +299,7 @@ test('a new version sent in the chat replaces its file in the runtime, another f
   ).toEqual(failedWith('A new version replaces a file inside the workspace'))
 })
 
-test('a new version of 100 MB, the largest a member may send, reaches the runtime through the host whole, and the host stays connected', async () => {
+test('a new version of 100 MB, the largest a member may send, reaches the runtime through the host whole in pieces, and the host stays connected', async () => {
   await stack.agentHost('large file host')
   const { id } = await newDevChat()
   const { workspace } = await runtimeWorkspaceOf(id)

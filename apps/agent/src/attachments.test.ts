@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   isReplaceablePath,
+  maximumAttachmentBytes,
   maximumInlineImageBytes,
   noPromptCapabilities,
   promptBlocksOf,
   promptCapabilitiesOf,
   saveAttachment,
 } from './attachments.ts'
+import { visibleEntriesOf } from './workspace.ts'
 
 const base = mkdtempSync(join(tmpdir(), 'spyria-attachments-test-'))
 const directory = join(base, 'attachments')
@@ -153,15 +155,92 @@ test('an upload saved again under the same id, when its prompt is retried, rewri
   expect(readdirSync(join(workspace, 'uploads')).filter((name) => name.startsWith('retried'))).toEqual(['retried.png'])
 })
 
-test('in a git workspace, uploads stay out of commits while a replaced file is a change like any other', async () => {
+test('in a git workspace, each upload is excluded from commits by its own name while it stays listed, and a replaced file is a change like any other', async () => {
   const repository = join(base, 'repository')
-  mkdirSync(join(repository, '.git'), { recursive: true })
-  const gitDirectories = { attachments: directory, workspace: repository, uploadedPaths: new Map<string, string>() }
-  await saveAttachment(gitDirectories, { id: 'g1', name: 'brief.pdf', content: 'eA==', isUpload: true })
-  expect(await Bun.file(join(repository, 'uploads', '.gitignore')).text()).toBe('*\n')
-  await saveAttachment(gitDirectories, { id: 'g2', name: 'logo.png', content: 'eA==', replaces: 'logo.png' })
-  expect(readdirSync(repository).sort()).toEqual(['.git', 'logo.png', 'uploads'])
+  mkdirSync(repository)
+  Bun.spawnSync(['git', 'init', '-q'], { cwd: repository })
+  writeFileSync(join(repository, '.gitignore'), '*.log\n')
+  const gitPlaces = { attachments: directory, workspace: repository, uploadedPaths: new Map<string, string>() }
+  for (const [id, name] of [
+    ['g1', 'brief [v2]*.pdf'],
+    ['g3', 'notes.txt'],
+    ['g4', 'notes.txt'],
+  ])
+    await saveAttachment(gitPlaces, { id, name, content: 'eA==', isUpload: true })
+  await saveAttachment(gitPlaces, { id: 'g2', name: 'logo.png', content: 'eA==', replaces: 'logo.png' })
+  writeFileSync(join(repository, 'uploads', 'debug.log'), 'x')
+  const status = Bun.spawnSync(['git', 'status', '--porcelain', '--untracked-files=all'], { cwd: repository })
+  expect(status.stdout.toString().split('\n').filter(Boolean).sort()).toEqual(['?? .gitignore', '?? logo.png'])
+  expect(existsSync(join(repository, 'uploads', '.gitignore'))).toBe(false)
+  const environment = { PATH: process.env.PATH ?? '' }
+  const listed = (await visibleEntriesOf(repository, join(repository, 'uploads'), 'uploads', environment)).map(
+    ({ path }) => path,
+  )
+  expect(listed.sort()).toEqual(['uploads/brief [v2]*.pdf', 'uploads/notes (2).txt', 'uploads/notes.txt'])
 })
+
+const savedPathIn = async (response: Response | undefined) =>
+  String(((await response?.json()) as { path?: string } | undefined)?.path)
+
+const piecesSaved = async (id: string, pieces: readonly string[], body: Record<string, unknown> = {}) => {
+  let offset = 0
+  const responses: Response[] = []
+  for (const [index, piece] of pieces.entries()) {
+    const content = Buffer.from(piece).toString('base64')
+    const isLast = index === pieces.length - 1
+    responses.push(await saveAttachment(places, { id, name: 'pieces.bin', content, offset, isLast, ...body }))
+    offset += piece.length
+  }
+  return responses
+}
+
+test('an attachment sent in pieces is saved whole once its last piece arrives, as an attachment, an upload or a new version', async () => {
+  const [first, last] = await piecesSaved('p-attachment', ['hello ', 'world'])
+  expect(await first?.json()).toEqual({ received: 6 })
+  const path = await savedPathIn(last)
+  expect(path).toBe(join(directory, 'p-attachment', 'pieces.bin'))
+  expect(await Bun.file(path).text()).toBe('hello world')
+  const upload = await piecesSaved('p-upload', ['up', 'lo', 'ad'], { isUpload: true })
+  expect(await Bun.file(await savedPathIn(upload.at(-1))).text()).toBe('upload')
+  await piecesSaved('p-replace', ['new ', 'version'], { replaces: 'pieces/replaced.txt' })
+  expect(await Bun.file(join(workspace, 'pieces', 'replaced.txt')).text()).toBe('new version')
+  expect(readdirSync(join(directory, '.parts'))).toEqual([])
+})
+
+test('a piece that does not follow the ones received is refused, and a first piece starts the attachment over', async () => {
+  const piece = (offset: number, content: string, isLast = false) =>
+    saveAttachment(places, {
+      id: 'p-order',
+      name: 'order.txt',
+      content: Buffer.from(content).toString('base64'),
+      offset,
+      isLast,
+    })
+  expect((await piece(3, 'late')).status).toBe(409)
+  expect((await piece(0, 'abc')).status).toBe(200)
+  expect((await piece(5, 'gap')).status).toBe(409)
+  expect((await piece(0, 'xyz')).status).toBe(200)
+  const last = await piece(3, '!', true)
+  expect(await Bun.file(((await last.json()) as { path: string }).path).text()).toBe('xyz!')
+})
+
+test('an attachment whose pieces go over 100 MB is refused and its received pieces are removed', async () => {
+  const response = await saveAttachment(places, {
+    id: 'p-large',
+    content: 'eA==',
+    offset: maximumAttachmentBytes,
+    isLast: true,
+  })
+  expect(response.status).toBe(413)
+  expect(existsSync(join(directory, '.parts', 'p-large'))).toBe(false)
+})
+
+test.each([{ offset: -1 }, { offset: 1.5 }, { offset: '0' }, { isLast: 'yes' }])(
+  'a piece with an offset that is not a whole number of bytes, or an unclear last flag, is refused: %p',
+  async (body) => {
+    expect((await saveAttachment(places, { id: 'p-bad', content: 'eA==', ...body })).status).toBe(400)
+  },
+)
 
 test('an image saved in the workspace reaches the harness inline like one saved with the attachments', async () => {
   const { path = '' } = await saved({ name: 'inline.png', isUpload: true })
