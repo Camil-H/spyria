@@ -169,3 +169,13 @@ test('a download the server gives up on is forgotten at once and its zip removed
   expect(await chunkOf(download.token, 0, 1)).toBeUndefined()
   expect(await downloads.forget({ token: '../etc' })).toEqual({})
 })
+
+test('folders prepared at the same time count against the three zips while they are written, so the fourth is refused as busy', async () => {
+  const together = createDownloads(workspace, environment)
+  const outcomes = await Promise.all(Array.from({ length: 5 }, () => together.prepare({ path: 'brand' })))
+  expect(outcomes.filter((outcome) => 'token' in outcome)).toHaveLength(3)
+  expect(outcomes.filter((outcome) => 'failure' in outcome)).toEqual([{ failure: 'busy' }, { failure: 'busy' }])
+  await together.stop()
+  expect(await together.prepare({ path: 'brand' })).toMatchObject({ name: 'brand.zip' })
+  await together.stop()
+})

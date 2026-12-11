@@ -50,12 +50,18 @@ export const createDownloads = (root: string, environment: Environment, now = Da
   const idleFor = (milliseconds: number) =>
     [...prepared].filter(([, { lastReadAt }]) => now() - lastReadAt > milliseconds).map(([token]) => token)
   const forgetStale = () => Promise.all(idleFor(keptMilliseconds).map(forget))
-  const keptZips = () => [...prepared.values()].filter(({ zipDirectory }) => zipDirectory)
-  const hasRoomForZip = async () => {
-    if (keptZips().length < maximumKeptZips) return true
+  let zipsBeingWritten = 0
+  const zipCount = () => [...prepared.values()].filter(({ zipDirectory }) => zipDirectory).length + zipsBeingWritten
+  const claimedZipRoom = () => {
+    if (zipCount() >= maximumKeptZips) return false
+    zipsBeingWritten += 1
+    return true
+  }
+  const hasClaimedZipRoom = async () => {
+    if (claimedZipRoom()) return true
     const idleZips = idleFor(idleZipMilliseconds).filter((token) => prepared.get(token)?.zipDirectory)
     await Promise.all(idleZips.map(forget))
-    return keptZips().length < maximumKeptZips
+    return claimedZipRoom()
   }
   const sweep = setInterval(() => void forgetStale(), sweepMilliseconds)
   sweep.unref()
@@ -64,11 +70,7 @@ export const createDownloads = (root: string, environment: Environment, now = Da
     prepared.set(token, { ...download, lastReadAt: now() })
     return { token, name, size: download.size }
   }
-  const zipped = async (directory: string, path: string) => {
-    const name = basename(path) || 'files'
-    const entries = await zipEntriesOf(root, directory, path, path === '' ? '' : name, environment)
-    await forgetStale()
-    if (!(await hasRoomForZip())) return { failure: 'busy' satisfies DownloadFailure }
+  const writtenZip = async (name: string, entries: readonly ZipEntry[]) => {
     const zipDirectory = await mkdtemp(join(tmpdir(), 'spyria-download-'))
     const file = join(zipDirectory, `${name}.zip`)
     const handle = await open(file, 'wx')
@@ -80,6 +82,17 @@ export const createDownloads = (root: string, environment: Environment, now = Da
       throw error
     } finally {
       await handle.close()
+    }
+  }
+  const zipped = async (directory: string, path: string) => {
+    const name = basename(path) || 'files'
+    const entries = await zipEntriesOf(root, directory, path, path === '' ? '' : name, environment)
+    await forgetStale()
+    if (!(await hasClaimedZipRoom())) return { failure: 'busy' satisfies DownloadFailure }
+    try {
+      return await writtenZip(name, entries)
+    } finally {
+      zipsBeingWritten -= 1
     }
   }
   const prepare = async ({ path }: { path?: unknown }) => {

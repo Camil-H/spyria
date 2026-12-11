@@ -24,6 +24,7 @@ export {
   chatAttachmentPathOf,
   chatAttachmentsPathOf,
   chatMediaPathOf,
+  maximumAttachmentBytes,
 } from './domain/attachments.ts'
 export { browserDownloadsPath, contentDispositionOf } from './domain/browser-tools.ts'
 export { switchedToolServersOf, toolServerOffNoticeOf } from './domain/chat-tool-servers.ts'

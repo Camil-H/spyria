@@ -68,6 +68,8 @@ export const maximumFrameBytes = 64 * 1024 * 1024
 const relayChunkBytes = 256 * 1024
 const maximumRelayedBodyBytes = 256 * 1024 * 1024
 const streamCreditBytes = 1024 * 1024
+const maximumBufferedBodyBytes = 4 * 1024 * 1024
+const drainPollMilliseconds = 5
 export const serverWebSocket = {
   ...websocket,
   maxPayloadLength: maximumFrameBytes,
@@ -82,6 +84,9 @@ const bodyFramesOf = (sid: number, body: string) => {
     frames.push({ type: 'http_body', sid, data: bytes.subarray(offset, offset + relayChunkBytes).toString('base64') })
   return [...frames, { type: 'http_end', sid }]
 }
+
+const bufferedBytesOf = (socket: WSContext) =>
+  (socket.raw as { getBufferedAmount?: () => number } | undefined)?.getBufferedAmount?.() ?? 0
 
 const hostAttributesOf = (host: ConnectedHost) => ({ 'workspace.id': host.workspaceId, 'runtime_host.id': host.hostId })
 const frameOf = (text: string): Frame => {
@@ -174,6 +179,15 @@ export const createRuntimeHostGateway = ({
   }
 
   const sendTo = (connection: Connection, frame: object) => connection.socket.send(JSON.stringify(frame))
+
+  const sendBody = async (connection: Connection, id: number, frames: readonly object[]) => {
+    for (const frame of frames) {
+      while (connection.pending.has(id) && bufferedBytesOf(connection.socket) > maximumBufferedBodyBytes)
+        await Bun.sleep(drainPollMilliseconds)
+      if (!connection.pending.has(id)) return
+      sendTo(connection, frame)
+    }
+  }
 
   const release = (connection: Connection) => {
     const { pending, streams, identified, modelCalls } = connection
@@ -456,7 +470,7 @@ export const createRuntimeHostGateway = ({
     )
     connection.pending.set(id, response)
     sendTo(connection, { ...frame, id, sid: id, runtimeId: target.runtimeId, ...traceHeadersOf() })
-    if (chunkedBody !== undefined) for (const bodyFrame of bodyFramesOf(id, chunkedBody)) sendTo(connection, bodyFrame)
+    if (chunkedBody !== undefined) void sendBody(connection, id, bodyFramesOf(id, chunkedBody))
     return response.promise.finally(() => {
       clearTimeout(timer)
       connection.pending.delete(id)

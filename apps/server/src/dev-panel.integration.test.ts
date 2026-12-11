@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chatFileDownloadsPath } from '@spyria/conversation/server'
+import { chatFileDownloadsPath, maximumAttachmentBytes } from '@spyria/conversation/server'
 import type { ChatId } from '@spyria/kernel'
 import { gitIn, startGitHubStack } from './testing/github-stack.ts'
 import { acme, alice, bob, failedWith, sessionTokenOf, succeeded, waitFor } from './testing/testing.ts'
@@ -297,3 +297,15 @@ test('a new version sent in the chat replaces its file in the runtime, another f
     }),
   ).toEqual(failedWith('A new version replaces a file inside the workspace'))
 })
+
+test('a new version of 100 MB, the largest a member may send, reaches the runtime through the host whole, and the host stays connected', async () => {
+  await stack.agentHost('large file host')
+  const { id } = await newDevChat()
+  const { workspace } = await runtimeWorkspaceOf(id)
+  const largest = new Uint8Array(maximumAttachmentBytes).fill(7)
+  const replacing = { ...(await uploadTo(id, 'layers.psd', largest)), replaces: 'brand/layers.psd' }
+  const promptId = await stack.prompt(id, 'stub:ls', undefined, [replacing])
+  await stack.answered(promptId)
+  expect(statSync(join(workspace, 'brand/layers.psd')).size).toBe(maximumAttachmentBytes)
+  expect((await read(alice, id, 'tree')).body.isLive).toBe(true)
+}, 120_000)
