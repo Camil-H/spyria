@@ -986,7 +986,7 @@ const sha512 = (value: string) => createHash('sha512').update(value).digest('hex
 export const fakeHostVersion = 'test'
 export const fakeHostProtocolVersion = 5
 const fakeHostHeartbeatMilliseconds = 60 * 60_000
-export const fakeAgentProtocolVersion = 2
+export const fakeAgentProtocolVersion = 3
 
 type FakeBrowserMessage = Record<string, unknown> & { type?: string; command?: string; id?: number }
 export const fakeBrowserFrame =

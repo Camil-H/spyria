@@ -230,7 +230,7 @@ test('a personal host refuses a downloaded piece of a file that holds a secret, 
     sid: 8,
     runtimeId: 'runtime-1',
     method: 'GET',
-    path: '/api/workspace/chunk?token=clean.png&start=0&end=14',
+    path: '/api/workspace/chunk?token=clean.png&start=0&end=4194304',
   })
   const relayed = JSON.parse(String((await nextOf('http_res'))?.body))
   expect(Buffer.from(relayed.content, 'base64')).toEqual(Buffer.concat([pngHeader, Buffer.from('pixels')]))
@@ -239,9 +239,17 @@ test('a personal host refuses a downloaded piece of a file that holds a secret, 
     sid: 9,
     runtimeId: 'runtime-1',
     method: 'GET',
-    path: '/api/workspace/chunk?token=stolen.png&start=0&end=14',
+    path: '/api/workspace/chunk?token=stolen.png&start=0&end=4194304',
   })
   expect(await nextOf('http_res')).toEqual({ type: 'http_res', sid: 9, error: 'refused: this file holds a secret' })
+  await relay.handle({
+    type: 'http',
+    sid: 10,
+    runtimeId: 'runtime-1',
+    method: 'GET',
+    path: '/api/workspace/chunk?token=stolen.png&start=0&end=10',
+  })
+  expect(await nextOf('http_res')).toMatchObject({ sid: 10, error: expect.stringContaining('not relayed') })
 })
 
 const binaryBody = Buffer.from(Array.from({ length: relayChunkBytes * 2 + 7 }, (_, index) => (index * 31) % 256))

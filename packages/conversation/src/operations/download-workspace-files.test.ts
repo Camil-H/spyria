@@ -36,14 +36,14 @@ const runtimeServing = (prepared: object, { failingChunk }: { failingChunk?: num
 
 const prepared = { token: 'token-1', name: 'hero.psd', size: fileBytes.length }
 
-test('a file streams whole, each piece after the first read again from a little before it with that overlap dropped', async () => {
+test('a file streams whole, each piece after the first read again from a little before it over the same span, with that overlap dropped', async () => {
   const { dependencies, reads, forgotten } = runtimeServing(prepared)
   const download = await downloadWorkspaceFiles(dependencies, { chat, memberId: member, path: 'brand/hero.psd' })
   expect(download).toMatchObject({ name: 'hero.psd', size: fileBytes.length })
   expect(Buffer.from(await Bun.readableStreamToArrayBuffer(download.body))).toEqual(fileBytes)
   expect(reads).toEqual([
     { start: 0, end: downloadChunkBytes },
-    { start: downloadChunkBytes - secretOverlapBytes, end: fileBytes.length },
+    { start: downloadChunkBytes - secretOverlapBytes, end: 2 * downloadChunkBytes },
   ])
   expect(forgotten).toEqual([])
 })

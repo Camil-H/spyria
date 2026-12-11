@@ -79,12 +79,12 @@ export const downloadWorkspaceFiles = async (dependencies: Dependencies, input: 
       const chunk = await dependencies.agentClient
         .readDownloadChunk(endpoint, prepared.token, range)
         .catch(() => undefined)
-      if (!chunk || chunk.length !== range.end - range.start) {
+      if (!chunk || chunk.length !== range.readBytes) {
         await forget()
         return controller.error(new WorkspaceFileUnavailable())
       }
       controller.enqueue(chunk.subarray(range.skippedBytes))
-      position = range.end
+      position = range.start + range.readBytes
     },
     cancel: forget,
   })

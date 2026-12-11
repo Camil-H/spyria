@@ -117,15 +117,22 @@ test.each([undefined, 42, '../outside/secret.txt', '/etc/hosts', 'brand/linked/s
   },
 )
 
-test('a chunk with an unknown token, a range out of the file, or over the chunk limit is refused', async () => {
+test('a chunk with an unknown token, a range starting out of the file, or over the chunk limit is refused', async () => {
   const download = await prepared('readme.md')
   expect(await chunkOf('not-a-token', 0, 1)).toBeUndefined()
   expect(await chunkOf(crypto.randomUUID(), 0, 1)).toBeUndefined()
   expect(await chunkOf(download.token, 2, 2)).toBeUndefined()
   expect(await chunkOf(download.token, -1, 2)).toBeUndefined()
-  expect(await chunkOf(download.token, 0, download.size + 1)).toBeUndefined()
+  expect(await chunkOf(download.token, download.size, download.size + 1)).toBeUndefined()
   expect(await chunkOf(download.token, 0, maximumDownloadChunkBytes + 1)).toBeUndefined()
   expect(Buffer.from((await chunkOf(download.token, 2, 7))?.content ?? '', 'base64').toString()).toBe('Brief')
+})
+
+test('a chunk that runs past the end of the file is cut at its end, so every chunk can ask for the same span, and the download is then forgotten', async () => {
+  const download = await prepared('readme.md')
+  const chunk = await chunkOf(download.token, 2, maximumDownloadChunkBytes)
+  expect(Buffer.from(chunk?.content ?? '', 'base64').toString()).toBe('Brief')
+  expect(await chunkOf(download.token, 0, 1)).toBeUndefined()
 })
 
 test('a download not read for fifteen minutes is forgotten', async () => {

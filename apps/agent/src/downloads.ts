@@ -119,14 +119,15 @@ export const createDownloads = (root: string, environment: Environment, now = Da
       start >= 0 &&
       start < end &&
       end - start <= maximumDownloadChunkBytes
-    if (!download || !isRange || end > download.size) return undefined
+    if (!download || !isRange || start >= download.size) return undefined
     download.lastReadAt = now()
     const handle = await openRegularFile(download.file)
     if (!handle) return undefined
+    const length = Math.min(end, download.size) - start
     try {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(end - start), 0, end - start, start)
-      if (end === download.size) await forget(token)
-      return bytesRead === end - start ? { content: buffer.toString('base64') } : undefined
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, start)
+      if (start + length === download.size) await forget(token)
+      return bytesRead === length ? { content: buffer.toString('base64') } : undefined
     } finally {
       await handle.close()
     }

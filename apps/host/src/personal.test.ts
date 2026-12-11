@@ -293,3 +293,38 @@ test.each([
 ])('a personal host forwards %s %s', (method, path) => {
   expect(isAllowedOnPersonalHost(method, path)).toBe(true)
 })
+
+const chunkPathOf = (start: string | number, end: string | number, extra = '') =>
+  `/api/workspace/chunk?token=0b6f2c1e-1f8a-4c55-9f0e-6f1d2a3b4c5d&start=${start}&end=${end}${extra}`
+const mebibytes = 1024 * 1024
+
+test.each([
+  [0, 4 * mebibytes],
+  [4 * mebibytes - 4096, 8 * mebibytes],
+  [8 * mebibytes - 4096, 12 * mebibytes],
+])('a personal host forwards a download chunk that overlaps the one before it by 4 KB: %p to %p', (start, end) => {
+  expect(isAllowedOnPersonalHost('GET', chunkPathOf(start, end))).toBe(true)
+})
+
+test.each([
+  [0, 100],
+  [4 * mebibytes - 4096, 4 * mebibytes + 10],
+  [4 * mebibytes, 8 * mebibytes],
+  [4 * mebibytes - 4095, 8 * mebibytes + 1],
+  [10, 4 * mebibytes + 10],
+  ['0x0', 4 * mebibytes],
+  ['', 4 * mebibytes],
+  [0, '4e6'],
+])(
+  'a personal host refuses a download chunk off the overlapping layout, which could split a secret across two answers: %p to %p',
+  (start, end) => {
+    expect(isAllowedOnPersonalHost('GET', chunkPathOf(start, end))).toBe(false)
+  },
+)
+
+test('a personal host reads the range the runtime will read when a parameter is repeated', () => {
+  expect(isAllowedOnPersonalHost('GET', chunkPathOf(0, 4 * mebibytes, '&start=10&end=20'))).toBe(true)
+  expect(
+    isAllowedOnPersonalHost('GET', `/api/workspace/chunk?start=10&end=20&token=t&start=0&end=${4 * mebibytes}`),
+  ).toBe(false)
+})
