@@ -25,7 +25,7 @@ export const WorkspaceLayout = ({
   if (!signedInWorkspaceIds.has(workspaceId))
     return <SignedOutScreen workspaceId={workspaceId} workspaces={workspaces} />
   return (
-    <div className="flex h-screen">
+    <div className="flex h-dvh">
       <ConnectionLostBanner key={workspaceId} workspaceId={workspaceId} />
       <Sidebar
         workspaceId={workspaceId}

@@ -36,7 +36,7 @@ const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.te
 const sendKeyLabel = isApplePlatform ? '⌘↵' : 'Ctrl+Enter'
 const acceptedFiles =
   'image/png,image/jpeg,image/gif,image/webp,audio/*,video/mp4,video/webm,video/quicktime,application/pdf'
-const iconButtonClass = `rounded-full p-2 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`
+const iconButtonClass = `rounded-full p-2 pointer-coarse:p-3 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`
 
 type PendingAttachment = Readonly<{ key: string; name: string; attachment?: Attachment; failure?: string }>
 
@@ -60,7 +60,7 @@ const insertKeepingUndo = (textarea: HTMLTextAreaElement, edit: TextEdit, onUnsu
 }
 
 const composerTextClass =
-  'max-h-40 px-2 py-1.5 text-sm leading-5 wrap-break-word whitespace-pre-wrap [font-kerning:none] [font-variant-ligatures:none] [scrollbar-gutter:stable]'
+  'max-h-40 px-2 py-1.5 text-sm leading-5 pointer-coarse:text-input pointer-coarse:leading-6 wrap-break-word whitespace-pre-wrap [font-kerning:none] [font-variant-ligatures:none] [scrollbar-gutter:stable]'
 const colourByPrecedence: readonly (readonly [MarkdownStyle, string])[] = [
   ['marker', 'text-muted'],
   ['code', 'text-code-title'],
