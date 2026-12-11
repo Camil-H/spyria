@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useParams } from 'react-router'
 import { type AgentStatus, agentStatusLabels } from '../domain/agent-status.ts'
-import { getAgentStatus, isAgentWaitingOn } from '../queries/get-agent-status.ts'
+import { getAgentStatus } from '../queries/get-agent-status.ts'
 import { getDraft } from '../queries/get-draft.ts'
 import { hasUnread } from '../queries/has-unread.ts'
 
@@ -39,30 +39,23 @@ export const ChatIndicators = ({ chatId }: { chatId: ChatId }) => {
   const isUnread = useQuery(hasUnread, chatWorkspaceId, chatId, memberId)
   const isDraftPresent = useDraftQuery(getDraft, chatWorkspaceId, chatId, memberId) !== ''
   const agentStatus = useQuery(getAgentStatus, chatWorkspaceId, chatId)
-  const isWaitingOnViewer = useQuery(isAgentWaitingOn, chatWorkspaceId, chatId, memberId)
-  const statusLabel = agentStatus && agentStatusLabels[agentStatus]
-  const label = isUnread ? (statusLabel ? `Unread messages · ${statusLabel}` : 'Unread messages') : statusLabel
+  const unreadLabel = agentStatus ? `Unread messages · ${agentStatusLabels[agentStatus]}` : 'Unread messages'
   const { Icon, color } = agentStatus ? statusIcons[agentStatus] : plainUnreadIcon
   return (
     <>
-      {(isUnread || isWaitingOnViewer) && (
+      {isUnread && (
         <Provider>
           <Root>
             <Trigger asChild>
-              <Icon role="img" aria-label={label ?? undefined} size={14} className={`shrink-0 ${color}`} />
+              <Icon role="img" aria-label={unreadLabel} size={14} className={`shrink-0 ${color}`} />
             </Trigger>
             <Portal>
               <Content sideOffset={6} className={tooltipClass}>
-                {label}
+                {unreadLabel}
               </Content>
             </Portal>
           </Root>
         </Provider>
-      )}
-      {isWaitingOnViewer && (
-        <span aria-hidden className="text-xs text-warning md:hidden">
-          Needs an answer
-        </span>
       )}
       {isDraftPresent && <Pencil role="img" aria-label="Has unsent draft" size={12} className="shrink-0 text-muted" />}
     </>
