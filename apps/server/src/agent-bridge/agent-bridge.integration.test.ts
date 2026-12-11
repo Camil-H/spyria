@@ -931,7 +931,8 @@ test('a prompt queued behind the turn that the owner removal stops is skipped wi
     method: 'POST',
     headers: { authorization: `Bearer ${await sessionTokenOf(database, acme, bob)}` },
   })
-  expect(woken.status).toBe(204)
+  expect(woken.status).toBe(409)
+  expect(await woken.json()).toMatchObject({ error: 'chat_frozen' })
   await Bun.sleep(500)
   expect((await runtimeOf(chat)).state).toBe('stopped')
   expect(await turnOf(chat)).toBeNull()

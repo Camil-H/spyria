@@ -224,6 +224,7 @@ const browserDownloadFormBytes = 16 * 1024
 const statusByErrorCode: Record<string, number> = {
   missing_workspace_permission: 403,
   missing_chat_permission: 403,
+  chat_frozen: 409,
   repository_not_allowed: 403,
   github_refused: 422,
   connection_sign_in_refused: 422,
@@ -739,12 +740,13 @@ export const createApp = ({
       })
       return context.json(outcome, outcome.isRefused ? 403 : 200)
     })
-    .post(chatWorkspacePathOf(':chatId', 'wake'), async (context) => {
+    .post(chatWorkspacePathOf(':chatId', 'wake'), (context) => {
       const { workspaceId, userId } = context.get('zeroContext')
-      await agentBridge
-        .forDatabase(context.get('database'))
-        .wakeWorkspace({ workspaceId, chatId: chatId(context.req.param('chatId') ?? '') }, userId)
-      return new Response(null, { status: 204 })
+      return endpointResponse('Waking a chat workspace', 204, () =>
+        agentBridge
+          .forDatabase(context.get('database'))
+          .wakeWorkspace({ workspaceId, chatId: chatId(context.req.param('chatId') ?? '') }, userId),
+      )
     })
     .post(llmCredentialsPath, async (context) => {
       const body = await context.req.json().catch(() => null)

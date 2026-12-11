@@ -1,7 +1,7 @@
 import { type ChatPermission, type MemberId, requireChatPermission } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import { allowedRuntimeMediaFormatOf, isRuntimeMediaPath } from '../domain/attachments.ts'
-import { RuntimeMediaUnavailable } from '../domain/errors.ts'
+import { ChatFrozen, RuntimeMediaUnavailable } from '../domain/errors.ts'
 import { isFrozen } from '../domain/message.ts'
 import {
   agentWorkspacePathOf,
@@ -63,6 +63,6 @@ export const snapshotWorkspace = async (dependencies: Dependencies, chat: AgentC
 
 export const wakeWorkspace = async (dependencies: Dependencies, input: Input) => {
   const chat = await permittedChat(dependencies, input, 'chat.post')
-  if (chat.type === 'runtime' && chat.localSession !== null && !isFrozen(chat))
-    await dependencies.runtimes.ensureRunning(input.chat)
+  if (isFrozen(chat)) throw new ChatFrozen()
+  if (chat.type === 'runtime' && chat.localSession !== null) await dependencies.runtimes.ensureRunning(input.chat)
 }
