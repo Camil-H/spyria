@@ -104,7 +104,7 @@ test.describe('Phone', () => {
       await newChat.getByRole('button', { name: 'Cancel' }).tap()
     })
 
-    await test.step('opens the members of a chat full screen from the row under its header, and the back button closes it', async () => {
+    await test.step('opens the members of a chat full screen from the row under its header, and the phone’s back closes it', async () => {
       await openChatOnPhone(page, 'Research')
       await expect(page.getByRole('region', { name: 'Side panel' })).toHaveCount(0)
       await mainOf(page)
@@ -120,6 +120,18 @@ test.describe('Phone', () => {
       await page.goBack()
       await expect(members).toHaveCount(0)
       await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Research' })).toBeVisible()
+    })
+
+    await test.step('closes a screen with its back arrow without adding a step to the phone’s back', async () => {
+      await mainOf(page)
+        .getByRole('button', { name: /Members/ })
+        .tap()
+      await page.getByRole('dialog', { name: 'This chat' }).getByRole('button', { name: 'Members' }).tap()
+      const members = page.getByRole('region', { name: 'Members' })
+      await members.getByRole('button', { name: 'Back to the chat' }).tap()
+      await expect(members).toHaveCount(0)
+      await page.goBack()
+      await expect(sidebarOf(page)).toBeVisible()
     })
   })
 })

@@ -3,12 +3,20 @@ import { useSession } from '@spyria/session'
 import { Dialog, focusRing, iconButtonClass } from '@spyria/ui'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { getChatScreens, type PanelTabId } from '../queries/get-panel-tabs.ts'
 import { panelTabs, TabBody } from './panel-tabs.tsx'
 import type { PanelProps } from './TabProps.ts'
 
 const screenParam = 'screen'
+const openedHereKey = 'chatScreenOpenedHere'
+
+const withScreen = (searchParams: URLSearchParams, tabId: PanelTabId | null) => {
+  const next = new URLSearchParams(searchParams)
+  if (tabId) next.set(screenParam, tabId)
+  else next.delete(screenParam)
+  return next
+}
 const choiceClass = `flex items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-hover ${focusRing}`
 
 export const ChatScreens = ({ usageTab, ...panelProps }: PanelProps & { usageTab: ReactNode }) => {
@@ -16,12 +24,22 @@ export const ChatScreens = ({ usageTab, ...panelProps }: PanelProps & { usageTab
   const { memberId } = useSession()
   const screens = useQuery(getChatScreens, workspaceId, chatId, memberId)
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [isChoosing, setIsChoosing] = useState(false)
   const openScreen = screens.find((tabId) => tabId === searchParams.get(screenParam))
   if (screens.length === 0) return null
   const open = (tabId: PanelTabId) => {
     setIsChoosing(false)
-    setSearchParams({ [screenParam]: tabId })
+    setSearchParams(withScreen(searchParams, tabId), {
+      replace: openScreen !== undefined,
+      state: { [openedHereKey]: true },
+    })
+  }
+  const close = () => {
+    const isOpenedHere = (location.state as Record<string, unknown> | null)?.[openedHereKey] === true
+    if (isOpenedHere) navigate(-1)
+    else setSearchParams(withScreen(searchParams, null), { replace: true })
   }
   return (
     <div className="md:hidden">
@@ -63,7 +81,7 @@ export const ChatScreens = ({ usageTab, ...panelProps }: PanelProps & { usageTab
               <button
                 type="button"
                 aria-label="Back to the chat"
-                onClick={() => setSearchParams({})}
+                onClick={close}
                 className={`${iconButtonClass} -ml-2`}
               >
                 <ArrowLeft aria-hidden size={18} />
