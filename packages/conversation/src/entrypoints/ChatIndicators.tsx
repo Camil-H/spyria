@@ -14,8 +14,8 @@ import {
   Pencil,
 } from 'lucide-react'
 import { useParams } from 'react-router'
-import { type AgentStatus, agentStatusLabels, isChatFlagged } from '../domain/agent-status.ts'
-import { getAgentStatus } from '../queries/get-agent-status.ts'
+import { type AgentStatus, agentStatusLabels } from '../domain/agent-status.ts'
+import { getAgentStatus, isAgentWaitingOn } from '../queries/get-agent-status.ts'
 import { getDraft } from '../queries/get-draft.ts'
 import { hasUnread } from '../queries/has-unread.ts'
 
@@ -39,12 +39,13 @@ export const ChatIndicators = ({ chatId }: { chatId: ChatId }) => {
   const isUnread = useQuery(hasUnread, chatWorkspaceId, chatId, memberId)
   const isDraftPresent = useDraftQuery(getDraft, chatWorkspaceId, chatId, memberId) !== ''
   const agentStatus = useQuery(getAgentStatus, chatWorkspaceId, chatId)
+  const isWaitingOnViewer = useQuery(isAgentWaitingOn, chatWorkspaceId, chatId, memberId)
   const statusLabel = agentStatus && agentStatusLabels[agentStatus]
   const label = isUnread ? (statusLabel ? `Unread messages · ${statusLabel}` : 'Unread messages') : statusLabel
   const { Icon, color } = agentStatus ? statusIcons[agentStatus] : plainUnreadIcon
   return (
     <>
-      {isChatFlagged({ isUnread, status: agentStatus }) && (
+      {(isUnread || isWaitingOnViewer) && (
         <Provider>
           <Root>
             <Trigger asChild>
@@ -58,7 +59,7 @@ export const ChatIndicators = ({ chatId }: { chatId: ChatId }) => {
           </Root>
         </Provider>
       )}
-      {agentStatus === 'waiting' && (
+      {isWaitingOnViewer && (
         <span aria-hidden className="text-xs text-warning md:hidden">
           Needs an answer
         </span>

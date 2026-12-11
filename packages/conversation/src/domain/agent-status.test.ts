@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { agentNotices, stoppedByNoticeOf } from './agent-events.ts'
-import { agentStatusOf, isChatFlagged } from './agent-status.ts'
+import { agentStatusOf, isAnswerableBy } from './agent-status.ts'
 
 const answer = { kind: 'agent', body: 'Done, the tests pass.', step: null } as const
 const question = (fields: Record<string, unknown> = {}) =>
@@ -47,12 +47,19 @@ test.each([
   expect(agentStatusOf({ isTurnActive, isRuntimeAsleep: true, latestActivity })).toBe(status)
 })
 
+const approvalFor = (answererId: string, fields: Record<string, unknown> = {}) =>
+  question({ kind: 'approval', approval: { answererId }, ...fields }).step
+const alice = { memberId: 'member-alice', mayPrompt: true }
+const reader = { memberId: 'member-lee', mayPrompt: false }
+
 test.each([
-  ['an unread chat is flagged', true, 'done', true],
-  ['an unread chat without an agent is flagged', true, null, true],
-  ['a read chat whose agent waits for an answer stays flagged', false, 'waiting', true],
-  ['a read chat whose agent is done is not flagged', false, 'done', false],
-  ['a read chat whose agent works is not flagged', false, 'working', false],
-] as const)('%s', (_, isUnread, status, isFlagged) => {
-  expect(isChatFlagged({ isUnread, status })).toBe(isFlagged)
+  ['an open question waits for a member who may prompt', question().step, alice, true],
+  ['an open question does not wait for a member who only reads', question().step, reader, false],
+  ['an answered question waits for nobody', question({ answers: {} }).step, alice, false],
+  ['an approval waits for its answerer', approvalFor('member-alice'), alice, true],
+  ['an approval does not wait for another prompter', approvalFor('member-bob'), alice, false],
+  ['a decided approval waits for nobody', approvalFor('member-alice', { approved: true }), alice, false],
+  ['an answer is not a question', answer.step, alice, false],
+] as const)('%s', (_, step, answerer, isAnswerable) => {
+  expect(isAnswerableBy(step, answerer)).toBe(isAnswerable)
 })

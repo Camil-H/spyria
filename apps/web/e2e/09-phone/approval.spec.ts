@@ -1,4 +1,5 @@
 import {
+  chatLinkOf,
   expect,
   mainOf,
   messageItemsOf,
@@ -27,6 +28,10 @@ test.describe('Phone approvals', () => {
       text: 'Updated the record.',
     })
     await sendMessage(bobPage, 'Bob asks to update the record')
+    await expect(approvalCardOf(bobPage)).toContainText("Waiting for Alice's approval")
+    await expect(
+      chatLinkOf(bobPage, 'Research').getByRole('img', { name: 'The agent is waiting for an answer' }),
+    ).toHaveCount(0)
 
     await openChatOnPhone(page, 'Research')
     await mainOf(page)

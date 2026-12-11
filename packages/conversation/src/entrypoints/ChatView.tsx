@@ -17,7 +17,7 @@ import {
 import { ArrowLeft, Folder, GitBranch, TextSearch } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
-import { isOpenQuestion } from '../domain/agent-status.ts'
+import { isAnswerableBy } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
@@ -212,10 +212,7 @@ export const ChatView = ({
     ),
   )
   const questionWaitingOnViewer = live.messages.findLast(
-    ({ step }) =>
-      step?.type === 'question' &&
-      isOpenQuestion(step) &&
-      (step.kind === 'approval' ? step.approval?.answererId === memberId : mayPrompt),
+    ({ step }) => step?.type === 'question' && isAnswerableBy(step, { memberId, mayPrompt }),
   )
   const status = runtimeStatus({
     canRetry: conversation.canPost,

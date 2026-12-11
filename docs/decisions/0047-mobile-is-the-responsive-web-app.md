@@ -17,7 +17,7 @@ Members want to follow and steer their agents away from their desk. Spyria alrea
 | Chat | Full width, steps folded, the header trimmed; Enter adds a line and the Send button sends; opening a chat does not pop up the keyboard |
 | Machine status | A note above the composer when the chat's machine is offline or asleep |
 | Question, approval | A bar above the composer leads to the one waiting on you; buttons are 44 px tall on touch screens |
-| Sidebar badges | A chat whose agent waits for an answer stays flagged until answered, and says so in words; this stands in for notifications |
+| Sidebar badges | A chat whose agent waits for your answer or approval stays flagged until you give it, and says so in words; this stands in for notifications |
 | Pull request card | Counts the changed files and lines and links to them on GitHub |
 | Side panel | Replaced by a row under the chat header listing Files, Usage, Connected tools and Members, each opening full screen |
 | Changes, Browser | Not on narrow screens: GitHub's diff reads well on a phone, and the agent's browser cannot be used on one |

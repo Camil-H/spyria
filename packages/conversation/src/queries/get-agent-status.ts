@@ -1,7 +1,10 @@
-import type { Snapshot } from '@spyria/db'
-import type { ChatId, WorkspaceId } from '@spyria/kernel'
-import { agentStatusOf } from '../domain/agent-status.ts'
+import { chatPermissionsIn, ownedBy, type Snapshot } from '@spyria/db'
+import { type ChatId, can, type MemberId, type WorkspaceId } from '@spyria/kernel'
+import { agentStatusOf, isAnswerableBy } from '../domain/agent-status.ts'
 import { conversationChatIn } from './conversation-chat.ts'
+
+const latestActivityIn = (snapshot: Snapshot, workspaceId: WorkspaceId, chatId: ChatId) =>
+  snapshot.latestAgentActivity.find((message) => message.workspaceId === workspaceId && message.chatId === chatId)
 
 export const getAgentStatus = (workspaceId: WorkspaceId, chatId: ChatId) => (snapshot: Snapshot) => {
   const chat = conversationChatIn(snapshot, workspaceId, chatId)
@@ -15,8 +18,20 @@ export const getAgentStatus = (workspaceId: WorkspaceId, chatId: ChatId) => (sna
         runtime.hostOnline &&
         (runtime.state === 'stopping' || runtime.state === 'stopped'),
     ),
-    latestActivity: snapshot.latestAgentActivity.find(
-      (message) => message.workspaceId === workspaceId && message.chatId === chatId,
-    ),
+    latestActivity: latestActivityIn(snapshot, workspaceId, chatId),
   })
 }
+
+export const isAgentWaitingOn =
+  (workspaceId: WorkspaceId, chatId: ChatId, viewerId: MemberId) => (snapshot: Snapshot) => {
+    const chat = conversationChatIn(snapshot, workspaceId, chatId)
+    if (chat?.type !== 'runtime') return false
+    const mayPrompt = chat.localSession
+      ? chat.ownerId === viewerId
+      : can(chatPermissionsIn(snapshot, workspaceId, viewerId)(chat), 'chat.post') &&
+        snapshot.llmCredentials.some(ownedBy(workspaceId, viewerId))
+    return isAnswerableBy(latestActivityIn(snapshot, workspaceId, chatId)?.step ?? null, {
+      memberId: viewerId,
+      mayPrompt,
+    })
+  }
