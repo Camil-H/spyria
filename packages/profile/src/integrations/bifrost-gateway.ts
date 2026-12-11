@@ -72,6 +72,16 @@ const dollarsPerMillionOf = (perToken: number | undefined) =>
   perToken === undefined ? undefined : Number((perToken * 1_000_000).toPrecision(12))
 
 const reasonLength = 300
+const providerExplanation = /"error_description"\s*:\s*("(?:[^"\\]|\\.)*")/
+const providerExplanationOf = (text: string) => {
+  const quoted = providerExplanation.exec(text)?.[1]
+  if (!quoted) return text
+  try {
+    return JSON.parse(quoted) as string
+  } catch {
+    return text
+  }
+}
 const sentTextsOf = (value: unknown): string[] =>
   typeof value === 'string'
     ? [value]
@@ -88,7 +98,7 @@ export const reasonOf = (answer: string, sent?: object) => {
   })()
   const error = parsed?.error
   const stated = typeof error === 'object' ? error?.message : (error ?? parsed?.message)
-  const text = typeof stated === 'string' ? stated : answer
+  const text = providerExplanationOf(typeof stated === 'string' ? stated : answer)
   const redacted = sentTextsOf(sent)
     .filter((sentText) => sentText.length >= 8)
     .reduce((reason, sentText) => reason.replaceAll(sentText, '[sent value]'), text)
