@@ -78,12 +78,14 @@ const workspaceChipClass =
 export const ChatView = ({
   headerActions,
   runtimeStatus,
+  machineNotice,
   blockedNotice,
   budgetNotice,
   frozenActions,
 }: {
   headerActions: ReactNode
   runtimeStatus: (access: { canRetry: boolean; canManage: boolean; isAgentWorking: boolean }) => ReactNode
+  machineNotice: ReactNode
   blockedNotice: ReactNode
   budgetNotice: ReactNode
   frozenActions: ReactNode
@@ -220,7 +222,7 @@ export const ChatView = ({
       <Provider delayDuration={300}>
         <header>
           <div className="flex items-center gap-x-3">
-            <div className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-2">
+            <div className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-2 max-md:max-w-none max-md:flex-1 max-md:shrink">
               <Link to={`/w/${workspaceId}`} aria-label="All chats" className={`${iconButtonClass} -ml-2 md:hidden`}>
                 <ArrowLeft aria-hidden size={18} />
               </Link>
@@ -240,7 +242,7 @@ export const ChatView = ({
             <div className="ml-auto flex min-w-0 items-center gap-x-2 whitespace-nowrap">
               {conversation.type === 'runtime' && (
                 <>
-                  <span className="min-w-0 truncate text-sm text-muted">
+                  <span className="min-w-0 truncate text-sm text-muted max-md:hidden">
                     Agent acts as <strong className="font-semibold text-ink">{conversation.ownerName}</strong>
                   </span>
                   <ForkButton action={forkAction} isIcon />
@@ -366,6 +368,7 @@ export const ChatView = ({
           }
           aboveBox={
             <>
+              {conversation.type === 'runtime' && machineNotice}
               {conversation.type === 'runtime' && budgetNotice}
               {mayPrompt && isSharedRuntime && ownPrompt?.isComplete && ownPrompt.rows.length === 0 && (
                 <p role="note" className="text-xs text-muted">

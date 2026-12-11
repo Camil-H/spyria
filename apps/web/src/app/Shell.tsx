@@ -11,7 +11,7 @@ import { chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
 import { OnboardingProvider, SidebarChecklistLink } from '@spyria/onboarding'
 import { PanelProvider, PanelToggle, SidePanel } from '@spyria/panel'
 import { ProfileProvider } from '@spyria/profile'
-import { RuntimeProvider, RuntimeStatus } from '@spyria/runtime'
+import { MachineOfflineNotice, RuntimeProvider, RuntimeStatus } from '@spyria/runtime'
 import { SessionProvider, useSession } from '@spyria/session'
 import { KeyboardShortcuts, ToastProvider } from '@spyria/ui'
 import { BudgetNotice, UsageProvider } from '@spyria/usage'
@@ -56,6 +56,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
             }
           />
         )}
+        machineNotice={<MachineOfflineNotice workspaceId={workspaceId} chatId={chatId} />}
         blockedNotice={blockedNotice}
         budgetNotice={<BudgetNotice workspaceId={workspaceId} memberId={memberId} />}
         frozenActions={<TransferChatForm workspaceId={workspaceId} chatId={chatId} />}

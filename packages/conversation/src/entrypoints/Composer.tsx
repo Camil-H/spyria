@@ -2,7 +2,7 @@ import { Content, Portal, Provider, Root, Trigger } from '@radix-ui/react-toolti
 import { useQuery, useStore } from '@spyria/db/react'
 import type { ChatId, MessageId, WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
-import { ErrorMessage, focusRing, tooltipClass, useGuardedAction } from '@spyria/ui'
+import { ErrorMessage, focusRing, narrowScreenQuery, tooltipClass, useGuardedAction } from '@spyria/ui'
 import { ArrowUp, Paperclip, Reply, X } from 'lucide-react'
 import {
   type ClipboardEvent,
@@ -238,7 +238,7 @@ export const Composer = ({
       : []
   const highlighted = Math.min(highlightedMention, mentionCandidates.length - 1)
   useEffect(() => {
-    textareaRef.current?.focus()
+    if (!matchMedia(narrowScreenQuery).matches) textareaRef.current?.focus()
     if (threadRootId) return
     const saveLatestText = () => commands.saveDraft({ workspaceId, chatId, text: latestText.current })
     document.addEventListener('visibilitychange', saveLatestText)
@@ -478,7 +478,9 @@ export const Composer = ({
           </Shortcut>
         </div>
         {bottomBar && (
-          <div className="flex min-w-0 items-center gap-1 border-t border-line px-1.5 py-1">{bottomBar}</div>
+          <div className="flex min-w-0 items-center gap-1 border-t border-line px-1.5 py-1 max-md:flex-wrap">
+            {bottomBar}
+          </div>
         )}
       </fieldset>
     </Provider>

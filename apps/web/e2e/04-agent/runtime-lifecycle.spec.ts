@@ -202,11 +202,15 @@ test.describe('Runtime lifecycle', () => {
     await expect(runtimeStatusOf(page)).toHaveText('Ready')
     await workerStack.stopRuntimeHost()
     await expect(runtimeStatusOf(page)).toHaveText('Host offline')
+    await expect(
+      page.getByRole('note').filter({ hasText: 'The machine this chat runs on is offline or asleep' }),
+    ).toBeVisible()
 
     await sendMessage(page, 'Are you there?')
     await expect(messageContaining(page, 'The runtime host is offline')).toHaveCount(1)
     await workerStack.startRuntimeHost()
     await expect(runtimeStatusOf(page)).toHaveText(/^(Ready|Sleeping)$/)
+    await expect(page.getByRole('note').filter({ hasText: 'offline or asleep' })).toHaveCount(0)
     await expect(messageContaining(page, agentReplyText)).toHaveCount(1)
     await expect(messageContaining(page, 'The runtime host is offline')).toHaveCount(1)
     await expect(runtimeStatusOf(page)).toHaveText('Ready')
