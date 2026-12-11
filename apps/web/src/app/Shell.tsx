@@ -9,7 +9,7 @@ import {
 import { StoreProvider } from '@spyria/db/react'
 import { chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
 import { OnboardingProvider, SidebarChecklistLink } from '@spyria/onboarding'
-import { PanelProvider, PanelToggle, SidePanel } from '@spyria/panel'
+import { ChatScreens, PanelProvider, PanelToggle, SidePanel } from '@spyria/panel'
 import { ProfileProvider } from '@spyria/profile'
 import { MachineOfflineNotice, RuntimeProvider, RuntimeStatus } from '@spyria/runtime'
 import { SessionProvider, useSession } from '@spyria/session'
@@ -36,10 +36,12 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
       </Link>
     </>
   )
+  const usageTab = <ChatUsageTable workspaceId={workspaceId} chatId={chatId} />
   return (
     <div className="flex h-full">
       <ChatView
         headerActions={<PanelToggle />}
+        belowHeader={<ChatScreens workspaceId={workspaceId} chatId={chatId} Markdown={Markdown} usageTab={usageTab} />}
         runtimeStatus={({ canRetry, canManage, isAgentWorking }) => (
           <RuntimeStatus
             workspaceId={workspaceId}
@@ -61,12 +63,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
         budgetNotice={<BudgetNotice workspaceId={workspaceId} memberId={memberId} />}
         frozenActions={<TransferChatForm workspaceId={workspaceId} chatId={chatId} />}
       />
-      <SidePanel
-        workspaceId={workspaceId}
-        chatId={chatId}
-        Markdown={Markdown}
-        usageTab={<ChatUsageTable workspaceId={workspaceId} chatId={chatId} />}
-      />
+      <SidePanel workspaceId={workspaceId} chatId={chatId} Markdown={Markdown} usageTab={usageTab} />
     </div>
   )
 }

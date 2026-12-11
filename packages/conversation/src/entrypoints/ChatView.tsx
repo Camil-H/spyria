@@ -79,6 +79,7 @@ const workspaceChipClass =
 
 export const ChatView = ({
   headerActions,
+  belowHeader,
   runtimeStatus,
   machineNotice,
   blockedNotice,
@@ -86,6 +87,7 @@ export const ChatView = ({
   frozenActions,
 }: {
   headerActions: ReactNode
+  belowHeader: ReactNode
   runtimeStatus: (access: { canRetry: boolean; canManage: boolean; isAgentWorking: boolean }) => ReactNode
   machineNotice: ReactNode
   blockedNotice: ReactNode
@@ -270,6 +272,7 @@ export const ChatView = ({
                 : `Started from #${conversation.origin.name}`}
             </Link>
           )}
+          {belowHeader}
         </header>
         {findState.find && (
           <FindBar

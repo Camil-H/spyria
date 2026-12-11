@@ -1,3 +1,4 @@
+export { ChatScreens } from './entrypoints/ChatScreens.tsx'
 export type { PanelCommands } from './entrypoints/commands.ts'
 export { PanelToggle } from './entrypoints/PanelToggle.tsx'
 export { PanelProvider } from './entrypoints/providers.tsx'
