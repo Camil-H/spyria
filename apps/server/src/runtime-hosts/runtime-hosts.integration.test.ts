@@ -172,24 +172,17 @@ const pairedHost = async (
 
 const openStore = (member: Member) => openZeroStore(createZeroStore, member.userId, [member.workspaceId])
 
-test('anyone fetches the host script without signing in, set to this instance’s origin, deployment and host image, and never cached', async () => {
-  const imageApp = createApp({
-    database,
-    ...testAuthSettings,
-    runtimeHosts: gateway,
-    deployment: 'spyria-prod',
-    hostImage: 'ghcr.io/camil-h/spyria-host:1.2.0',
-  })
-  const response = await imageApp.request('/host.sh')
+test('anyone fetches the host script without signing in, set to this instance’s origin, and never cached', async () => {
+  const response = await app.request('/host.sh')
   expect(response.status).toBe(200)
   expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
   expect(response.headers.get('cache-control')).toBe('no-store')
   const script = await response.text()
   expect(script).toStartWith('#!/bin/sh\n')
   expect(script).toContain("connect_url='http://host.docker.internal:5190'")
-  expect(script).toContain('-e SPYRIA_DEPLOYMENT=spyria-prod')
-  expect(script).toContain(' ghcr.io/camil-h/spyria-host:1.2.0 $personal "$connect_url"')
-  expect(script).not.toContain('docker build')
+  expect(script).toContain('docker build -q -t spyria-host apps/host')
+  expect(script).toContain(' spyria-host $personal "$connect_url"')
+  expect(script).not.toContain('SPYRIA_DEPLOYMENT')
 })
 
 test('an admin adds a host and receives a one-time code whose hash only is stored', async () => {

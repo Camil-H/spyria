@@ -198,6 +198,13 @@ test('a runtime chat started from a channel thread carries the thread’s image,
     await database.$client`select chat_id, uploader_id, message_id, content from message_attachments where id = ${carried.id}`,
   ).toEqual([{ chat_id: started, uploader_id: alice, message_id: seedId, content: Buffer.from(png) }] as never)
 
+  expect(
+    await mutate(aliceInAcme, 'conversation.updateChatRouting', {
+      workspaceId: acme,
+      chatId: started,
+      runsOn: 'runtime',
+    }),
+  ).toEqual(succeeded)
   const question = await prompt(started as never, 'Explain it.')
   await answered(question)
   await turnEnded(started)
