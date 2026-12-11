@@ -15,6 +15,7 @@ import {
   Dialog,
   ErrorMessage,
   ghostButtonClass,
+  RowTitle,
   rowClass,
   rowListClass,
   StatusBadge,
@@ -158,10 +159,11 @@ export const MyMachineSection = ({ workspaceId, memberId }: { workspaceId: Works
           <li aria-label={machine ? machine.name : 'No machine'} className={rowClass}>
             {machine ? (
               <>
-                <span className="w-40 truncate font-medium">{machine.name}</span>
-                <StatusBadge tone={machineToneOf(machine)}>{statusLabelOf(machine)}</StatusBadge>
-                <HostVersion host={machine} />
-                <span className="ml-auto flex gap-2">
+                <RowTitle name={machine.name}>
+                  <StatusBadge tone={machineToneOf(machine)}>{statusLabelOf(machine)}</StatusBadge>
+                  <HostVersion host={machine} />
+                </RowTitle>
+                <span className="flex gap-2">
                   {!isOnline && (
                     <button type="button" className={smallButtonClass} onClick={() => setOpenDialog('start')}>
                       Start
@@ -186,21 +188,22 @@ export const MyMachineSection = ({ workspaceId, memberId }: { workspaceId: Works
               const toolName = harnesses[tool].name
               return (
                 <li key={tool} aria-label={toolName} className={rowClass}>
-                  <span className="w-40 truncate font-medium">{toolName}</span>
-                  {isSignedIn(tool) ? (
-                    <StatusBadge tone="ok">Signed in</StatusBadge>
-                  ) : (
-                    <>
+                  <RowTitle name={toolName}>
+                    {isSignedIn(tool) ? (
+                      <StatusBadge tone="ok">Signed in</StatusBadge>
+                    ) : (
                       <StatusBadge tone="off">Not signed in</StatusBadge>
-                      <button
-                        type="button"
-                        aria-label={`Set up ${toolName}`}
-                        className={`ml-auto ${smallGhostButtonClass}`}
-                        onClick={() => open(tool)}
-                      >
-                        Set up
-                      </button>
-                    </>
+                    )}
+                  </RowTitle>
+                  {!isSignedIn(tool) && (
+                    <button
+                      type="button"
+                      aria-label={`Set up ${toolName}`}
+                      className={smallGhostButtonClass}
+                      onClick={() => open(tool)}
+                    >
+                      Set up
+                    </button>
                   )}
                 </li>
               )

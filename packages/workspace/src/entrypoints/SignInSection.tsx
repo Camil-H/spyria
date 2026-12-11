@@ -325,6 +325,7 @@ const SsoSettingsForm = ({
   const isSuggested = !stored && suggestion !== undefined && !usesAnotherProvider
   return (
     <section aria-label="Sign-in" className="flex max-w-2xl flex-col gap-6">
+      {stored && <DomainClaimsSection workspaceId={workspaceId} />}
       <div className={rowListClass}>
         <SettingRow
           title={stored ? 'SSO enforced' : 'SSO not enforced'}
@@ -336,6 +337,13 @@ const SsoSettingsForm = ({
         >
           <StatusBadge tone={stored ? 'ok' : 'off'}>{stored ? presetLabels[stored.preset] : 'Off'}</StatusBadge>
         </SettingRow>
+        {stored && (
+          <SettingRow title="Stop enforcing SSO" description="Members go back to signing in with their own account">
+            <button type="button" className={ghostButtonClass} onClick={() => setIsStopAsked(true)}>
+              Stop enforcing SSO
+            </button>
+          </SettingRow>
+        )}
       </div>
       <LabelledSection title={stored ? 'Provider' : 'Enforce SSO'} titleClass="text-sm font-medium">
         {isSuggested ? (
@@ -396,16 +404,6 @@ const SsoSettingsForm = ({
           onEnforce={() => confirm(awaitingCheck.form)}
           onClose={() => setAwaitingCheck(undefined)}
         />
-      )}
-      {stored && <DomainClaimsSection workspaceId={workspaceId} />}
-      {stored && (
-        <div className={rowListClass}>
-          <SettingRow title="Stop enforcing SSO" description="Members go back to signing in with their own account">
-            <button type="button" className={ghostButtonClass} onClick={() => setIsStopAsked(true)}>
-              Stop enforcing SSO
-            </button>
-          </SettingRow>
-        </div>
       )}
       {isStopAsked && (
         <Dialog label="Stop enforcing SSO" onClose={() => setIsStopAsked(false)}>

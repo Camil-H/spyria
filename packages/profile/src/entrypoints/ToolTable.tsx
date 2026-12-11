@@ -44,7 +44,7 @@ export const ToolTable = <Tool extends TableTool>({
           type="search"
           aria-label={`Search tools of ${serverName}`}
           placeholder="Search tools"
-          className={`${fieldClass} mb-1.5 w-48`}
+          className={`${fieldClass} mb-1.5 max-md:w-full md:w-48`}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -56,7 +56,10 @@ export const ToolTable = <Tool extends TableTool>({
             <table aria-label={`${kind} tools of ${serverName}`} className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line">
-                  <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-muted">
+                  <th
+                    scope="col"
+                    className="sticky left-0 bg-raised px-4 py-2 text-left text-xs font-medium text-muted"
+                  >
                     Tool
                   </th>
                   {columns.map((column) => (
@@ -75,8 +78,11 @@ export const ToolTable = <Tool extends TableTool>({
                   </tr>
                 )}
                 {shownTools.map((tool) => (
-                  <tr key={tool.name} className="hover:bg-hover">
-                    <th scope="row" className="px-4 py-2 text-left font-normal">
+                  <tr key={tool.name} className="group hover:bg-hover">
+                    <th
+                      scope="row"
+                      className="sticky left-0 bg-raised px-4 py-2 text-left font-normal group-hover:bg-hover max-md:min-w-40"
+                    >
                       <span className="flex flex-col">
                         <span className="font-mono text-xs">{tool.name}</span>
                         {tool.summary && <span className="text-xs text-muted">{tool.summary}</span>}

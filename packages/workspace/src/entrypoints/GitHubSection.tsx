@@ -11,11 +11,13 @@ import {
   LabelledSection,
   labelClass,
   RoleHeading,
+  RowMenu,
   rowClass,
   rowListClass,
   SettingRow,
   StatusBadge,
   type StatusTone,
+  smallGhostButtonClass,
   useGuardedAction,
 } from '@spyria/ui'
 import { GitBranch } from 'lucide-react'
@@ -207,16 +209,6 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
   ) : (
     'Tools'
   )
-  const manualToggle = (
-    <button
-      type="button"
-      aria-expanded={isManual}
-      className={settings ? ghostButtonClass : `self-start ${ghostButtonClass}`}
-      onClick={() => setIsManual(!isManual)}
-    >
-      {settings ? 'Edit credentials' : 'Create it manually'}
-    </button>
-  )
   return (
     <section aria-label="GitHub" className="flex max-w-3xl flex-col gap-6">
       {settings ? (
@@ -226,15 +218,13 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
             description="Dev chats clone, fetch and push through this App"
           >
             <StatusBadge tone="ok">Connected</StatusBadge>
-            <button
-              type="button"
-              aria-expanded={isCreatingAgain}
-              className={ghostButtonClass}
-              onClick={() => setIsCreatingAgain(!isCreatingAgain)}
-            >
-              Create a new App
-            </button>
-            {manualToggle}
+            <RowMenu
+              label="Actions for the GitHub App"
+              items={[
+                { label: 'Create a new App', onSelect: () => setIsCreatingAgain(true) },
+                { label: 'Edit credentials', onSelect: () => setIsManual(true) },
+              ]}
+            />
           </SettingRow>
         </div>
       ) : (
@@ -244,7 +234,14 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
             step, then pick its repositories.
           </p>
           <GitHubAppCreationForm workspaceId={workspaceId} />
-          {manualToggle}
+          <button
+            type="button"
+            aria-expanded={isManual}
+            className={`self-start ${ghostButtonClass}`}
+            onClick={() => setIsManual(!isManual)}
+          >
+            Create it manually
+          </button>
         </div>
       )}
       {settings && isCreatingAgain && (
@@ -254,6 +251,13 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
             GitHub account again.
           </p>
           <GitHubAppCreationForm workspaceId={workspaceId} />
+          <button
+            type="button"
+            className={`self-start ${smallGhostButtonClass}`}
+            onClick={() => setIsCreatingAgain(false)}
+          >
+            Cancel
+          </button>
         </div>
       )}
       {isManual && (
@@ -303,6 +307,11 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
               Save
             </button>
             {isSaved && <span className="text-sm text-muted">Saved</span>}
+            {settings && (
+              <button type="button" className={smallGhostButtonClass} onClick={() => setIsManual(false)}>
+                Cancel
+              </button>
+            )}
           </div>
         </form>
       )}

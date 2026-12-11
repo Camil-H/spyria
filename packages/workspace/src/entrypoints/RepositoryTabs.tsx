@@ -28,14 +28,14 @@ export const RepositoryTabs = ({
       role="tab"
       aria-selected={selected === tab}
       data-state={selected === tab ? 'active' : 'inactive'}
-      className={`flex items-center gap-1 ${tabTriggerClass}`}
+      className={`flex shrink-0 items-center gap-1 whitespace-nowrap ${tabTriggerClass}`}
       onClick={() => onSelect(tab)}
     >
       {text}
     </button>
   )
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-4 border-b border-line">
+    <div role="tablist" aria-label={label} className="flex gap-4 overflow-x-auto border-b border-line scrollbar-thin">
       {tabOf(null, defaultLabel)}
       {repositories.map((repository) => tabOf(repository, repository))}
       {tabOf(
