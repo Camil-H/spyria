@@ -15,10 +15,12 @@ const terminalEscape = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`
 export const pinnedPackagesOf = (harness: HarnessId) =>
   Object.entries(pins[harness].packages).map(([name, version]) => `${name}@${version}`)
 export const minimumReleaseAgeDays = 0.5
+export const releaseAgeExemptionsOf = (harness: HarnessId) =>
+  [...Object.keys(pins[harness].packages), ...pins[harness].exactDependencies].flatMap((name) => [name, `${name}-*`])
 const releaseAgeFlagsOf = (harness: HarnessId) =>
   [
     `--min-release-age=${minimumReleaseAgeDays}`,
-    ...Object.keys(pins[harness].packages).map((name) => `--min-release-age-exclude=${name}`),
+    ...releaseAgeExemptionsOf(harness).map((pattern) => `'--min-release-age-exclude=${pattern}'`),
   ].join(' ')
 const pinsHashOf = (harness: HarnessId) =>
   createHash('sha256').update(pinnedPackagesOf(harness).join(' ')).digest('hex').slice(0, 12)
