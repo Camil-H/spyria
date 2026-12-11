@@ -1,4 +1,6 @@
 FROM node:24-bookworm-slim
+RUN [ "$(npm config get min-release-age-exclude)" != undefined ] \
+  || { echo "npm $(npm --version) has no min-release-age-exclude: harness installs need npm 11.17 or later" >&2; exit 1; }
 RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates poppler-utils \
   libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 \
   libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libx11-6 libxcb1 libxext6 libpango-1.0-0 libcairo2 \

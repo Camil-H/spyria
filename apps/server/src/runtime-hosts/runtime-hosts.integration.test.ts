@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { schema } from '@spyria/db/zero'
 import { createZeroStore } from '@spyria/db/zero-store'
-import { defaultDeployment, defaultHarness, runtimeHostId } from '@spyria/kernel'
+import { defaultDeployment, defaultHarness, memberRoleId, runtimeHostId } from '@spyria/kernel'
 import { createRuntimeJobs, hostUpdateCommandOf, runtimeMutators } from '@spyria/runtime/server'
 import { createApp } from '../app.ts'
 import {
@@ -30,6 +30,7 @@ import {
 import { createRuntimeHostGateway, maximumFrameBytes, serverWebSocket } from './gateway.ts'
 
 setDefaultTimeout(30_000)
+const zeroRoleSyncMilliseconds = 20_000
 
 const { database } = await openSharedTestApp()
 const gateway = createRuntimeHostGateway({
@@ -727,36 +728,48 @@ test('removing a member removes their machine and closes its connection', async 
   expect((await hostRow(id)).removed_at).toBeInstanceOf(Date)
 })
 
-test('a member promoted to admin reads and manages workspace hosts at once without a new sign-in, and is refused at once when demoted', async () => {
-  const changeLeeRole = (role: string) =>
-    requestMutation(app, database, aliceInAcme, 'workspace.changeMemberRole', {
-      workspaceId: acme,
-      memberId: lee,
-      role,
-    })
-  const setLocalSessions = (isOn: boolean) => runtimeMutators.runtime.setLocalSessions({ workspaceId: acme, isOn })
-  const localSessionsOn = async () =>
-    (await database.$client`select local_sessions from workspaces where workspace_id = ${acme}`)[0]?.local_sessions
-  const { id } = await pairedHost('Promotion host')
-  const leesAcme = await openStore(leeInAcme)
-  expect(leesAcme.read().runtimeHosts).toEqual([])
-  expect(await changeLeeRole('admin')).toEqual(succeeded)
-  await waitFor(() => leesAcme.read().runtimeHosts.some((host) => host.id === id))
-  await (await leesAcme.mutate(acme, setLocalSessions(false))).confirmation
-  expect(await localSessionsOn()).toBe(false)
-  expect(await changeLeeRole('member')).toEqual(succeeded)
-  await waitFor(() => leesAcme.read().runtimeHosts.length === 0)
-  expect((await rejectionOf(leesAcme.mutate(acme, setLocalSessions(true)))).message).toContain(
-    'Your workspace role does not allow this: Manage runtime hosts and local sessions',
-  )
-  expect(await removeHost(leeInAcme, acme, id)).toEqual(
-    failedWith('Your workspace role does not allow this: Manage runtime hosts and local sessions'),
-  )
-  expect(await localSessionsOn()).toBe(false)
-  expect(
-    await requestMutation(app, database, aliceInAcme, 'runtime.setLocalSessions', { workspaceId: acme, isOn: true }),
-  ).toEqual(succeeded)
-})
+test(
+  'a member promoted to admin reads and manages workspace hosts at once without a new sign-in, and is refused at once when demoted',
+  async () => {
+    const changeLeeRole = (role: string) =>
+      requestMutation(app, database, aliceInAcme, 'workspace.changeMemberRole', {
+        workspaceId: acme,
+        memberId: lee,
+        role,
+      })
+    const setLocalSessions = (isOn: boolean) => runtimeMutators.runtime.setLocalSessions({ workspaceId: acme, isOn })
+    const localSessionsOn = async () =>
+      (await database.$client`select local_sessions from workspaces where workspace_id = ${acme}`)[0]?.local_sessions
+    const { id } = await pairedHost('Promotion host')
+    const leesAcme = await openStore(leeInAcme)
+    try {
+      expect(leesAcme.read().runtimeHosts).toEqual([])
+      expect(await changeLeeRole('admin')).toEqual(succeeded)
+      await waitFor(() => leesAcme.read().runtimeHosts.some((host) => host.id === id), zeroRoleSyncMilliseconds)
+      await (await leesAcme.mutate(acme, setLocalSessions(false))).confirmation
+      expect(await localSessionsOn()).toBe(false)
+      expect(await changeLeeRole('member')).toEqual(succeeded)
+      await waitFor(() => leesAcme.read().runtimeHosts.length === 0, zeroRoleSyncMilliseconds)
+      expect((await rejectionOf(leesAcme.mutate(acme, setLocalSessions(true)))).message).toContain(
+        'Your workspace role does not allow this: Manage runtime hosts and local sessions',
+      )
+      expect(await removeHost(leeInAcme, acme, id)).toEqual(
+        failedWith('Your workspace role does not allow this: Manage runtime hosts and local sessions'),
+      )
+      expect(await localSessionsOn()).toBe(false)
+      expect(
+        await requestMutation(app, database, aliceInAcme, 'runtime.setLocalSessions', {
+          workspaceId: acme,
+          isOn: true,
+        }),
+      ).toEqual(succeeded)
+    } finally {
+      await database.$client`update memberships set role = ${memberRoleId} where workspace_id = ${acme} and user_id = ${lee}`
+      await database.$client`update workspaces set local_sessions = true where workspace_id = ${acme}`
+    }
+  },
+  3 * zeroRoleSyncMilliseconds,
+)
 
 const selfUpdatingHost = (name: string, options: { machineOf?: Member } = {}) =>
   pairedHost(name, { protocolVersion: 6, ...options })

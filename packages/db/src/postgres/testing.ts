@@ -333,6 +333,8 @@ const openAiCompatiblePaths = {
   chat_completion_stream: '/chat/completions',
   list_models: '/models',
 }
+const gatewayDatasheetFile = new URL('./test-gateway-datasheet.json', import.meta.url).pathname
+const gatewayDatasheetTarget = '/app/data/test-datasheet.json'
 const testModelPrices = {
   'claude-opus-5-5': 0.000005,
   'claude-sonnet-5-5': 0.000003,
@@ -447,6 +449,7 @@ export const startTestGateway = async ({
   const configFile = join(tmpdir(), `${containerName}.json`)
   const gatewayConfig = JSON.parse(readFileSync(new URL('../../../../deploy/bifrost.json', import.meta.url), 'utf8'))
   const clientConfig = { ...gatewayConfig.client, mcp_oauth_private_allowlist: ['host.docker.internal'] }
+  const frameworkConfig = { pricing: { pricing_url: `file://${gatewayDatasheetTarget}` } }
   const networkConfig = {
     base_url: fakeLlmUrl,
     default_request_timeout_in_seconds: 60,
@@ -462,6 +465,8 @@ export const startTestGateway = async ({
     oauthBase,
     gatewayConfig,
     clientConfig,
+    frameworkConfig,
+    gatewayDatasheet: createHash('sha256').update(readFileSync(gatewayDatasheetFile)).digest('hex'),
     gatewayProviders,
     openAiCompatibleProviders,
     openAiCompatiblePaths,
@@ -507,7 +512,13 @@ export const startTestGateway = async ({
   await withAdmin(`create database "${databaseName}" template template0 encoding 'UTF8'`)
   writeFileSync(
     configFile,
-    JSON.stringify({ ...gatewayConfig, client: clientConfig, config_store: store, logs_store: store }),
+    JSON.stringify({
+      ...gatewayConfig,
+      client: clientConfig,
+      framework: frameworkConfig,
+      config_store: store,
+      logs_store: store,
+    }),
   )
   const remove = async () => {
     docker('rm', '-fv', containerName)
@@ -529,6 +540,8 @@ export const startTestGateway = async ({
     `127.0.0.1:${port}:8080`,
     '-v',
     `${configFile}:/app/data/config.json:ro`,
+    '-v',
+    `${gatewayDatasheetFile}:${gatewayDatasheetTarget}:ro`,
     '-e',
     'BIFROST_ENCRYPTION_KEY=spyria-test-gateway-encryption-key',
     '-e',

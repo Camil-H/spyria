@@ -14,6 +14,14 @@ const terminalEscape = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`
 
 export const pinnedPackagesOf = (harness: HarnessId) =>
   Object.entries(pins[harness].packages).map(([name, version]) => `${name}@${version}`)
+export const minimumReleaseAgeDays = 0.5
+export const releaseAgeExemptionsOf = (harness: HarnessId) =>
+  [...Object.keys(pins[harness].packages), ...pins[harness].exactDependencies].flatMap((name) => [name, `${name}-*`])
+const releaseAgeFlagsOf = (harness: HarnessId) =>
+  [
+    `--min-release-age=${minimumReleaseAgeDays}`,
+    ...releaseAgeExemptionsOf(harness).map((pattern) => `'--min-release-age-exclude=${pattern}'`),
+  ].join(' ')
 const pinsHashOf = (harness: HarnessId) =>
   createHash('sha256').update(pinnedPackagesOf(harness).join(' ')).digest('hex').slice(0, 12)
 export const harnessFolderOf = (harness: HarnessId) => `${harnessesTarget}/${harness}/${pinsHashOf(harness)}`
@@ -42,7 +50,7 @@ mkdir -p ${harnessesTarget}/${harness}
 cd ${harnessesTarget}/${harness}
 if [ ! -e ${hash}/.installed ]; then
   rm -rf ${hash}.partial
-  npm install -g --no-fund --no-audit --loglevel=error --color=false --no-progress --prefix ${hash}.partial${registry ? ` --registry ${registry}` : ''} ${pinnedPackagesOf(harness).join(' ')}
+  npm install -g --no-fund --no-audit --loglevel=error --color=false --no-progress ${releaseAgeFlagsOf(harness)} --prefix ${hash}.partial${registry ? ` --registry ${registry}` : ''} ${pinnedPackagesOf(harness).join(' ')}
   rm -rf ${hash}
   mv ${hash}.partial ${hash}
   touch ${hash}/.installed

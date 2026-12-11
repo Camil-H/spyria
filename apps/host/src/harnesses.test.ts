@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type Docker, DockerError } from './docker.ts'
+import pins from './harnesses.json'
 import {
   harnessEnvironment,
   harnessFolderOf,
@@ -10,7 +11,9 @@ import {
   installScriptOf,
   installTimeoutMilliseconds,
   isHarnessInstalled,
+  minimumReleaseAgeDays,
   pinnedPackagesOf,
+  releaseAgeExemptionsOf,
 } from './harnesses.ts'
 
 const image = `sha256:${'a'.repeat(64)}`
@@ -35,12 +38,32 @@ test('the session environment points PATH and the executables at the current fol
   ])
 })
 
+test('the install script takes only dependencies published at least 12 hours ago, except the reviewed pins and the exact dependencies, each with its platform packages', () => {
+  expect(minimumReleaseAgeDays).toBe(0.5)
+  expect(releaseAgeExemptionsOf('claude-code')).toEqual([
+    '@anthropic-ai/claude-code',
+    '@anthropic-ai/claude-code-*',
+    '@agentclientprotocol/claude-agent-acp',
+    '@agentclientprotocol/claude-agent-acp-*',
+    '@anthropic-ai/claude-agent-sdk',
+    '@anthropic-ai/claude-agent-sdk-*',
+  ])
+  for (const harness of harnessIds) {
+    const script = installScriptOf(harness, '')
+    expect(script).toContain(`--min-release-age=${minimumReleaseAgeDays} `)
+    for (const name of [...Object.keys(pins[harness].packages), ...pins[harness].exactDependencies]) {
+      expect(script).toContain(`'--min-release-age-exclude=${name}' `)
+      expect(script).toContain(`'--min-release-age-exclude=${name}-*' `)
+    }
+  }
+})
+
 test('the install script installs the pinned list once into its folder, switches current to it and prunes every other folder of that harness', () => {
   const hash = harnessFolderOf('codex').split('/').at(-1)
   const script = installScriptOf('codex', 'http://registry.test:4873')
   expect(script).toContain(`if [ ! -e ${hash}/.installed ]; then`)
   expect(script).toContain(
-    `npm install -g --no-fund --no-audit --loglevel=error --color=false --no-progress --prefix ${hash}.partial --registry http://registry.test:4873 ${pinnedPackagesOf('codex').join(' ')}`,
+    `npm install -g --no-fund --no-audit --loglevel=error --color=false --no-progress --min-release-age=0.5 '--min-release-age-exclude=@openai/codex' '--min-release-age-exclude=@openai/codex-*' '--min-release-age-exclude=@agentclientprotocol/codex-acp' '--min-release-age-exclude=@agentclientprotocol/codex-acp-*' --prefix ${hash}.partial --registry http://registry.test:4873 ${pinnedPackagesOf('codex').join(' ')}`,
   )
   expect(script).toContain(`ln -sfn ${hash} current.next\nmv -T current.next current`)
   expect(script).toEndWith(`find . -mindepth 1 -maxdepth 1 ! -name ${hash} ! -name current -exec rm -rf {} +`)

@@ -4,6 +4,7 @@
       "@anthropic-ai/claude-code": "2.1.337",
       "@agentclientprotocol/claude-agent-acp": "0.115.1"
     },
+    "exactDependencies": ["@anthropic-ai/claude-agent-sdk"],
     "executables": {
       "CLAUDE_CODE_EXECUTABLE": "claude"
     }
@@ -13,6 +14,7 @@
       "@openai/codex": "0.174.0",
       "@agentclientprotocol/codex-acp": "2.13.0"
     },
+    "exactDependencies": [],
     "executables": {
       "CODEX_PATH": "codex"
     }
