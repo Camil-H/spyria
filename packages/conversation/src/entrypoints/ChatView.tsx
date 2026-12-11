@@ -8,11 +8,12 @@ import {
   ErrorMessage,
   focusRing,
   IconButton,
+  iconButtonClass,
   SegmentedChoice,
   useGuardedAction,
   useShortcut,
 } from '@spyria/ui'
-import { Folder, GitBranch, TextSearch } from 'lucide-react'
+import { ArrowLeft, Folder, GitBranch, TextSearch } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { ChatFrozen } from '../domain/errors.ts'
@@ -212,11 +213,17 @@ export const ChatView = ({
   const branch = live.workspace?.branch ?? conversation.gitBranch
   const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(conversation.type)
   return (
-    <div key={chatId} className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+    <div
+      key={chatId}
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 py-6 max-md:gap-3 max-md:px-3 max-md:pt-[max(0.75rem,env(safe-area-inset-top))] max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
       <Provider delayDuration={300}>
         <header>
           <div className="flex items-center gap-x-3">
             <div className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-2">
+              <Link to={`/w/${workspaceId}`} aria-label="All chats" className={`${iconButtonClass} -ml-2 md:hidden`}>
+                <ArrowLeft aria-hidden size={18} />
+              </Link>
               <ChatTypeIcon aria-label={chatTypeLabel} role="img" size={20} className="shrink-0 text-muted" />
               <h1 className="truncate text-title">{conversation.title}</h1>
               {conversation.pullRequest && (

@@ -15,7 +15,7 @@ import { formatCost } from '@spyria/ui'
 import { MyUsageSection } from '@spyria/usage'
 import type { ComponentType } from 'react'
 import { useOutletContext, useParams } from 'react-router'
-import { CardGrid, CardPage, countLabelOf, type PageCard, pagePaddingClass } from './card-pages.tsx'
+import { CardGrid, CardPage, countLabelOf, type PageCard, PageTitle, pagePaddingClass } from './card-pages.tsx'
 
 type ProfileCard = PageCard & { Page: ComponentType<{ workspaceId: WorkspaceId; memberId: MemberId }> }
 
@@ -87,7 +87,7 @@ const ProfileRoute = () => {
     )
   return (
     <div className={`flex flex-col gap-8 ${pagePaddingClass}`}>
-      <h1 className="text-title">Profile</h1>
+      <PageTitle title="Profile" />
       <ProfileHeader workspaceId={workspaceId} memberId={memberId} />
       <ChecklistBlock workspaceId={workspaceId} scope="member" />
       <CardGrid

@@ -20,7 +20,15 @@ import {
 import { type ComponentType, use } from 'react'
 import { useOutletContext, useParams } from 'react-router'
 import { sharedAuthMode } from './auth.ts'
-import { CardGrid, CardPage, type CardStatus, countLabelOf, type PageCard, pagePaddingClass } from './card-pages.tsx'
+import {
+  CardGrid,
+  CardPage,
+  type CardStatus,
+  countLabelOf,
+  type PageCard,
+  PageTitle,
+  pagePaddingClass,
+} from './card-pages.tsx'
 
 type SettingsCard = PageCard & {
   permissions: readonly WorkspacePermission[]
@@ -211,7 +219,7 @@ const SettingsRoute = () => {
     )
   return (
     <div className={`flex flex-col gap-8 ${pagePaddingClass}`}>
-      <h1 className="text-title">Workspace settings</h1>
+      <PageTitle title="Workspace settings" />
       <ChecklistBlock workspaceId={workspaceId} scope="workspace" />
       {allowedSections.length > 0 ? (
         allowedSections.map(({ title, cards }) => (

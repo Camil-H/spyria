@@ -1,13 +1,23 @@
 import { focusRing, iconButtonClass, StatusBadge, type StatusTone, useShortcut } from '@spyria/ui'
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 export type PageCard = { path: string; title: string; description: string }
 
 export type CardStatus = string | { label: string; tone: StatusTone }
 
-export const pagePaddingClass = 'px-6 py-6 md:px-12 xl:px-16'
+export const pagePaddingClass =
+  'px-4 py-6 sm:px-6 md:px-12 xl:px-16 max-md:pt-[max(1.5rem,env(safe-area-inset-top))] max-md:pb-[max(1.5rem,env(safe-area-inset-bottom))]'
+
+export const PageTitle = ({ title }: { title: string }) => (
+  <div className="flex items-center gap-2">
+    <Link to={`/w/${useParams().workspaceId}`} aria-label="All chats" className={`${iconButtonClass} md:hidden`}>
+      <ArrowLeft aria-hidden className="size-5" />
+    </Link>
+    <h1 className="text-title">{title}</h1>
+  </div>
+)
 
 export const countLabelOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
