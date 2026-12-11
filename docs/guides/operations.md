@@ -148,7 +148,7 @@ How admins add hosts and what members see is in [Machines](../features/machines.
 - with the Docker socket, rootless or rooted, detected by the script;
 - paired by the single-use code, which expires after 15 minutes.
 
-Its steps run only once the whole script has downloaded, so a cut connection changes nothing. The update command runs the same script with `--update`: it replaces the container on the current image and keeps the state volume.
+Its steps run only once the whole script has downloaded, so a cut connection changes nothing. To add a host with a cloud `runtime-host` module instead, pass `<origin>/h/<code>` as its `claim_url`, with the code the command ends with. The update command runs the same script with `--update`: it replaces the container on the current image and keeps the state volume.
 
 Published deployments run the host image of Spyria's version, `ghcr.io/<owner>/spyria-host:<version>`, pulled by Docker. When Spyria's origin is `localhost`, the script builds the host image itself and points the container at `host.docker.internal` ([development](./development.md#build-and-pair-the-host)).
 

@@ -19,7 +19,7 @@ variable "host_name" {
 }
 
 variable "claim_url" {
-  description = "Claim URL of the host: install_host_claim_url of the control plane for the first host, or the URL at the end of an Add runtime host command"
+  description = "Claim URL of the host: install_host_claim_url of the control plane for the first host, or <Spyria origin>/h/<code> for another host, with the one-time code an Add runtime host command ends with"
   type        = string
   sensitive   = true
 }
