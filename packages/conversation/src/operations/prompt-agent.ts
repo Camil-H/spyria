@@ -29,7 +29,7 @@ import { agentNotices, hasOutlivedWait, notReadyNoticeOf } from '../domain/agent
 import type { Attachment } from '../domain/attachments.ts'
 import { noReplyAuthorOf } from '../domain/git-actions.ts'
 import type { Message } from '../domain/message.ts'
-import { authorNameOf } from '../domain/message.ts'
+import { authorNameOf, isFrozen } from '../domain/message.ts'
 import { modelNotAllowedNoticeOf, noLlmKeyNoticeOf, publicModelNameOf } from '../domain/model-call-failures.ts'
 import { joinsRunningTurn } from '../domain/queued-prompts.ts'
 import { agentPromptTextOf, type QuotedMessage } from '../domain/seed-message.ts'
@@ -480,8 +480,9 @@ export const startAgentSession = async (
   { workspaceId, chatId }: { workspaceId: WorkspaceId; chatId: ChatId },
 ) => {
   const { transactor, runtimes, eventSockets } = dependencies
-  const { type, localSession, harness, archived } = await transactor.run(({ chats }) => chats.get(chatId))
-  if (type !== 'runtime' || !localSession || archived) return undefined
+  const storedChat = await transactor.run(({ chats }) => chats.get(chatId))
+  const { type, localSession, harness, archived } = storedChat
+  if (type !== 'runtime' || !localSession || archived || isFrozen(storedChat)) return undefined
   const chat = { workspaceId, chatId }
   const readiness = await runtimes.ensureRunning(chat)
   if (readiness.state === 'starting') return { retryInMilliseconds: runtimeStartPollMilliseconds }
@@ -501,11 +502,17 @@ export const promptAgent = async (
   { workspaceId, messageId, isLastAttempt, isRetry }: Input,
 ) => {
   const { transactor, runtimes, agentClient, eventSockets } = dependencies
-  const { chatId, type, localSession, harness, archived } = await transactor.run(async ({ messages, chats }) => {
-    const message = await messages.get(messageId)
-    return { chatId: message.chatId, ...(await chats.get(message.chatId)) }
-  })
+  const { chatId, type, localSession, harness, archived, isOwnerRemoved } = await transactor.run(
+    async ({ messages, chats }) => {
+      const message = await messages.get(messageId)
+      return { chatId: message.chatId, ...(await chats.get(message.chatId)) }
+    },
+  )
   if (type !== 'runtime' || archived) return undefined
+  if (isFrozen({ type, isOwnerRemoved })) {
+    await transactor.run((unitOfWork) => beginAgentTurn(unitOfWork, chatId))
+    return undefined
+  }
   const chat = { workspaceId, chatId }
   const waitForRuntime = (readiness: NotReady, releasedPromptId?: MessageId) =>
     transactor.run(async (unitOfWork) => {
