@@ -479,6 +479,24 @@ test('a new session for another workspace needs a bearer token of a member of bo
   expect((await queryWith(app, ((await opened.json()) as { token: string }).token)).status).toBe(200)
 })
 
+test('a session copied in from another workspace as its member signs out everywhere there is refused once the sign-out commits, and a later sign-in works', async () => {
+  const aliceInAcme = await issueTestSession(database, acme, alice)
+  const [source] = await database.$client<{ signedInAt: string }[]>`
+    select signed_in_at::text as "signedInAt" from sessions where workspace_id = ${acme} and id = ${aliceInAcme.sessionId}`
+  await database.$client`
+    insert into member_sign_outs (workspace_id, user_id, signed_out_at) values (${globex}, ${alice}, now())`
+  const [copiedPastTheCheck] = await openSessions(database, alice, globex, null, 'copy', source?.signedInAt)
+  if (!copiedPastTheCheck) throw new Error('missing session')
+  const copiedToken = (await issueSessionToken(testAuthSettings.tokenSecret, copiedPastTheCheck)).token
+  expect((await queryWith(app, copiedToken)).status).toBe(401)
+
+  const [signedInLater] = await openSessions(database, alice, globex)
+  if (!signedInLater) throw new Error('missing session')
+  expect(
+    (await queryWith(app, (await issueSessionToken(testAuthSettings.tokenSecret, signedInLater)).token)).status,
+  ).toBe(200)
+})
+
 test('Bob signed in through the IdP has a session in Acme only and learns the release; without a session, no release is told', async () => {
   const { sessions, deployment, version } = await sessionsOf((await signInAs('bob@example.com')).cookie)
   expect(sessions.map((session) => session.workspaceId)).toEqual([acme])
