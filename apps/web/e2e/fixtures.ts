@@ -397,7 +397,14 @@ export const configureGitHubApp = async (page: Page) => {
   const app = (await (await fetch(`${serverUrl}/test/github-app`)).json()) as Record<string, string>
   await openSettings(page, 'GitHub')
   const section = githubSectionOf(page)
-  await section.getByRole('button', { name: /^(Create it manually|Edit credentials)$/ }).click()
+  const createManually = section.getByRole('button', { name: 'Create it manually' })
+  const appActions = section.getByRole('button', { name: 'Actions for the GitHub App' })
+  await expect(createManually.or(appActions)).toBeVisible()
+  if (await createManually.isVisible()) await createManually.click()
+  else {
+    await appActions.click()
+    await page.getByRole('menuitem', { name: 'Edit credentials' }).click()
+  }
   await section.getByLabel('App id').fill(app.appId ?? '')
   await section.getByLabel('Client id').fill(app.clientId ?? '')
   await section.getByLabel('Private key').fill(app.privateKey ?? '')

@@ -2,6 +2,7 @@ import type { MachineCountsRow, RuntimeHostRow } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
 import {
+  AddButton,
   buttonClass,
   cardClass,
   Dialog,
@@ -140,9 +141,7 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
     <LabelledSection title="Runtime hosts">
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">The machines that run agent sessions in containers</p>
-        <button type="button" className={buttonClass} onClick={() => setOpenDialog({ kind: 'add' })}>
-          Add runtime host
-        </button>
+        <AddButton label="Add runtime host" onClick={() => setOpenDialog({ kind: 'add' })} />
       </div>
       {hosts.length === 0 ? (
         <p className={`${cardClass} px-4 py-6 text-center text-sm text-muted`}>No runtime host yet</p>
@@ -151,12 +150,12 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
           {hosts.map((host) => {
             const status = hostStatusOf(host)
             return (
-              <li key={host.id} className="flex items-start gap-x-3 px-4 py-3 text-sm">
-                <span className="flex w-48 shrink-0 flex-col gap-1">
+              <li key={host.id} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 text-sm">
+                <span className="flex min-w-0 flex-1 flex-col gap-1 md:w-48 md:flex-none">
                   <span className="truncate font-medium">{host.name}</span>
                   <StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge>
                 </span>
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 max-md:order-last max-md:basis-full md:flex-1">
                   <HostCapacity host={host} />
                 </span>
                 <span className="flex shrink-0 items-center gap-2">

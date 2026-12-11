@@ -1,5 +1,10 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { ghostButtonClass } from './classes.ts'
+
+const isOutside = (event: MouseEvent<HTMLDialogElement>) => {
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
+}
 
 const showModal = (dialog: HTMLDialogElement | null) => {
   if (!dialog || dialog.open) return
@@ -33,6 +38,9 @@ export const Dialog = ({
     ref={showModal}
     aria-label={label}
     onClose={onClose}
+    onClick={(event) => {
+      if (isSheetOnNarrow && event.target === event.currentTarget && isOutside(event)) onClose()
+    }}
     onKeyDown={(event) => {
       if (event.key !== 'Escape') return
       event.preventDefault()

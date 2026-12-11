@@ -8,7 +8,7 @@ The theme defines the only utilities that exist: Tailwind's default colours, fon
 
 One typeface: **Outfit**, a variable font served with the app (`@fontsource-variable/outfit`), never loaded from a third party. `font-sans` is Outfit; `font-mono` (code, commit hashes, paths, command output) is the system monospace stack. Keyboard keys (`kbd`) use `font-sans`.
 
-The body text is 14 px (`text-sm`): text without a size class is body text.
+The body text is 14 px (`text-sm`): text without a size class is body text. Below 768 px the theme raises body text to 15 px and captions and overlines to 13 px, so a phone held at arm's length stays readable; components keep the same classes.
 
 | Role | Class | Size / line height | Weight | Used for |
 |---|---|---|---|---|
@@ -17,10 +17,10 @@ The body text is 14 px (`text-sm`): text without a size class is body text.
 | Subheading | `text-subheading` | 16 / 24 | medium | Dialog titles |
 | Subsection | `text-sm font-medium` | 14 / 20 | medium | `h3` and `h4` titling a block inside a section, side panel titles, form group titles |
 | Group title | `text-xs font-medium text-muted` | 12 / 16 | medium | A small title above a group of rows: a commit in the changes list, the parts of a chart |
-| Body | `text-sm` | 14 / 20 | normal | Paragraphs, rows, fields, menus, buttons, Markdown |
+| Body | `text-sm` | 14 / 20 (15 / 22 below 768 px) | normal | Paragraphs, rows, fields, menus, buttons, Markdown |
 | Touch field | `pointer-coarse:text-input` | 16 / 24 | normal | Text fields and the composer on touch screens, where a smaller size makes phones zoom in on focus (`fieldClass` includes it) |
-| Caption | `text-xs` | 12 / 16 | normal | Metadata, timestamps, counts, hints, small buttons, tooltips, table column headers (`rowHeaderClass`) |
-| Overline | `overlineClass` | 12 / 16, tracked, uppercase | medium | Group labels above a list: sidebar groups, tool groups, the Spyria wordmark |
+| Caption | `text-xs` | 12 / 16 (13 / 18 below 768 px) | normal | Metadata, timestamps, counts, hints, small buttons, tooltips, table column headers (`rowHeaderClass`) |
+| Overline | `overlineClass` | 12 / 16 (13 / 18 below 768 px), tracked, uppercase | medium | Group labels above a list: sidebar groups, tool groups, the Spyria wordmark |
 | Chart label | `text-chart-label` | 11, in chart units | normal | Axis and value labels inside an SVG chart, sized to its `viewBox` |
 
 The headings carry their weight: write `text-heading`, not `text-heading font-semibold`. Three weights exist:
@@ -59,6 +59,7 @@ Reuse before styling. The classes in [`classes.ts`](../../packages/ui/src/classe
 |---|---|
 | The main action of a form or dialog | `buttonClass` (accent, pill), `smallButtonClass` in tight rows |
 | A secondary action | `ghostButtonClass`, `smallGhostButtonClass` (also for pill actions inside a message or step: Stop, Connect) |
+| Adding an item to a list (Invite member, Add server) | `AddButton`, above the list it adds to |
 | A destructive confirmation | `dangerButtonClass` |
 | An action inside a sentence or a status line (Retry, Wake, a checklist task) | `inlineActionClass` |
 | An icon-only action | `IconButton` / `iconButtonClass`, always with a label and a tooltip |
@@ -67,7 +68,7 @@ Reuse before styling. The classes in [`classes.ts`](../../packages/ui/src/classe
 | A choice between two to four options | `SegmentedChoice` |
 | An on/off setting | `Switch` inside a `SettingRow` |
 | Menus | `RowMenu`, or `menuContentClass` and `menuItemClass` |
-| Lists of items | `rowListClass` with `rowClass` rows and a `rowHeaderClass` header |
+| Lists of items | `rowListClass` with `rowClass` rows and a `rowHeaderClass` header; `RowTitle` for a row's name with its status beside it, under it on narrow screens |
 | A grouped block | `cardClass` |
 | A titled section | `LabelledSection` |
 | Dialogs, toasts, tooltips | `Dialog`, `useNotify` (or `useNotifiedRun` around a guarded action) to confirm an action whose result is out of sight, `tooltipClass` |
@@ -81,7 +82,7 @@ Every element you can tab to shows keyboard focus with `focusRing`, which the bu
 - **Radius:** `rounded-md` for fields, menu items and icon buttons; `rounded-full` for buttons, pills, avatars and dots; `rounded-lg` for cards, menus and segmented choices; `rounded-xl` for dialogs, toasts and the composer; `rounded-2xl` for the sign-in and empty-state cards.
 - **Elevation:** surfaces sit on `raised` with a `line` border. Shadows mark what floats: `shadow-md` for a floating button, `shadow-lg` for menus and tooltips, `shadow-xl` for toasts and the sign-in cards, `shadow-2xl` for dialogs.
 - **Spacing:** Tailwind's 4 px scale. `gap-1` to `gap-3` inside a component, `gap-4` to `gap-6` between the blocks of a page, `px-4 py-3` in rows and callouts.
-- **Narrow screens and touch:** below 768 px (`max-md:`, or `useIsNarrow` in code) the app shows one screen at a time: the chat list, then a chat, then one of its screens; dialogs fill the screen. On touch screens (`pointer-coarse:`) anything you tap is at least 44 px, and the shared classes (`iconButtonClass`, `fieldClass`) already are. Keep `h-dvh`, not `h-screen`, so the phone's address bar and keyboard never hide the bottom of a page.
+- **Narrow screens and touch:** below 768 px (`max-md:`, or `useIsNarrow` in code) the app shows one screen at a time: the chat list, then a chat, then one of its screens; dialogs fill the screen, and a sheet (`isSheetOnNarrow`) closes on a tap outside it. A table with more than three columns becomes stacked rows (its header hidden, each value labelled) or drops its least useful columns, never a squeezed grid. On touch screens (`pointer-coarse:`) anything you tap is at least 44 px, and the shared classes (`iconButtonClass`, `fieldClass`) already are. Keep `h-dvh`, not `h-screen`, so the phone's address bar and keyboard never hide the bottom of a page.
 - **Icons:** [Lucide](https://lucide.dev) only, `size-4` next to body text, `size-3.5` next to captions, 18 px inside an `IconButton` (16 px when small), `aria-hidden` when a word says the same thing. The one exception is a tool server's logo: `ServiceIcon` finds the service by the server's address and then its name (`service-brands.ts`) and draws its logo from [Simple Icons](https://simpleicons.org) in its brand colour (the text colour for a near-black logo, so it shows in dark mode), or the brand's official mark, unaltered, from `apps/web/public/service-marks` for a service Simple Icons leaves out (Microsoft 365, Slack, Canva, Granola, Salesforce, Firecrawl). An unknown server shows its name's first letter. Brand colours are the only colours outside the tokens.
 
 ## Words

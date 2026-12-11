@@ -156,6 +156,17 @@
   color-scheme: light dark;
 }
 
+@media (width < 48rem) {
+  :root {
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.125rem;
+    --text-overline: 0.8125rem;
+    --text-overline--line-height: 1.125rem;
+    --text-sm: 0.9375rem;
+    --text-sm--line-height: 1.375rem;
+  }
+}
+
 :root[data-color-mode="light"] {
   color-scheme: light;
 }

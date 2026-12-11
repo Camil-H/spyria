@@ -5,8 +5,10 @@ import {
   ErrorMessage,
   ghostButtonClass,
   LabelledSection,
+  RowTitle,
   rowClass,
   rowListClass,
+  SettingRow,
   useGuardedAction,
 } from '@spyria/ui'
 import { useEffect, useState } from 'react'
@@ -30,26 +32,21 @@ export const ActiveSessionsSection = ({ workspaceId }: { workspaceId: WorkspaceI
       <ul aria-label="Sessions" className={rowListClass}>
         {sessions.map((session) => (
           <li key={`${session.signedInAt} ${session.userAgent} ${session.isCurrent}`} className={rowClass}>
-            <span className="font-medium">{deviceNameOf(session.userAgent)}</span>
-            <span className="text-muted">{signedInLabelOf(session.signedInAt)}</span>
+            <RowTitle name={deviceNameOf(session.userAgent)}>
+              <span className="text-muted">{signedInLabelOf(session.signedInAt)}</span>
+            </RowTitle>
             {session.isCurrent && (
-              <span className="ml-auto rounded-full border border-line px-2 py-0.5 text-xs text-muted">
-                This device
-              </span>
+              <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">This device</span>
             )}
           </li>
         ))}
       </ul>
       <div className={`${rowListClass} mt-4`}>
-        <div className={rowClass}>
-          <span className="flex flex-col">
-            <span className="font-medium">End every session</span>
-            <span className="text-muted">Ends every session, this one included</span>
-          </span>
-          <button type="button" className={`ml-auto ${ghostButtonClass}`} onClick={() => setIsConfirming(true)}>
+        <SettingRow title="End every session" description="Ends every session, this one included">
+          <button type="button" className={ghostButtonClass} onClick={() => setIsConfirming(true)}>
             Sign out everywhere
           </button>
-        </div>
+        </SettingRow>
       </div>
       {isConfirming && (
         <Dialog label="Sign out everywhere" onClose={() => setIsConfirming(false)}>

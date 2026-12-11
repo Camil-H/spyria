@@ -111,7 +111,7 @@ const RetentionForm = ({
 }
 
 const recordColumnsClass =
-  'grid grid-cols-[1rem_4.5rem_minmax(6rem,10rem)_minmax(0,1.3fr)_minmax(0,1fr)] items-baseline gap-x-3'
+  'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 md:grid-cols-[1rem_4.5rem_minmax(6rem,10rem)_minmax(0,1.3fr)_minmax(0,1fr)]'
 const dayLabelOf = (at: string) =>
   new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 const timeLabelOf = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -128,16 +128,23 @@ const AuditEntryItem = ({ entry, dayLabel }: { entry: AuditEntry; dayLabel?: str
         className={`${recordColumnsClass} px-4 py-2 text-left hover:bg-hover ${focusRing}`}
         onClick={() => setIsOpen(!isOpen)}
       >
-        <Chevron aria-hidden className="size-4 self-center text-muted" />
-        <time dateTime={entry.at} title={new Date(entry.at).toLocaleString()} className="text-muted tabular-nums">
+        <Chevron aria-hidden className="size-4 self-center text-muted max-md:row-span-3" />
+        <time
+          dateTime={entry.at}
+          title={new Date(entry.at).toLocaleString()}
+          className="text-muted tabular-nums max-md:col-start-3 max-md:row-start-1"
+        >
           {timeLabelOf(entry.at)}
         </time>
-        <span className="truncate font-medium">{entry.person}</span>
-        <span className="truncate">{entry.action}</span>
-        <span className="truncate text-muted">{entry.target}</span>
+        <span className="truncate font-medium max-md:col-start-2 max-md:row-start-1">{entry.person}</span>
+        <span className="max-md:col-span-2 max-md:col-start-2 md:truncate">{entry.action}</span>
+        <span className="truncate text-muted max-md:col-span-2 max-md:col-start-2">{entry.target}</span>
       </button>
       {isOpen && (
-        <dl aria-label="Details" className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pr-4 pb-3 pl-32 text-muted">
+        <dl
+          aria-label="Details"
+          className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pr-4 pb-3 pl-11 text-muted md:pl-32"
+        >
           {entry.details.map(({ label, value }) => (
             <div key={label} className="contents">
               <dt>{label}</dt>
@@ -152,10 +159,10 @@ const AuditEntryItem = ({ entry, dayLabel }: { entry: AuditEntry; dayLabel?: str
 
 const AuditRecords = ({ entries }: { entries: readonly AuditEntry[] }) => (
   <div className={`${cardClass} overflow-x-auto`}>
-    <div className="min-w-[40rem]">
+    <div className="md:min-w-[40rem]">
       <div
         aria-hidden
-        className={`${recordColumnsClass} border-b border-line px-4 py-2 text-xs font-medium text-muted`}
+        className={`${recordColumnsClass} border-b border-line px-4 py-2 text-xs font-medium text-muted max-md:hidden`}
       >
         <span />
         <span>Time</span>

@@ -9,6 +9,7 @@ import {
 } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
+  AddButton,
   buttonClass,
   cardClass,
   Dialog,
@@ -243,9 +244,9 @@ const PendingInvites = ({
       <ul aria-label="Pending invites" className={rowListClass}>
         {invitations.map((invitation) => (
           <li key={invitation.id} className={rowClass}>
-            <span className="min-w-0 flex-1 truncate font-medium">{invitation.email}</span>
-            <span className="w-32 text-muted">{roleNameOf(invitation.role)}</span>
-            <span className="w-32 text-muted">{expiryLabelOf(invitation.expiresAt)}</span>
+            <span className="min-w-0 flex-1 truncate font-medium max-md:basis-full">{invitation.email}</span>
+            <span className="text-muted md:w-32">{roleNameOf(invitation.role)}</span>
+            <span className="text-muted max-md:flex-1 md:w-32">{expiryLabelOf(invitation.expiresAt)}</span>
             <button
               type="button"
               aria-label={`Revoke the invite of ${invitation.email}`}
@@ -307,20 +308,18 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">Everyone in this workspace and the role each one holds</p>
         {permissions.includes('members.invite') && (
-          <button type="button" className={buttonClass} onClick={() => setIsInviting(true)}>
-            Invite member
-          </button>
+          <AddButton label="Invite member" onClick={() => setIsInviting(true)} />
         )}
       </div>
       <div className={`${cardClass} divide-y divide-line`}>
-        <div aria-hidden className={rowHeaderClass}>
+        <div aria-hidden className={`${rowHeaderClass} max-md:hidden`}>
           <span className="flex-1">Name</span>
           <span className="w-44">Role</span>
           <span className="w-8" />
         </div>
         <ul aria-label="Members" className="flex flex-col divide-y divide-line">
           {members.map((member) => (
-            <li key={member.id} className="flex items-center gap-x-3 px-4 py-3 text-sm">
+            <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">
                   {member.name}
@@ -331,7 +330,7 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
                   <span className="truncate text-xs text-muted">{accessEndLabelOf(member.accessExpiresAt)}</span>
                 )}
               </span>
-              <span className="w-44">
+              <span className="max-md:order-last max-md:basis-full md:w-44">
                 {canManage(member) && !isExternalGuestRole(member.role) ? (
                   <RoleSelect
                     label={`Role of ${member.name}`}

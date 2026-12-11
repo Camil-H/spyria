@@ -9,6 +9,7 @@ import {
   workspacePermissions,
 } from '@spyria/kernel'
 import {
+  AddButton,
   buttonClass,
   cardClass,
   Dialog,
@@ -208,9 +209,7 @@ const RoleGrid = <Permission extends string>({
     <section aria-label={kind.title} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {kindChoice}
-        <button type="button" className={buttonClass} onClick={() => setOpenDialog({ kind: 'create' })}>
-          New role
-        </button>
+        <AddButton label="New role" onClick={() => setOpenDialog({ kind: 'create' })} />
       </div>
       <p className="text-sm text-muted">{kind.description}</p>
       <div className={`${cardClass} overflow-x-auto`}>

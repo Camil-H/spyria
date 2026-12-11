@@ -47,7 +47,8 @@ test.describe('GitHub setup', () => {
       'acme/docsmain',
     ])
     await expect(mainOf(page)).not.toContainText('PRIVATE KEY')
-    await section.getByRole('button', { name: 'Create a new App' }).click()
+    await section.getByRole('button', { name: 'Actions for the GitHub App' }).click()
+    await page.getByRole('menuitem', { name: 'Create a new App' }).click()
     await expect(creation.getByRole('button', { name: 'Create the GitHub App on GitHub' })).toBeVisible()
     await expect(section).toContainText('The new App replaces the connected one')
     await page.getByRole('link', { name: 'Back to Workspace settings' }).click()
@@ -82,7 +83,8 @@ test.describe('GitHub setup', () => {
       'acme/docsmain',
     ])
     await page.reload()
-    await section.getByRole('button', { name: 'Edit credentials' }).click()
+    await section.getByRole('button', { name: 'Actions for the GitHub App' }).click()
+    await page.getByRole('menuitem', { name: 'Edit credentials' }).click()
     for (const label of ['Private key', 'Client secret', 'Webhook secret']) {
       await expect(section.getByLabel(label)).toHaveValue('')
       await expect(section.getByLabel(label)).toHaveAttribute('placeholder', 'Set: enter a new value to replace it')

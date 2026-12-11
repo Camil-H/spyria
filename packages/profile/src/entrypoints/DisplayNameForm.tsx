@@ -15,12 +15,12 @@ export const DisplayNameForm = ({ workspaceId, currentName }: { workspaceId: Wor
     setIsSaved(await run(() => commands.renameMember({ workspaceId, name: DisplayName(draftName) })))
   }
   return (
-    <section aria-label="Display name">
+    <section aria-label="Display name" className="min-w-0 flex-1">
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <label className={labelClass}>
+        <label className={`${labelClass} min-w-0 flex-1 sm:flex-none`}>
           Display name
           <input
-            className={`${fieldClass} w-64`}
+            className={`${fieldClass} w-full sm:w-64`}
             value={draftName}
             onChange={(event) => {
               setDraftName(event.target.value)
