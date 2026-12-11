@@ -101,4 +101,4 @@ export const runtimeMediaKindOf = (path: string): MediaKind =>
 export type CarriedAttachment = Attachment & Readonly<{ sourceId: string }>
 
 export const carriedAttachmentsOf = (messageId: string, attachments: readonly Attachment[]): CarriedAttachment[] =>
-  attachments.map((attachment, index) => ({ ...attachment, id: `${messageId}.${index + 1}`, sourceId: attachment.id }))
+  attachments.map((attachment, index) => ({ ...attachment, id: `${messageId}-${index + 1}`, sourceId: attachment.id }))

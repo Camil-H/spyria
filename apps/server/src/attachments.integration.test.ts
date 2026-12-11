@@ -285,7 +285,7 @@ const forkOf = (sourceChatId: string) => {
   }).then((result) => ({ result, seedId, chatId }))
 }
 const carriedOf = (seedId: string) => ({
-  id: `${seedId}.1`,
+  id: `${seedId}-1`,
   name: 'chart.png',
   mediaType: 'image/png',
   size: png.length,
@@ -300,19 +300,19 @@ test('an AI chat started from a thread, and a fork of it, carry the quoted attac
   const started = await startFrom(rootId)
   expect(started.result).toEqual(succeeded)
   expect(await seedAttachmentsOf(started.seedId)).toEqual([carriedOf(started.seedId)])
-  const fromStarted = await download(alice, started.chatId, `${started.seedId}.1`)
+  const fromStarted = await download(alice, started.chatId, `${started.seedId}-1`)
   expect(fromStarted.status).toBe(200)
   expect(new Uint8Array(await fromStarted.arrayBuffer())).toEqual(png)
-  expect((await download(alice, channel, `${started.seedId}.1`)).status).toBe(404)
+  expect((await download(alice, channel, `${started.seedId}-1`)).status).toBe(404)
 
   const forked = await forkOf(started.chatId)
   expect(forked.result).toEqual(succeeded)
   expect(await seedAttachmentsOf(forked.seedId)).toEqual([carriedOf(forked.seedId)])
-  const fromFork = await download(alice, forked.chatId, `${forked.seedId}.1`)
+  const fromFork = await download(alice, forked.chatId, `${forked.seedId}-1`)
   expect(fromFork.status).toBe(200)
   expect(new Uint8Array(await fromFork.arrayBuffer())).toEqual(png)
   expect(
-    await database.$client`select uploader_id, message_id from message_attachments where id = ${`${forked.seedId}.1`}`,
+    await database.$client`select uploader_id, message_id from message_attachments where id = ${`${forked.seedId}-1`}`,
   ).toEqual([{ uploader_id: alice, message_id: forked.seedId }] as never)
 })
 
@@ -336,7 +336,7 @@ test('starting or forking an AI chat whose attachments would overflow the worksp
     for (const refused of [refusedStart, refusedFork]) {
       expect(await database.query.chats.findFirst({ where: { id: refused.chatId } })).toBeUndefined()
       expect(await database.query.messages.findFirst({ where: { id: refused.seedId } })).toBeUndefined()
-      expect(await database.$client`select id from message_attachments where id = ${`${refused.seedId}.1`}`).toEqual(
+      expect(await database.$client`select id from message_attachments where id = ${`${refused.seedId}-1`}`).toEqual(
         [] as never,
       )
     }

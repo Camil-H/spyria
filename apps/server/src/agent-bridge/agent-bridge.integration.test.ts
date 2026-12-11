@@ -192,7 +192,7 @@ test('a runtime chat started from a channel thread carries the thread’s image,
       messageId: root,
     }),
   ).toEqual(succeeded)
-  const carried = { id: `${seedId}.1`, name: 'chart.png', mediaType: 'image/png', size: png.length }
+  const carried = { id: `${seedId}-1`, name: 'chart.png', mediaType: 'image/png', size: png.length }
   expect((await messagesOf(started as never))[0]).toMatchObject({ id: seedId, attachments: [carried] })
   expect(
     await database.$client`select chat_id, uploader_id, message_id, content from message_attachments where id = ${carried.id}`,
