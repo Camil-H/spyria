@@ -5,7 +5,7 @@ export type Release = { environment: Environment; files: ReleaseFiles }
 
 export type UpgradeMachine = {
   writeRelease: (release: Release) => void
-  pull: () => void
+  pull: (release: Release) => void
   stopAllButPostgres: (environment: Environment) => void
   backup: () => Promise<string[]>
   restore: (environment: Environment, backups: readonly string[]) => Promise<void>
@@ -27,23 +27,14 @@ const stepsOf = (machine: UpgradeMachine, previous: Release, next: Release) => {
   let backups: string[] = []
   const steps: Step[] = [
     {
-      failure: `Writing the release files of Spyria ${to} failed`,
-      run: () => machine.writeRelease(next),
-      undo: () => machine.writeRelease(previous),
-      afterGoingBack: `Spyria ${from} keeps running`,
-    },
-    {
       failure: `Pulling the images of Spyria ${to} failed`,
-      run: () => machine.pull(),
+      run: () => machine.pull(next),
       afterGoingBack: `Spyria ${from} keeps running`,
     },
     {
       failure: 'Stopping Spyria failed',
       run: () => machine.stopAllButPostgres(previous.environment),
-      undo: async () => {
-        machine.writeRelease(previous)
-        await machine.start(previous.environment)
-      },
+      undo: () => machine.start(previous.environment),
       afterGoingBack: `Spyria ${from} runs again, nothing changed`,
     },
     {
@@ -51,6 +42,12 @@ const stepsOf = (machine: UpgradeMachine, previous: Release, next: Release) => {
       run: async () => {
         backups = await machine.backup()
       },
+      afterGoingBack: `Spyria ${from} runs again, nothing changed`,
+    },
+    {
+      failure: `Writing the release files of Spyria ${to} failed`,
+      run: () => machine.writeRelease(next),
+      undo: () => machine.writeRelease(previous),
       afterGoingBack: `Spyria ${from} runs again, nothing changed`,
     },
     {
