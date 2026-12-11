@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { agentNotices, stoppedByNoticeOf } from './agent-events.ts'
-import { agentStatusOf } from './agent-status.ts'
+import { agentStatusOf, isChatFlagged } from './agent-status.ts'
 
 const answer = { kind: 'agent', body: 'Done, the tests pass.', step: null } as const
 const question = (fields: Record<string, unknown> = {}) =>
@@ -45,4 +45,14 @@ test.each([
   ['a runtime asleep before the agent ever answered has no status', false, undefined, null],
 ] as const)('%s', (_, isTurnActive, latestActivity, status) => {
   expect(agentStatusOf({ isTurnActive, isRuntimeAsleep: true, latestActivity })).toBe(status)
+})
+
+test.each([
+  ['an unread chat is flagged', true, 'done', true],
+  ['an unread chat without an agent is flagged', true, null, true],
+  ['a read chat whose agent waits for an answer stays flagged', false, 'waiting', true],
+  ['a read chat whose agent is done is not flagged', false, 'done', false],
+  ['a read chat whose agent works is not flagged', false, 'working', false],
+] as const)('%s', (_, isUnread, status, isFlagged) => {
+  expect(isChatFlagged({ isUnread, status })).toBe(isFlagged)
 })

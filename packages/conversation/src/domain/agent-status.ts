@@ -38,3 +38,6 @@ export const agentStatusOf = ({
   if (isFailure(latestActivity)) return 'error'
   return isRuntimeAsleep ? 'sleeping' : 'done'
 }
+
+export const isChatFlagged = ({ isUnread, status }: { isUnread: boolean; status: AgentStatus | null }) =>
+  isUnread || status === 'waiting'
