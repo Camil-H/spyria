@@ -244,8 +244,8 @@ Each finding below was confirmed by reading the code. The regression tests named
 **7. A restored workspace lost its verified domains.** Access, low.
 
 - **What happened:** deletion deleted the workspace's domain claims, so a restore came back without them: members of the domain no longer signed in through its provider, guest email codes stopped, and another workspace could have claimed the domain in between.
-- **Fix:** deletion keeps the claims. While the workspace is deleted they only reserve the domain: the readers that route sign-ins, refuse account sign-in, invitations or workspace creation, and gate guest email codes skip a deleted workspace's claims. The erase deletes them.
-- **Tests:** `workspace-deletion.integration.test.ts`, and `domain-claims.integration.test.ts`, whose deletion assertion now expects the claim kept.
+- **Fix:** deletion keeps the claims. While the workspace is deleted they only reserve the domain: the readers that route sign-ins, refuse account sign-in, invitations or workspace creation, and gate guest email codes skip a deleted workspace's claims, and so does `provider_opens_workspace`, which decides whether a session opens and stays live. The erase deletes them.
+- **Tests:** `workspace-deletion.integration.test.ts`, and `domain-claims.integration.test.ts`, whose deletion assertion now expects the claim kept. The first checks that a member of the domain opens a session in another workspace while the claiming one is deleted, and no longer once it is restored.
 
 ### Open, by impact
 

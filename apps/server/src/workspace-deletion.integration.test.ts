@@ -163,16 +163,19 @@ test('deleting a workspace cancels its queued work but keeps the queued cleanup 
   }
 })
 
-test('a deleted workspace keeps its verified domains reserved but without effect, and gets them back when restored', async () => {
-  const domain = 'globex.example'
+test('a deleted workspace keeps its verified domains reserved but without effect, so their members sign in to other workspaces until it is restored', async () => {
+  const [{ domain = '' } = {}] = await database.$client<{ domain: string }[]>`
+    select split_part(email, '@', 2) as domain from users where id = ${alice}`
   const claimsOn = () => database.$client.begin(async (sql) => [...(await claimedDomainsOf(sql, domain))])
   try {
     await database.$client`
       insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
       values (${globex}, ${domain}, 'globex-token', now(), now())`
+    expect(await openSessions(database, alice, acme)).toHaveLength(0)
     expect(await deleteAs(aliceInGlobex)).toEqual(succeeded)
 
     expect(await claimsOn()).toEqual([])
+    expect(await openSessions(database, alice, acme)).toHaveLength(1)
     const claimedByAcme = database.$client`
       insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
       values (${acme}, ${domain}, 'acme-token', now(), now())`
@@ -180,6 +183,7 @@ test('a deleted workspace keeps its verified domains reserved but without effect
 
     await restoreWorkspace(database, globex)
     expect(await claimsOn()).toEqual([{ workspaceId: globex, domain }])
+    expect(await openSessions(database, alice, acme)).toHaveLength(0)
   } finally {
     await database.$client`delete from domain_claims where domain = ${domain}`
     await database.$client`update workspaces set deleted_at = null, purge_at = null where workspace_id = ${globex}`
