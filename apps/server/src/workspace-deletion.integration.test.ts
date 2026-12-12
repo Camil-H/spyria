@@ -167,7 +167,12 @@ test('a deleted workspace keeps its verified domains reserved but without effect
   const [{ domain = '' } = {}] = await database.$client<{ domain: string }[]>`
     select split_part(email, '@', 2) as domain from users where id = ${alice}`
   const claimsOn = () => database.$client.begin(async (sql) => [...(await claimedDomainsOf(sql, domain))])
+  const enforceSso = (workspaceId: string) =>
+    database.$client`
+      insert into workspace_sso (workspace_id, preset, issuer, client_id, encrypted_client_secret, updated_at)
+      values (${workspaceId}, 'oidc', ${`https://idp.example/${workspaceId}`}, ${`spyria-${workspaceId}`}, 'sealed', now())`
   try {
+    await enforceSso(globex)
     await database.$client`
       insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
       values (${globex}, ${domain}, 'globex-token', now(), now())`
@@ -176,16 +181,19 @@ test('a deleted workspace keeps its verified domains reserved but without effect
 
     expect(await claimsOn()).toEqual([])
     expect(await openSessions(database, alice, acme)).toHaveLength(1)
+    await enforceSso(acme)
     const claimedByAcme = database.$client`
       insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
       values (${acme}, ${domain}, 'acme-token', now(), now())`
     expect((await rejectionOf(claimedByAcme)).message).toContain('domain_claims_one_verified_per_domain')
+    await database.$client`delete from workspace_sso where workspace_id = ${acme}`
 
     await restoreWorkspace(database, globex)
     expect(await claimsOn()).toEqual([{ workspaceId: globex, domain }])
     expect(await openSessions(database, alice, acme)).toHaveLength(0)
   } finally {
     await database.$client`delete from domain_claims where domain = ${domain}`
+    await database.$client`delete from workspace_sso where workspace_id in (${acme}, ${globex})`
     await database.$client`update workspaces set deleted_at = null, purge_at = null where workspace_id = ${globex}`
   }
 })
