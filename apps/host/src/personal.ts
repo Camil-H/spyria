@@ -8,12 +8,16 @@ const allowedRequests = [
   /^POST \/api\/conversations$/,
   new RegExp(`^(GET|DELETE) ${conversationPath}$`),
   new RegExp(
-    `^POST ${conversationPath}/(events|joins|attachments|interrupt|restart|switch_acp_model|questions/${conversationId})$`,
+    `^POST ${conversationPath}/(events|joins|attachments|attachment_pieces|interrupt|restart|switch_acp_model|questions/${conversationId})$`,
   ),
   new RegExp(`^WS /sockets/events/${conversationId}(\\?after=\\d+)?$`),
-  /^GET \/api\/workspace\/(tree|file|media|changes|commits|status|checks)(\?[\w%=&.~+-]*)?$/,
-  /^POST \/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks)$/,
+  /^GET \/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)(\?[\w%=&.~+-]*)?$/,
+  /^POST \/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/,
 ]
+const downloadChunkBytes = 4 * 1024 * 1024
+const secretOverlapBytes = 4096
+const downloadChunkPath = /^\/api\/workspace\/chunk(\?|$)/
+const wholeNumber = /^\d+$/
 const tokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g
 const claudeTokenValue = /"(?:accessToken|refreshToken)"\s*:\s*"([^"]{8,})"/g
 const minimumSecretLength = 8
@@ -51,15 +55,27 @@ export type Credentials = { signedIn: string[]; secrets: string[]; credentialsCh
 export const credentialsTools = Object.keys(credentialStores) as CredentialsTool[]
 const readerNameOf = (prefix: string, tool: CredentialsTool) => `${prefix}cred-${tool}-reader`
 
+const isOverlappingChunk = (path: string) => {
+  const parameters = new URL(path, 'http://runtime').searchParams
+  const [start, end] = [parameters.get('start') ?? '', parameters.get('end') ?? '']
+  if (!wholeNumber.test(start) || !wholeNumber.test(end)) return false
+  const [first, last] = [Number(start), Number(end)]
+  if (first === 0) return last === downloadChunkBytes
+  return (
+    (first + secretOverlapBytes) % downloadChunkBytes === 0 && last === first + downloadChunkBytes + secretOverlapBytes
+  )
+}
+
 export const isAllowedOnPersonalHost = (method: string, path: string) =>
-  allowedRequests.some((pattern) => pattern.test(`${method} ${path}`))
+  allowedRequests.some((pattern) => pattern.test(`${method} ${path}`)) &&
+  (!downloadChunkPath.test(path) || isOverlappingChunk(path))
 
 export const redacted = (text: string, secrets: readonly string[]) =>
   secrets.reduce((result, secret) => result.replaceAll(secret, '[redacted]'), text).replace(tokenFormat, '[redacted]')
 
-const mediaPath = /^\/api\/workspace\/media(\?|$)/
+const fileContentPath = /^\/api\/workspace\/(media|chunk)(\?|$)/
 
-const decodedMediaOf = (body: string) => {
+const decodedFileOf = (body: string) => {
   try {
     const { content } = JSON.parse(body) as { content?: unknown }
     return typeof content === 'string' ? Buffer.from(content, 'base64').toString('latin1') : ''
@@ -68,9 +84,9 @@ const decodedMediaOf = (body: string) => {
   }
 }
 
-export const isMediaHoldingSecret = (path: string, body: string, secrets: readonly string[]) => {
-  if (!mediaPath.test(path)) return false
-  const decoded = decodedMediaOf(body)
+export const isFileHoldingSecret = (path: string, body: string, secrets: readonly string[]) => {
+  if (!fileContentPath.test(path)) return false
+  const decoded = decodedFileOf(body)
   return redacted(decoded, secrets) !== decoded
 }
 

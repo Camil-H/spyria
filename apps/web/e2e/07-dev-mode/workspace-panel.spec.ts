@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import {
   type AgentScript,
   configureGitHubApp,
@@ -19,7 +20,8 @@ const appFix = {
   newText: 'export const total = 2\n',
 }
 const commitCommand = `git add src/app.ts && git -c user.name='Pi Agent' -c user.email=agent@example.com commit -qm 'Fix the totals' -m 'The total was off by one.'`
-const treeRowOf = (page: Page, name: string) => tabPanelOf(page).getByRole('button', { name, exact: false })
+const treeRowOf = (page: Page, name: string) =>
+  tabPanelOf(page).getByRole('button', { name: new RegExp(`^${name.replaceAll('.', '\\.')}`) })
 const changeOf = (page: Page, path: string) =>
   tabPanelOf(page).getByRole('button', { name: new RegExp(`^${path.replace('.', '\\.')}`) })
 
@@ -39,6 +41,52 @@ const devChatWithEdits = async (page: Page, agentScript: AgentScript, name: stri
 test.describe('Workspace panel', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/')
+  })
+
+  test('As a member, I download a file and a folder from Files, and send a new version that replaces the file in the runtime', {
+    tag: ['@spec-40'],
+  }, async ({ page, agentScript }) => {
+    await configureGitHubApp(page)
+    const chatId = await newDevChat(page, 'Brand files', 'acme/app')
+    await agentScript(chatId, {
+      steps: [{ edit: { path: 'brand/notes.txt', create: 'Draft headline\n' } }],
+      text: 'Wrote the notes.',
+    })
+    await sendMessage(page, 'Write the notes')
+    await expect(messageContaining(page, 'Wrote the notes.')).toHaveCount(1)
+    await finished(page)
+
+    await expect(tabPanelOf(page).getByRole('button', { name: 'Download all' })).toBeVisible()
+    await treeRowOf(page, 'brand').click()
+    const folderDownload = page.waitForEvent('download')
+    await tabPanelOf(page).getByRole('button', { name: 'Download brand as a zip' }).click()
+    expect((await folderDownload).suggestedFilename()).toBe('brand.zip')
+    await treeRowOf(page, 'notes.txt').hover()
+    const fileDownload = page.waitForEvent('download')
+    await tabPanelOf(page).getByRole('button', { name: 'Download notes.txt' }).click()
+    const downloaded = await fileDownload
+    expect(downloaded.suggestedFilename()).toBe('notes.txt')
+    expect(await readFile(String(await downloaded.path()), 'utf8')).toBe('Draft headline\n')
+
+    await treeRowOf(page, 'notes.txt').click()
+    const viewer = tabPanelOf(page).getByRole('region', { name: 'brand/notes.txt' })
+    await expect(viewer.locator('code')).toHaveText('Draft headline')
+    const fileChooser = page.waitForEvent('filechooser')
+    await viewer.getByRole('button', { name: 'Send a new version of notes.txt' }).click()
+    await (await fileChooser).setFiles({
+      name: 'notes final.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Final headline\n'),
+    })
+    await expect(page.getByRole('list', { name: 'Files to send' })).toContainText('new version of brand/notes.txt')
+    await agentScript(chatId, { steps: [], text: 'Read the new headline.' })
+    await sendMessage(page, 'Tightened the headline')
+    const sent = messageContaining(page, 'Tightened the headline')
+    await expect(sent).toContainText('New version of brand/notes.txt')
+    await finished(page)
+    await viewer.getByRole('button', { name: 'All files' }).click()
+    await treeRowOf(page, 'notes.txt').click()
+    await expect(viewer.locator('code')).toHaveText('Final headline')
   })
 
   test('As a member, I browse the repository tree in Files, without .git, and open README.md highlighted', {

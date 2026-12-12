@@ -1,19 +1,22 @@
 import { expect, test } from 'bun:test'
 import {
   allowedMediaFormatOf,
-  allowedRuntimeMediaFormatOf,
+  attachmentFormatOf,
   attachmentNameOf,
   carriedAttachmentsOf,
   fileSizeOf,
+  isReplaceablePath,
   isRuntimeMediaPath,
+  maximumAttachmentBytes,
   maximumMediaBytes,
   maximumPendingBytesPerMember,
   maximumWorkspaceAttachmentBytes,
   mediaFormatOf,
   requireRoomFor,
   runtimeMediaKindOf,
+  sentAttachmentsOf,
 } from './attachments.ts'
-import { AttachmentNotAllowed, AttachmentStorageFull, TooManyPendingUploads } from './errors.ts'
+import { AttachmentNotAllowed, AttachmentStorageFull, ReplacedPathNotValid, TooManyPendingUploads } from './errors.ts'
 
 const bytes = (...parts: (string | number[])[]) =>
   new Uint8Array(parts.flatMap((part) => (typeof part === 'string' ? [...part].map((c) => c.charCodeAt(0)) : part)))
@@ -81,9 +84,47 @@ test('a runtime media path is a path in the workspace, never a URL', () => {
   expect(runtimeMediaKindOf('chart.png')).toBe('image')
 })
 
-test('a runtime file shows inline only as an image, a sound or a video, never as a PDF', () => {
-  expect(allowedRuntimeMediaFormatOf(bytes('GIF89a')).kind).toBe('image')
-  expect(() => allowedRuntimeMediaFormatOf(bytes('%PDF-1.7'))).toThrow(AttachmentNotAllowed)
+test('an attachment may be any file up to 100 MB: a known media keeps its type, anything else is a plain file only ever downloaded', () => {
+  expect(attachmentFormatOf(bytes('GIF89a'))).toEqual({ mediaType: 'image/gif', kind: 'image' })
+  expect(attachmentFormatOf(bytes('%PDF-1.7'))).toEqual({ mediaType: 'application/pdf', kind: 'file' })
+  for (const plain of ['8BPS', '<svg xmlns="http://www.w3.org/2000/svg">', '<!doctype html>', 'hello'])
+    expect(attachmentFormatOf(bytes(plain))).toEqual({ mediaType: 'application/octet-stream', kind: 'file' })
+  expect(() => attachmentFormatOf(new Uint8Array())).toThrow(AttachmentNotAllowed)
+  expect(() => attachmentFormatOf(new Uint8Array(maximumAttachmentBytes + 1))).toThrow(AttachmentNotAllowed)
+  expect(attachmentFormatOf(new Uint8Array(maximumAttachmentBytes)).kind).toBe('file')
+})
+
+test('a runtime PDF is read like an image, a sound or a video, for the Files tab to preview, and a PDF path is a file, not an image', () => {
+  expect(allowedMediaFormatOf(bytes('%PDF-1.7')).kind).toBe('file')
+  expect(runtimeMediaKindOf('brief.pdf')).toBe('file')
+})
+
+test('a replaced path is a plain relative path inside the workspace, never into .git', () => {
+  for (const path of ['hero.png', 'brand/hero final.png', 'a/b/c.psd', '.github/logo.png', 'été/logo.svg'])
+    expect(isReplaceablePath(path)).toBe(true)
+  for (const path of [
+    '',
+    '/etc/passwd',
+    '../x',
+    'a/../../x',
+    './x',
+    'a//b',
+    'a/',
+    '.git/config',
+    'a\\b',
+    'a\0b',
+    'x'.repeat(1001),
+  ])
+    expect(isReplaceablePath(path)).toBe(false)
+})
+
+test('a sent attachment replaces a file only in an AI chat and only at a valid path, keeping the server-checked fields', () => {
+  const stored = { id: 'a1', name: 'hero.png', mediaType: 'image/png', size: 10 }
+  const requested = [{ ...stored, mediaType: 'text/html', size: 1, replaces: 'brand/hero.png' }]
+  expect(sentAttachmentsOf([stored], requested, true)).toEqual([{ ...stored, replaces: 'brand/hero.png' }])
+  expect(sentAttachmentsOf([stored], requested, false)).toEqual([stored])
+  expect(sentAttachmentsOf([stored], [stored], true)).toEqual([stored])
+  expect(() => sentAttachmentsOf([stored], [{ ...stored, replaces: '../secret' }], true)).toThrow(ReplacedPathNotValid)
 })
 
 test('the space left is checked against the pending uploads of the member and the storage of the workspace', () => {
@@ -95,6 +136,13 @@ test('the space left is checked against the pending uploads of the member and th
   expect(() => requireRoomFor(1, { pendingOfMember: 0, inWorkspace: maximumWorkspaceAttachmentBytes })).toThrow(
     AttachmentStorageFull,
   )
+})
+
+test('a carried attachment no longer replaces a file: the new chat starts from the files of the old one', () => {
+  const [carried] = carriedAttachmentsOf('m1', [
+    { id: 'a1', name: 'hero.png', mediaType: 'image/png', size: 10, replaces: 'brand/hero.png' },
+  ])
+  expect(carried).toEqual({ id: 'm1-1', sourceId: 'a1', name: 'hero.png', mediaType: 'image/png', size: 10 })
 })
 
 test('carried attachments take ids from their message, in order, in the only form a runtime saves: letters, digits, _ and -, at most 64', () => {

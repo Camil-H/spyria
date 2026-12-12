@@ -3,6 +3,7 @@ import { type Attachment, chatAttachmentsPathOf, isChatAttachmentPath } from '..
 import { browserDownloadsPath } from '../domain/browser-tools.ts'
 import type { GitAction, GitActionOutcome } from '../domain/git-actions.ts'
 import type { PublishAction, PullRequestDraft } from '../domain/pull-requests.ts'
+import { chatFileDownloadsPath } from '../domain/workspace-downloads.ts'
 import type { WorkspaceRead, WorkspaceReading } from '../domain/workspace-reads.ts'
 
 export const commandOutputPathOf = (chatId: string, stepId: string) => `/api/chats/${chatId}/steps/${stepId}/output`
@@ -34,8 +35,8 @@ const hiddenFieldOf = (name: string, value: string) => {
 }
 const downloadFrameOf = (onRefused: (reason: string) => void) => {
   const frame = document.createElement('iframe')
-  frame.name = `spyria-browser-download-${crypto.randomUUID()}`
-  frame.title = 'Browser download'
+  frame.name = `spyria-download-${crypto.randomUUID()}`
+  frame.title = 'Download'
   frame.hidden = true
   frame.addEventListener('load', () => {
     if (frame.contentWindow?.location.href === 'about:blank') return
@@ -45,6 +46,18 @@ const downloadFrameOf = (onRefused: (reason: string) => void) => {
   document.body.append(frame)
   setTimeout(() => frame.remove(), downloadFrameMilliseconds)
   return frame
+}
+
+const submitDownload = (action: string, fields: Record<string, string>, onRefused: (reason: string) => void) => {
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = action
+  form.target = downloadFrameOf(onRefused).name
+  form.hidden = true
+  form.append(...Object.entries(fields).map(([name, value]) => hiddenFieldOf(name, value)))
+  document.body.append(form)
+  form.submit()
+  form.remove()
 }
 
 export const createHttpChatCommands = (
@@ -60,17 +73,14 @@ export const createHttpChatCommands = (
     workspaceId: WorkspaceId
     token: string
     onRefused: (reason: string) => void
-  }) => {
-    const form = document.createElement('form')
-    form.method = 'post'
-    form.action = browserDownloadsPath
-    form.target = downloadFrameOf(onRefused).name
-    form.hidden = true
-    form.append(hiddenFieldOf('token', token), hiddenFieldOf('session', sessionTokenOf(workspaceId)))
-    document.body.append(form)
-    form.submit()
-    form.remove()
-  },
+  }) => submitDownload(browserDownloadsPath, { token, session: sessionTokenOf(workspaceId) }, onRefused),
+  downloadWorkspaceFiles: ({
+    workspaceId,
+    chatId,
+    path,
+    onRefused,
+  }: ChatInput & { path: string; onRefused: (reason: string) => void }) =>
+    submitDownload(chatFileDownloadsPath, { chatId, path, session: sessionTokenOf(workspaceId) }, onRefused),
   commandOutput: async ({ workspaceId, chatId, stepId }: ChatInput & { stepId: string }) => {
     const response = await getAsMember(workspaceId, commandOutputPathOf(chatId, stepId))
     if (!response.ok) throw await refusalFrom(response)

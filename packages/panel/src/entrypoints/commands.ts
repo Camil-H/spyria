@@ -15,6 +15,12 @@ export type PanelCommands = {
   readWorkspace: Command<{ chatId: ChatId; read: WorkspaceRead; path: string }, WorkspaceReading>
   wakeWorkspace: Command<{ chatId: ChatId }>
   saveBrowserDownload: (input: { workspaceId: WorkspaceId; token: string; onRefused: (reason: string) => void }) => void
+  downloadWorkspaceFiles: (input: {
+    workspaceId: WorkspaceId
+    chatId: ChatId
+    path: string
+    onRefused: (reason: string) => void
+  }) => void
   openBrowser: (
     input: { workspaceId: WorkspaceId; chatId: ChatId },
     onMessage: (message: BrowserMessage) => void,

@@ -25,10 +25,13 @@ const withCarriedAttachmentsNoted = ({ body, attachments }: Pick<Message, 'body'
 const withAttachmentsNoted = ({ body, attachments }: Pick<Message, 'body' | 'attachments'>) =>
   [body, attachedLineOf(attachments)].filter(Boolean).join('\n\n')
 
+const savedDescriptionOf = (attachment: Attachment & { path: string }) =>
+  attachment.replaces
+    ? `${describedOf(attachment.path, attachment)}, a new version of this file that replaced the earlier one`
+    : describedOf(attachment.path, attachment)
+
 const savedLineOf = (saved: readonly (Attachment & { path: string })[]) =>
-  saved.length === 0
-    ? ''
-    : `Attached files, saved in your workspace: ${saved.map((attachment) => describedOf(attachment.path, attachment)).join(', ')}`
+  saved.length === 0 ? '' : `Attached files, saved in your workspace: ${saved.map(savedDescriptionOf).join(', ')}`
 
 const withPromptAttachmentsNoted = (
   { body, attachments }: Pick<Message, 'body' | 'attachments'>,

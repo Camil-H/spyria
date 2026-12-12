@@ -1,6 +1,6 @@
 import { useQuery } from '@spyria/db/react'
 import type { CredentialId, MemberId, WorkspaceId } from '@spyria/kernel'
-import { buttonClass, cardClass, rowClass, rowListClass, smallGhostButtonClass } from '@spyria/ui'
+import { AddButton, cardClass, RowTitle, rowClass, rowListClass, smallGhostButtonClass } from '@spyria/ui'
 import { useState } from 'react'
 import { getLlmCredentials } from '../queries/get-llm-credentials.ts'
 import { AddCredentialDialog } from './AddCredentialDialog.tsx'
@@ -14,9 +14,7 @@ export const LlmAccessSection = ({ workspaceId, memberId }: { workspaceId: Works
     <section aria-label="LLM keys" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">Agents use your own key when you prompt, and the provider bills you.</p>
-        <button type="button" className={buttonClass} onClick={() => setIsAdding(true)}>
-          Add key
-        </button>
+        <AddButton label="Add key" onClick={() => setIsAdding(true)} />
       </div>
       {credentials.length === 0 ? (
         <p className={`${cardClass} px-4 py-6 text-center text-sm text-muted`}>No LLM keys yet</p>
@@ -24,12 +22,13 @@ export const LlmAccessSection = ({ workspaceId, memberId }: { workspaceId: Works
         <ul aria-label="Your keys" className={rowListClass}>
           {credentials.map(({ id, provider, last4 }) => (
             <li key={id} className={rowClass}>
-              <span className="w-40 truncate font-medium">{provider}</span>
-              <span className="text-muted">••••{last4}</span>
+              <RowTitle name={provider}>
+                <span className="text-muted">••••{last4}</span>
+              </RowTitle>
               <button
                 type="button"
                 aria-label={`Remove ${provider}`}
-                className={`ml-auto ${smallGhostButtonClass}`}
+                className={smallGhostButtonClass}
                 onClick={() => setRemoving({ id, provider })}
               >
                 Remove

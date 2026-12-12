@@ -62,6 +62,12 @@ export type ConversationCommands = {
   readWorkspace: Command<{ chatId: ChatId; read: WorkspaceRead; path: string }, WorkspaceReading>
   wakeWorkspace: Command<{ chatId: ChatId }, void>
   saveBrowserDownload: (input: { workspaceId: WorkspaceId; token: string; onRefused: (reason: string) => void }) => void
+  downloadWorkspaceFiles: (input: {
+    workspaceId: WorkspaceId
+    chatId: ChatId
+    path: string
+    onRefused: (reason: string) => void
+  }) => void
   publishBranch: Command<
     { chatId: ChatId; action: PublishAction; draft: PullRequestDraft },
     { isRefused: boolean; text: string }

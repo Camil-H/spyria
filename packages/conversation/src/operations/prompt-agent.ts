@@ -89,12 +89,12 @@ const savedAttachmentsOf = async (
   }: { chat: AgentChat; conversation: AgentConversation; attachments: readonly Attachment[]; isLastAttempt: boolean },
 ) => {
   const savedPaths = new Map<string, string>()
-  for (const { id, name } of attachments) {
+  for (const { id, name, replaces } of attachments) {
     const content = await transactor.run((unitOfWork) => unitOfWork.attachments.contentOf(chat.chatId, id))
     const path =
       content &&
       (await agentClient
-        .saveAttachment(conversation, { id, name, content })
+        .saveAttachment(conversation, { id, name, content, replaces })
         .catch(unsavedOnLastAttempt(chat, id, isLastAttempt)))
     if (path) savedPaths.set(id, path)
   }

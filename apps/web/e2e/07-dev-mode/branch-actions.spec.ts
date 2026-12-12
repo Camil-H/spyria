@@ -139,8 +139,8 @@ test.describe('Branch actions', () => {
     const merge = commitsOf(page).first()
     await expect(merge).toContainText(new RegExp(`Merge branch '${baseBranch}' into spyria/update-totals-`))
     await panelTabOf(page, 'Files').click()
-    await tabPanelOf(page).getByRole('button', { name: 'docs', exact: false }).click()
-    await expect(tabPanelOf(page).getByRole('button', { name: 'from-base.md', exact: false })).toBeVisible()
+    await tabPanelOf(page).getByRole('button', { name: /^docs/ }).click()
+    await expect(tabPanelOf(page).getByRole('button', { name: /^from-base\.md/ })).toBeVisible()
   })
 
   test('As a chat owner, I see Update from base report a conflict with a clean working copy, and Ask the agent to resolve conflicts prompts it as me with the files', {

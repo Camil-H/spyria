@@ -19,6 +19,7 @@ import type {
 } from '../domain/github-tools.ts'
 import type { PullRequestDraft, PullRequestStep } from '../domain/pull-requests.ts'
 import type { DelegatedFrame, QuestionFrame } from '../domain/streamed-reply.ts'
+import type { DownloadFailure, PreparedDownload } from '../domain/workspace-downloads.ts'
 
 export class AgentStartFailure extends Error {}
 
@@ -126,7 +127,7 @@ export type RepositoryCheckouts = {
   issuesOf(chat: AgentChat, filter: IssueFilter): Promise<IssueSummary[]>
   issueOf(chat: AgentChat, number: number): Promise<Issue>
 }
-type AgentAttachment = Readonly<{ id: string; name: string; content: Uint8Array }>
+type AgentAttachment = Readonly<{ id: string; name: string; content: Uint8Array; replaces?: string | undefined }>
 export type SavedAttachment = Readonly<{ path: string; mediaType: string }>
 export type AgentClient = {
   createConversation(
@@ -157,6 +158,13 @@ export type AgentClient = {
   deleteConversation(conversation: AgentConversation): Promise<void>
   readWorkspace(endpoint: AgentEndpoint, path: string): Promise<object | undefined>
   readMedia(endpoint: AgentEndpoint, path: string): Promise<Uint8Array<ArrayBuffer> | undefined>
+  prepareDownload(endpoint: AgentEndpoint, path: string): Promise<PreparedDownload | { failure: DownloadFailure }>
+  forgetDownload(endpoint: AgentEndpoint, token: string): Promise<void>
+  readDownloadChunk(
+    endpoint: AgentEndpoint,
+    token: string,
+    range: Readonly<{ start: number; end: number }>,
+  ): Promise<Uint8Array<ArrayBuffer> | undefined>
   bundleBranch(endpoint: AgentEndpoint, branch: string, prerequisite: string | null): Promise<BranchBundle>
   actOnWorkspace(
     endpoint: AgentEndpoint,

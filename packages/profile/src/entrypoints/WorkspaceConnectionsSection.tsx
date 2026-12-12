@@ -2,6 +2,7 @@ import { useQuery } from '@spyria/db/react'
 import { builtInFeatures, builtInTools, type WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
+  AddButton,
   AllCheckbox,
   buttonClass,
   CopyButton,
@@ -352,10 +353,12 @@ const ServerCard = ({
         >
           <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-transform" />
           <ServiceIcon name={name} url={url} />
-          <span className="font-medium">{name}</span>
-          {status}
-          <span className="min-w-0 flex-1 truncate text-muted" title={summary}>
-            {summary}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+            <span className="font-medium">{name}</span>
+            {status}
+            <span className="min-w-0 truncate text-muted max-md:basis-full md:flex-1" title={summary}>
+              {summary}
+            </span>
           </span>
         </button>
         {actions}
@@ -593,9 +596,7 @@ export const WorkspaceConnectionsSection = ({ workspaceId }: { workspaceId: Work
     <LabelledSection title="Servers">
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">The tool servers agents may call, and what each role may use</p>
-        <button type="button" className={buttonClass} onClick={() => setIsAdding(true)}>
-          Add server
-        </button>
+        <AddButton label="Add server" onClick={() => setIsAdding(true)} />
       </div>
       <ul aria-label="Servers" className="flex flex-col gap-3">
         <BuiltInToolsCard workspaceId={workspaceId} />

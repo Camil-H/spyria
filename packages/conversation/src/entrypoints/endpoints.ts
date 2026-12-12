@@ -1,7 +1,7 @@
 import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
 import { chatId } from '@spyria/kernel'
 import { z } from 'zod/mini'
-import { maximumMediaBytes, mediaKindOf } from '../domain/attachments.ts'
+import { maximumAttachmentBytes, mediaKindOf } from '../domain/attachments.ts'
 import { AttachmentTooLarge } from '../domain/errors.ts'
 import { createTransactingZeroTransactor } from '../integrations/zero-transactor.ts'
 import { uploadAttachment } from '../operations/upload-attachment.ts'
@@ -41,7 +41,7 @@ export const uploadAttachmentFromRequest = (
       chatId: chatId(rawChatId),
       uploaderId: context.userId,
       name,
-      readContent: () => cappedBodyOf(request, maximumMediaBytes),
+      readContent: () => cappedBodyOf(request, maximumAttachmentBytes),
     },
   )
 

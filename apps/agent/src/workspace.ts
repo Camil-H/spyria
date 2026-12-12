@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, posix, relative, sep } from 'node:path'
 
@@ -28,28 +28,45 @@ const git = async (cwd: string, args: string[], env: Record<string, string>, inp
   return (await child.exited) === 0 ? output : ''
 }
 
-const insideWorkspace = async (root: string, path: string) => {
+export const insideWorkspace = async (root: string, path: string) => {
   const [workspace, resolved] = await Promise.all(
     [root, join(root, path)].map((candidate) => realpath(candidate).catch(() => undefined)),
   )
   return workspace && (resolved === workspace || resolved?.startsWith(`${workspace}${sep}`)) ? resolved : undefined
 }
 
+export const excludedPatternOf = (path: string) =>
+  `/${path.replace(/[\\*?[]/g, '\\$&').replace(/ +$/, (spaces) => '\\ '.repeat(spaces.length))}`
+
+const ownExclusionsOf = async (root: string) =>
+  new Set((await readFile(join(root, '.git', 'info', 'exclude'), 'utf8').catch(() => '')).split('\n'))
+
+export const visibleEntriesOf = async (root: string, directory: string, path: string, env: Record<string, string>) => {
+  const entries = (await readdir(directory, { withFileTypes: true }).catch(() => [])).filter(
+    (entry) => entry.name !== '.git',
+  )
+  const paths = entries.map((entry) => posix.join(path, entry.name))
+  const [ignored, ownExclusions] = await Promise.all([
+    git(root, ['check-ignore', '--stdin'], env, paths.join('\n')).then((output) => new Set(output.split('\n'))),
+    ownExclusionsOf(root),
+  ])
+  return entries.flatMap((entry, index) => {
+    const entryPath = paths[index] ?? entry.name
+    const isHidden = ignored.has(entryPath) && !ownExclusions.has(excludedPatternOf(entryPath))
+    return isHidden ? [] : [{ entry, path: entryPath }]
+  })
+}
+
 export const treeOf = async (root: string, path: string, env: Record<string, string>) => {
   const directory = await insideWorkspace(root, path)
-  const entries = directory
-    ? (await readdir(directory, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.name !== '.git')
-    : []
-  const paths = entries.map((entry) => posix.join(path, entry.name))
-  const ignored = new Set((await git(root, ['check-ignore', '--stdin'], env, paths.join('\n'))).split('\n'))
-  const listed = entries
-    .map((entry, index) => ({ name: entry.name, path: paths[index] ?? entry.name, isFolder: entry.isDirectory() }))
-    .filter((entry) => !ignored.has(entry.path))
+  const visible = directory ? await visibleEntriesOf(root, directory, path, env) : []
+  const listed = visible
+    .map(({ entry, path: entryPath }) => ({ name: entry.name, path: entryPath, isFolder: entry.isDirectory() }))
     .sort((first, second) => Number(second.isFolder) - Number(first.isFolder) || first.name.localeCompare(second.name))
   return { entries: listed.slice(0, maximumEntries), truncated: listed.length > maximumEntries }
 }
 
-const openRegularFile = async (file: string | undefined) => {
+export const openRegularFile = async (file: string | undefined) => {
   const isRegularFile = file && (await stat(file).catch(() => undefined))?.isFile()
   const handle = isRegularFile
     ? await open(file, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => undefined)

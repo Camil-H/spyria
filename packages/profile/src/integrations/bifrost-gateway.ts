@@ -72,6 +72,19 @@ const dollarsPerMillionOf = (perToken: number | undefined) =>
   perToken === undefined ? undefined : Number((perToken * 1_000_000).toPrecision(12))
 
 const reasonLength = 300
+const providerExplanation = /"error_description"\s*:\s*("(?:[^"\\]|\\.)*")/
+const decodedJsonString = (quoted: string) => {
+  try {
+    return JSON.parse(quoted) as string
+  } catch {
+    return undefined
+  }
+}
+const providerExplanationOf = (text: string) => {
+  const quoted = providerExplanation.exec(text)?.[1]
+  const explanation = quoted === undefined ? undefined : decodedJsonString(quoted)
+  return explanation?.trim() ? explanation : text
+}
 const sentTextsOf = (value: unknown): string[] =>
   typeof value === 'string'
     ? [value]
@@ -88,10 +101,12 @@ export const reasonOf = (answer: string, sent?: object) => {
   })()
   const error = parsed?.error
   const stated = typeof error === 'object' ? error?.message : (error ?? parsed?.message)
-  const text = typeof stated === 'string' ? stated : answer
-  const redacted = sentTextsOf(sent)
-    .filter((sentText) => sentText.length >= 8)
-    .reduce((reason, sentText) => reason.replaceAll(sentText, '[sent value]'), text)
+  const sentTexts = sentTextsOf(sent).filter((sentText) => sentText.length >= 8)
+  const withoutSentValues = (text: string) =>
+    sentTexts.reduce((reason, sentText) => reason.replaceAll(sentText, '[sent value]'), text)
+  const redacted = withoutSentValues(
+    providerExplanationOf(withoutSentValues(typeof stated === 'string' ? stated : answer)),
+  )
   return redacted.replace(/\s+/g, ' ').trim().slice(0, reasonLength)
 }
 

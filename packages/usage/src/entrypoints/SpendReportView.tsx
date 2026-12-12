@@ -58,6 +58,13 @@ const workspaceFactorLabels: Record<SpendFactorName, string> = {
 const personalFactorLabels = { ...workspaceFactorLabels, sessionsPerUser: 'Sessions' }
 const cellClass = 'px-2 py-1.5 text-right'
 const operatorClass = 'w-4 py-1.5 pl-2 text-center text-muted'
+const previousCellClass = `${cellClass} max-md:hidden`
+const decompositionHeadings = [
+  { title: 'Factor', className: 'px-2 py-1.5 text-left' },
+  { title: 'This period', className: cellClass },
+  { title: 'Previous period', className: previousCellClass },
+  { title: 'Change', className: cellClass },
+]
 const today = () => new Date().toISOString().slice(0, 10)
 
 const noScope: Scope = { scope: '', scopeKeys: [] }
@@ -160,12 +167,8 @@ export const Decomposition = ({
           <thead className="text-xs text-muted">
             <tr>
               <td aria-hidden className={operatorClass} />
-              {['Factor', 'This period', 'Previous period', 'Change'].map((title, index) => (
-                <th
-                  key={title}
-                  scope="col"
-                  className={`${index === 0 ? 'px-2 py-1.5 text-left' : cellClass} font-medium`}
-                >
+              {decompositionHeadings.map(({ title, className }) => (
+                <th key={title} scope="col" className={`${className} font-medium`}>
                   {title}
                 </th>
               ))}
@@ -192,7 +195,7 @@ export const Decomposition = ({
                         {isBiggestMover && <span className="ml-1 text-xs text-muted"> · Biggest mover</span>}
                       </th>
                       <td className={cellClass}>{formatFactor(factor.name, factor.current)}</td>
-                      <td className={cellClass}>{formatFactor(factor.name, factor.previous)}</td>
+                      <td className={previousCellClass}>{formatFactor(factor.name, factor.previous)}</td>
                       <td className={cellClass}>{formatChange(factor.change)}</td>
                     </tr>
                     {chartRowOf(factor.name, label)}
@@ -207,7 +210,7 @@ export const Decomposition = ({
                 <RowToggle label="Total spend" isOpen={openRow === 'total'} controls={chartIdOf('total')} />
               </th>
               <td className={cellClass}>{formatCost(decomposition.current.costMicros)}</td>
-              <td className={cellClass}>{formatCost(decomposition.previous.costMicros)}</td>
+              <td className={previousCellClass}>{formatCost(decomposition.previous.costMicros)}</td>
               <td className={cellClass}>
                 {formatChange(
                   decomposition.previous.costMicros === 0
@@ -333,7 +336,7 @@ export const SpendReportView = ({
         Sessions run on a member's own machine (Claude Code, Codex) use their own subscription and are not counted here.
       </p>
       {children}
-      <fieldset aria-label="Filters" className="flex flex-wrap items-center gap-2">
+      <fieldset aria-label="Filters" className="flex flex-wrap items-center gap-2 max-md:*:grow">
         <select
           aria-label="Period"
           className={fieldClass}

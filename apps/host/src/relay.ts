@@ -1,6 +1,6 @@
 import { type BrowserStream, type BrowserStreamListener, browserKeyPattern } from './browsers.ts'
 import { Refused, RuntimeMissing, relayUrlOf } from './commands.ts'
-import { isAllowedOnPersonalHost, isMediaHoldingSecret, redacted } from './personal.ts'
+import { isAllowedOnPersonalHost, isFileHoldingSecret, redacted } from './personal.ts'
 import { contextOf, traceHeadersOf, withSpan } from './telemetry.ts'
 
 export type Frame = { type: string; sid?: unknown; [field: string]: unknown }
@@ -125,7 +125,7 @@ export const createRelay = ({
         signal: AbortSignal.timeout(timeoutOf(frame.timeoutMilliseconds)),
       })
       const body = Buffer.from(await response.arrayBuffer())
-      if (personal && isMediaHoldingSecret(String(frame.path), body.toString('utf8'), personal.secrets()))
+      if (personal && isFileHoldingSecret(String(frame.path), body.toString('utf8'), personal.secrets()))
         return send({ type: 'http_res', sid, error: 'refused: this file holds a secret' })
       answer(sid, frame, response, body)
     } catch (error) {

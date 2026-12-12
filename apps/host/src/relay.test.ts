@@ -114,11 +114,16 @@ const tokenServer = Bun.serve({
       ? undefined
       : Response.json({
           path: `${new URL(request.url).pathname}${new URL(request.url).search}`,
-          ...(new URL(request.url).pathname === '/api/workspace/media' && {
+          ...(['/api/workspace/media', '/api/workspace/chunk'].includes(new URL(request.url).pathname) && {
             content: Buffer.concat([
               pngHeader,
               Buffer.from(
-                new URL(request.url).searchParams.get('path') === 'stolen.png' ? `x${refreshToken}x` : 'pixels',
+                [
+                  new URL(request.url).searchParams.get('path'),
+                  new URL(request.url).searchParams.get('token'),
+                ].includes('stolen.png')
+                  ? `x${refreshToken}x`
+                  : 'pixels',
               ),
             ]).toString('base64'),
           }),
@@ -216,6 +221,35 @@ test('a personal host relays a workspace file whose bytes hold no secret, and re
     path: '/api/workspace/media?path=stolen.png',
   })
   expect(await nextOf('http_res')).toEqual({ type: 'http_res', sid: 7, error: 'refused: this file holds a secret' })
+})
+
+test('a personal host refuses a downloaded piece of a file that holds a secret, like a media read', async () => {
+  const { relay, nextOf } = personalRelay()
+  await relay.handle({
+    type: 'http',
+    sid: 8,
+    runtimeId: 'runtime-1',
+    method: 'GET',
+    path: '/api/workspace/chunk?token=clean.png&start=0&end=4194304',
+  })
+  const relayed = JSON.parse(String((await nextOf('http_res'))?.body))
+  expect(Buffer.from(relayed.content, 'base64')).toEqual(Buffer.concat([pngHeader, Buffer.from('pixels')]))
+  await relay.handle({
+    type: 'http',
+    sid: 9,
+    runtimeId: 'runtime-1',
+    method: 'GET',
+    path: '/api/workspace/chunk?token=stolen.png&start=0&end=4194304',
+  })
+  expect(await nextOf('http_res')).toEqual({ type: 'http_res', sid: 9, error: 'refused: this file holds a secret' })
+  await relay.handle({
+    type: 'http',
+    sid: 10,
+    runtimeId: 'runtime-1',
+    method: 'GET',
+    path: '/api/workspace/chunk?token=stolen.png&start=0&end=10',
+  })
+  expect(await nextOf('http_res')).toMatchObject({ sid: 10, error: expect.stringContaining('not relayed') })
 })
 
 const binaryBody = Buffer.from(Array.from({ length: relayChunkBytes * 2 + 7 }, (_, index) => (index * 31) % 256))
