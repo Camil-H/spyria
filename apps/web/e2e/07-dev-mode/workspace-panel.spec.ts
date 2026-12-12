@@ -191,7 +191,7 @@ test.describe('Workspace panel', () => {
     await expect(tabPanelOf(page).getByRole('button', { name: 'Collapse all' })).toBeVisible()
   })
 
-  test('As a member, I see a stopped runtime’s last snapshot as asleep, and Wake restarts it and refreshes the tabs', {
+  test('As a member, I see a stopped runtime’s last snapshot as asleep, and Wake restarts it and refreshes the tabs, but not while the chat’s owner has left the workspace', {
     tag: ['@spec-40', '@slow'],
   }, async ({ page, agentScript, workerStack }) => {
     const chatId = await devChatWithEdits(page, agentScript, 'Sleepy totals')
@@ -218,6 +218,14 @@ test.describe('Workspace panel', () => {
     await treeRowOf(page, 'README.md').click()
     await expect(tabPanelOf(page)).toContainText('This file cannot be read now')
     await tabPanelOf(page).getByRole('button', { name: 'All files' }).click()
+    const sql = workerStack.database.$client
+    await sql`update memberships set removed_at = now() where workspace_id = 'workspace-acme' and user_id = 'member-bob'`
+    await sql`update chats set owner_user_id = 'member-bob' where id = ${chatId}`
+    await expect(asleep).toContainText('The owner of this chat left the workspace, so its runtime stays asleep')
+    await expect(asleep.getByRole('button', { name: 'Wake' })).toHaveCount(0)
+    await sql`update chats set owner_user_id = 'member-alice' where id = ${chatId}`
+    await sql`update memberships set removed_at = null where workspace_id = 'workspace-acme' and user_id = 'member-bob'`
+    await expect(asleep).not.toContainText('left the workspace')
     await asleep.getByRole('button', { name: 'Wake' }).click()
     await expect(asleep).toHaveCount(0, { timeout: 30_000 })
     await treeRowOf(page, 'README.md').click()

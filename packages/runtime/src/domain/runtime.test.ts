@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { runtimeHostId } from '@spyria/kernel'
 import {
+  abandonedBefore,
   canTransition,
   ensureStepOf,
   failedBringUpOf,
@@ -18,6 +19,7 @@ import {
   removalStepOf,
   runtimeStatusOf,
   sandboxCleanupOf,
+  settledAbandonedOf,
   transitioned,
   unknownRuntimeIdsOf,
 } from './runtime.ts'
@@ -150,6 +152,31 @@ test('the idle cutoffs the sweep locks by are the last activity times past which
   )
   expect(idleStepOf(runtime({ state: 'stopped', lastActiveAt: removeBefore }), now)).toBeUndefined()
   expect(idleStepOf(runtime({ state: 'stopped', lastActiveAt: removeBefore - 1 }), now)).toBe('removing')
+})
+
+test('a runtime left in a transient state for more than six hours, past every attempt of its job, settles as its last attempt would have', () => {
+  const sixHours = 6 * 60 * minute
+  const settled = (fields: Partial<Runtime>, changedFor = sixHours + 1) =>
+    settledAbandonedOf(runtime({ hostOnline: true, ...fields, stateChangedAt: now - changedFor }), now)
+  for (const state of ['creating', 'starting', 'installing'] as const) {
+    expect(settled({ state }, sixHours)).toBeUndefined()
+    expect(settled({ state })).toMatchObject({ state: 'failed', failure: 'start_failed', stateChangedAt: now })
+  }
+  expect(settled({ state: 'creating', hostOnline: false })).toMatchObject({ state: 'failed', failure: 'no_host' })
+  expect(settled({ state: 'starting', hostOnline: false, agentProtocolVersion: 3 })).toMatchObject({
+    state: 'stopped',
+    failure: null,
+  })
+  expect(settled({ state: 'stopping' })).toMatchObject({ state: 'stopped', failure: null })
+  expect(settled({ state: 'removing' })).toMatchObject({ state: 'failed', failure: 'remove_failed' })
+  for (const state of ['stopping', 'removing'] as const) expect(settled({ state, hostOnline: false })).toBeUndefined()
+  for (const state of ['running', 'stopped', 'failed', 'removed'] as const) expect(settled({ state })).toBeUndefined()
+})
+
+test('the sweep locks the runtimes whose state changed before the abandoned cutoff', () => {
+  const cutoff = abandonedBefore(now)
+  expect(settledAbandonedOf(runtime({ state: 'creating', stateChangedAt: cutoff }), now)).toBeUndefined()
+  expect(settledAbandonedOf(runtime({ state: 'creating', stateChangedAt: cutoff - 1 }), now)?.state).toBe('failed')
 })
 
 test('a runtime on a host is unknown when no runtime has its id or the one that has it was removed', () => {

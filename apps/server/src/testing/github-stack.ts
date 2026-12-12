@@ -3,7 +3,15 @@ import { type ChatId, chatId } from '@spyria/kernel'
 import { createSecretBox } from '../auth/secret-box.ts'
 import { createGitHubApi } from '../github/github-api.ts'
 import { fakeGitHubAppId, fakeGitHubClientId, fakeGitHubClientSecret, startFakeGitHub } from './fake-github.ts'
-import { acme, alice, sessionTokenOf, startAgentStack, testSecretsKeyring, waitFor } from './testing.ts'
+import {
+  acme,
+  alice,
+  issueTestSession,
+  sessionTokenOf,
+  startAgentStack,
+  testSecretsKeyring,
+  waitFor,
+} from './testing.ts'
 
 export const gitIn = (cwd: string, ...command: string[]) => {
   const result = Bun.spawnSync(['git', '-c', 'user.name=Pi Agent', '-c', 'user.email=agent@example.com', ...command], {
@@ -64,7 +72,10 @@ export const startGitHubStack = async (
     const started = await request(userId, 'POST', '/api/github/connection/connect')
     const authorized = await fetch(new URL(started.body.authorizeUrl), { redirect: 'manual' })
     const callback = new URL(authorized.headers.get('location') ?? '')
-    return `${callback.pathname}${callback.search}`
+    const { sessionId } = await issueTestSession(database, acme, userId)
+    return new Request(new URL(`${callback.pathname}${callback.search}`, 'http://localhost'), {
+      headers: { cookie: `spyria_s_${acme}=${sessionId}` },
+    })
   }
   const connectGitHub = async (userId: string) => {
     expect((await app.request(await githubCallbackOf(userId))).status).toBe(200)

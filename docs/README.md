@@ -9,6 +9,7 @@ The install guides (install, one page per cloud, operations, security and troubl
 - [Overview](architecture/overview.md): the system in one diagram, the life of an agent turn, why tokens stream outside Zero, where state lives.
 - [Contexts and apps](architecture/contexts.md): what each package and app owns, its entries, and how contexts talk.
 - [Security](architecture/security.md): sign-in, workspace scoping, permissions and roles, credentials, rate limits, secrets and logging.
+- [State machines](architecture/state-machines.md): every lifecycle (jobs, runtimes, hosts, turns, sessions, upgrades…) with its states, invariants and transitions, and the invalid states found reachable.
 
 ## Decisions
 

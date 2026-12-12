@@ -114,6 +114,7 @@ Good to know:
 - If a cleanup job keeps failing (for example a host stays offline), the erase waits so no keys stay in the gateway. It logs `workspace.purge_blocked` and retries hourly; bring the host back and it goes through.
 - `--abandon-failed-cleanup` erases anyway: it drops cleanup jobs that failed or await a retry after failing (not running ones, nor ones that never failed) and prints what is left behind.
 - A restore is refused once the erase has started.
+- The workspace's verified domains stay reserved until the erase: no other workspace can claim them, but they no longer route sign-ins or block invitations elsewhere. A restore brings them back as they were.
 - Once the last workspace is erased, the setup link creates the next one.
 
 ## Database connections

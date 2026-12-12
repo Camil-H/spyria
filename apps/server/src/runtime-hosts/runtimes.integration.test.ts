@@ -214,6 +214,22 @@ test('placement on a host that is online but below the minimum protocol fails wi
   expect(await ensure(chat)).toMatchObject({ state: 'creating', hostId: host.id })
 })
 
+test('a placement that waited for another chat’s placement on the same host counts the runtime it placed, so a full host is never overcommitted', async () => {
+  const host = await fakeHost('Contended host', { memoryGibibytes: 3 })
+  const [placedChat, waitingChat] = [await newRuntimeChat(), await newRuntimeChat()]
+  let waitingPlacement: ReturnType<typeof ensure> | undefined
+  await database.$client.begin(async (placing) => {
+    await placing`select 1 from runtime_hosts where workspace_id = ${acme} and id = ${host.id} for update`
+    await placing`
+      insert into runtimes (workspace_id, id, chat_id, host_id, state, host_online, image, last_active_at, created_at, state_changed_at)
+      values (${acme}, ${crypto.randomUUID()}, ${placedChat}, ${host.id}, 'creating', true, ${testSpyriaAgentImage}, now(), now(), now())`
+    waitingPlacement = ensure(waitingChat)
+    await waitFor(() => waitingOnLock(database))
+  })
+  expect(await waitingPlacement).toMatchObject({ state: 'failed', failure: 'no_capacity', hostId: null })
+  expect(host.commands.filter(({ op }) => op === 'create')).toEqual([])
+})
+
 test('ten concurrent ensureRuntimeRunning calls for one chat create one runtime and one create command', async () => {
   const host = await fakeHost('Busy host')
   const chat = await newRuntimeChat()
@@ -434,6 +450,28 @@ test('a stop or a removal that keeps failing while its host stays connected reco
   expect((await jobsOf('runtime.stop', stopping.id)).map(({ state, attempts }) => ({ state, attempts }))).toEqual([
     { state: 'done', attempts: maximumJobAttempts },
   ])
+})
+
+test('the sweep settles a runtime whose job was abandoned in a transient state past every attempt, so a retry can start it again', async () => {
+  await fakeHost('Abandoned jobs host')
+  const [startingChat, stoppingChat, recentChat] = [
+    await newRuntimeChat(),
+    await newRuntimeChat(),
+    await newRuntimeChat(),
+  ]
+  for (const chat of [startingChat, stoppingChat, recentChat]) await runningRuntime(chat)
+  const leaveIn = (chat: ChatId, state: string, interval: string) =>
+    database.$client`
+      update runtimes set state = ${state}, state_changed_at = now() - ${interval}::interval where chat_id = ${chat}`
+  await leaveIn(startingChat, 'starting', '7 hours')
+  await leaveIn(stoppingChat, 'stopping', '7 hours')
+  await leaveIn(recentChat, 'starting', '1 hour')
+  await sweep()
+  expect(await runtimeOf(startingChat)).toMatchObject({ state: 'failed', failure: 'start_failed' })
+  expect(await runtimeOf(stoppingChat)).toMatchObject({ state: 'stopped', failure: null })
+  expect(await runtimeOf(recentChat)).toMatchObject({ state: 'starting' })
+  await retry(startingChat)
+  await runtimeIn(startingChat, 'running')
 })
 
 test('the sweep removes runtimes stopped for 7 days with their container and volumes, keeping the chat history', async () => {

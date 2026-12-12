@@ -361,3 +361,16 @@ test('a removed member can be invited again with any role', async () => {
   expect(await inviteToAcme(app, database, 'lee@example.com', 'admin')).toEqual(succeeded)
   expect(await invitationsOf('lee@example.com')).toEqual([expect.objectContaining({ role: 'admin', revoked_at: null })])
 })
+
+test('a session of a removed member that outlived the removal stays ended when they join again, and a new sign-in works', async () => {
+  const outliving = await issueTestSession(database, acme, bob)
+  await database.$client`
+    update sessions set signed_in_at = now() - interval '1 minute' where id = ${outliving.sessionId}`
+  expect(await removeFromAcme(app, database, bob)).toEqual(succeeded)
+  await database.$client`
+    insert into sessions (workspace_id, id, user_id, user_agent, signed_in_at, created_at, expires_at)
+    values (${acme}, ${outliving.sessionId}, ${bob}, '', now() - interval '1 minute', now(), now() + interval '1 day')`
+  await database.$client`update memberships set removed_at = null where workspace_id = ${acme} and user_id = ${bob}`
+  expect((await queryWith(app, outliving.token)).status).toBe(401)
+  expect((await queryWith(app, (await issueTestSession(database, acme, bob)).token)).status).toBe(200)
+})

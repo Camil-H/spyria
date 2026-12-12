@@ -903,6 +903,46 @@ test('removing the owner of a runtime chat closes their stream, stops the turn a
   expect((await runtimeOf(chat)).state).toBe('running')
 })
 
+test('a prompt queued behind the turn that the owner removal stops is skipped with the frozen notice, and the runtime stays stopped', async () => {
+  await agentHost()
+  const owner = `member-${crypto.randomUUID()}`
+  await database.$client`insert into users (id, email) values (${owner}, ${`${owner}@example.com`})`
+  await database.$client`
+    insert into memberships (workspace_id, user_id, role, display_name) values (${acme}, ${owner}, 'member', 'Dana')`
+  const chat = await newRuntimeChat({
+    ownerId: owner,
+    participants: [
+      { memberId: alice, roleId: 'prompter' },
+      { memberId: bob, roleId: 'prompter' },
+    ],
+  })
+  await database.$client`
+    insert into llm_credentials (workspace_id, id, user_id, provider, last4, secret_ref)
+    values (${acme}, ${crypto.randomUUID()}, ${bob}, 'mistral', 'abcd', 'never-called')`
+  const running = await prompt(chat, 'stub:linger Stream until the owner leaves')
+  await holds.reached('linger')
+  const queued = await prompt(chat, 'Queued behind the running turn', bobInAcme)
+  await removeLlmKeysOf(bob)
+  expect(await mutate(aliceInAcme, 'workspace.removeMember', { workspaceId: acme, memberId: owner })).toEqual(succeeded)
+  await turnEnded(chat)
+  expect(await repliesTo(running)).toContainEqual({ kind: 'notice', body: 'Stopped by Alice' })
+  await waitFor(async () => (await repliesTo(queued)).length > 0)
+  expect(await repliesTo(queued)).toEqual([
+    { kind: 'notice', body: 'This chat is frozen: its owner left the workspace' },
+  ])
+  await waitFor(async () => (await runtimeOf(chat)).state === 'stopped')
+  await holds.release('linger')
+  const woken = await app.request(`/api/chats/${chat}/workspace/wake`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${await sessionTokenOf(database, acme, bob)}` },
+  })
+  expect(woken.status).toBe(400)
+  expect(await woken.json()).toMatchObject({ error: 'chat_frozen' })
+  await Bun.sleep(500)
+  expect((await runtimeOf(chat)).state).toBe('stopped')
+  expect(await turnOf(chat)).toBeNull()
+})
+
 test('an archived chat takes no new message nor retry, and a prompt or session start still queued for it places no runtime', async () => {
   const { launches } = await agentHost()
   const chat = await newRuntimeChat()

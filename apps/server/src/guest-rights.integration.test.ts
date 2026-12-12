@@ -443,3 +443,24 @@ test('on a server each member signs in to, the prompter’s approval choices app
     await toolConnectionSyncsSettled()
   }
 })
+
+test('a prompter removed from the chat while their approval waits can no longer answer it, and the call expires unapproved', async () => {
+  await connectMember(bob, bobCookie)
+  try {
+    await chooseApproval(bobInAcme, 'connection-fake', 'whoami', 'always')
+    const { host, chatId, token, frames } = await guestTurnWithApprovals('Removed answerer host')
+    await mcpCall(host, token, rpcOf('initialize', { protocolVersion: '2025-06-18', capabilities: {} }))
+    const bobCall = mcpCall(host, token, whoami)
+    const asked = await approvalOf(frames, 1)
+    await database.$client`delete from chat_participants where chat_id = ${chatId} and user_id = ${bob}`
+    expect(await answerAs(bob, chatId, asked.questionId, true)).toBe(403)
+    expect(refused(await bobCall)).toEqual({ status: 200, text: 'Bob did not approve this call' })
+    expect(await approvalStepsOf(chatId, 1)).toEqual([
+      { approved: undefined, answeredBy: undefined, closed: 'expired' },
+    ])
+  } finally {
+    await chooseApproval(bobInAcme, 'connection-fake', 'whoami', null)
+    await asMember(bob, 'POST', connectionPath('disconnect'))
+    await toolConnectionSyncsSettled()
+  }
+})

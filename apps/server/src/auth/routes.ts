@@ -131,6 +131,9 @@ export const sessionCookieOptions = (appOrigin: string) =>
     maxAge: 7 * 24 * 60 * 60,
   }) as const
 
+export const sessionIdInCookieOf = (context: Context, workspaceId: string) =>
+  getCookie(context, `${sessionCookiePrefix}${workspaceId}`)
+
 export const setSessionCookie = (context: Context, appOrigin: string, session: SessionClaims) =>
   setCookie(context, `${sessionCookiePrefix}${session.workspaceId}`, session.sessionId, sessionCookieOptions(appOrigin))
 

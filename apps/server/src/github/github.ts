@@ -517,15 +517,22 @@ export const startGitHubConnection = async (
   return { authorizeUrl: dependencies.api.authorizeUrlOf(clientId, callbackUrl, state) }
 }
 
+type Starter = { workspaceId: string; userId: string }
+
 export const finishGitHubConnection = async (
   databaseOf: (databaseName: string | undefined) => Database | undefined,
   dependencies: GitHubDependencies,
   tokenSecret: string,
-  { code, state }: { code: string; state: string },
+  {
+    code,
+    state,
+    isSignedInHereAs,
+  }: { code: string; state: string; isSignedInHereAs: (database: Database, starter: Starter) => Promise<boolean> },
 ) => {
   const verified = verifiedStateOf(tokenSecret, 'github-connection', state)
   const database = verified && databaseOf(verified.databaseName)
   if (!verified || !database || !dependencies.secretBox) return false
+  if (!(await isSignedInHereAs(database, verified))) return false
   const { clientId, clientSecret } = await appCredentialsOf(database, dependencies, verified.workspaceId)
   const failed = loggedFailure(verified.workspaceId)
   const tokens = await dependencies.api.exchangeCode(clientId, clientSecret, code).catch(failed)

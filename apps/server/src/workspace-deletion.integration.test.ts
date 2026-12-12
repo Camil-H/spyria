@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test'
 import { createTestDatabase } from '@spyria/db/testing'
-import { openSessions } from './auth/sessions.ts'
+import { claimedDomainsOf, openSessions } from './auth/sessions.ts'
 import { hasNoWorkspace } from './auth/sso.ts'
 import { startJobWorker } from './job-worker.ts'
 import {
@@ -135,6 +135,57 @@ test('deleting a workspace ends its sessions, tokens and sign-ins at once, keeps
       `Workspace ${globex} is not scheduled for deletion, or its purge has started`,
     )
   } finally {
+    await database.$client`update workspaces set deleted_at = null, purge_at = null where workspace_id = ${globex}`
+  }
+})
+
+test('deleting a workspace cancels its queued work but keeps the queued cleanup that alone knows a removed key, tool server or container', async () => {
+  try {
+    await database.$client`
+      insert into jobs (workspace_id, id, type, payload, run_at, attempts, state) values
+      (${globex}, 'key-removal-before-deletion', 'profile.gateway-sync',
+        ${JSON.stringify({ memberId: alice, key: { provider: 'openai', id: 'removed-key' } })}::jsonb, now() + interval '1 hour', 0, 'queued'),
+      (${globex}, 'server-removal-before-deletion', 'profile.tool-server-removal',
+        ${JSON.stringify({ gatewayName: 'removed-server' })}::jsonb, now() + interval '1 hour', 0, 'queued'),
+      (${globex}, 'discard-before-deletion', 'runtime.discard', '{}', now() + interval '1 hour', 0, 'queued'),
+      (${globex}, 'prompt-before-deletion', 'agent.prompt', '{}', now() + interval '1 hour', 0, 'queued')`
+    expect(await deleteAs(aliceInGlobex)).toEqual(succeeded)
+
+    expect(await jobStateOf(globex, 'key-removal-before-deletion')).toBe('queued')
+    expect(await jobStateOf(globex, 'server-removal-before-deletion')).toBe('queued')
+    expect(await jobStateOf(globex, 'discard-before-deletion')).toBe('queued')
+    expect(await jobStateOf(globex, 'prompt-before-deletion')).toBeUndefined()
+  } finally {
+    await database.$client`
+      delete from jobs where workspace_id = ${globex} and id in
+        ('key-removal-before-deletion', 'server-removal-before-deletion', 'discard-before-deletion')`
+    await restoreWorkspace(database, globex)
+  }
+})
+
+test('a deleted workspace keeps its verified domains reserved but without effect, so their members sign in to other workspaces until it is restored', async () => {
+  const [{ domain = '' } = {}] = await database.$client<{ domain: string }[]>`
+    select split_part(email, '@', 2) as domain from users where id = ${alice}`
+  const claimsOn = () => database.$client.begin(async (sql) => [...(await claimedDomainsOf(sql, domain))])
+  try {
+    await database.$client`
+      insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
+      values (${globex}, ${domain}, 'globex-token', now(), now())`
+    expect(await openSessions(database, alice, acme)).toHaveLength(0)
+    expect(await deleteAs(aliceInGlobex)).toEqual(succeeded)
+
+    expect(await claimsOn()).toEqual([])
+    expect(await openSessions(database, alice, acme)).toHaveLength(1)
+    const claimedByAcme = database.$client`
+      insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
+      values (${acme}, ${domain}, 'acme-token', now(), now())`
+    expect((await rejectionOf(claimedByAcme)).message).toContain('domain_claims_one_verified_per_domain')
+
+    await restoreWorkspace(database, globex)
+    expect(await claimsOn()).toEqual([{ workspaceId: globex, domain }])
+    expect(await openSessions(database, alice, acme)).toHaveLength(0)
+  } finally {
+    await database.$client`delete from domain_claims where domain = ${domain}`
     await database.$client`update workspaces set deleted_at = null, purge_at = null where workspace_id = ${globex}`
   }
 })

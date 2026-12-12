@@ -2,6 +2,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -46,7 +47,7 @@ import {
   type SignatureCheck,
 } from './release-assets.ts'
 import { say } from './terminal.ts'
-import { type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
+import { type Release, type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
 
 const backupDatabases = ['spyria', 'bifrost'] as const
 const databaseOwners: Record<(typeof backupDatabases)[number], string> = { spyria: 'spyria', bifrost: 'bifrost' }
@@ -589,12 +590,23 @@ const statusReporterOf =
     writeFileSync(statusFile, JSON.stringify(status))
   }
 
+const pullImagesOfRelease = (folder: string, { environment, files }: Release) => {
+  const staged = mkdtempSync(join(folder, '.release-'))
+  try {
+    writeReleaseFiles(staged, files)
+    writeEnvironment(staged, environment)
+    return runCompose(staged, ['--project-directory', folder, 'pull', '--quiet'])
+  } finally {
+    rmSync(staged, { recursive: true, force: true })
+  }
+}
+
 const composeMachineOf = (folder: string, flags: Flags): UpgradeMachine => ({
   writeRelease: ({ environment, files }) => {
     writeReleaseFiles(folder, files)
     writeEnvironment(folder, environment)
   },
-  pull: () => mustSucceed(pullImages(folder), 'docker compose pull'),
+  pull: (release) => mustSucceed(pullImagesOfRelease(folder, release), 'docker compose pull'),
   stopAllButPostgres: () => stopEverythingButPostgres(folder),
   backup: () => backup(folder, flags),
   restore: async (environment, backups) => {
