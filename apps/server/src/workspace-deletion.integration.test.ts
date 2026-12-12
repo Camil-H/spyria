@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test'
 import { createTestDatabase } from '@spyria/db/testing'
-import { openSessions } from './auth/sessions.ts'
+import { claimedDomainsOf, openSessions } from './auth/sessions.ts'
 import { hasNoWorkspace } from './auth/sso.ts'
 import { startJobWorker } from './job-worker.ts'
 import {
@@ -160,6 +160,29 @@ test('deleting a workspace cancels its queued work but keeps the queued cleanup 
       delete from jobs where workspace_id = ${globex} and id in
         ('key-removal-before-deletion', 'server-removal-before-deletion', 'discard-before-deletion')`
     await restoreWorkspace(database, globex)
+  }
+})
+
+test('a deleted workspace keeps its verified domains reserved but without effect, and gets them back when restored', async () => {
+  const domain = 'globex.example'
+  const claimsOn = () => database.$client.begin(async (sql) => [...(await claimedDomainsOf(sql, domain))])
+  try {
+    await database.$client`
+      insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
+      values (${globex}, ${domain}, 'globex-token', now(), now())`
+    expect(await deleteAs(aliceInGlobex)).toEqual(succeeded)
+
+    expect(await claimsOn()).toEqual([])
+    const claimedByAcme = database.$client`
+      insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
+      values (${acme}, ${domain}, 'acme-token', now(), now())`
+    expect((await rejectionOf(claimedByAcme)).message).toContain('domain_claims_one_verified_per_domain')
+
+    await restoreWorkspace(database, globex)
+    expect(await claimsOn()).toEqual([{ workspaceId: globex, domain }])
+  } finally {
+    await database.$client`delete from domain_claims where domain = ${domain}`
+    await database.$client`update workspaces set deleted_at = null, purge_at = null where workspace_id = ${globex}`
   }
 })
 

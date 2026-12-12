@@ -154,8 +154,8 @@ export const lockActiveAdminIds = async (tx: Transaction, workspaceId: string) =
 export const verifiedDomainClaimsOn = (tx: Transaction, workspaceId: string, domain: string) =>
   onServer<{ workspaceId: string; domain: string }>(
     tx,
-    `select workspace_id as "workspaceId", domain from domain_claims
-     where verified_at is not null and (workspace_id = $1 or domain = $2)`,
+    `select workspace_id as "workspaceId", domain from domain_claims join workspaces using (workspace_id)
+     where verified_at is not null and workspaces.deleted_at is null and (workspace_id = $1 or domain = $2)`,
     [workspaceId, domain],
   )
 
@@ -1145,7 +1145,6 @@ export const scheduleWorkspaceDeletion = (tx: Transaction, workspaceId: string, 
        where workspace_id = $1 and deleted_at is null returning workspace_id),
      ended_sessions as (delete from sessions where workspace_id in (select workspace_id from deleted)
        or provider_workspace_id in (select workspace_id from deleted)),
-     released_domains as (delete from domain_claims where workspace_id in (select workspace_id from deleted)),
      cancelled_jobs as (
        delete from jobs where workspace_id in (select workspace_id from deleted) and state = 'queued'
          and type <> all($3::text[]))

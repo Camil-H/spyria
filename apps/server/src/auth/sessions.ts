@@ -149,8 +149,9 @@ export const confirmedEmailOf = ({ confirmedEmail }: VerifiedIdentity) => {
 
 export const claimedDomainsOf = async (sql: Sql, domain: string, workspaceId: string | null = null) =>
   sql<{ workspaceId: string; domain: string }[]>`
-    select workspace_id as "workspaceId", domain from domain_claims
-    where verified_at is not null and (domain = ${domain} or workspace_id = ${workspaceId}::text)`
+    select workspace_id as "workspaceId", domain from domain_claims join workspaces using (workspace_id)
+    where verified_at is not null and workspaces.deleted_at is null
+      and (domain = ${domain} or workspace_id = ${workspaceId}::text)`
 
 export const endSessionsNoLongerTrusted = (sql: Sql, workspaceId: string, domain: string) =>
   sql`

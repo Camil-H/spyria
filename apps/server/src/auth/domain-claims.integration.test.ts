@@ -380,7 +380,7 @@ test('a new issuer for the claiming workspace ends the sessions its former provi
   expect(await claimsOf('umbrella')).toEqual([{ domain: 'umbrella.com', isVerified: true }])
 })
 
-test("stopping a workspace's SSO and deleting the workspace release its claims and end the sessions their providers opened", async () => {
+test("stopping a workspace's SSO releases its claims and ends the sessions their providers opened, while deleting the workspace keeps its claims for a restore", async () => {
   await claimUmbrella()
   await openBenSessionThroughTyrell()
   const sideToken = await tokenThrough('side', ben, 'umbrella')
@@ -404,7 +404,7 @@ test("stopping a workspace's SSO and deleting the workspace release its claims a
       confirmation: 'DELETE',
     }),
   ).toEqual({})
-  expect(await claimsOf('tyrell')).toEqual([])
+  expect(await claimsOf('tyrell')).toEqual([{ domain: 'tyrell.com', isVerified: true }])
 })
 
 test('claiming and checking domains answer 429 past their budget per address', async () => {
