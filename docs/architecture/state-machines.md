@@ -177,9 +177,9 @@ Agent questions that are not approvals go to the runtime through `forwardToAgent
 | Membership | active, removed, active again | remove or change role locks every admin row, so the last admin stays; removal ends sessions and records a sign-out, deletes the GitHub connection and keys, and queues `workspace.member-removed`; rejoining reuses the row. |
 | Session | live, expired, dormant (a provider or guest access no longer opens the workspace), deleted | opened by `openSessions`, which takes a share lock on the membership so it waits for a removal in progress; checked on every request by `findMemberIn`, which also refuses a session signed in at or before the member's last sign-out in that workspace; deleted by logout, sign out everywhere, removal, an SSO or domain change, workspace deletion, or the daily sweep. Deleting fires `sessions_ended`, which closes streams and the Zero socket. |
 | Guest email code | issued, used, exhausted (5 tries), expired | a new code replaces the old; use is `for update`, then delete. |
-| Domain claim | pending, verified, released | verify is a compare-and-swap on the token after the DNS check; the unique index stops a second workspace. |
+| Domain claim | pending, verified, reserved (its workspace is deleted), released | verify is a compare-and-swap on the token after the DNS check; the unique index stops a second workspace. A deleted workspace's claims stay reserved without effect on sign-in or invitations, come back on restore, and go with the erase. |
 | GitHub connection | none, connected, expired, needs reconnection | connect only from the browser signed in as the member who started it; refresh is a compare-and-swap on the single-use refresh token; a refused refresh token marks it for reconnection. |
-| Workspace | active, deleted, halted, releasing, deleting, gone | deletion ends sessions, releases domains, and cancels queued jobs *except* the cleanup jobs (`workspaceCleanupJobTypes`), which alone know about keys, tool servers and containers already removed from the rows; an operator can restore it until `purge_at`. |
+| Workspace | active, deleted, halted, releasing, deleting, gone | deletion ends sessions, keeps its domain claims reserved, and cancels queued jobs *except* the cleanup jobs (`workspaceCleanupJobTypes`), which alone know about keys, tool servers and containers already removed from the rows; an operator can restore it until `purge_at`. |
 | Onboarding task | open, completed, skipped | no way back. |
 
 ## Budgets and usage
@@ -201,11 +201,12 @@ Each finding below was confirmed by reading the code. The regression tests named
 
 ### Fixed, grouped by issue
 
-**1. A GitHub account could be attached to another member.** Security, high.
+**1. A GitHub or tool account could be attached to another member.** Security, high.
 
 - **What happened:** the connect callback trusted its signed state, which names only the workspace and member, and was reachable from any browser for 10 minutes. A member who sent their authorize link to a colleague who had already authorized the app got the colleague's GitHub tokens stored on their own member. They could then push and open or approve pull requests as the colleague.
 - **Fix:** the callback stores tokens only when the browser holds a live session in that workspace for the member named in the state.
 - **Test:** `repos.integration.test.ts`. The callback from Bob's browser and from a browser without a session is refused, nothing is stored, and the same code then succeeds in Alice's browser.
+- **Tool sign-ins had the same flaw:** the consent callback (`/gateway-oauth/api/oauth/callback`) forwarded any code to the gateway, so a member who sent their sign-in link to a colleague got the colleague's account at the tool on their own gateway key. **Fix:** starting a sign-in (Connect, or an admin adding or editing a server) sets a cookie named from the OAuth `state`, path `/gateway-oauth`, `HttpOnly`, `SameSite=Lax`, for an hour; the callback passes the code to the gateway only when that cookie comes with it, then clears it. **Test:** `tool-connections.integration.test.ts`.
 
 **2. An ended session could come back.** Security, medium.
 
@@ -240,12 +241,16 @@ Each finding below was confirmed by reading the code. The regression tests named
 - **Fix:** the new images are pulled from a staged copy of the release, and the files are written only after the stop and the backup.
 - **Tests:** `upgrade-steps.test.ts`, and `upgrade.docker.test.ts`, which checks that no staged copy is left.
 
+**7. A restored workspace lost its verified domains.** Access, low.
+
+- **What happened:** deletion deleted the workspace's domain claims, so a restore came back without them: members of the domain no longer signed in through its provider, guest email codes stopped, and another workspace could have claimed the domain in between.
+- **Fix:** deletion keeps the claims. While the workspace is deleted they only reserve the domain: the readers that route sign-ins, refuse account sign-in, invitations or workspace creation, and gate guest email codes skip a deleted workspace's claims. The erase deletes them.
+- **Tests:** `workspace-deletion.integration.test.ts`, and `domain-claims.integration.test.ts`, whose deletion assertion now expects the claim kept.
+
 ### Open, by impact
 
 | Finding | Impact | Why it is still open |
 |---|---|---|
-| The tool consent callback (`/gateway-oauth/api/oauth/callback`) is not tied to the browser that started it, so a forwarded consent link can attach the visitor's account at the tool to another member's gateway key | Security; needs the victim to pass the tool's own consent screen | The fix needs a cookie set by the connect endpoint and checked against the OAuth `state` that comes back through the gateway; it needs testing against the gateway, which this environment lacks |
-| Restoring a workspace does not restore its verified domain claims, which deletion released | Guest code sign-in and domain trust are off after a restore, and another workspace may have claimed the domain | A product decision: keep claims through the grace period, or document re-verifying |
 | A usage sync that read the old budget can re-record 80%/100% alerts that a budget raise just cleared | A false alert for the rest of the period, which also hides the real one | Needs a lock on the role's budget shared by the sync and the change |
 | Concurrent session restarts in the agent (two restart jobs, or a user restart racing the automatic one) can leave the conversation in error or replay its history as new events | The chat needs another restart | Restart jobs need a serial key per chat, and `restart` needs to wait for the previous one |
 | After a message joins a running turn, a viewer who reconnects gets the live reply under the original prompt and loses the text streamed before | Display only, until the reply is stored | The snapshot must use `shownPromptIdOf()` like the live frames |

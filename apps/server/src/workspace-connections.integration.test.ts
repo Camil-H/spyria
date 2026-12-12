@@ -191,7 +191,7 @@ test("an admin adds that server with the organization's OAuth app: the gateway s
     const authorizeParameters = new URL(authorizeUrl).searchParams
     expect(authorizeParameters.get('client_id')).toBe(organizationClient.clientId)
     expect(authorizeParameters.get('scope')).toBe('mail.read mail.send')
-    expect((await consentThroughSpyria(authorizeUrl, `fake_mcp_user=admin-${crypto.randomUUID()}`)).page).toContain(
+    expect((await consentThroughSpyria(added, `fake_mcp_user=admin-${crypto.randomUUID()}`)).page).toContain(
       '"connected":true',
     )
     expect((await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)).status).toBe(200)
@@ -257,7 +257,7 @@ test('a server that lists no tools is refused and left out of the gateway', asyn
 test('an admin adds a server each member signs in to: their own sign-in lists its tools, then a member connects their own account and their agent calls it as them', async () => {
   const added = await asMember(alice, 'POST', connectionsPath, { name: 'Docs', url: memberMcpUrl, signIn: 'member' })
   expect(added.status).toBe(201)
-  const { connectionId, authorizeUrl } = JSON.parse(added.body)
+  const { connectionId } = JSON.parse(added.body)
   const pending = await connectionRow(connectionId)
   expect(pending).toMatchObject({ name: 'Docs', signIn: 'member', tools: [], isReviewed: false })
   expect(pending?.setupId).not.toBeNull()
@@ -268,7 +268,7 @@ test('an admin adds a server each member signs in to: their own sign-in lists it
 
   const gatewayName = pending?.gatewayName ?? ''
 
-  const consent = await consentThroughSpyria(authorizeUrl, `fake_mcp_user=admin-${crypto.randomUUID()}`)
+  const consent = await consentThroughSpyria(added, `fake_mcp_user=admin-${crypto.randomUUID()}`)
   expect(consent.status).toBe(200)
   expect((await asMember(bob, 'POST', `${connectionsPath}/${connectionId}/finish`)).status).toBe(403)
   expect((await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)).status).toBe(200)
@@ -289,9 +289,7 @@ test('an admin adds a server each member signs in to: their own sign-in lists it
   const bobAccount = `bob-${crypto.randomUUID().slice(0, 8)}`
   const started = await asMember(bob, 'POST', '/api/tool-connections/Docs/connect')
   expect(started.status).toBe(200)
-  expect(
-    (await consentThroughSpyria(JSON.parse(started.body).authorizeUrl, `fake_mcp_user=${bobAccount}`)).page,
-  ).toContain('"connected":true')
+  expect((await consentThroughSpyria(started, `fake_mcp_user=${bobAccount}`)).page).toContain('"connected":true')
   expect(await asMember(bob, 'POST', '/api/tool-connections/Docs/refresh')).toEqual({ status: 204, body: '' })
   await toolConnectionSyncsSettled()
   expect(await signInsOf(connectionId)).toEqual([{ user_id: bob, status: 'Connected' }])
@@ -461,10 +459,9 @@ test('a member moved to a role without access to a server they signed in to lose
   try {
     const started = await asMember(bob, 'POST', '/api/tool-connections/fake/connect')
     expect(started.status).toBe(200)
-    expect(
-      (await consentThroughSpyria(JSON.parse(started.body).authorizeUrl, `fake_mcp_user=bob-${crypto.randomUUID()}`))
-        .page,
-    ).toContain('"connected":true')
+    expect((await consentThroughSpyria(started, `fake_mcp_user=bob-${crypto.randomUUID()}`)).page).toContain(
+      '"connected":true',
+    )
     expect((await asMember(bob, 'POST', '/api/tool-connections/fake/refresh')).status).toBe(204)
     await toolConnectionSyncsSettled()
     expect(await signInsOf('connection-fake')).toEqual([{ user_id: bob, status: 'Connected' }])

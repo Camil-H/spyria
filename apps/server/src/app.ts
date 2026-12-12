@@ -170,6 +170,7 @@ import {
 import { createRuntimeHostGateway, type RuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import { securityTxtOf, securityTxtPath } from './security-txt.ts'
 import { contextOf, withSpan } from './telemetry.ts'
+import { bindConsentToBrowser, takeConsentOfThisBrowser } from './tool-consent-browser.ts'
 import { toolListChangesOf } from './tool-list-changes.ts'
 import type { ReleaseCheck } from './upgrades/release-check.ts'
 import type { Upgrader } from './upgrades/upgrader.ts'
@@ -370,19 +371,24 @@ export const createApp = ({
   }
   const workspaceConnectionResponse = async (context: ApiContext, action: string, connectionId: string) => {
     const body = await context.req.json().catch(() => null)
-    return endpointResponse('A workspace connection request', action === 'add' ? 201 : 200, async () => {
-      const zeroContext = context.get('zeroContext')
-      const result = await workspaceConnectionFromRequest(
-        context.get('transact'),
-        zeroContext,
-        gatewayOf(),
-        action,
-        connectionId,
-        body,
-      )
-      toolListChangesOf(context.get('database')).announceToolListChange(zeroContext.workspaceId)
-      return result
-    })
+    const response = await endpointResponse(
+      'A workspace connection request',
+      action === 'add' ? 201 : 200,
+      async () => {
+        const zeroContext = context.get('zeroContext')
+        const result = await workspaceConnectionFromRequest(
+          context.get('transact'),
+          zeroContext,
+          gatewayOf(),
+          action,
+          connectionId,
+          body,
+        )
+        toolListChangesOf(context.get('database')).announceToolListChange(zeroContext.workspaceId)
+        return result
+      },
+    )
+    return bindConsentToBrowser(response, appOrigin)
   }
   const app = new Hono<ApiEnvironment>()
     .use((context, next) => {
@@ -494,7 +500,13 @@ export const createApp = ({
       },
     )
     .get(toolConsentCallbackPath, async (context) =>
-      context.html(await toolConsentPageFromRequest(gatewayOf(), new URL(context.req.url).search)),
+      context.html(
+        await toolConsentPageFromRequest(
+          gatewayOf(),
+          new URL(context.req.url).search,
+          takeConsentOfThisBrowser(context),
+        ),
+      ),
     )
     .get(githubCallbackPath, async (context) => {
       const { code = '', state = '' } = context.req.query()
@@ -821,9 +833,9 @@ export const createApp = ({
         checkToolConnectionsFromRequest(context.get('transact'), context.get('zeroContext'), gatewayOf()),
       ),
     )
-    .post(`${toolConnectionsPath}/:tool/:action{connect|refresh|disconnect}`, (context) => {
+    .post(`${toolConnectionsPath}/:tool/:action{connect|refresh|disconnect}`, async (context) => {
       const action = context.req.param('action')
-      return endpointResponse('A tool connection request', action === 'connect' ? 200 : 204, () =>
+      const response = await endpointResponse('A tool connection request', action === 'connect' ? 200 : 204, () =>
         toolConnectionFromRequest(
           context.get('transact'),
           context.get('zeroContext'),
@@ -832,6 +844,7 @@ export const createApp = ({
           action,
         ),
       )
+      return bindConsentToBrowser(response, appOrigin)
     })
     .post(workspaceConnectionsPath, (context) => workspaceConnectionResponse(context, 'add', ''))
     .post(`${workspaceConnectionsPath}/:connectionId/:action{edit|remove|review|access|finish}`, (context) =>

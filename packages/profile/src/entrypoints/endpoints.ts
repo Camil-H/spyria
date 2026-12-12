@@ -159,8 +159,12 @@ export const workspaceConnectionFromRequest = (
 
 export { toolConsentCallbackPath }
 
-export const toolConsentPageFromRequest = async (gateway: ToolGateway, callbackQuery: string) => {
-  const connected = await gateway.finishToolConsent(callbackQuery).catch(() => false)
+export const toolConsentPageFromRequest = async (
+  gateway: ToolGateway,
+  callbackQuery: string,
+  isFromConsentBrowser: boolean,
+) => {
+  const connected = isFromConsentBrowser && (await gateway.finishToolConsent(callbackQuery).catch(() => false))
   return `<!doctype html><meta charset="utf-8"><title>Spyria</title>
 <p>${connected ? 'Connected' : 'The connection failed'}. You can close this window.</p>
 <script>new BroadcastChannel('${toolConsentChannel}').postMessage(${JSON.stringify({ connected })});close()</script>`
