@@ -79,6 +79,7 @@ test.describe('Workspace panel', () => {
       buffer: Buffer.from('Final headline\n'),
     })
     await expect(page.getByRole('list', { name: 'Files to send' })).toContainText('new version of brand/notes.txt')
+    await agentScript(chatId, { steps: [], text: 'Read the new headline.' })
     await sendMessage(page, 'Tightened the headline')
     const sent = messageContaining(page, 'Tightened the headline')
     await expect(sent).toContainText('New version of brand/notes.txt')
