@@ -41,6 +41,8 @@ type TreeProps = {
   changes: readonly ChangedFile[]
   onOpen: (path: string) => void
   onDownload: DownloadPath
+  expandedPaths: ReadonlySet<string>
+  onToggle: (path: string) => void
 }
 
 const markLetters: Record<string, string> = { Added: 'A', Modified: 'M', Deleted: 'D', 'Contains changes': '•' }
@@ -86,7 +88,7 @@ const DownloadButton = ({ label, onClick, className }: { label: string; onClick:
 )
 
 const TreeItem = ({ entry, isLive, ...tree }: TreeProps & { entry: TreeEntry; isLive: boolean }) => {
-  const [isExpanded, setIsExpanded] = useState(false)
+  const isExpanded = tree.expandedPaths.has(entry.path)
   const mark = changeMarkOf(entry, tree.changes)
   if (!entry.isFolder) {
     const KindIcon = kindIcons[fileKindOf(entry.name)]
@@ -111,12 +113,7 @@ const TreeItem = ({ entry, isLive, ...tree }: TreeProps & { entry: TreeEntry; is
   return (
     <li>
       <div className="group flex items-center gap-1">
-        <button
-          type="button"
-          aria-expanded={isExpanded}
-          onClick={() => setIsExpanded(!isExpanded)}
-          className={rowClass}
-        >
+        <button type="button" aria-expanded={isExpanded} onClick={() => tree.onToggle(entry.path)} className={rowClass}>
           <Chevron aria-hidden size={14} className="shrink-0" />
           <span className="truncate">{entry.name}</span>
           <ChangeMark mark={mark} />
@@ -288,6 +285,11 @@ const OpenedFile = ({
 export const FilesTab = (props: TabProps) => {
   const { workspaceId, chatId } = props
   const [openedPath, setOpenedPath] = useState<string | null>(null)
+  const [expandedPaths, setExpandedPaths] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (path: string) =>
+    setExpandedPaths((expanded) =>
+      expanded.has(path) ? new Set([...expanded].filter((kept) => kept !== path)) : new Set([...expanded, path]),
+    )
   const { reading } = useWorkspaceReading(workspaceId, chatId, 'changes')
   const changes = changedFilesOf(reading?.files)
   const download = useDownload(workspaceId, chatId)
@@ -304,6 +306,8 @@ export const FilesTab = (props: TabProps) => {
             changes={changes}
             onOpen={setOpenedPath}
             onDownload={download}
+            expandedPaths={expandedPaths}
+            onToggle={toggle}
           />
         </>
       ) : (

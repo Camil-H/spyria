@@ -116,7 +116,7 @@ const agentHostFailingUploads = async (failures: number) => {
   return { ...host, uploadAttempts: () => uploadAttempts }
 }
 
-test('a prompt’s attachments are saved in the runtime and named to the agent by path, and Pi is shown the image but not the PDF', async () => {
+test('a prompt’s attachments are saved in the runtime’s uploads/ folder and named to the agent by path, and Pi is shown the image but not the PDF', async () => {
   const { relay } = await agentHost()
   const chat = await newRuntimeChat()
   const attachments = [await uploadTo(chat, 'chart.png', png), await uploadTo(chat, 'report.pdf', pdf)]
@@ -129,9 +129,10 @@ test('a prompt’s attachments are saved in the runtime and named to the agent b
   expect(text).toBe(
     `What is this?\n\nAttached files, saved in your workspace: ${savedPaths[0]} (image/png, 16 B), ${savedPaths[1]} (application/pdf, 15 B)`,
   )
-  expect(savedPaths.map((path) => path.split('/').slice(-2).join('/'))).toEqual(
-    attachments.map(({ id }, index) => `${id}/${['chart.png', 'report.pdf'][index]}`),
-  )
+  expect(savedPaths.map((path) => path.split('/').slice(-2).join('/'))).toEqual([
+    'uploads/chart.png',
+    'uploads/report.pdf',
+  ])
   expect(new Uint8Array(await Bun.file(savedPaths[0] ?? '').arrayBuffer())).toEqual(png)
   expect(await Bun.file(savedPaths[1] ?? '').text()).toBe('%PDF-1.7 report')
   expect(await repliesTo(question)).toEqual([
@@ -177,7 +178,7 @@ test('an attachment the runtime never saves is named to the agent as not readabl
   }
 })
 
-test('a runtime chat started from a channel thread carries the thread’s image, which the first prompt saves in the runtime and shows the agent', async () => {
+test('a runtime chat started from a channel thread carries the thread’s image, which the first prompt saves in the runtime’s uploads/ folder and shows the agent', async () => {
   const { relay } = await agentHost()
   const channel = await newRuntimeChat({ type: 'channel' })
   const image = await uploadTo(channel, 'chart.png', png)
@@ -214,7 +215,7 @@ test('a runtime chat started from a channel thread carries the thread’s image,
   expect(text).toEndWith(
     `Why does this chart dip?\n\nAttached: chart.png (image/png, 16 B)\n\nAttached files, saved in your workspace: ${savedPath} (image/png, 16 B)\n\nExplain it.`,
   )
-  expect(savedPath.split('/').slice(-2).join('/')).toBe(`${carried.id}/chart.png`)
+  expect(savedPath.split('/').slice(-2).join('/')).toBe('uploads/chart.png')
   expect(new Uint8Array(await Bun.file(savedPath).arrayBuffer())).toEqual(png)
   expect(await repliesTo(question)).toEqual([
     { kind: 'agent', body: `[t1] Saw image image/png 16 B. ${replyOf(1).body.slice(5)}` },
