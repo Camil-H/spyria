@@ -916,9 +916,13 @@ test('a prompt queued behind the turn that the owner removal stops is skipped wi
       { memberId: bob, roleId: 'prompter' },
     ],
   })
+  await database.$client`
+    insert into llm_credentials (workspace_id, id, user_id, provider, last4, secret_ref)
+    values (${acme}, ${crypto.randomUUID()}, ${bob}, 'mistral', 'abcd', 'never-called')`
   const running = await prompt(chat, 'stub:linger Stream until the owner leaves')
   await holds.reached('linger')
   const queued = await prompt(chat, 'Queued behind the running turn', bobInAcme)
+  await removeLlmKeysOf(bob)
   expect(await mutate(aliceInAcme, 'workspace.removeMember', { workspaceId: acme, memberId: owner })).toEqual(succeeded)
   await turnEnded(chat)
   expect(await repliesTo(running)).toContainEqual({ kind: 'notice', body: 'Stopped by Alice' })
