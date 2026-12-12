@@ -3,8 +3,10 @@ import {
   ChatView,
   ConversationProvider,
   Markdown,
+  RuntimeFilePreview,
   RuntimeMenu,
   SearchDialog,
+  useNewVersionSender,
 } from '@spyria/conversation'
 import { StoreProvider } from '@spyria/db/react'
 import { chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
@@ -28,6 +30,14 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
   const workspaceId = useOutletContext<WorkspaceId>()
   const chatId = toChatId(useParams().chatId ?? '')
   const { memberId } = useSession()
+  const sendNewVersion = useNewVersionSender()
+  const panelProps = {
+    workspaceId,
+    chatId,
+    Markdown,
+    FilePreview: RuntimeFilePreview,
+    onNewVersion: (path: string, file: File) => sendNewVersion({ chatId, file, replaces: path }),
+  }
   const blockedNotice = (
     <>
       Connect an LLM key in your profile to prompt.{' '}
@@ -41,7 +51,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
     <div className="flex h-full">
       <ChatView
         headerActions={<PanelToggle />}
-        belowHeader={<ChatScreens workspaceId={workspaceId} chatId={chatId} Markdown={Markdown} usageTab={usageTab} />}
+        belowHeader={<ChatScreens {...panelProps} usageTab={usageTab} />}
         runtimeStatus={({ canRetry, canManage, isAgentWorking }) => (
           <RuntimeStatus
             workspaceId={workspaceId}
@@ -63,7 +73,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
         budgetNotice={<BudgetNotice workspaceId={workspaceId} memberId={memberId} />}
         frozenActions={<TransferChatForm workspaceId={workspaceId} chatId={chatId} />}
       />
-      <SidePanel workspaceId={workspaceId} chatId={chatId} Markdown={Markdown} usageTab={usageTab} />
+      <SidePanel {...panelProps} usageTab={usageTab} />
     </div>
   )
 }

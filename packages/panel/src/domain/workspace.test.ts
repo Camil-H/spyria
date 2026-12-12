@@ -12,9 +12,11 @@ import {
   diffLayoutFor,
   type FileChange,
   fileChangesOf,
+  fileKindOf,
   hasNothingToCommit,
   hasNothingToPush,
   isCollapsedByDefault,
+  isPreviewable,
   lineNumberDigitsOf,
   splitRowsOf,
   treeEntriesOf,
@@ -332,4 +334,13 @@ test('there is nothing to commit with no uncommitted file, and nothing to push w
     expect(hasNothingToCommit(unknown)).toBe(false)
     expect(hasNothingToPush(unknown)).toBe(false)
   }
+})
+
+test('a file shows as an image, a video, a sound or a PDF from its extension, anything else as text or a download', () => {
+  expect(['a.png', 'b/c.JPG', 'd.jpeg', 'e.gif', 'f.webp'].map(fileKindOf)).toEqual(Array(5).fill('image'))
+  expect(['a.mp4', 'a.MOV', 'a.webm', 'a.m4v'].map(fileKindOf)).toEqual(Array(4).fill('video'))
+  expect(['a.mp3', 'a.wav', 'a.flac'].map(fileKindOf)).toEqual(Array(3).fill('audio'))
+  expect(fileKindOf('brief.pdf')).toBe('document')
+  for (const path of ['hero.psd', 'logo.svg', 'notes.md', 'design.fig', 'png', 'folder.png/readme', '.gitignore'])
+    expect(isPreviewable(path)).toBe(false)
 })

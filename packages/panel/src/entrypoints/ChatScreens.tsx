@@ -77,6 +77,10 @@ export const ChatScreens = ({ usageTab, ...panelProps }: PanelProps & { usageTab
             tabId={openScreen}
             usageTab={usageTab}
             {...panelProps}
+            onNewVersion={(path, file) => {
+              panelProps.onNewVersion(path, file)
+              close()
+            }}
             titleStart={
               <button
                 type="button"

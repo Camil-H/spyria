@@ -164,6 +164,34 @@ export const changeMarkOf = (entry: TreeEntry, changes: readonly ChangedFile[]) 
   return changes.some((change) => change.path.startsWith(`${entry.path}/`)) ? 'Contains changes' : undefined
 }
 
+export type FileKind = 'image' | 'video' | 'audio' | 'document' | 'other'
+
+const fileKindByExtension: Record<string, FileKind> = {
+  png: 'image',
+  jpg: 'image',
+  jpeg: 'image',
+  gif: 'image',
+  webp: 'image',
+  mp4: 'video',
+  m4v: 'video',
+  webm: 'video',
+  mov: 'video',
+  mp3: 'audio',
+  wav: 'audio',
+  ogg: 'audio',
+  oga: 'audio',
+  m4a: 'audio',
+  flac: 'audio',
+  pdf: 'document',
+}
+
+export const fileKindOf = (path: string): FileKind => {
+  const extension = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
+  return fileKindByExtension[extension] ?? 'other'
+}
+
+export const isPreviewable = (path: string) => fileKindOf(path) !== 'other'
+
 export const codeFenceOf = (path: string, content: string) => {
   const fence = '`'.repeat(Math.max(3, ...[...content.matchAll(/`+/g)].map(([run]) => run.length + 1)))
   return `${fence}${path.split('.').at(-1) ?? ''}\n${content}\n${fence}`

@@ -242,6 +242,8 @@ test.each([
   ['GET', '/api/workspace/fetch'],
   ['POST', '/api/workspace/status'],
   ['POST', '/api/workspace/media'],
+  ['POST', '/api/workspace/chunk'],
+  ['GET', '/api/workspace/download'],
 ])('a personal host refuses %s %s', (method, path) => {
   expect(isAllowedOnPersonalHost(method, path)).toBe(false)
 })
@@ -263,6 +265,7 @@ test.each([
   ['POST', `/api/conversations/${conversationId}/events`],
   ['POST', `/api/conversations/${conversationId}/joins`],
   ['POST', `/api/conversations/${conversationId}/attachments`],
+  ['POST', `/api/conversations/${conversationId}/attachment_pieces`],
   ['POST', `/api/conversations/${conversationId}/interrupt`],
   ['POST', `/api/conversations/${conversationId}/restart`],
   ['POST', `/api/conversations/${conversationId}/switch_acp_model`],
@@ -270,6 +273,7 @@ test.each([
   ['GET', '/api/workspace/tree?path=src%2Futil'],
   ['GET', '/api/workspace/file?path=README.md'],
   ['GET', '/api/workspace/media?path=out%2Fchart.png'],
+  ['GET', '/api/workspace/chunk?token=0b6f2c1e-1f8a-4c55-9f0e-6f1d2a3b4c5d&start=0&end=4194304'],
   ['GET', '/api/workspace/changes?base=main'],
   ['GET', '/api/workspace/commits?base=main'],
   ['GET', '/api/workspace/status?base=main'],
@@ -282,8 +286,45 @@ test.each([
   ['POST', '/api/workspace/repository'],
   ['POST', '/api/workspace/screenshot'],
   ['POST', '/api/workspace/checks'],
+  ['POST', '/api/workspace/download'],
+  ['POST', '/api/workspace/forget'],
   ['WS', `/sockets/events/${conversationId}`],
   ['WS', `/sockets/events/${conversationId}?after=42`],
 ])('a personal host forwards %s %s', (method, path) => {
   expect(isAllowedOnPersonalHost(method, path)).toBe(true)
+})
+
+const chunkPathOf = (start: string | number, end: string | number, extra = '') =>
+  `/api/workspace/chunk?token=0b6f2c1e-1f8a-4c55-9f0e-6f1d2a3b4c5d&start=${start}&end=${end}${extra}`
+const mebibytes = 1024 * 1024
+
+test.each([
+  [0, 4 * mebibytes],
+  [4 * mebibytes - 4096, 8 * mebibytes],
+  [8 * mebibytes - 4096, 12 * mebibytes],
+])('a personal host forwards a download chunk that overlaps the one before it by 4 KB: %p to %p', (start, end) => {
+  expect(isAllowedOnPersonalHost('GET', chunkPathOf(start, end))).toBe(true)
+})
+
+test.each([
+  [0, 100],
+  [4 * mebibytes - 4096, 4 * mebibytes + 10],
+  [4 * mebibytes, 8 * mebibytes],
+  [4 * mebibytes - 4095, 8 * mebibytes + 1],
+  [10, 4 * mebibytes + 10],
+  ['0x0', 4 * mebibytes],
+  ['', 4 * mebibytes],
+  [0, '4e6'],
+])(
+  'a personal host refuses a download chunk off the overlapping layout, which could split a secret across two answers: %p to %p',
+  (start, end) => {
+    expect(isAllowedOnPersonalHost('GET', chunkPathOf(start, end))).toBe(false)
+  },
+)
+
+test('a personal host reads the range the runtime will read when a parameter is repeated', () => {
+  expect(isAllowedOnPersonalHost('GET', chunkPathOf(0, 4 * mebibytes, '&start=10&end=20'))).toBe(true)
+  expect(
+    isAllowedOnPersonalHost('GET', `/api/workspace/chunk?start=10&end=20&token=t&start=0&end=${4 * mebibytes}`),
+  ).toBe(false)
 })

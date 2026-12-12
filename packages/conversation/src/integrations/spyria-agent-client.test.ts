@@ -4,7 +4,7 @@ import { type AgentConversation, AgentStartFailure } from '../contracts/agent.ts
 import { defaultResumeAfterMilliseconds, delegateTimeoutSeconds } from '../domain/delegation.ts'
 import { piModelOf } from '../domain/session-routing.ts'
 import { spyriaToolTimeoutSeconds, toolApprovalWindowMilliseconds } from '../domain/tool-calls.ts'
-import { createSpyriaAgentClient, piCommandOf } from './spyria-agent-client.ts'
+import { attachmentPieceBytes, createSpyriaAgentClient, piCommandOf } from './spyria-agent-client.ts'
 
 const requests: { method: string; path: string; body?: string }[] = []
 const socketPaths: string[] = []
@@ -402,4 +402,46 @@ test('the router answers a running delegation well before Pi gives up on the del
 test('a tool call waiting for the owner’s approval is decided before Pi gives up on it', () => {
   expect(spyriaToolTimeoutSeconds * 1000).toBeGreaterThan(toolApprovalWindowMilliseconds)
   expect(delegateTimeoutSeconds).toBe(120)
+})
+
+test('an attachment up to one piece is saved in one request, and a larger one in pieces that follow each other, the runtime naming its path after the last', async () => {
+  const saved: { path: string; body: Record<string, unknown> }[] = []
+  const savingEndpoint: AgentConversation = {
+    ...endpoint,
+    transport: {
+      ...endpoint.transport,
+      fetch: async ({ path, body }) => {
+        const parsed = JSON.parse(body ?? '{}')
+        saved.push({ path, body: parsed })
+        return { status: 200, body: JSON.stringify(parsed.isLast === false ? { received: 1 } : { path: '/saved' }) }
+      },
+    },
+  }
+  const client = createSpyriaAgentClient()
+  const small = new Uint8Array(attachmentPieceBytes).fill(1)
+  expect(await client.saveAttachment(savingEndpoint, { id: 'a1', name: 'small.png', content: small })).toBe('/saved')
+  expect(saved.map(({ path }) => path)).toEqual(['/api/conversations/conversation-1/attachments'])
+  expect(saved[0]?.body).toEqual({
+    id: 'a1',
+    name: 'small.png',
+    content: Buffer.from(small).toString('base64'),
+    isUpload: true,
+  })
+
+  saved.length = 0
+  const large = new Uint8Array(2 * attachmentPieceBytes + 3).map((_, index) => index % 251)
+  const replaces = 'brand/layers.psd'
+  expect(await client.saveAttachment(savingEndpoint, { id: 'a2', name: 'layers.psd', content: large, replaces })).toBe(
+    '/saved',
+  )
+  expect(saved.map(({ path }) => path)).toEqual(Array(3).fill('/api/conversations/conversation-1/attachment_pieces'))
+  expect(saved.map(({ body: { offset, isLast } }) => ({ offset, isLast }))).toEqual([
+    { offset: 0, isLast: false },
+    { offset: attachmentPieceBytes, isLast: false },
+    { offset: 2 * attachmentPieceBytes, isLast: true },
+  ])
+  expect(saved.every(({ body }) => body.id === 'a2' && body.replaces === replaces && !('isUpload' in body))).toBe(true)
+  expect(Buffer.concat(saved.map(({ body }) => Buffer.from(String(body.content), 'base64')))).toEqual(
+    Buffer.from(large),
+  )
 })

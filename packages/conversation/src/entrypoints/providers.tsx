@@ -1,6 +1,6 @@
-import type { MemberId, MessageId } from '@spyria/kernel'
+import type { ChatId, MemberId, MessageId } from '@spyria/kernel'
 import { createCommandsContext } from '@spyria/ui'
-import { createContext, type ReactNode } from 'react'
+import { createContext, type ReactNode, use } from 'react'
 import type { AgentStream, ConversationCommands } from './commands.ts'
 import type { QuestionAnswer } from './endpoints.ts'
 
@@ -44,6 +44,34 @@ export const LoadedRemoteImagesContext = createContext<{
 } | null>(null)
 
 export const LinkedMessageContext = createContext<string | null>(null)
+
+export type NewVersion = Readonly<{ chatId: ChatId; file: File; replaces: string }>
+
+const createNewVersionInbox = () => {
+  let waiting: NewVersion[] = []
+  const listeners = new Set<() => void>()
+  return {
+    send: (version: NewVersion) => {
+      waiting = [...waiting, version]
+      for (const listener of listeners) listener()
+    },
+    take: (chatId: ChatId) => {
+      const taken = waiting.filter((version) => version.chatId === chatId)
+      waiting = waiting.filter((version) => version.chatId !== chatId)
+      return taken
+    },
+    listen: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+export const NewVersionInboxContext = createContext(createNewVersionInbox())
+
+export const useNewVersionSender = () => use(NewVersionInboxContext).send
 
 export type ComposerQuote = Readonly<{ id: MessageId; authorName: string; body: string }>
 

@@ -24,6 +24,7 @@ export {
   chatAttachmentPathOf,
   chatAttachmentsPathOf,
   chatMediaPathOf,
+  maximumAttachmentBytes,
 } from './domain/attachments.ts'
 export { browserDownloadsPath, contentDispositionOf } from './domain/browser-tools.ts'
 export { switchedToolServersOf, toolServerOffNoticeOf } from './domain/chat-tool-servers.ts'
@@ -93,6 +94,7 @@ export {
   webSearchUnavailable,
   webToolsPath,
 } from './domain/web-search.ts'
+export { chatFileDownloadsPath } from './domain/workspace-downloads.ts'
 export { isWorkspaceRead } from './domain/workspace-reads.ts'
 export type { AgentStream, ConversationCommands } from './entrypoints/commands.ts'
 export {

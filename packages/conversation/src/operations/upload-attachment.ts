@@ -1,6 +1,6 @@
 import { type ChatId, type MemberId, requireChatPermission } from '@spyria/kernel'
 import type { ConversationTransactor, UnitOfWork } from '../contracts/transactor.ts'
-import { allowedMediaFormatOf, attachmentNameOf, requireRoomFor } from '../domain/attachments.ts'
+import { attachmentFormatOf, attachmentNameOf, requireRoomFor } from '../domain/attachments.ts'
 import { requireOpenChat } from '../domain/message.ts'
 
 type Dependencies = { transactor: ConversationTransactor }
@@ -25,7 +25,7 @@ export const uploadAttachment = async (
   const attachment = {
     id,
     name: attachmentNameOf(name),
-    mediaType: allowedMediaFormatOf(content).mediaType,
+    mediaType: attachmentFormatOf(content).mediaType,
     size: content.length,
   }
   return transactor.run(async (unitOfWork) => {

@@ -2,7 +2,7 @@ import { defineMutator, defineMutators, type Transaction } from '@rocicorp/zero'
 import type { ZeroContext } from '@spyria/db/zero-queries'
 import { chatId, ForeignWorkspace, memberId, messageId } from '@spyria/kernel'
 import { z } from 'zod/mini'
-import { maximumAttachmentsPerMessage } from '../domain/attachments.ts'
+import { maximumAttachmentsPerMessage, maximumReplacedPathLength } from '../domain/attachments.ts'
 import { toolServerIdPattern } from '../domain/chat-tool-servers.ts'
 import { runsOns } from '../domain/session-routing.ts'
 import { createZeroRuntimeRetrier } from '../integrations/runtime-agent-runtimes.ts'
@@ -36,7 +36,13 @@ const workspaceArguments = z.object({ workspaceId: id })
 const chatArguments = z.extend(workspaceArguments, { chatId: chatIdArgument })
 const memberArguments = z.extend(chatArguments, { memberId: memberIdArgument })
 const memberRoleArguments = z.extend(memberArguments, { roleId: id })
-const attachmentArgument = z.object({ id, name: z.string(), mediaType: z.string(), size: z.number() })
+const attachmentArgument = z.object({
+  id,
+  name: z.string(),
+  mediaType: z.string(),
+  size: z.number(),
+  replaces: z.optional(z.string().check(z.maxLength(maximumReplacedPathLength))),
+})
 
 const dependenciesOf = (tx: Transaction, context: ZeroContext, args: { workspaceId: string }) => {
   if (args.workspaceId !== context.workspaceId) throw new ForeignWorkspace()

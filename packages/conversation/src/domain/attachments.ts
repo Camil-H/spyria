@@ -1,14 +1,16 @@
-import { AttachmentNotAllowed, AttachmentStorageFull, TooManyPendingUploads } from './errors.ts'
+import { AttachmentNotAllowed, AttachmentStorageFull, ReplacedPathNotValid, TooManyPendingUploads } from './errors.ts'
 
 export const maximumMediaBytes = 20 * 1024 * 1024
+export const maximumAttachmentBytes = 100 * 1024 * 1024
 export const maximumAttachmentsPerMessage = 6
-export const maximumPendingBytesPerMember = maximumAttachmentsPerMessage * maximumMediaBytes
+export const maximumPendingBytesPerMember = maximumAttachmentsPerMessage * maximumAttachmentBytes
 export const maximumWorkspaceAttachmentBytes = 10 * 1024 * 1024 * 1024
 const maximumNameLength = 120
+export const maximumReplacedPathLength = 1000
 
 export type MediaKind = 'image' | 'audio' | 'video' | 'file'
 export type MediaFormat = Readonly<{ mediaType: string; kind: MediaKind }>
-export type Attachment = Readonly<{ id: string; name: string; mediaType: string; size: number }>
+export type Attachment = Readonly<{ id: string; name: string; mediaType: string; size: number; replaces?: string }>
 
 const bytesOf = (signature: string) => [...signature].map((character) => character.charCodeAt(0))
 const hasAt = (bytes: Uint8Array, offset: number, signature: string | number[]) =>
@@ -46,6 +48,13 @@ export const mediaKindOf = (mediaType: string): MediaKind => {
   return family === 'image' || family === 'audio' || family === 'video' ? family : 'file'
 }
 
+const plainFileFormat: MediaFormat = { mediaType: 'application/octet-stream', kind: 'file' }
+
+export const attachmentFormatOf = (bytes: Uint8Array) => {
+  if (bytes.length === 0 || bytes.length > maximumAttachmentBytes) throw new AttachmentNotAllowed()
+  return mediaFormatOf(bytes) ?? plainFileFormat
+}
+
 export const allowedMediaFormatOf = (bytes: Uint8Array) => {
   if (bytes.length === 0 || bytes.length > maximumMediaBytes) throw new AttachmentNotAllowed()
   const format = mediaFormatOf(bytes)
@@ -62,12 +71,6 @@ export const requireWorkspaceRoomFor = (size: number, stored: StoredBytes) => {
 export const requireRoomFor = (size: number, stored: StoredBytes) => {
   if (stored.pendingOfMember + size > maximumPendingBytesPerMember) throw new TooManyPendingUploads()
   requireWorkspaceRoomFor(size, stored)
-}
-
-export const allowedRuntimeMediaFormatOf = (bytes: Uint8Array) => {
-  const format = allowedMediaFormatOf(bytes)
-  if (format.kind === 'file') throw new AttachmentNotAllowed()
-  return format
 }
 
 export const attachmentNameOf = (rawName: string) => {
@@ -91,14 +94,47 @@ export const isChatAttachmentPath = (path: string) => /^\/api\/chats\/[^/?]+\/at
 
 const runtimeVideoExtensions = /\.(mp4|m4v|webm|mov)$/i
 const runtimeAudioExtensions = /\.(mp3|wav|ogg|oga|m4a|flac)$/i
+const runtimeDocumentExtensions = /\.pdf$/i
 
 export const isRuntimeMediaPath = (source: string) =>
   source !== '' && !/^[a-z][\w+.-]*:/i.test(source) && !source.startsWith('//') && !/[\\\0]/.test(source)
 
 export const runtimeMediaKindOf = (path: string): MediaKind =>
-  runtimeVideoExtensions.test(path) ? 'video' : runtimeAudioExtensions.test(path) ? 'audio' : 'image'
+  runtimeVideoExtensions.test(path)
+    ? 'video'
+    : runtimeAudioExtensions.test(path)
+      ? 'audio'
+      : runtimeDocumentExtensions.test(path)
+        ? 'file'
+        : 'image'
+
+export const isReplaceablePath = (path: string) => {
+  const segments = path.split('/')
+  return (
+    path.length <= maximumReplacedPathLength &&
+    !/[\\\0]/.test(path) &&
+    segments.every((segment) => segment !== '' && segment !== '.' && segment !== '..') &&
+    segments[0] !== '.git'
+  )
+}
+
+export const sentAttachmentsOf = (
+  claimed: readonly Attachment[],
+  requested: readonly Attachment[],
+  hasWorkspace: boolean,
+): Attachment[] =>
+  claimed.map((attachment) => {
+    const replaces = hasWorkspace ? requested.find(({ id }) => id === attachment.id)?.replaces : undefined
+    if (replaces === undefined) return attachment
+    if (!isReplaceablePath(replaces)) throw new ReplacedPathNotValid()
+    return { ...attachment, replaces }
+  })
 
 export type CarriedAttachment = Attachment & Readonly<{ sourceId: string }>
 
 export const carriedAttachmentsOf = (messageId: string, attachments: readonly Attachment[]): CarriedAttachment[] =>
-  attachments.map((attachment, index) => ({ ...attachment, id: `${messageId}-${index + 1}`, sourceId: attachment.id }))
+  attachments.map(({ replaces: _replaces, ...attachment }, index) => ({
+    ...attachment,
+    id: `${messageId}-${index + 1}`,
+    sourceId: attachment.id,
+  }))

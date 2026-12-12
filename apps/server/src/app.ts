@@ -8,6 +8,7 @@ import {
   browserDownloadsPath,
   chatAttachmentPathOf,
   chatAttachmentsPathOf,
+  chatFileDownloadsPath,
   chatGitHubToolsPathOf,
   chatGitPathOf,
   chatMediaPathOf,
@@ -241,6 +242,11 @@ const statusByErrorCode: Record<string, number> = {
   attachment_storage_full: 413,
   attachment_not_found: 404,
   runtime_media_unavailable: 404,
+  replaced_path_not_valid: 400,
+  workspace_file_unavailable: 404,
+  workspace_download_too_large: 413,
+  workspace_file_changed: 409,
+  workspace_downloads_busy: 429,
   web_page_unreachable: 502,
   web_page_not_public: 403,
   web_page_too_large: 413,
@@ -491,6 +497,46 @@ export const createApp = ({
             'x-content-type-options': 'nosniff',
           },
         })
+      },
+    )
+    .post(
+      chatFileDownloadsPath,
+      rateLimited('workspaceDownloads'),
+      bodyLimit({ maxSize: browserDownloadFormBytes, onError: (context) => context.text('Refused', 413) }),
+      async (context) => {
+        const form = await context.req.parseBody().catch(() => ({}) as Record<string, unknown>)
+        const authentication =
+          typeof form.session === 'string'
+            ? await authenticate(`Bearer ${form.session}`).catch(() => undefined)
+            : undefined
+        const sessionDatabase = authentication?.status === 200 ? databaseOf(authentication.databaseName) : undefined
+        if (authentication?.status !== 200 || !sessionDatabase || typeof form.chatId !== 'string')
+          return context.text('Sign in again to download this file', 401)
+        const { workspaceId, userId } = authentication.context
+        try {
+          const download = await agentBridge
+            .forDatabase(sessionDatabase)
+            .downloadWorkspaceFiles(
+              { workspaceId, chatId: chatId(form.chatId) },
+              userId,
+              typeof form.path === 'string' ? form.path : '',
+            )
+          return new Response(download.body, {
+            headers: {
+              'content-type': 'application/octet-stream',
+              'content-length': String(download.size),
+              'content-disposition': contentDispositionOf(download.name),
+              'cache-control': 'no-store',
+              'x-content-type-options': 'nosniff',
+            },
+          })
+        } catch (error) {
+          if (!(error instanceof DomainError)) throw error
+          return new Response(error.message, {
+            status: statusByErrorCode[error.details.code] ?? 400,
+            headers: { 'content-type': 'text/plain; charset=utf-8' },
+          })
+        }
       },
     )
     .get(toolConsentCallbackPath, async (context) =>

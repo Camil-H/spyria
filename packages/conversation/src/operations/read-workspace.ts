@@ -1,7 +1,14 @@
 import { type ChatPermission, type MemberId, requireChatPermission } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
-import { allowedRuntimeMediaFormatOf, isRuntimeMediaPath } from '../domain/attachments.ts'
-import { RuntimeMediaUnavailable } from '../domain/errors.ts'
+import { allowedMediaFormatOf, isRuntimeMediaPath } from '../domain/attachments.ts'
+import {
+  RuntimeMediaUnavailable,
+  WorkspaceDownloadsBusy,
+  WorkspaceDownloadTooLarge,
+  WorkspaceFileChanged,
+  WorkspaceFileUnavailable,
+} from '../domain/errors.ts'
+import { chunkRangeOf, type DownloadFailure, downloadNameOf } from '../domain/workspace-downloads.ts'
 import {
   agentWorkspacePathOf,
   branchReads,
@@ -45,7 +52,43 @@ export const readRuntimeMedia = async (dependencies: Dependencies, input: Input 
     ? await dependencies.agentClient.readMedia(endpoint, input.path).catch(() => undefined)
     : undefined
   if (!content) throw new RuntimeMediaUnavailable()
-  return { content, mediaType: allowedRuntimeMediaFormatOf(content).mediaType }
+  return { content, mediaType: allowedMediaFormatOf(content).mediaType }
+}
+
+const downloadRefusals: Record<DownloadFailure, () => Error> = {
+  missing: () => new WorkspaceFileUnavailable(),
+  too_large: () => new WorkspaceDownloadTooLarge(),
+  changed: () => new WorkspaceFileChanged(),
+  busy: () => new WorkspaceDownloadsBusy(),
+}
+
+export const downloadWorkspaceFiles = async (dependencies: Dependencies, input: Input & { path: string }) => {
+  const { type, name: chatName } = await permittedChat(dependencies, input, 'chat.read')
+  const endpoint = type === 'runtime' ? await dependencies.runtimes.endpointOf(input.chat) : undefined
+  if (!endpoint) throw new WorkspaceFileUnavailable()
+  const prepared = await dependencies.agentClient
+    .prepareDownload(endpoint, input.path)
+    .catch((): { failure: DownloadFailure } => ({ failure: 'missing' }))
+  if ('failure' in prepared) throw downloadRefusals[prepared.failure]()
+  let position = 0
+  const forget = () => dependencies.agentClient.forgetDownload(endpoint, prepared.token).catch(() => undefined)
+  const body = new ReadableStream<Uint8Array>({
+    pull: async (controller) => {
+      if (position >= prepared.size) return controller.close()
+      const range = chunkRangeOf(position, prepared.size)
+      const chunk = await dependencies.agentClient
+        .readDownloadChunk(endpoint, prepared.token, range)
+        .catch(() => undefined)
+      if (!chunk || chunk.length !== range.readBytes) {
+        await forget()
+        return controller.error(new WorkspaceFileUnavailable())
+      }
+      controller.enqueue(chunk.subarray(range.skippedBytes))
+      position = range.start + range.readBytes
+    },
+    cancel: forget,
+  })
+  return { name: downloadNameOf(input.path, prepared.name, chatName), size: prepared.size, body }
 }
 
 export const snapshotWorkspace = async (dependencies: Dependencies, chat: AgentChat) => {

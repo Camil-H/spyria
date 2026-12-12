@@ -1,10 +1,21 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { lineReaderOf } from './acp.ts'
 import { formShapes, startAgent } from './agent.ts'
+import { maximumAttachmentBytes } from './attachments.ts'
 import { refreshLockOf } from './refresh-lock.ts'
 import { startTelemetry } from './telemetry.ts'
 import { type AgentEvent, apiKey, clientOf, createAgentTestbed, kindOf, questionAt, textOf } from './testing.ts'
@@ -1086,7 +1097,7 @@ test('requests without the session key are refused, /ready is open, a socket tha
   const { call, create } = clientOf(agent.port)
   expect(await call('GET', '/ready', undefined, '')).toEqual({
     status: 200,
-    body: { status: 'ready', agentVersion: 'dev', protocolVersion: 2 },
+    body: { status: 'ready', agentVersion: 'dev', protocolVersion: 3 },
   })
   expect((await call('POST', '/api/conversations', launchOf(), 'wrong')).status).toBe(401)
   expect((await call('POST', '/api/conversations', launchOf(), apiKey.replace(/.$/, 'x'))).status).toBe(401)
@@ -1318,4 +1329,22 @@ test('a sub-conversation answers its own questions with a free assumption where 
 
 test('the question form shapes are keyed by the harness ids of the registry', () => {
   expect(Object.keys(formShapes)).toEqual(['claude-code', 'codex'])
+})
+
+test('an attachment of 100 MB, the largest a member may send, is saved whole from pieces each well under the default request limit', async () => {
+  const { call, create } = started()
+  const id = await create(launchOf())
+  const pieceBytes = 2 * 1024 * 1024
+  const piece = Buffer.alloc(pieceBytes, 7).toString('base64')
+  let saved = { status: 0, body: {} as Record<string, unknown> }
+  for (let offset = 0; offset < maximumAttachmentBytes; offset += pieceBytes)
+    saved = await call('POST', `/api/conversations/${id}/attachment_pieces`, {
+      id: 'largest',
+      name: 'layers.psd',
+      content: piece,
+      offset,
+      isLast: offset + pieceBytes >= maximumAttachmentBytes,
+    })
+  expect(saved.status).toBe(200)
+  expect(statSync(String(saved.body.path)).size).toBe(maximumAttachmentBytes)
 })

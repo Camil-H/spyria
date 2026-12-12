@@ -141,7 +141,7 @@ const claim = async (code: string) => {
 const refusalOf = async (outcome: Awaited<ReturnType<typeof claim>>['outcome']) =>
   'closed' in outcome ? outcome.closed.reason : 'not refused'
 
-const hostVersions = { hostVersion: 'test', protocolVersion: 5 }
+const hostVersions = { hostVersion: 'test', protocolVersion: 7 }
 
 const pairedHost = async (
   name = 'Home server',
@@ -308,7 +308,7 @@ test('a valid code yields one token whose hash only is stored, a renewed code pa
   expect(online.capacity).toEqual({ ...hostSystem, cap: 6 })
   expect(online.running_runtimes).toBe(0)
   expect(online.host_version).toBe('test')
-  expect(online.protocol_version).toBe(5)
+  expect(online.protocol_version).toBe(7)
   expect(online.last_seen_at).toBeInstanceOf(Date)
 
   const expiring = await addedHost()
@@ -806,6 +806,7 @@ test('an update is refused to a member, the admin of another workspace and an ad
   expect(await updateHost(aliceInGlobex, id)).toMatchObject({ status: 404, body: { error: 'host_not_found' } })
 
   const oldHost = await pairedHost('Protocol 5 box')
+  await database.$client`update runtime_hosts set protocol_version = 5 where id = ${oldHost.id}`
   expect(await updateHost(aliceInAcme, oldHost.id)).toEqual({
     status: 400,
     body: {
