@@ -510,8 +510,12 @@ export const promptAgent = async (
   )
   if (type !== 'runtime' || archived) return undefined
   if (isFrozen({ type, isOwnerRemoved })) {
-    await transactor.run((unitOfWork) => beginAgentTurn(unitOfWork, chatId))
-    return undefined
+    const promptOfUnfrozenChat = await transactor.run(async (unitOfWork) => {
+      const prompt = await beginAgentTurn(unitOfWork, chatId)
+      if (prompt) await releaseAgentTurn(unitOfWork, chatId, prompt.id)
+      return prompt
+    })
+    return promptOfUnfrozenChat ? { retryInMilliseconds: runtimeStartPollMilliseconds } : undefined
   }
   const chat = { workspaceId, chatId }
   const waitForRuntime = (readiness: NotReady, releasedPromptId?: MessageId) =>

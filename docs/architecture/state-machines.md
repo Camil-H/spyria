@@ -225,14 +225,14 @@ Each finding below was confirmed by reading the code. The regression tests named
 
 - **Frozen chats:** when the owner's removal stopped a turn, closing it queued the next prompt. That prompt (from another participant, so not joined into the turn) restarted the runtime and ran a turn in the frozen chat. A prompt job already queued, or a message sent while the removal committed, did the same.
 - **Approvals:** a participant removed from a chat could still answer the tool approval they were the answerer of.
-- **Fix:** `beginAgentTurn` skips waiting prompts of a frozen chat with the frozen notice, under the chat lock. `promptAgent` and `startAgentSession` return before starting the runtime of a frozen chat, `wakeWorkspace` refuses it with `chat_frozen` (400, as for a message or an upload), and the workspace panel offers no Wake there and says why. `answerToolApproval` requires `chat.post`.
-- **Tests:** `agent-bridge.integration.test.ts` and `guest-rights.integration.test.ts`.
+- **Fix:** `beginAgentTurn` skips waiting prompts of a frozen chat with the frozen notice, under the chat lock. `promptAgent` and `startAgentSession` return before starting the runtime of a frozen chat; if the chat was unfrozen in between, `promptAgent` releases the turn it took and runs the prompt again, `wakeWorkspace` refuses it with `chat_frozen` (400, as for a message or an upload), and the workspace panel offers no Wake there and says why. `answerToolApproval` requires `chat.post`.
+- **Tests:** `agent-bridge.integration.test.ts`, `guest-rights.integration.test.ts` and `prompt-agent.test.ts`.
 
 **5. Runtime lifecycle.** Availability and capacity.
 
 - **Stuck forever (medium):** a job abandoned on its last attempt (its lease ran out, for example during a deploy) is marked failed without running its handler, so a runtime could stay in `creating`, `starting`, `installing`, `stopping` or `removing` indefinitely. The chat showed "Starting…" and its prompt polled every 500 ms forever, because no sweep, ensure or retry acts on those states. **Fix:** the sweep settles such a runtime after 6 hours, as the last attempt would have. **Tests:** `runtime.test.ts` and `runtimes.integration.test.ts`.
 - **Overcommitted host (medium):** two placements for different chats on the same host. The second waited on the host row lock, then counted the host's runtimes with the snapshot taken before the wait, missing the runtime the first had just placed, and so overcommitted a full host. Pool fills had the same flaw against placements. **Fix:** lock the hosts, then count in a second statement. **Test:** `runtimes.integration.test.ts`.
-- **Discarded container (low):** the hello's discard read runtime rows, then warm rows. A warm runtime claimed between the two reads was in neither set, and its container was removed under a running chat. **Fix:** read warm rows first.
+- **Discarded container (low):** the hello's discard read runtime rows, then warm rows. A warm runtime claimed between the two reads was in neither set, and its container was removed under a running chat. **Fix:** read warm rows first. **Test:** `discard-unknown-runtimes.test.ts`.
 - **Host marked offline (low):** an old connection closing while the host's new hello was in flight queued an offline write after that hello. The write took the reconnected host offline and deleted its warm runtimes. **Fix:** the queued write is skipped if a newer connection has registered. **Test:** `runtime-hosts.integration.test.ts`.
 
 **6. An interrupted upgrade could not be retried.** Operations, medium.
