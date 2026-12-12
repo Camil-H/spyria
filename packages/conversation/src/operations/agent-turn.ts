@@ -17,7 +17,8 @@ import type {
 } from '../contracts/agent.ts'
 import type { ConversationTransactor, UnitOfWork } from '../contracts/transactor.ts'
 import { expiredPromptNotice, hasOutlivedWait, unavailableNotices } from '../domain/agent-events.ts'
-import { type Message, newMessage } from '../domain/message.ts'
+import { ChatFrozen } from '../domain/errors.ts'
+import { isFrozen, type Message, newMessage } from '../domain/message.ts'
 import { MessageBody } from '../domain/message-body.ts'
 import { type BudgetPeriod, noLlmKeyNoticeOf, noLongerPromptsNoticeOf } from '../domain/model-call-failures.ts'
 import { afterLoopTurn } from './dev-loop-turns.ts'
@@ -25,6 +26,7 @@ import { cancelToolApprovalsOf } from './pending-approvals.ts'
 import { forgetDelegationsOf } from './running-delegations.ts'
 
 const agentTurnJob = 'agent.turn'
+const frozenChatNotice = new ChatFrozen().message
 type NoticeOf = (hasReply: boolean) => string | undefined
 export type AgentDependencies = {
   transactor: ConversationTransactor
@@ -100,6 +102,10 @@ export const beginAgentTurn = async (
   const heldPromptId = await agentTurns.lock(chatId)
   if (heldPromptId !== null) return heldPromptId === resumedPromptId ? unitOfWork.messages.get(heldPromptId) : undefined
   const prompt = await agentTurns.nextPrompt(chatId)
+  if (prompt && isFrozen(await unitOfWork.chats.get(chatId))) {
+    await skipPrompt(unitOfWork, prompt, frozenChatNotice)
+    return beginAgentTurn(unitOfWork, chatId)
+  }
   if (prompt && hasOutlivedWait(prompt, Date.now()) && (await agentTurns.hasNotice(prompt.id, unavailableNotices))) {
     await skipPrompt(unitOfWork, prompt, expiredPromptNotice)
     return beginAgentTurn(unitOfWork, chatId)

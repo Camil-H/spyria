@@ -134,12 +134,12 @@ import {
   verifyDomainClaim,
 } from './auth/domain-claims.ts'
 import { createOidc, type OidcSettings } from './auth/oidc.ts'
-import { type AuthMode, createAuthRoutes } from './auth/routes.ts'
+import { type AuthMode, createAuthRoutes, sessionIdInCookieOf } from './auth/routes.ts'
 import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, type SecretsKeyring, secretsKeyringOf } from './auth/secret-box.ts'
 import { sessionEndingsOf } from './auth/session-endings.ts'
 import { createSessionAuthenticator, errorByStatus } from './auth/session-tokens.ts'
-import { findMemberIn } from './auth/sessions.ts'
+import { findLiveSessions, findMemberIn } from './auth/sessions.ts'
 import { addressesToCheck, hasNoWorkspace, readSsoSettings, signInPresetOf, stopWorkspaceSso } from './auth/sso.ts'
 import {
   disconnectGitHub,
@@ -171,6 +171,7 @@ import {
 import { createRuntimeHostGateway, type RuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import { securityTxtOf, securityTxtPath } from './security-txt.ts'
 import { contextOf, withSpan } from './telemetry.ts'
+import { bindConsentToBrowser, takeConsentOfThisBrowser } from './tool-consent-browser.ts'
 import { toolListChangesOf } from './tool-list-changes.ts'
 import type { ReleaseCheck } from './upgrades/release-check.ts'
 import type { Upgrader } from './upgrades/upgrader.ts'
@@ -376,19 +377,24 @@ export const createApp = ({
   }
   const workspaceConnectionResponse = async (context: ApiContext, action: string, connectionId: string) => {
     const body = await context.req.json().catch(() => null)
-    return endpointResponse('A workspace connection request', action === 'add' ? 201 : 200, async () => {
-      const zeroContext = context.get('zeroContext')
-      const result = await workspaceConnectionFromRequest(
-        context.get('transact'),
-        zeroContext,
-        gatewayOf(),
-        action,
-        connectionId,
-        body,
-      )
-      toolListChangesOf(context.get('database')).announceToolListChange(zeroContext.workspaceId)
-      return result
-    })
+    const response = await endpointResponse(
+      'A workspace connection request',
+      action === 'add' ? 201 : 200,
+      async () => {
+        const zeroContext = context.get('zeroContext')
+        const result = await workspaceConnectionFromRequest(
+          context.get('transact'),
+          zeroContext,
+          gatewayOf(),
+          action,
+          connectionId,
+          body,
+        )
+        toolListChangesOf(context.get('database')).announceToolListChange(zeroContext.workspaceId)
+        return result
+      },
+    )
+    return bindConsentToBrowser(response, appOrigin)
   }
   const app = new Hono<ApiEnvironment>()
     .use((context, next) => {
@@ -540,13 +546,25 @@ export const createApp = ({
       },
     )
     .get(toolConsentCallbackPath, async (context) =>
-      context.html(await toolConsentPageFromRequest(gatewayOf(), new URL(context.req.url).search)),
+      context.html(
+        await toolConsentPageFromRequest(
+          gatewayOf(),
+          new URL(context.req.url).search,
+          takeConsentOfThisBrowser(context),
+        ),
+      ),
     )
     .get(githubCallbackPath, async (context) => {
       const { code = '', state = '' } = context.req.query()
       const isConnected = await finishGitHubConnection(databaseOf, githubDependencies, tokenSecret, {
         code,
         state,
+        isSignedInHereAs: async (database, { workspaceId, userId }) => {
+          const sessionId = sessionIdInCookieOf(context, workspaceId)
+          if (!sessionId) return false
+          const sessions = await findLiveSessions(database, [[workspaceId, sessionId]])
+          return sessions.some((session) => session.userId === userId)
+        },
       }).catch(() => false)
       return context.html(githubConnectionPage(isConnected), isConnected ? 200 : 400)
     })
@@ -779,12 +797,13 @@ export const createApp = ({
       })
       return context.json(outcome, outcome.isRefused ? 403 : 200)
     })
-    .post(chatWorkspacePathOf(':chatId', 'wake'), async (context) => {
+    .post(chatWorkspacePathOf(':chatId', 'wake'), (context) => {
       const { workspaceId, userId } = context.get('zeroContext')
-      await agentBridge
-        .forDatabase(context.get('database'))
-        .wakeWorkspace({ workspaceId, chatId: chatId(context.req.param('chatId') ?? '') }, userId)
-      return new Response(null, { status: 204 })
+      return endpointResponse('Waking a chat workspace', 204, () =>
+        agentBridge
+          .forDatabase(context.get('database'))
+          .wakeWorkspace({ workspaceId, chatId: chatId(context.req.param('chatId') ?? '') }, userId),
+      )
     })
     .post(llmCredentialsPath, async (context) => {
       const body = await context.req.json().catch(() => null)
@@ -860,9 +879,9 @@ export const createApp = ({
         checkToolConnectionsFromRequest(context.get('transact'), context.get('zeroContext'), gatewayOf()),
       ),
     )
-    .post(`${toolConnectionsPath}/:tool/:action{connect|refresh|disconnect}`, (context) => {
+    .post(`${toolConnectionsPath}/:tool/:action{connect|refresh|disconnect}`, async (context) => {
       const action = context.req.param('action')
-      return endpointResponse('A tool connection request', action === 'connect' ? 200 : 204, () =>
+      const response = await endpointResponse('A tool connection request', action === 'connect' ? 200 : 204, () =>
         toolConnectionFromRequest(
           context.get('transact'),
           context.get('zeroContext'),
@@ -871,6 +890,7 @@ export const createApp = ({
           action,
         ),
       )
+      return bindConsentToBrowser(response, appOrigin)
     })
     .post(workspaceConnectionsPath, (context) => workspaceConnectionResponse(context, 'add', ''))
     .post(`${workspaceConnectionsPath}/:connectionId/:action{edit|remove|review|access|finish}`, (context) =>

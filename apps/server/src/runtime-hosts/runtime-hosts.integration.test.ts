@@ -26,6 +26,7 @@ import {
   testAuthSettings,
   testSecretsKeyring,
   waitFor,
+  waitingOnLock,
 } from '../testing/testing.ts'
 import { createRuntimeHostGateway, maximumFrameBytes, serverWebSocket } from './gateway.ts'
 
@@ -362,6 +363,22 @@ test('a second connection of a host replaces the first, which is closed, and the
   secondConnection.send({ type: 'hello', token, system: hostSystem, ...hostVersions })
   expect((await firstConnection.closed).reason).toBe('Replaced by a newer connection of this host')
   await Bun.sleep(200)
+  expect(secondConnection.socket.readyState).toBe(WebSocket.OPEN)
+  expect((await hostRow(id)).status).toBe('online')
+})
+
+test('the first connection of a host closing while its second connection’s hello is in flight leaves the host online on the second', async () => {
+  const { id, token, host: firstConnection } = await pairedHost()
+  const secondConnection = await connectFakeHost()
+  await database.$client.begin(async (holding) => {
+    await holding`select 1 from runtime_hosts where id = ${id} for update`
+    secondConnection.send({ type: 'hello', token, system: hostSystem, ...hostVersions })
+    await waitFor(() => waitingOnLock(database))
+    firstConnection.socket.close()
+    await firstConnection.closed
+    await Bun.sleep(100)
+  })
+  await Bun.sleep(500)
   expect(secondConnection.socket.readyState).toBe(WebSocket.OPEN)
   expect((await hostRow(id)).status).toBe('online')
 })

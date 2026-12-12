@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { acme, createMockSnapshot, type MessageRow, type Snapshot } from '@spyria/db'
+import { acme, alice, createMockSnapshot, type MessageRow, type Snapshot } from '@spyria/db'
 import { chatId, messageId, runtimeHostId, runtimeId } from '@spyria/kernel'
 import { getDevWorkspace } from './get-dev-workspace.ts'
 
@@ -61,4 +61,35 @@ test('a runtime still going to sleep shows as asleep but can be woken only once 
   expect(runtimeIn('stopping')).toMatchObject({ isAsleep: true, canWake: false })
   expect(runtimeIn('stopped')).toMatchObject({ isAsleep: true, canWake: true })
   expect(runtimeIn('running')).toMatchObject({ isAsleep: false, canWake: false })
+})
+
+test('the runtime of a chat whose owner left the workspace, or whose guest access ended, shows asleep and offers no Wake', () => {
+  const snapshot = createMockSnapshot()
+  const stopped = {
+    workspaceId: acme,
+    id: runtimeId('runtime-invoice-bug'),
+    chatId: devChat,
+    hostId: runtimeHostId('host-1'),
+    state: 'stopped' as const,
+    failure: null,
+    hostOnline: true,
+  }
+  const withOwner = (owner: Partial<Snapshot['memberships'][number]>) =>
+    getDevWorkspace(
+      acme,
+      devChat,
+    )({
+      ...snapshot,
+      runtimes: [stopped],
+      memberships: snapshot.memberships.map((member) =>
+        member.workspaceId === acme && member.memberId === alice ? { ...member, ...owner } : member,
+      ),
+    })
+  expect(withOwner({})).toMatchObject({ isStopped: true, isFrozen: false, canWake: true })
+  expect(withOwner({ removedAt: new Date().toISOString() })).toMatchObject({
+    isStopped: true,
+    isFrozen: true,
+    canWake: false,
+  })
+  expect(withOwner({ accessExpiresAt: Date.now() - 1 })).toMatchObject({ isFrozen: true, canWake: false })
 })

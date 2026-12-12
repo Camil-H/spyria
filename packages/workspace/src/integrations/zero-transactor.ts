@@ -2,7 +2,6 @@ import type { Transaction } from '@rocicorp/zero'
 import {
   appendChatEvent,
   appendWorkspaceEvent,
-  deleteMemberSessions,
   enforcesSsoOn,
   enqueueJob,
   lockActiveAdminIds,
@@ -275,7 +274,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
     },
     memberAccess: {
       revoke: async (id) => {
-        await deleteMemberSessions(tx, context.workspaceId, id)
+        await signOutMemberEverywhere(tx, context.workspaceId, id)
         await removeMemberMachineOnServer(tx, context.workspaceId, id)
         await removeMemberProfileOnServer(tx, context.workspaceId, id)
       },

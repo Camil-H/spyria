@@ -238,7 +238,7 @@ export const createAgentHandlers = ({
     wakeWorkspace: (chat: AgentChat, member: MemberId) =>
       wakeWorkspace(dependenciesOf(chat.workspaceId), { chat, memberId: member }),
     answerQuestion: async (chat: AgentChat, member: MemberId, questionId: string, answer: object) =>
-      answerToolApproval(chat, member, questionId, answer) ??
+      (await answerToolApproval(dependenciesOf(chat.workspaceId), { chat, memberId: member, questionId, answer })) ??
       forwardToAgent(
         dependenciesOf(chat.workspaceId),
         { chat, memberId: member, permission: 'chat.post' },

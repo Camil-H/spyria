@@ -14,6 +14,7 @@ import {
   bobInAcme,
   captureLogs,
   failedWith,
+  issueTestSession,
   lee,
   rejectionOf,
   succeeded,
@@ -140,9 +141,19 @@ test('a member connects GitHub through the user OAuth: tokens sealed server-side
   expect(authorizeUrl.searchParams.get('redirect_uri')).toBe('http://localhost:5190/auth/github/callback')
   const authorized = await fetch(authorizeUrl, { redirect: 'manual' })
   const callback = new URL(authorized.headers.get('location') ?? '')
-  const tampered = await app.request(`${callback.pathname}?code=${callback.searchParams.get('code')}&state=x.y`)
+  const browserOf = async (userId: string) => ({
+    headers: { cookie: `spyria_s_${acme}=${(await issueTestSession(database, acme, userId)).sessionId}` },
+  })
+  const alicesBrowser = await browserOf(alice)
+  const tampered = await app.request(
+    `${callback.pathname}?code=${callback.searchParams.get('code')}&state=x.y`,
+    alicesBrowser,
+  )
   expect(tampered.status).toBe(400)
-  const page = await app.request(`${callback.pathname}${callback.search}`)
+  for (const otherBrowser of [await browserOf(bob), {}])
+    expect((await app.request(`${callback.pathname}${callback.search}`, otherBrowser)).status).toBe(400)
+  expect(await connectionRow()).toBeUndefined()
+  const page = await app.request(`${callback.pathname}${callback.search}`, alicesBrowser)
   expect(page.status).toBe(200)
   expect(await page.text()).toContain('GitHub is connected')
   expect(await request(alice, 'GET', '/api/github/connection')).toMatchObject({

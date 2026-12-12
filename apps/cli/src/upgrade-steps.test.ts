@@ -21,7 +21,7 @@ const machineFailing = (failures: Partial<Record<string, string>> = {}) => {
   }
   const machine: UpgradeMachine = {
     writeRelease: (release) => act('writeRelease', release.environment.SPYRIA_VERSION),
-    pull: () => act('pull'),
+    pull: (release) => act('pull', release.environment.SPYRIA_VERSION),
     stopAllButPostgres: (environment) => act('stopAllButPostgres', environment.SPYRIA_VERSION),
     backup: async () => {
       act('backup')
@@ -38,63 +38,47 @@ const outcomeOf = (promise: Promise<unknown>) =>
     (error: Error) => error.message,
   )
 
-test('an upgrade writes the new release, pulls it, stops Spyria but Postgres, backs up, then starts the new release', async () => {
+test('an upgrade pulls the new release, stops Spyria but Postgres, backs up, and only then writes the new release and starts it', async () => {
   const { calls, machine } = machineFailing()
   expect(await outcomeOf(upgradeWith(machine, previous, next))).toBe('upgraded')
-  expect(calls).toEqual(['writeRelease 1.3.0', 'pull', 'stopAllButPostgres 1.2.0', 'backup', 'start 1.3.0'])
+  expect(calls).toEqual(['pull 1.3.0', 'stopAllButPostgres 1.2.0', 'backup', 'writeRelease 1.3.0', 'start 1.3.0'])
 })
 
 test.each([
   [
-    'writeRelease 1.3.0',
-    'Writing the release files of Spyria 1.3.0 failed (disk full): Spyria 1.2.0 keeps running',
-    ['writeRelease 1.3.0', 'writeRelease 1.2.0'],
-  ],
-  [
-    'pull',
+    'pull 1.3.0',
     'Pulling the images of Spyria 1.3.0 failed (registry down): Spyria 1.2.0 keeps running',
-    ['writeRelease 1.3.0', 'pull', 'writeRelease 1.2.0'],
+    ['pull 1.3.0'],
   ],
   [
     'stopAllButPostgres 1.2.0',
     'Stopping Spyria failed (daemon busy): Spyria 1.2.0 runs again, nothing changed',
-    [
-      'writeRelease 1.3.0',
-      'pull',
-      'stopAllButPostgres 1.2.0',
-      'writeRelease 1.2.0',
-      'start 1.2.0',
-      'writeRelease 1.2.0',
-    ],
+    ['pull 1.3.0', 'stopAllButPostgres 1.2.0', 'start 1.2.0'],
   ],
   [
     'backup',
     'Backing up the databases failed (pg_dump failed): Spyria 1.2.0 runs again, nothing changed',
-    [
-      'writeRelease 1.3.0',
-      'pull',
-      'stopAllButPostgres 1.2.0',
-      'backup',
-      'writeRelease 1.2.0',
-      'start 1.2.0',
-      'writeRelease 1.2.0',
-    ],
+    ['pull 1.3.0', 'stopAllButPostgres 1.2.0', 'backup', 'start 1.2.0'],
+  ],
+  [
+    'writeRelease 1.3.0',
+    'Writing the release files of Spyria 1.3.0 failed (disk full): Spyria 1.2.0 runs again, nothing changed',
+    ['pull 1.3.0', 'stopAllButPostgres 1.2.0', 'backup', 'writeRelease 1.3.0', 'writeRelease 1.2.0', 'start 1.2.0'],
   ],
   [
     'start 1.3.0',
     'Spyria 1.3.0 did not start (migration failed): Spyria 1.2.0 runs again, with the databases as they were before the upgrade',
     [
-      'writeRelease 1.3.0',
-      'pull',
+      'pull 1.3.0',
       'stopAllButPostgres 1.2.0',
       'backup',
+      'writeRelease 1.3.0',
       'start 1.3.0',
       'stopAllButPostgres 1.3.0',
       'writeRelease 1.2.0',
       'restore 1.2.0 backups/spyria-1.dump,backups/bifrost-1.dump',
       'writeRelease 1.2.0',
       'start 1.2.0',
-      'writeRelease 1.2.0',
     ],
   ],
 ])(
@@ -102,7 +86,7 @@ test.each([
   async (failing, message, expectedCalls) => {
     const reasons: Record<string, string> = {
       'writeRelease 1.3.0': 'disk full',
-      pull: 'registry down',
+      'pull 1.3.0': 'registry down',
       'stopAllButPostgres 1.2.0': 'daemon busy',
       backup: 'pg_dump failed',
       'start 1.3.0': 'migration failed',

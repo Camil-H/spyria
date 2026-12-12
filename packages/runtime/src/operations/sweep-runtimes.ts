@@ -1,9 +1,11 @@
 import type { WorkspaceId } from '@spyria/kernel'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import {
+  abandonedBefore,
   idleCutoffsAt,
   idleStepOf,
   runtimeJobTypes,
+  settledAbandonedOf,
   sweepIntervalMilliseconds,
   transitioned,
 } from '../domain/runtime.ts'
@@ -35,6 +37,10 @@ export const sweepRuntimes = async (
         await unitOfWork.runtimes.save(transitioned(runtime, step, now))
         await unitOfWork.jobs.enqueue(workspaceId, runtimeJobTypes.stop, { runtimeId: runtime.id })
       }
+    }
+    for (const runtime of await unitOfWork.runtimes.lockAbandoned(workspaceId, abandonedBefore(now))) {
+      const settled = settledAbandonedOf(runtime, now)
+      if (settled) await unitOfWork.runtimes.save(settled)
     }
     await unitOfWork.runtimeHosts.expireClaims(workspaceId, now)
     await unitOfWork.jobs.enqueue(workspaceId, runtimeJobTypes.sweep, {}, sweepIntervalMilliseconds)

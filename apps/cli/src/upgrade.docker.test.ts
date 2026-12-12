@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { upgrade } from './commands.ts'
@@ -91,6 +91,7 @@ test.skipIf(!hasDocker)(
     expect(readFileSync(join(folder, 'compose.yml'), 'utf8')).toBe(releaseOne)
     expect(readFileSync(join(folder, 'bifrost.json'), 'utf8')).toBe('{"release":1}')
     expect(parseEnvironment(readFileSync(join(folder, '.env'), 'utf8')).SPYRIA_VERSION).toBe('1.0.0')
+    expect(readdirSync(folder).filter((name) => name.startsWith('.release-'))).toEqual([])
     expect(sql('spyria', "select to_regclass('added_by_two') is null")).toBe('t')
     expect(sql('spyria', 'select body from notes')).toBe('before')
     expect(JSON.parse(readFileSync(statusFile, 'utf8'))).toMatchObject({ state: 'failed', from: '1.0.0', to: '2.0.0' })

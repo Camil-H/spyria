@@ -43,6 +43,7 @@ export const openSessions = (
         and provider_opens_workspace(${providerWorkspaceId}::text, memberships.workspace_id, memberships.user_id)
         and exists(select 1 from workspaces where workspaces.workspace_id = memberships.workspace_id
           and workspaces.deleted_at is null)
+      for share of memberships
       returning workspace_id, id, user_id, created_at)
     select opened.workspace_id as "workspaceId", opened.user_id as "userId", opened.id as "sessionId",
       opened.created_at as "createdAt"
@@ -62,6 +63,8 @@ export const findLiveSessions = async (database: Database, sessionIdByWorkspace:
           ${sessionIdByWorkspace.map(([, sessionId]) => sessionId)}::text[]))
       and sessions.expires_at > now()
       and provider_opens_workspace(sessions.provider_workspace_id, sessions.workspace_id, sessions.user_id)
+      and not exists(select 1 from member_sign_outs where member_sign_outs.workspace_id = sessions.workspace_id
+        and member_sign_outs.user_id = sessions.user_id and member_sign_outs.signed_out_at >= sessions.signed_in_at)
     order by workspaces.created_at`
 
 export const deleteSession = (database: Database, workspaceId: string, sessionId: string) =>
@@ -120,6 +123,8 @@ export const findMemberIn =
       from memberships left join lateral (
         select id, provider_workspace_id, signed_in_with_email_code from sessions where sessions.workspace_id = memberships.workspace_id
           and sessions.user_id = memberships.user_id and sessions.id = ${sessionId} and sessions.expires_at > now()
+          and not exists(select 1 from member_sign_outs where member_sign_outs.workspace_id = sessions.workspace_id
+            and member_sign_outs.user_id = sessions.user_id and member_sign_outs.signed_out_at >= sessions.signed_in_at)
       ) as session on true
       where workspace_id = ${workspaceId} and user_id = ${userId}
         and exists(select 1 from workspaces where workspaces.workspace_id = memberships.workspace_id
@@ -144,8 +149,9 @@ export const confirmedEmailOf = ({ confirmedEmail }: VerifiedIdentity) => {
 
 export const claimedDomainsOf = async (sql: Sql, domain: string, workspaceId: string | null = null) =>
   sql<{ workspaceId: string; domain: string }[]>`
-    select workspace_id as "workspaceId", domain from domain_claims
-    where verified_at is not null and (domain = ${domain} or workspace_id = ${workspaceId}::text)`
+    select workspace_id as "workspaceId", domain from domain_claims join workspaces using (workspace_id)
+    where verified_at is not null and workspaces.deleted_at is null
+      and (domain = ${domain} or workspace_id = ${workspaceId}::text)`
 
 export const endSessionsNoLongerTrusted = (sql: Sql, workspaceId: string, domain: string) =>
   sql`

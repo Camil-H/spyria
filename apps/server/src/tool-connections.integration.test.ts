@@ -101,7 +101,7 @@ test('Connect grants the server on the member key, runs the consent through Spyr
   expect(key.mcp_configs.map((config) => config.mcp_client.name)).toContain('fake')
   expect(key.provider_configs.flatMap((config) => config.keys)).toEqual(providerKeysBefore)
 
-  const consent = await consentThroughSpyria(authorizeUrl, aliceCookie)
+  const consent = await consentThroughSpyria(started, aliceCookie)
   expect(consent).toMatchObject({ callbackPath: '/gateway-oauth/api/oauth/callback', status: 200 })
   expect(consent.page).toContain('"connected":true')
   expect(await asMember(alice, 'POST', connectionPath('refresh'))).toEqual({ status: 204, body: '' })
@@ -246,6 +246,19 @@ test('a refused consent shows the failure page and creates no connection', async
   expect(await asMember(alice, 'POST', connectionPath('refresh'))).toEqual({ status: 204, body: '' })
   await toolConnectionSyncsSettled()
   expect(await connectionRows()).toEqual([])
+})
+
+test('a consent link forwarded to another browser connects nothing there, and the browser that started it still completes it', async () => {
+  const started = await asMember(alice, 'POST', connectionPath('connect'))
+  expect(started.browserCookie).toMatch(/^spyria_consent_[0-9a-f]{32}=1$/)
+  const colleagueCookie = `fake_mcp_user=colleague-${crypto.randomUUID().slice(0, 8)}`
+  const forwarded = await consentThroughSpyria(started, colleagueCookie, '')
+  expect(forwarded.page).toContain('"connected":false')
+  const key = await virtualKeyOf(alice)
+  expect((await sessionsOf(key.id)).filter(({ status }) => status === 'active')).toEqual([])
+
+  expect((await consentThroughSpyria(started, aliceCookie)).page).toContain('"connected":true')
+  expect((await sessionsOf(key.id)).map((session) => session.status)).toEqual(['active'])
 })
 
 test('a pending sign-in left behind does not block Connect, and Connect while signed in drops the token so no tool reaches the server', async () => {

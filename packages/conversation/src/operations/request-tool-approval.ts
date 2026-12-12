@@ -1,4 +1,4 @@
-import { log, type MemberId, type MessageId } from '@spyria/kernel'
+import { can, log, type MemberId, type MessageId } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ToolApproval } from '../domain/agent-steps.ts'
 import { toolApprovalWindowMilliseconds } from '../domain/tool-calls.ts'
@@ -64,12 +64,18 @@ export const requestToolApproval = async (
   return outcome
 }
 
-export const answerToolApproval = (chat: AgentChat, memberId: MemberId, questionId: string, answer: object) => {
+export const answerToolApproval = async (
+  { transactor }: Pick<AgentDependencies, 'transactor'>,
+  { chat, memberId, questionId, answer }: { chat: AgentChat; memberId: MemberId; questionId: string; answer: object },
+) => {
   const pending = pendingApprovals.get(questionId)
   if (pending?.chat.chatId !== chat.chatId || pending.chat.workspaceId !== chat.workspaceId) return undefined
   if (pending.answererId !== memberId) return forbiddenStatus
+  const permissions = await transactor.run(({ chats }) => chats.permissions(chat.chatId, memberId))
+  if (!can(permissions, 'chat.post')) return forbiddenStatus
   const { approve } = answer as { approve?: unknown }
   if (typeof approve !== 'boolean') return invalidStatus
+  if (pendingApprovals.get(questionId) !== pending) return undefined
   pending.decide({ decision: approve ? 'approved' : 'denied', decidedBy: memberId })
   return 200
 }

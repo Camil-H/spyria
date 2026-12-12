@@ -21,8 +21,9 @@ export const eligibleGuestWorkspacesOf = (database: Database, email: string) =>
       and exists(select 1 from workspace_sso where workspace_sso.workspace_id = workspaces.workspace_id)
       and exists(select 1 from domain_claims where domain_claims.workspace_id = workspaces.workspace_id
         and domain_claims.verified_at is not null)
-      and not exists(select 1 from domain_claims where domain_claims.domain = split_part(${email}, '@', 2)
-        and domain_claims.verified_at is not null)
+      and not exists(select 1 from domain_claims join workspaces claiming using (workspace_id)
+        where domain_claims.domain = split_part(${email}, '@', 2) and domain_claims.verified_at is not null
+          and claiming.deleted_at is null)
       and (
         exists(select 1 from invitations where invitations.workspace_id = workspaces.workspace_id
           and invitations.email = ${email} and invitations.role = ${externalGuestRoleId}

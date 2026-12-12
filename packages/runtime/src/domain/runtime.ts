@@ -71,6 +71,7 @@ const nextStates: Record<RuntimeState, readonly RuntimeState[]> = {
 const minute = 60_000
 const idleStopMilliseconds = 60 * minute
 const idleRemovalMilliseconds = 7 * 24 * 60 * minute
+const abandonedMilliseconds = 6 * 60 * minute
 export const sweepIntervalMilliseconds = 5 * minute
 
 export const canTransition = (from: RuntimeState, to: RuntimeState) => nextStates[from].includes(to)
@@ -135,6 +136,18 @@ export const idleStepOf = (runtime: Runtime, now: number) => {
   if (runtime.state === 'running' && runtime.hostOnline && idleMilliseconds > idleStopMilliseconds) return 'stopping'
   if ((runtime.state === 'stopped' || runtime.state === 'failed') && idleMilliseconds > idleRemovalMilliseconds)
     return 'removing'
+  return undefined
+}
+
+export const abandonedBefore = (now: number) => now - abandonedMilliseconds
+
+export const settledAbandonedOf = (runtime: Runtime, now: number) => {
+  if (now - runtime.stateChangedAt <= abandonedMilliseconds) return undefined
+  if (runtime.state === 'creating' || runtime.state === 'starting' || runtime.state === 'installing')
+    return failedBringUpOf(runtime, now, 'start_failed')
+  if (!runtime.hostOnline) return undefined
+  if (runtime.state === 'stopping') return transitioned(runtime, 'stopped', now)
+  if (runtime.state === 'removing') return transitioned(runtime, 'failed', now, 'remove_failed')
   return undefined
 }
 

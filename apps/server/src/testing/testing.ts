@@ -893,7 +893,8 @@ export const asMember = async (userId: string, method: string, path: string, bod
     headers: { authorization: `Bearer ${await sessionTokenOf(database, workspaceId, userId)}` },
     body: body && JSON.stringify(body),
   })
-  return { status: response.status, body: await response.text() }
+  const browserCookie = response.headers.get('set-cookie')?.split(';')[0]
+  return { status: response.status, body: await response.text(), ...(browserCookie && { browserCookie }) }
 }
 export const setUpTestToolServers = async (gateway: ReturnType<typeof createLlmGateway>, fakeMcpOrigin: string) => {
   const existing = (await gateway.toolServers()).map(({ name }) => name)
@@ -914,17 +915,24 @@ export const logInToFakeToolServer =
     await gateway.finishToolConsent(new URL(authorized.headers.get('location') ?? '').search)
   }
 export const connectionPath = (action: string) => `/api/tool-connections/fake/${action}`
-export const consentThroughSpyria = async (authorizeUrl: string, cookie: string) => {
+export const consentThroughSpyria = async (
+  started: { body: string; browserCookie?: string },
+  toolCookie: string,
+  browserCookie = started.browserCookie ?? '',
+) => {
   const { app } = await openedTestApp()
-  const authorized = await fetch(authorizeUrl, { redirect: 'manual', headers: { cookie } })
+  const authorized = await fetch(JSON.parse(started.body).authorizeUrl, {
+    redirect: 'manual',
+    headers: { cookie: toolCookie },
+  })
   const callback = new URL(authorized.headers.get('location') ?? '')
-  const page = await app.request(`${callback.pathname}${callback.search}`)
+  const page = await app.request(`${callback.pathname}${callback.search}`, { headers: { cookie: browserCookie } })
   return { callbackPath: callback.pathname, status: page.status, page: await page.text() }
 }
 export const connectMember = async (memberId: string, cookie: string) => {
   const started = await asMember(memberId, 'POST', connectionPath('connect'))
   expect(started.status).toBe(200)
-  const consent = await consentThroughSpyria(JSON.parse(started.body).authorizeUrl, cookie)
+  const consent = await consentThroughSpyria(started, cookie)
   expect(consent.page).toContain('"connected":true')
   expect(await asMember(memberId, 'POST', connectionPath('refresh'))).toEqual({ status: 204, body: '' })
   await waitFor(async () =>
