@@ -224,7 +224,7 @@ Each finding below was confirmed by reading the code. The regression tests named
 
 - **Frozen chats:** when the owner's removal stopped a turn, closing it queued the next prompt. That prompt (from another participant, so not joined into the turn) restarted the runtime and ran a turn in the frozen chat. A prompt job already queued, or a message sent while the removal committed, did the same.
 - **Approvals:** a participant removed from a chat could still answer the tool approval they were the answerer of.
-- **Fix:** `beginAgentTurn` skips waiting prompts of a frozen chat with the frozen notice, under the chat lock. `promptAgent` and `startAgentSession` return before starting the runtime of a frozen chat, `wakeWorkspace` refuses it with `chat_frozen` (409), and the workspace panel offers no Wake there and says why. `answerToolApproval` requires `chat.post`.
+- **Fix:** `beginAgentTurn` skips waiting prompts of a frozen chat with the frozen notice, under the chat lock. `promptAgent` and `startAgentSession` return before starting the runtime of a frozen chat, `wakeWorkspace` refuses it with `chat_frozen` (400, as for a message or an upload), and the workspace panel offers no Wake there and says why. `answerToolApproval` requires `chat.post`.
 - **Tests:** `agent-bridge.integration.test.ts` and `guest-rights.integration.test.ts`.
 
 **5. Runtime lifecycle.** Availability and capacity.
