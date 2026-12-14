@@ -1,10 +1,12 @@
 {
   "claude-code": {
     "packages": {
-      "@anthropic-ai/claude-code": "2.1.337",
-      "@agentclientprotocol/claude-agent-acp": "0.115.1"
+      "@anthropic-ai/claude-code": "2.1.347",
+      "@agentclientprotocol/claude-agent-acp": "0.117.1"
     },
-    "exactDependencies": ["@anthropic-ai/claude-agent-sdk"],
+    "exactDependencies": [
+      "@anthropic-ai/claude-agent-sdk"
+    ],
     "executables": {
       "CLAUDE_CODE_EXECUTABLE": "claude"
     }
