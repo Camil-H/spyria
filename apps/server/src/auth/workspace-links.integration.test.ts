@@ -174,3 +174,27 @@ test('an address at a domain another workspace claimed cannot create a workspace
   expect(await workspaceNames()).toEqual(['stark'])
   expect(await canCreateWith(link)).toBe(true)
 })
+
+test("on a Spyria without any workspace, a link creates nothing: only the setup link creates the first workspace, paired with this machine's runtime host", async () => {
+  const startedWhileStarkExisted = await startCreation(signedLinkOf(), withAccount)
+  await database.$client`truncate workspaces, users cascade`
+  const link = signedLinkOf()
+  expect(await (await app.request(`/auth/mode?setup=${link}`)).json()).toMatchObject({
+    isBeingSetUp: true,
+    canCreateWorkspace: false,
+  })
+  const refused = await startCreation(link, withAccount)
+  expect(refused.status).toBe(400)
+  expect(refused.headers.get('location')).toBeNull()
+  expect(await refused.text()).toContain(
+    'This Spyria is being set up: open the setup link to create its first workspace',
+  )
+  const completed = await callbackAfter(accountIdp, startedWhileStarkExisted, {
+    sub: 'olive-account',
+    email: 'olive@gmail.com',
+  })
+  expect(completed.status).toBe(403)
+  expect(completed.page).toContain('This Spyria is being set up: open the setup link to create its first workspace')
+  expect(await workspaceNames()).toEqual([])
+  expect(await database.$client`select 1 from workspace_links`).toHaveLength(0)
+})

@@ -23,6 +23,7 @@ import {
   domainOfEmail,
   EmailNotConfirmed,
   type InstanceApps,
+  InstanceBeingSetUp,
   InvalidSsoSettings,
   instanceAppFor,
   MicrosoftSignInNameMismatch,
@@ -391,6 +392,10 @@ const assertWorkspaceCreationOpen = async (sql: Sql | Database['$client']) => {
   if (!(await hasNoWorkspace(sql))) throw new WorkspaceCreationClosed()
 }
 
+const assertCreationFromLink = async (sql: Sql | Database['$client']) => {
+  if (await hasNoWorkspace(sql)) throw new InstanceBeingSetUp()
+}
+
 export const prepareFirstWorkspace = async (
   database: Database,
   dependencies: SsoDependencies,
@@ -399,7 +404,10 @@ export const prepareFirstWorkspace = async (
   workspaceLink?: WorkspaceLink,
 ): Promise<FirstWorkspace> => {
   if (!workspaceLink) await assertWorkspaceCreationOpen(database.$client)
-  else if (!(await isWorkspaceLinkUnspent(database.$client, workspaceLink))) throw new WorkspaceLinkNotValid()
+  else {
+    await assertCreationFromLink(database.$client)
+    if (!(await isWorkspaceLinkUnspent(database.$client, workspaceLink))) throw new WorkspaceLinkNotValid()
+  }
   const workspaceName = Name(formField(form, 'name'))
   const accountProvider = accountProviders.find((provider) => provider === formField(form, 'accountProvider'))
   if (accountProvider) return { workspaceName, workspaceLink, accountProvider }
@@ -430,8 +438,11 @@ export const createFirstWorkspace = async (
   const email = confirmedEmailOf(identity)
   return database.$client.begin(async (sql) => {
     await sql`lock table workspaces in share row exclusive mode`
-    if (workspaceLink) await spendWorkspaceLink(sql, workspaceLink)
-    else await assertWorkspaceCreationOpen(sql)
+    if (!workspaceLink) await assertWorkspaceCreationOpen(sql)
+    else {
+      await assertCreationFromLink(sql)
+      await spendWorkspaceLink(sql, workspaceLink)
+    }
     if ((await claimedDomainsOf(sql, domainOfEmail(email))).length > 0)
       throw new DomainClaimedElsewhere(domainOfEmail(email))
     const userId = provider ? await upsertUserByEmail(sql, email) : await accountUserOf(sql, identity, email)
