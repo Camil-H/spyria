@@ -228,6 +228,17 @@ export const accountIdentities = table(
   (table) => [primaryKey({ columns: [table.issuer, table.subject] }), index().on(table.userId)],
 )
 
+export const workspaceLinks = table(
+  'workspace_links',
+  {
+    id: text().primaryKey(),
+    expiresAt: instant().notNull(),
+    usedAt: instant(),
+    revokedAt: instant(),
+  },
+  () => [check('workspace_links_used_or_revoked', sql`(used_at is null) <> (revoked_at is null)`)],
+)
+
 export const workspaceSso = table('workspace_sso', {
   workspaceId: text()
     .primaryKey()

@@ -1,5 +1,6 @@
+import { createHash, createHmac } from 'node:crypto'
 import { openPageAs, type WorkerStack } from '../stack'
-import { e2eSetupToken } from '../stack-ports'
+import { e2eSetupToken, e2eTokenSecret } from '../stack-ports'
 import {
   type Browser,
   continueWith,
@@ -28,6 +29,14 @@ const accountSignInLabel = 'Continue with single sign-on'
 const organizationSignInLabel = "Continue with your organization's sign-in"
 const notEnforcedText = 'Members sign in with their own account, through the sign-in of this Spyria.'
 const enforcedText = "This workspace enforces SSO: only your organization's provider opens it"
+const noWorkspaceText =
+  'You are signed in, but no workspace of yours opens with this account: ask an Admin to invite this address.'
+const workspaceLinkOf = (expiresAtSeconds = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60) => {
+  const id = crypto.randomUUID()
+  const key = createHash('sha512').update(`${e2eTokenSecret}:workspace-link`).digest('hex')
+  const signature = createHmac('sha384', key).update(`workspace-link.${id}.${expiresAtSeconds}`).digest('base64url')
+  return `${id}.${expiresAtSeconds}.${signature}`
+}
 
 const signInSectionOf = (page: Page) => mainOf(page).getByRole('region', { name: 'Sign-in' })
 const providerFormOf = (page: Page) => signInSectionOf(page).getByRole('form', { name: 'SSO provider' })
@@ -97,15 +106,15 @@ const addTxtRecord = async (domain: string, record: string) => {
 test.describe('SSO', () => {
   test.use({ baseURL: ssoViteUrl, signedInAs: null, runtimeHost: false, warmRuntimes: false })
 
-  test('As a visitor of an instance that has a workspace, I am offered no workspace creation, my email leads straight to the sign-in of this Spyria, and signed in without an invite I am offered to create a workspace', {
+  test('As a visitor of an instance that has a workspace, I am offered no workspace creation, my email leads straight to the sign-in of this Spyria, and signed in without an invite I am told no workspace of mine opens, with no way to create one', {
     tag: ['@spec-37', '@spec-51'],
   }, async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Sign in to Spyria' })).toBeVisible()
     await expect(creationFormOf(page)).toHaveCount(0)
     await signInStraightThroughProvider(page, 'olive@example.com')
-    await expect(page.getByRole('heading', { name: 'Create a workspace' })).toBeVisible()
-    await expect(page.getByText('You are signed in, but no workspace of yours opens with this account.')).toBeVisible()
+    await expect(page.getByText(noWorkspaceText)).toBeVisible()
+    await expect(creationFormOf(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: organizationSignInLabel })).toHaveCount(0)
     await expect(page.getByText(/Acme|Globex/)).toHaveCount(0)
   })
@@ -141,9 +150,9 @@ test.describe('SSO', () => {
     await enforceAcmeSsoAsAlice(browser, workerStack)
     await page.goto('/')
 
-    await test.step('signing in with my own account opens no workspace and offers to create one', async () => {
+    await test.step('signing in with my own account opens no workspace', async () => {
       await signInThroughChosenProvider(page, 'bob@example.com', accountSignInLabel)
-      await expect(page.getByRole('heading', { name: 'Create a workspace' })).toBeVisible()
+      await expect(page.getByText(noWorkspaceText)).toBeVisible()
       await expect(page.getByText(/Acme/)).toHaveCount(0)
     })
   })
@@ -212,6 +221,38 @@ test.describe('SSO', () => {
     })
   })
 
+  test("As the first Admin of another organization, I create my workspace from the operator's link, which then works no more; an expired or altered link offers nothing", {
+    tag: ['@spec-51', '@spec-53'],
+  }, async ({ page }) => {
+    const link = workspaceLinkOf()
+
+    await test.step('an expired or altered link shows the usual sign-in', async () => {
+      for (const refused of [workspaceLinkOf(Math.floor(Date.now() / 1000) - 60), `${link}x`]) {
+        await page.goto(`/?setup=${refused}`)
+        await expect(page.getByRole('heading', { name: 'Sign in to Spyria' })).toBeVisible()
+        await expect(creationFormOf(page)).toHaveCount(0)
+      }
+    })
+
+    await test.step('with the link, I name the workspace, sign in with my own account and land in it alone', async () => {
+      await page.goto(`/?setup=${link}`)
+      await expect(page.getByText('This link creates one workspace, once. You become its Admin.')).toBeVisible()
+      await creationFormOf(page).getByLabel('Workspace name').fill('Olive lab')
+      await signInThroughPopup(
+        page,
+        () => creationFormOf(page).getByRole('button', { name: accountSignInLabel }).click(),
+        'olive@example.com',
+      )
+      await expect(switcherOf(page)).toContainText('Olive lab')
+      expect(await menuItemNamesOf(page)).toEqual(['Olive lab', 'Log out of Olive lab'])
+    })
+
+    await test.step('the link creates no other workspace', async () => {
+      const mode = await page.request.get(`/auth/mode?setup=${link}`)
+      expect(await mode.json()).toMatchObject({ isBeingSetUp: false, canCreateWorkspace: false })
+    })
+  })
+
   test.describe(() => {
     test.use({ signedInAs: 'member-alice' })
 
@@ -266,14 +307,14 @@ test.describe('SSO', () => {
       })
     })
 
-    test("As an Admin of a workspace enforcing SSO, my organization's sign-in opens only that workspace and cannot create another, and stopping SSO signs everyone out of it until they sign in with their own account", {
+    test("As an Admin of a workspace enforcing SSO, my organization's sign-in opens only that workspace, and stopping SSO signs everyone out of it until they sign in with their own account", {
       tag: ['@spec-37'],
     }, async ({ page, browser, workerStack }) => {
       await page.goto('/')
       await enforceAcmeSso(page)
       const throughOrganization = await openPageAs(browser, workerStack, null, ssoViteUrl)
 
-      await test.step("signing in through my organization's sign-in lists only its workspace and offers no New workspace", async () => {
+      await test.step("signing in through my organization's sign-in lists only its workspace", async () => {
         await signInThroughChosenProvider(throughOrganization, 'alice@example.com', organizationSignInLabel)
         await expect(switcherOf(throughOrganization)).toContainText('Acme')
         expect(await menuItemNamesOf(throughOrganization)).toEqual(['Acme', 'Log out of Acme'])
@@ -360,7 +401,7 @@ test.describe('SSO', () => {
         await expect(claim.getByRole('button', { name: 'Release' })).toBeVisible()
       })
 
-      await test.step('a member at the domain goes straight to our provider, which opens each of their workspaces, without New workspace', async () => {
+      await test.step('a member at the domain goes straight to our provider, which opens each of their workspaces', async () => {
         const bobPage = await openPageAs(browser, workerStack, null, ssoViteUrl)
         await signInStraightThroughProvider(bobPage, 'bob@example.com')
         await expect(switcherOf(bobPage)).toContainText('Acme')

@@ -19,7 +19,6 @@ import {
   newChat,
   openSharedTestApp,
   succeeded,
-  workspaceEventsOf,
 } from './testing/testing.ts'
 
 const { database, resultOf, chatRow, changesOf } = await openSharedTestApp()
@@ -104,58 +103,19 @@ test('renameProject renames the project', async () => {
   expect(await projectRow(projectId)).toMatchObject({ name: 'Starting' })
 })
 
-test('createWorkspace creates the workspace, the caller admin membership with their display name and the built-in chat roles, and no sign-in provider of its own', async () => {
-  expect(
-    await resultOf(bobInAcme, 'workspace.createWorkspace', { workspaceId: acme, id: 'workspace-new', name: 'Initech' }),
-  ).toEqual(succeeded)
-  expect(await database.query.workspaces.findFirst({ where: { workspaceId: 'workspace-new' } })).toMatchObject({
-    workspaceId: 'workspace-new',
-    name: 'Initech',
-    createdBy: bob,
-  })
-  expect(await database.query.memberships.findMany({ where: { workspaceId: 'workspace-new' } })).toEqual([
-    {
-      workspaceId: 'workspace-new',
-      userId: bob,
-      role: 'admin',
-      displayName: 'Bob',
-      avatar: null,
-      removedAt: null,
-      accessExpiresAt: null,
-    },
-  ])
-  expect(
-    (await database.query.chatRoles.findMany({ where: { workspaceId: 'workspace-new' }, orderBy: { id: 'asc' } })).map(
-      ({ id, name, permissions, builtIn }) => ({ id, name, permissions, builtIn }),
-    ),
-  ).toEqual(
-    builtInChatRoles
-      .toSorted((first, second) => first.id.localeCompare(second.id))
-      .map((role) => ({ ...role, permissions: [...role.permissions], builtIn: true })),
-  )
-  expect(await database.$client`select 1 from workspace_sso where workspace_id = 'workspace-new'`).toHaveLength(0)
-  expect(await workspaceEventsOf(database, 'workspace-new')).toEqual([])
-})
-
-test("createWorkspace is refused to a session opened through its workspace's own provider, creating nothing", async () => {
-  await database.$client`
-    insert into workspace_sso (workspace_id, preset, issuer, client_id, encrypted_client_secret, updated_at)
-    values (${acme}, 'oidc', 'https://idp.example.com', 'spyria-acme', 'sealed-secret', now())`
-  try {
+test.each([
+  ['an Admin', aliceInAcme],
+  ['a member', bobInAcme],
+])(
+  'no session creates a workspace from inside the app: the mutation is refused to %s, creating nothing',
+  async (_, member) => {
+    const workspacesBefore = await database.query.workspaces.findMany({ orderBy: { workspaceId: 'asc' } })
     expect(
-      await resultOf(bobInAcme, 'workspace.createWorkspace', {
-        workspaceId: acme,
-        id: 'workspace-sso',
-        name: 'Initech',
-      }),
-    ).toEqual(
-      failedWith("Your organization's sign-in opens only its workspace: sign in with your own account to do this"),
-    )
-    expect(await database.query.workspaces.findFirst({ where: { workspaceId: 'workspace-sso' } })).toBeUndefined()
-  } finally {
-    await database.$client`delete from workspace_sso where workspace_id = ${acme}`
-  }
-})
+      await resultOf(member, 'workspace.createWorkspace', { workspaceId: acme, id: 'workspace-new', name: 'Initech' }),
+    ).toEqual(failedWith('Mutator not found: workspace.createWorkspace'))
+    expect(await database.query.workspaces.findMany({ orderBy: { workspaceId: 'asc' } })).toEqual(workspacesBefore)
+  },
+)
 
 test.each([
   [
@@ -223,12 +183,6 @@ test.each([
     'workspace.archiveProject',
     { projectId: 'project-launch', chatsPolicy: 'archive' },
     'Project project-launch was not found',
-  ],
-  [
-    'createWorkspace over an existing workspace id',
-    'workspace.createWorkspace',
-    { id: globex, name: 'Hijack' },
-    'The change targets a workspace other than the current one',
   ],
   [
     'arguments naming another workspace than the token',

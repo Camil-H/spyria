@@ -65,7 +65,6 @@ const requestAs = async (token: string, path: string, body?: object) => {
     status: response.status,
     body: (await response.json().catch(() => ({}))) as {
       claims?: { domain: string; record: string; isVerified: boolean }[]
-      isOpen?: boolean
       error?: string
       message?: string
     },
@@ -151,7 +150,7 @@ test('an Admin claims a domain by a DNS TXT record: the claim waits until Spyria
     { type: 'domain.claimed', actorId: ana, payload: { domain: 'umbrella.com' } },
   ])
   for (const ended of [benAccountToken, carlUmbrellaToken])
-    expect((await requestAs(ended, '/api/workspace-creation')).status).toBe(401)
+    expect((await requestAs(ended, '/api/spend/mine')).status).toBe(401)
   expect(await sessionRowsOf(ben, carl)).toEqual([])
 })
 
@@ -236,7 +235,7 @@ test("through the claiming workspace's provider, an address at its domain opens 
   })
   expect(throughTyrell.workspaceIds).toEqual(['tyrell'])
   const sideToken = await tokenThrough('side', ben, 'umbrella')
-  expect((await requestAs(sideToken, '/api/workspace-creation')).body).toEqual({ isOpen: false })
+  expect((await requestAs(sideToken, '/api/spend/mine')).status).toBe(200)
   expect(await openSessions(database, ben, 'tyrell', 'umbrella')).toHaveLength(0)
 })
 
@@ -269,24 +268,7 @@ test("once its workspace claimed a domain, the workspace's provider refuses addr
   })
   expect(throughAccount.workspaceIds).toEqual(['side'])
   const carlToken = await tokenThrough('side', carl, null)
-  expect((await requestAs(carlToken, '/api/workspace-creation')).body).toEqual({ isOpen: true })
-})
-
-test('creating a workspace is refused to an address at a claimed domain and to a session of a provider that claimed none', async () => {
-  await claimUmbrella()
-  const createdBy = async (workspaceId: string, providerWorkspaceId: string, id: string) =>
-    requestMutationWith(app, await tokenThrough(workspaceId, ben, providerWorkspaceId), 'workspace.createWorkspace', {
-      workspaceId,
-      id,
-      name: id,
-    })
-  expect(await createdBy('side', 'umbrella', 'ben-side-project')).toEqual(
-    refusal("Your address belongs to your organization's workspace: it cannot create another one"),
-  )
-  expect(await createdBy('tyrell', 'tyrell', 'ben-tyrell-project')).toEqual(
-    refusal("Your organization's sign-in opens only its workspace"),
-  )
-  expect(await database.$client`select 1 from workspaces where workspace_id like 'ben-%'`).toHaveLength(0)
+  expect((await requestAs(carlToken, '/api/spend/mine')).status).toBe(200)
 })
 
 test('invites refuse an address at a domain another workspace claimed, and in a claiming workspace an address outside its domains', async () => {
@@ -334,7 +316,7 @@ test('releasing a claim frees the domain at once: the sessions its provider open
   const sideToken = await tokenThrough('side', ben, 'umbrella')
   const released = await claimAs('umbrella', ana, '/release', 'umbrella.com')
   expect(released.body).toEqual({ claims: [] })
-  expect((await requestAs(sideToken, '/api/workspace-creation')).status).toBe(401)
+  expect((await requestAs(sideToken, '/api/spend/mine')).status).toBe(401)
   expect((await workspaceEventsOf(database, 'umbrella')).filter(({ type }) => type === 'domain.released')).toEqual([
     { type: 'domain.released', actorId: ana, payload: { domain: 'umbrella.com' } },
   ])
@@ -345,7 +327,7 @@ test('releasing a claim frees the domain at once: the sessions its provider open
   })
   expect(throughAccount.workspaceIds).toEqual(['side'])
   expect((await claimAndVerify('umbrella', ana, 'umbrella.com')).status).toBe(200)
-  expect((await requestAs(sideToken, '/api/workspace-creation')).status).toBe(401)
+  expect((await requestAs(sideToken, '/api/spend/mine')).status).toBe(401)
   expect(await sessionRowsOf(ben)).toEqual([{ workspaceId: 'tyrell', userId: ben, providerWorkspaceId: 'tyrell' }])
 })
 
@@ -375,7 +357,7 @@ test('a new issuer for the claiming workspace ends the sessions its former provi
       canBindByEmail: true,
     },
   )
-  expect((await requestAs(sideToken, '/api/workspace-creation')).status).toBe(401)
+  expect((await requestAs(sideToken, '/api/spend/mine')).status).toBe(401)
   expect(await sessionRowsOf(ben)).toEqual([{ workspaceId: 'tyrell', userId: ben, providerWorkspaceId: 'tyrell' }])
   expect(await claimsOf('umbrella')).toEqual([{ domain: 'umbrella.com', isVerified: true }])
 })
@@ -387,7 +369,7 @@ test("stopping a workspace's SSO releases its claims and ends the sessions their
   const stopped = await requestAs(await tokenThrough('umbrella', ana, 'umbrella'), '/api/sso-settings/stop', {})
   expect(stopped.status).toBe(204)
   expect(await claimsOf('umbrella')).toEqual([])
-  expect((await requestAs(sideToken, '/api/workspace-creation')).status).toBe(401)
+  expect((await requestAs(sideToken, '/api/spend/mine')).status).toBe(401)
   expect(await sessionRowsOf(ben)).toEqual([{ workspaceId: 'tyrell', userId: ben, providerWorkspaceId: 'tyrell' }])
   const events = await workspaceEventsOf(database, 'umbrella')
   expect(events.filter(({ payload }) => payload.domain === 'umbrella.com').map(({ type }) => type)).toEqual([
@@ -541,7 +523,7 @@ test("an address at the workspace's own claimed domain is never an external gues
   const guestToken = await tokenThrough('umbrella', gus, null)
   await database.$client`
     update memberships set access_expires_at = now() - interval '1 second' where workspace_id = 'umbrella' and user_id = ${gus}`
-  expect((await requestAs(guestToken, '/api/workspace-creation')).status).toBe(401)
+  expect((await requestAs(guestToken, '/api/spend/mine')).status).toBe(401)
   expect(await openSessions(database, gus, 'umbrella', null)).toHaveLength(0)
 
   await database.$client`update memberships set access_expires_at = null where workspace_id = 'umbrella' and user_id = ${gus}`

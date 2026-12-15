@@ -32,7 +32,7 @@ export const signInThroughProvider = async (page: Page, email: string) => {
 }
 export const openMenu = async (page: Page) => {
   await switcherOf(page).click()
-  await expect(page.getByRole('menu')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByRole('menu')).toBeVisible()
 }
 export const menuItemNamesOf = async (page: Page) => {
   await openMenu(page)

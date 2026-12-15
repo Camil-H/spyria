@@ -10,7 +10,6 @@ export {
 export {
   AccountBoundElsewhere,
   BranchNotFound,
-  ClaimedDomainCannotCreate,
   ClaimedDomainNotInvited,
   ClaimNeedsSso,
   DomainClaimedElsewhere,
@@ -34,6 +33,7 @@ export {
   SsoDiscoveryFailed,
   VerificationRecordNotFound,
   WorkspaceCreationClosed,
+  WorkspaceLinkNotValid,
 } from './domain/errors.ts'
 export {
   enteredSecretsOf,
@@ -86,7 +86,6 @@ export {
   domainClaimReleasePath,
   domainClaimsPath,
   domainClaimVerificationPath,
-  workspaceCreationPath,
 } from './integrations/http-domain-claims.ts'
 export {
   createHttpGitHubCommands,

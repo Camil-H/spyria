@@ -32,6 +32,8 @@ export const refusalOf = (outcome: SignInOutcome) => {
     return outcome.hasAccountSignIn === false
       ? `No workspace has invited ${outcome.email} to sign in here. Guests sign in with Google or Microsoft, which this Spyria does not offer yet: if you were invited as a guest, tell the person who invited you.`
       : `No workspace has invited ${outcome.email}`
+  if (outcome.status === 'no_workspace')
+    return 'You are signed in, but no workspace of yours opens with this account: ask an Admin to invite this address.'
   if (outcome.status === 'failed') return 'Sign-in through your provider did not complete. Try again.'
   if (outcome.status === 'refused') return outcome.message
 }
@@ -56,12 +58,14 @@ const labelOf = (provider: SignInProvider) =>
   provider.isWorkspaceSso ? workspaceProviderLabels[provider.kind] : accountProviderLabels[provider.kind]
 
 const FirstWorkspaceForm = ({
+  isFirst,
   setupToken,
   accountProviders,
   instanceApps,
   callbackOrigin,
   createFirstWorkspace,
 }: {
+  isFirst: boolean
   setupToken?: string
   accountProviders: readonly AccountProvider[]
   instanceApps: readonly SsoPreset[]
@@ -86,7 +90,14 @@ const FirstWorkspaceForm = ({
     setRefusal(creationRefusalOf(outcome))
   }
   return (
-    <AuthScreen title="Create a workspace" description="No workspace exists on this Spyria yet. You become its Admin.">
+    <AuthScreen
+      title="Create a workspace"
+      description={
+        isFirst
+          ? 'No workspace exists on this Spyria yet. You become its Admin.'
+          : 'This link creates one workspace, once. You become its Admin.'
+      }
+    >
       <form aria-label="Create a workspace" onSubmit={create} className="flex flex-col gap-3">
         <input type="hidden" name="setupToken" value={setupToken ?? ''} />
         <label className={labelClass}>
@@ -139,36 +150,6 @@ const FirstWorkspaceForm = ({
   )
 }
 
-const AccountWorkspaceForm = ({ createWorkspace }: { createWorkspace: (name: string) => Promise<SignInOutcome> }) => {
-  const [name, setName] = useState('')
-  const [isCreating, setIsCreating] = useState(false)
-  const [refusal, setRefusal] = useState<string>()
-  const create = async (event: SubmitEvent) => {
-    event.preventDefault()
-    setIsCreating(true)
-    const outcome = await outcomeOrFailureOf(() => createWorkspace(name))
-    setIsCreating(false)
-    setRefusal(refusalOf(outcome))
-  }
-  return (
-    <AuthScreen
-      title="Create a workspace"
-      description="You are signed in, but no workspace of yours opens with this account. Create one, or ask an Admin to invite this address."
-    >
-      <form aria-label="Create a workspace" onSubmit={create} className="flex flex-col gap-3">
-        <label className={labelClass}>
-          Workspace name
-          <input required className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <button type="submit" className={`${buttonClass} mt-2`} disabled={isCreating}>
-          Create workspace
-        </button>
-      </form>
-      {refusal && <p className="text-sm text-muted">{refusal}</p>}
-    </AuthScreen>
-  )
-}
-
 export const SignInScreen = ({
   isEmailFirst,
   isBeingSetUp = false,
@@ -183,7 +164,6 @@ export const SignInScreen = ({
   signInWithEmailCode,
   signIn,
   createFirstWorkspace,
-  createWorkspace,
 }: {
   isEmailFirst: boolean
   isBeingSetUp?: boolean
@@ -198,12 +178,10 @@ export const SignInScreen = ({
   signInWithEmailCode: (email: string, code: string) => Promise<SignInOutcome>
   signIn: (target: { email?: string; provider?: string }) => Promise<SignInOutcome>
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
-  createWorkspace: (name: string) => Promise<SignInOutcome>
 }) => {
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [email, setEmail] = useState('')
   const [providers, setProviders] = useState<readonly SignInProvider[]>()
-  const [hasNoWorkspace, setHasNoWorkspace] = useState(false)
   const [refusal, setRefusal] = useState(notice)
   const [offersEmailCode, setOffersEmailCode] = useState(false)
   const [isCodeSent, setIsCodeSent] = useState(false)
@@ -214,7 +192,6 @@ export const SignInScreen = ({
     setOffersEmailCode(outcome.emailCode === true)
     if (outcome.status === 'choose_provider') setProviders(outcome.providers)
     if (outcome.status === 'not_invited' && outcome.emailCode) setProviders([])
-    if (outcome.status === 'no_workspace') setHasNoWorkspace(true)
   }
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -259,6 +236,7 @@ export const SignInScreen = ({
   if (canCreateWorkspace)
     return (
       <FirstWorkspaceForm
+        isFirst={isBeingSetUp}
         setupToken={setupToken}
         accountProviders={accountProviders}
         instanceApps={instanceApps}
@@ -266,7 +244,6 @@ export const SignInScreen = ({
         createFirstWorkspace={createFirstWorkspace}
       />
     )
-  if (hasNoWorkspace) return <AccountWorkspaceForm createWorkspace={createWorkspace} />
   return (
     <AuthScreen title="Sign in to Spyria">
       {isCodeSent ? (

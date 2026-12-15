@@ -288,7 +288,7 @@ test('with email sending and no Google or Microsoft sign-in, an Admin invites an
   ).toEqual(succeeded)
 })
 
-test('a code session stays in the workspaces of its code: it creates no workspace, lists no other workspace and opens no other session', async () => {
+test('a code session stays in the workspaces of its code: it lists no other workspace and opens no other session', async () => {
   const gus = 'member-gus'
   await database.$client`insert into users (id, email) values (${gus}, 'gus@gmail.com')`
   await database.$client`
@@ -301,14 +301,6 @@ test('a code session stays in the workspaces of its code: it creates no workspac
   ).json()) as { sessions: { workspaceId: string; token: string }[] }
   expect(sessions.map(({ workspaceId }) => workspaceId)).toEqual(['umbrella'])
   const codeToken = sessions[0]?.token ?? ''
-
-  expect(
-    await requestMutationWith(app, codeToken, 'workspace.createWorkspace', {
-      workspaceId: 'umbrella',
-      id: 'workspace-new',
-      name: 'Initech',
-    }),
-  ).toEqual(expect.objectContaining({ message: expect.stringContaining('A code sent by email opens only') }))
 
   const [accountSession] = await openSessions(database, gus, 'side')
   const { token: accountToken } = await issueSessionToken(testAuthSettings.tokenSecret, accountSession ?? ({} as never))

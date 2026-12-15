@@ -63,6 +63,10 @@ run "the_control_plane_runs_one_server_behind_the_load_balancer_and_keeps_the_re
     error_message = "The setup link carries the setup token"
   }
   assert {
+    condition     = can(regex("^[0-9a-f]{128}$", output.workspace_link_key))
+    error_message = "The workspace link key is a SHA-512 of the token secret, as the server derives it"
+  }
+  assert {
     condition     = can(regex("^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$", output.install_host_token))
     error_message = "The install code has the claim code alphabet the server accepts"
   }

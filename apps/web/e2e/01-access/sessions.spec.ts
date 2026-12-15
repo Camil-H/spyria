@@ -13,7 +13,7 @@ import {
   test,
 } from './fixtures'
 
-const alicesWorkspacesSignedIn = ['New workspace', 'Acme', 'Log out of Acme', 'Globex', 'Log out of Globex']
+const alicesWorkspacesSignedIn = ['Acme', 'Log out of Acme', 'Globex', 'Log out of Globex']
 
 test.describe('Sessions', () => {
   test.use({ signedInAs: null })

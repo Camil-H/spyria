@@ -9,6 +9,12 @@ output "setup_link" {
   value       = module.settings.setup_link
 }
 
+output "workspace_link_key" {
+  description = "Signs the links that create a workspace each, printed by spyria workspace-link"
+  sensitive   = true
+  value       = module.settings.workspace_link_key
+}
+
 output "install_host_token" {
   description = "One-time code that pairs a runtime host with the first workspace: pass install_host_claim_url to the runtime-host module"
   sensitive   = true

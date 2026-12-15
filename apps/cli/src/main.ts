@@ -30,6 +30,11 @@ ${heading('Commands')}
                             disk, the .env mode, its credentials, the published ports
                             and, with direct HTTPS, the certificate
   setup-link                print the link that creates the first workspace
+  workspace-link [--cloud aws|azure|gcp]
+                            print a link that creates one more workspace, once, within
+                            7 days; its first user becomes the workspace's Admin
+  workspace-link --revoke '<link>'
+                            revoke a link before it is used
   compose <arguments>       run docker compose on the install,
                             for example spyria compose logs -f server
   version                   print the version of this tool
