@@ -25,7 +25,6 @@ import {
 import { createSecretBox, secretsKeyringOf } from './secret-box.ts'
 import { issueSessionToken } from './session-tokens.ts'
 import { openSessions } from './sessions.ts'
-import { signedCookieValueOf } from './signed-cookies.ts'
 import { assertInstanceAppsConfigured } from './sso.ts'
 
 const testDatabase = await createTestDatabase()
@@ -132,12 +131,6 @@ const sessionCookieOf = async (workspaceId: string, userId: string, providerWork
   if (!session) throw new Error(`${userId} has no session in ${workspaceId}`)
   return `spyria_s_${workspaceId}=${session.sessionId}`
 }
-const createWorkspaceWith = (
-  cookie: string,
-  body: object,
-  server = app,
-  headers: Record<string, string> = sameAppHeaders,
-) => server.request('/auth/workspaces', { method: 'POST', headers: { ...headers, cookie }, body: JSON.stringify(body) })
 const startSsoChange = (
   workspaceId: string,
   cookie: string,
@@ -354,57 +347,21 @@ test('a new account joins the workspaces without their own SSO that invited exac
   ]).toEqual([{ role: 'member', display_name: 'Nina Doe' }])
 })
 
-test('an account in no workspace hears so and creates one as its Admin, from this app only and within the time its sign-in allows', async () => {
+test('an account in no workspace hears so, and nothing lets it create a workspace', async () => {
   const signedIn = await signInThrough(accountIdp, 'provider=oidc', { sub: 'olive-account', email: 'olive@gmail.com' })
   expect(signedIn.status).toBe(200)
   expect(signedIn.page).toContain('"status":"no_workspace"')
   expect(signedIn.sessions).toEqual([])
-  expect(signedIn.cookie).toContain('spyria_account=')
-  const [oliveId = ''] = await userIdsOf('olive@gmail.com')
-  const { 'x-spyria-csrf': _, ...withoutCsrf } = sameAppHeaders
-  expect((await createWorkspaceWith(signedIn.cookie, { name: 'Olive Co' }, app, withoutCsrf)).status).toBe(403)
+  expect(signedIn.cookie).not.toContain('spyria_account=')
+  const creation = await app.request('/auth/workspaces', {
+    method: 'POST',
+    headers: { ...sameAppHeaders, cookie: signedIn.cookie },
+    body: JSON.stringify({ name: 'Olive Co' }),
+  })
+  expect(creation.status).toBe(404)
   expect(
-    (
-      await createWorkspaceWith(signedIn.cookie, { name: 'Olive Co' }, app, {
-        ...sameAppHeaders,
-        origin: 'https://evil.test',
-      })
-    ).status,
-  ).toBe(403)
-  expect((await createWorkspaceWith('', { name: 'Olive Co' })).status).toBe(401)
-  expect((await createWorkspaceWith(`${signedIn.cookie}x`, { name: 'Olive Co' })).status).toBe(401)
-  for (const account of [{ userId: oliveId, expiresAt: Date.now() - 1000 }, { userId: oliveId }]) {
-    const stale = signedCookieValueOf(testAuthSettings.tokenSecret, 'spyria_account', JSON.stringify(account))
-    expect((await createWorkspaceWith(`spyria_account=${stale}`, { name: 'Olive Co' })).status).toBe(401)
-  }
-  const blank = await createWorkspaceWith(signedIn.cookie, { name: ' ' })
-  expect(blank.status).toBe(400)
-  expect(await blank.json()).toEqual({
-    error: 'blank_name',
-    message: 'A name must contain at least one non-blank character',
-  })
-  const onEmptyInstance = await createWorkspaceWith(signedIn.cookie, { name: 'Olive Co' }, emptyInstanceApp)
-  expect(onEmptyInstance.status).toBe(400)
-  expect(await onEmptyInstance.json()).toMatchObject({
-    error: 'instance_being_set_up',
-    message: 'This Spyria is being set up: open the setup link to create its first workspace',
-  })
-  expect(await emptyInstance.database.$client`select 1 from workspaces`).toHaveLength(0)
-
-  const created = await createWorkspaceWith(signedIn.cookie, { name: ' Olive Co ' })
-  expect(created.status).toBe(200)
-  const issued = (await created.json()) as { workspaceId: string; token: string }
-  expect(cookieHeaderOf(created)).toContain(`spyria_s_${issued.workspaceId}=`)
-  expect([
-    ...(await database.$client`
-      select workspaces.name, created_by, user_id, role from workspaces join memberships using (workspace_id)
-      where workspace_id = ${issued.workspaceId}`),
-  ]).toEqual([{ name: 'Olive Co', created_by: oliveId, user_id: oliveId, role: 'admin' }])
-  expect(JSON.parse((await readSso(issued.workspaceId, oliveId)).body)).toEqual({
-    settings: null,
-    suggestion: { preset: 'oidc', issuer: accountIdp.issuer },
-  })
-  expect((await queryWith(app, issued.token)).status).toBe(200)
+    await database.$client`select 1 from workspaces join users on users.id = created_by where users.email = 'olive@gmail.com'`,
+  ).toHaveLength(0)
 })
 
 test('a generic OIDC provider that says the address is not confirmed is refused with the reason, and the invite stays pending', async () => {
@@ -996,7 +953,9 @@ test('the first person completing sign-in becomes the Admin of a workspace with 
   const [winner, loser] = carol.status === 200 ? [carol, dave] : [dave, carol]
   expect(winner.page).toContain('"status":"signed_in"')
   expect(loser.status).toBe(403)
-  expect(loser.page).toContain('This Spyria already has a workspace: sign in, then create yours')
+  expect(loser.page).toContain(
+    'This Spyria already has a workspace: ask the person who runs it for a link that creates yours',
+  )
   expect(await countsOf()).toEqual({ workspaces: 1, users: 1 })
   const [member] = await emptyInstance.database.$client<
     { workspaceId: string; userId: string; email: string; role: string; name: string }[]
@@ -1031,7 +990,7 @@ test('the first person completing sign-in becomes the Admin of a workspace with 
     canCreateWorkspace: false,
   })
   expect(await (await startCreation(umbrellaForm())).text()).toContain(
-    '"status":"refused","message":"This Spyria already has a workspace: sign in, then create yours"',
+    '"status":"refused","message":"This Spyria already has a workspace: ask the person who runs it for a link that creates yours"',
   )
   const adminBack = await signInThrough(
     firstWorkspaceIdp,
@@ -1141,7 +1100,9 @@ test('the first workspace needs the setup token: refused without it, with a wron
   expect(await modeOf(`?setup=${testSetupToken}`)).toMatchObject({ isBeingSetUp: false, canCreateWorkspace: false })
   const spent = await startCreation(umbrellaForm())
   expect(spent.status).toBe(400)
-  expect(await spent.text()).toContain('This Spyria already has a workspace: sign in, then create yours')
+  expect(await spent.text()).toContain(
+    'This Spyria already has a workspace: ask the person who runs it for a link that creates yours',
+  )
 })
 
 test('with the Microsoft app of this Spyria, a workspace is created and signed in to without any client id or secret, and an app the Spyria lacks is refused', async () => {

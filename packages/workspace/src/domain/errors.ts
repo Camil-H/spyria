@@ -103,7 +103,12 @@ export const SsoDiscoveryFailed = errorKind(
 )
 export const WorkspaceCreationClosed = errorKind(
   'workspace_creation_closed',
-  () => 'This Spyria already has a workspace: sign in, then create yours',
+  () => 'This Spyria already has a workspace: ask the person who runs it for a link that creates yours',
+  WorkspaceError,
+)
+export const WorkspaceLinkNotValid = errorKind(
+  'workspace_link_not_valid',
+  () => 'This link is not valid, has expired or was already used: ask the person who runs this Spyria for a new one',
   WorkspaceError,
 )
 export const InvalidGitHubSettings = errorKind('invalid_github_settings', (reason: string) => reason, WorkspaceError)
@@ -197,22 +202,6 @@ export const InvalidDevLoopSettings = errorKind(
 export const InvalidSetupCommands = errorKind(
   'invalid_setup_commands',
   () => 'Each setup command needs a command of at most 2,000 characters, with one command per repository',
-  WorkspaceError,
-)
-export const AccountSignInRequired = errorKind(
-  'account_sign_in_required',
-  () => "Your organization's sign-in opens only its workspace: sign in with your own account to do this",
-  WorkspaceError,
-)
-export const EmailCodeCannotCreate = errorKind(
-  'email_code_cannot_create',
-  () =>
-    'A code sent by email opens only the workspaces that invited you as a guest: sign in with your own account to create a workspace',
-  WorkspaceError,
-)
-export const ClaimedDomainCannotCreate = errorKind(
-  'claimed_domain_cannot_create',
-  () => "Your address belongs to your organization's workspace: it cannot create another one",
   WorkspaceError,
 )
 export const ClaimedDomainNotInvited = errorKind(

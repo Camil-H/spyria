@@ -16,6 +16,9 @@ import {
   testSignInServers,
 } from '@spyria/db/testing'
 import {
+  adminRoleId,
+  builtInChatRoles,
+  builtInWorkspaceRoles,
   type ChatId,
   type ChatPermission,
   chatId,
@@ -88,6 +91,27 @@ export const inviteToAcme = (
 
 export const removeFromAcme = (app: Parameters<typeof requestMutation>[0], database: Database, memberId: string) =>
   requestMutation(app, database, aliceInAcme, 'workspace.removeMember', { workspaceId: acme, memberId })
+
+export const addWorkspaceWithAdmin = async (database: Database, workspaceId: string, name: string, adminId: string) => {
+  const sql = database.$client
+  await sql`
+    insert into workspaces (workspace_id, name, created_by, created_at) values (${workspaceId}, ${name}, ${adminId}, now())`
+  for (const role of builtInWorkspaceRoles) {
+    await sql`
+      insert into workspace_roles (workspace_id, id, name, built_in) values (${workspaceId}, ${role.id}, ${role.name}, true)`
+    for (const permission of role.permissions)
+      await sql`
+        insert into workspace_role_permissions (workspace_id, role_id, permission)
+        values (${workspaceId}, ${role.id}, ${permission})`
+  }
+  for (const role of builtInChatRoles)
+    await sql`
+      insert into chat_roles (workspace_id, id, name, permissions, built_in)
+      values (${workspaceId}, ${role.id}, ${role.name}, ${sql.array([...role.permissions])}, true)`
+  await sql`
+    insert into memberships (workspace_id, user_id, role, display_name)
+    values (${workspaceId}, ${adminId}, ${adminRoleId}, 'Admin')`
+}
 
 export const workspaceEventsOf = async (database: Database, workspaceId: string = acme) => [
   ...(await database.$client<{ type: string; actorId: string; payload: Record<string, unknown> }[]>`

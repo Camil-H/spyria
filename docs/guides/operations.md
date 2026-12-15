@@ -44,7 +44,7 @@ Good to know:
 - Compose gives the server and the host 30 seconds before killing them.
 - Agent turns resume when the server starts again.
 
-## First workspace
+## Creating workspaces
 
 Until the first workspace exists, only the setup link creates one. To print it again:
 
@@ -52,7 +52,15 @@ Until the first workspace exists, only the setup link creates one. To print it a
 spyria setup-link
 ```
 
-It is refused once a workspace exists.
+It is refused once a workspace exists. Each later workspace needs a workspace link, which creates one workspace, once, within 7 days ([decision 0048](../decisions/0048-workspaces-created-by-operator-link.md)):
+
+```sh
+spyria workspace-link                       # on this machine
+spyria workspace-link --cloud aws           # or azure, gcp, from the folder of its setup
+spyria workspace-link --revoke '<link>'     # before it is used
+```
+
+The link is signed with `SPYRIA_TOKEN_SECRET`: changing that secret voids every unused link.
 
 ## Account providers
 

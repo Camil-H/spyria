@@ -5,7 +5,6 @@ import {
   hasVerificationRecord,
   requireInvitable,
   requireOwnAddressInside,
-  requireWorkspaceCreation,
   verificationRecordOf,
 } from './domain-claim.ts'
 
@@ -90,13 +89,4 @@ test("an Admin's change keeps their own address inside the claimed domains, or n
   expect(() => requireOwnAddressInside('alice@acme.com', ['acme.fr'])).toThrow('at acme.com')
   expect(() => requireOwnAddressInside('alice@acme.com', ['acme.fr', 'acme.com'])).not.toThrow()
   expect(() => requireOwnAddressInside('alice@acme.com', [])).not.toThrow()
-})
-
-test('only an account session creates a workspace', () => {
-  expect(() => requireWorkspaceCreation('account')).not.toThrow()
-  expect(() => requireWorkspaceCreation('workspace sso')).toThrow(
-    "Your organization's sign-in opens only its workspace",
-  )
-  expect(() => requireWorkspaceCreation('claimed domain')).toThrow("belongs to your organization's workspace")
-  expect(() => requireWorkspaceCreation('email code')).toThrow('A code sent by email opens only the workspaces')
 })

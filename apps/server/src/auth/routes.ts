@@ -16,6 +16,7 @@ import {
   ssoCanBindByEmail,
   ssoEmailOf,
   ssoSubjectOf,
+  WorkspaceLinkNotValid,
 } from '@spyria/workspace/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -59,7 +60,6 @@ import { getSignedCookie, setSignedCookie } from './signed-cookies.ts'
 import {
   confirmSsoSettings,
   createFirstWorkspace,
-  createWorkspaceOfAccount,
   type FirstWorkspace,
   hasNoWorkspace,
   isSameSignInApp,
@@ -71,6 +71,7 @@ import {
   workspaceProviderOf,
   workspaceProvidersForEmail,
 } from './sso.ts'
+import { isWorkspaceLinkUnspent, revokeWorkspaceLink, workspaceLinkKeyOf, workspaceLinkOf } from './workspace-links.ts'
 
 export type AuthMode = 'dex' | 'sso'
 type AuthRouteSettings = {
@@ -108,10 +109,8 @@ type SignInProvider = { id: string; kind: SsoPreset; isWorkspaceSso: boolean }
 
 const sessionCookiePrefix = 'spyria_s_'
 const loginCookie = 'spyria_login'
-const accountCookie = 'spyria_account'
 const maximumCachedClients = 200
 const accountProviderCookie = 'spyria_account_provider'
-const accountCookieSeconds = 15 * 60
 const accountProviderCookieSeconds = 365 * 24 * 60 * 60
 const popupSelfCloseMilliseconds = 10_000
 const workspaceProviderPrefix = 'workspace-'
@@ -180,6 +179,13 @@ export const createAuthRoutes = ({
   mailer,
 }: AuthRouteSettings) => {
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
+  const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
+  const workspaceLinkIn = (given: unknown) =>
+    authMode === 'sso' ? workspaceLinkOf(workspaceLinkKey, given) : undefined
+  const canCreateFromLink = async (scopedDatabase: Database, given: unknown) => {
+    const workspaceLink = workspaceLinkIn(given)
+    return workspaceLink !== undefined && (await isWorkspaceLinkUnspent(scopedDatabase.$client, workspaceLink))
+  }
   const accountProviders = authMode === 'sso' ? accountProvidersOf(sso.instanceApps ?? {}) : []
   const scopeOf = (context: Context, tokenDatabaseName?: string) => {
     const testSettings: TestSettings = testDatabaseByName ? JSON.parse(getCookie(context, testCookie) ?? '{}') : {}
@@ -279,17 +285,6 @@ export const createAuthRoutes = ({
       const guestRefusal = await guestRefusalOf(scope.database, email)
       return guestRefusal ? refusedPopup(context, guestRefusal) : popup(context, { status: 'not_invited', email }, 403)
     }
-    setSignedCookie(
-      context,
-      accountCookie,
-      JSON.stringify({ userId, expiresAt: Date.now() + accountCookieSeconds * 1000 }),
-      tokenSecret,
-      {
-        ...sessionCookieOptions(appOrigin),
-        path: '/auth/workspaces',
-        maxAge: accountCookieSeconds,
-      },
-    )
     return popup(context, { status: 'no_workspace' })
   }
   const signInProvidersFor = async (scopedDatabase: Database, email: string) => {
@@ -490,7 +485,9 @@ export const createAuthRoutes = ({
       return context.json({
         authMode,
         isBeingSetUp,
-        canCreateWorkspace: isBeingSetUp && isSetupToken(context.req.query('setup')),
+        canCreateWorkspace: isBeingSetUp
+          ? isSetupToken(context.req.query('setup'))
+          : await canCreateFromLink(scopeOf(context).database, context.req.query('setup')),
         accountProviders,
         callbackOrigin: new URL(redirectUri).origin,
         instanceApps: accountProviders,
@@ -510,11 +507,20 @@ export const createAuthRoutes = ({
     .post('/first-workspace', rateLimited('workspaceCreation'), async (context) => {
       if (authMode !== 'sso' || !isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)
       const form = await context.req.parseBody()
-      if (!isSetupToken(form.setupToken))
-        return popup(context, { status: 'refused', message: setupLinkNeededNotice }, 403)
-      const firstWorkspace = await prepareFirstWorkspace(scopeOf(context).database, sso, form, accountProviders).catch(
-        domainErrorOnly,
-      )
+      const workspaceLink = isSetupToken(form.setupToken) ? undefined : workspaceLinkIn(form.setupToken)
+      if (!isSetupToken(form.setupToken) && !workspaceLink) {
+        const message = (await hasNoWorkspace(scopeOf(context).database.$client))
+          ? setupLinkNeededNotice
+          : new WorkspaceLinkNotValid().message
+        return popup(context, { status: 'refused', message }, 403)
+      }
+      const firstWorkspace = await prepareFirstWorkspace(
+        scopeOf(context).database,
+        sso,
+        form,
+        accountProviders,
+        workspaceLink,
+      ).catch(domainErrorOnly)
       if (firstWorkspace instanceof Error)
         return popup(context, { status: 'refused', message: firstWorkspace.message }, 400)
       const client = firstWorkspace.provider
@@ -522,20 +528,11 @@ export const createAuthRoutes = ({
         : accountClientOf(firstWorkspace.accountProvider)
       return redirectToProvider(context, client, { firstWorkspace })
     })
-    .post('/workspaces', rateLimited('workspaceCreation'), async (context) => {
-      const scope = scopeOf(context)
-      const signedAccount = getSignedCookie(context, tokenSecret, accountCookie)
-      const account = signedAccount ? (JSON.parse(signedAccount) as { userId?: string; expiresAt?: number }) : {}
-      const userId = (account.expiresAt ?? 0) > Date.now() ? account.userId : undefined
-      if (!userId) return context.json({ error: 'unauthorized' }, 401)
+    .post('/workspace-links/revoke', rateLimited('workspaceCreation'), async (context) => {
       const body = await context.req.json().catch(() => null)
-      const created = await createWorkspaceOfAccount(scope.database, userId, body?.name).catch(domainErrorOnly)
-      if (created instanceof DomainError) return context.json({ error: created.code, message: created.message }, 400)
-      const [session] = await openSessions(scope.database, userId, created, null, userAgentOf(context))
-      if (!session) return context.json({ error: 'forbidden' }, 403)
-      setSessionCookie(context, appOrigin, session)
-      deleteCookie(context, accountCookie, { path: '/auth/workspaces' })
-      return context.json(await scope.issue(session))
+      const workspaceLink = workspaceLinkIn(body?.link)
+      if (!workspaceLink) return context.json({ error: 'workspace_link_not_valid' }, 400)
+      return context.json({ status: await revokeWorkspaceLink(scopeOf(context).database.$client, workspaceLink) })
     })
     .post('/workspace-sso', rateLimited('ssoChanges'), async (context) => {
       if (authMode !== 'sso' || !isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)

@@ -133,5 +133,9 @@ output "setup_link" {
   value     = module.control_plane.setup_link
   sensitive = true
 }
+output "workspace_link_key" {
+  value     = module.control_plane.workspace_link_key
+  sensitive = true
+}
 output "runtime_host_access_command" { value = module.runtime_host.host_access_command }
 output "spyria_version" { value = var.spyria_version }

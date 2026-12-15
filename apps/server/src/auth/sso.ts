@@ -18,7 +18,7 @@ import {
 import { addInstallHostIn } from '@spyria/runtime/server'
 import {
   type AccountProvider,
-  ClaimedDomainCannotCreate,
+  DomainClaimedElsewhere,
   displayNameFrom,
   domainOfEmail,
   EmailNotConfirmed,
@@ -42,6 +42,7 @@ import {
   ssoSuggestionOf,
   tenantIdOf,
   WorkspaceCreationClosed,
+  WorkspaceLinkNotValid,
 } from '@spyria/workspace/server'
 import { discoverIssuer } from './oidc.ts'
 import type { SecretBox } from './secret-box.ts'
@@ -53,6 +54,7 @@ import {
   type Sql,
   type VerifiedIdentity,
 } from './sessions.ts'
+import { isWorkspaceLinkUnspent, spendWorkspaceLink, type WorkspaceLink } from './workspace-links.ts'
 
 export type SsoProvider = {
   workspaceId: string
@@ -381,17 +383,7 @@ const insertWorkspace = async (
   return workspaceId
 }
 
-export const createWorkspaceOfAccount = async (database: Database, userId: string, name: unknown) => {
-  const workspaceName = Name(String(name ?? '').trim())
-  return database.$client.begin(async (sql) => {
-    const [user] = await sql<{ email: string }[]>`select email from users where id = ${userId}`
-    if (!user || (await hasNoWorkspace(sql))) throw new InstanceBeingSetUp()
-    if ((await claimedDomainsOf(sql, domainOfEmail(user.email))).length > 0) throw new ClaimedDomainCannotCreate()
-    return insertWorkspace(sql, { userId, workspaceName, identity: user })
-  })
-}
-
-export type FirstWorkspace = { workspaceName: Name } & (
+export type FirstWorkspace = { workspaceName: Name; workspaceLink?: WorkspaceLink } & (
   | { accountProvider: AccountProvider; provider?: undefined }
   | { accountProvider?: undefined; provider: OwnProvider }
 )
@@ -400,17 +392,26 @@ const assertWorkspaceCreationOpen = async (sql: Sql | Database['$client']) => {
   if (!(await hasNoWorkspace(sql))) throw new WorkspaceCreationClosed()
 }
 
+const assertCreationFromLink = async (sql: Sql | Database['$client']) => {
+  if (await hasNoWorkspace(sql)) throw new InstanceBeingSetUp()
+}
+
 export const prepareFirstWorkspace = async (
   database: Database,
   dependencies: SsoDependencies,
   form: Record<string, unknown>,
   accountProviders: readonly AccountProvider[],
+  workspaceLink?: WorkspaceLink,
 ): Promise<FirstWorkspace> => {
-  await assertWorkspaceCreationOpen(database.$client)
+  if (!workspaceLink) await assertWorkspaceCreationOpen(database.$client)
+  else {
+    await assertCreationFromLink(database.$client)
+    if (!(await isWorkspaceLinkUnspent(database.$client, workspaceLink))) throw new WorkspaceLinkNotValid()
+  }
   const workspaceName = Name(formField(form, 'name'))
   const accountProvider = accountProviders.find((provider) => provider === formField(form, 'accountProvider'))
-  if (accountProvider) return { workspaceName, accountProvider }
-  return { workspaceName, provider: await ownProviderFrom(form, dependencies) }
+  if (accountProvider) return { workspaceName, workspaceLink, accountProvider }
+  return { workspaceName, workspaceLink, provider: await ownProviderFrom(form, dependencies) }
 }
 
 const upsertUserByEmail = async (sql: Sql, email: string) => {
@@ -430,14 +431,20 @@ const accountUserOf = async (sql: Sql, identity: VerifiedIdentity, email: string
 
 export const createFirstWorkspace = async (
   database: Database,
-  { workspaceName, provider }: FirstWorkspace,
+  { workspaceName, workspaceLink, provider }: FirstWorkspace,
   identity: VerifiedIdentity,
   { installHostToken }: Pick<SsoDependencies, 'installHostToken'> = {},
 ) => {
   const email = confirmedEmailOf(identity)
   return database.$client.begin(async (sql) => {
     await sql`lock table workspaces in share row exclusive mode`
-    await assertWorkspaceCreationOpen(sql)
+    if (!workspaceLink) await assertWorkspaceCreationOpen(sql)
+    else {
+      await assertCreationFromLink(sql)
+      await spendWorkspaceLink(sql, workspaceLink)
+    }
+    if ((await claimedDomainsOf(sql, domainOfEmail(email))).length > 0)
+      throw new DomainClaimedElsewhere(domainOfEmail(email))
     const userId = provider ? await upsertUserByEmail(sql, email) : await accountUserOf(sql, identity, email)
     const workspaceId = await insertWorkspace(sql, { userId, workspaceName, identity: { ...identity, email } })
     if (provider) {
@@ -446,7 +453,7 @@ export const createFirstWorkspace = async (
         insert into identities (workspace_id, issuer, subject, user_id)
         values (${workspaceId}, ${provider.issuer}, ${identity.subject}, ${userId})`
     }
-    if (installHostToken)
+    if (installHostToken && !workspaceLink)
       await transactWithin(sql)((tx) =>
         addInstallHostIn(tx, {
           workspaceId: spyriaWorkspaceId(workspaceId),

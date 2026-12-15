@@ -178,12 +178,12 @@ test('a login for one workspace opens only that session', async () => {
   expect((await sessionsOf(signIn.cookie)).sessions.map((session) => session.workspaceId)).toEqual([globex])
 })
 
-test('an email without any membership gets an account that opens no workspace, with the cookie to create one', async () => {
+test('an email without any membership gets an account that opens no workspace, and nothing to create one', async () => {
   const signIn = await signInAs('nina@example.com')
   expect(signIn.status).toBe(200)
   expect(signIn.page).toContain('"status":"no_workspace"')
   expect(signIn.cookie).not.toContain('spyria_s_')
-  expect(signIn.cookie).toContain('spyria_account=')
+  expect(signIn.cookie).not.toContain('spyria_account=')
   expect(await database.$client`select 1 from users where email = 'nina@example.com'`).toHaveLength(1)
 })
 

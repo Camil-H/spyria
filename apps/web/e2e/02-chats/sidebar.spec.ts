@@ -202,8 +202,6 @@ test.describe('Sidebar', () => {
       await page.keyboard.press('Escape')
       await switcherOf(page).focus()
       await page.keyboard.press('Enter')
-      await expect(page.getByRole('menuitem', { name: 'New workspace' })).toBeFocused()
-      await page.keyboard.press('ArrowDown')
       await expect(page.getByRole('menuitem', { name: /^Acme/ })).toBeFocused()
       await page.keyboard.press('ArrowDown')
       await expect(page.getByRole('menuitem', { name: 'Log out of Acme' })).toBeFocused()
@@ -215,10 +213,11 @@ test.describe('Sidebar', () => {
       await page.emulateMedia({ colorScheme: 'dark' })
       const sidebarColor = await sidebarOf(page).evaluate((element) => getComputedStyle(element).color)
       await openMenu(page)
-      for (const itemName of ['New workspace', 'Log out of Acme']) {
-        const itemColor = await page
-          .getByRole('menuitem', { name: itemName })
-          .evaluate((element) => getComputedStyle(element).color)
+      for (const item of [
+        page.getByRole('menuitem', { name: 'Acme', exact: true }),
+        page.getByRole('menuitem', { name: 'Log out of Acme' }),
+      ]) {
+        const itemColor = await item.evaluate((element) => getComputedStyle(element).color)
         expect(itemColor).toBe(sidebarColor)
       }
       await page.getByRole('menuitem', { name: 'Log out of Acme' }).click()

@@ -7,14 +7,7 @@ import {
   saveDraft,
 } from '@spyria/conversation/server'
 import { createZeroStore, type Store, type WorkspaceSession } from '@spyria/db/zero-store'
-import {
-  type ChatId,
-  githubServerName,
-  type MemberId,
-  unreachableMessage,
-  type WorkspaceId,
-  workspaceId,
-} from '@spyria/kernel'
+import { type ChatId, githubServerName, type MemberId, unreachableMessage, type WorkspaceId } from '@spyria/kernel'
 import { type OnboardingCommands, onboardingMutators } from '@spyria/onboarding/server'
 import type { PanelCommands } from '@spyria/panel'
 import {
@@ -43,7 +36,7 @@ import {
   type WorkspaceCommands,
   workspaceMutators,
 } from '@spyria/workspace/server'
-import { logOut, openSession, renew, signInWithPopup, submitInPopup } from './auth.ts'
+import { logOut, renew, signInWithPopup, submitInPopup } from './auth.ts'
 
 const zeroCacheURL = new URL(import.meta.env.VITE_ZERO_URL ?? 'http://localhost:4848', location.origin).href
 const testStack =
@@ -269,7 +262,6 @@ export const createApp = async (
     stopRuntime: mutateConfirmed(conversationMutators.conversation.stopRuntime),
   })
   const agentStream = createAgentStream(store)
-  const createdWorkspaceIdByName = new Map<string, string>()
   return {
     store,
     session: {
@@ -289,16 +281,6 @@ export const createApp = async (
       },
     },
     workspaceCommands: commandsOf<WorkspaceCommands>(workspaceMutators.workspace, {
-      createWorkspace: async (input) => {
-        const bearerToken = store.tokenOf(input.workspaceId)
-        const id =
-          createdWorkspaceIdByName.get(input.name) ??
-          (await mutateConfirmed(workspaceMutators.workspace.createWorkspace)(input))
-        createdWorkspaceIdByName.set(input.name, id)
-        await store.signIn(await openSession(workspaceId(id), bearerToken))
-        createdWorkspaceIdByName.delete(input.name)
-        return id
-      },
       moveChat: mutateConfirmed(workspaceMutators.workspace.moveChat),
       reorderChats: mutateConfirmed(workspaceMutators.workspace.reorderChats),
       archiveChat: mutateConfirmed(workspaceMutators.workspace.archiveChat),

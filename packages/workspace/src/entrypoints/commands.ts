@@ -33,7 +33,6 @@ export type WorkspaceCommands = {
   joinChat: Command<{ chatId: ChatId }>
   leaveChat: Command<{ chatId: ChatId }>
   renameProject: Command<{ projectId: ProjectId; name: Name }>
-  createWorkspace: Command<{ name: Name }>
   inviteMember: Command<{ email: string; role: string; accessDays?: number | null }>
   revokeInvite: Command<{ invitationId: string }>
   changeMemberRole: Command<{ memberId: MemberId; role: string }>
@@ -68,7 +67,6 @@ export type WorkspaceCommands = {
   claimDomain: (input: { workspaceId: WorkspaceId; domain: string }) => Promise<DomainClaimView[]>
   verifyDomainClaim: (input: { workspaceId: WorkspaceId; domain: string }) => Promise<DomainClaimView[]>
   releaseDomainClaim: (input: { workspaceId: WorkspaceId; domain: string }) => Promise<DomainClaimView[]>
-  isWorkspaceCreationOpen: (input: { workspaceId: WorkspaceId }) => Promise<boolean>
   readSpyriaVersion: (input: { workspaceId: WorkspaceId }) => Promise<SpyriaVersionView>
   upgradeSpyria: (input: { workspaceId: WorkspaceId; version: string }) => Promise<void>
   readGitHubSettings: (input: { workspaceId: WorkspaceId }) => Promise<GitHubSettingsView | null>

@@ -30,6 +30,7 @@ import {
   writeTofuBundle,
 } from './tofu-bundle.ts'
 import { pinnedTools, toolPathOf, toolsFolder } from './tools.ts'
+import type { WorkspaceLinkSettings } from './workspace-link.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
 export type Cloud = (typeof clouds)[number]
@@ -556,4 +557,25 @@ export const setupCloud = async (
   })
   say.blank()
   say.note(runtimeHostLines.join('\n'))
+}
+
+export const workspaceLinkSettingsInCloud = async (
+  flags: Flags,
+  cloud: Cloud,
+  tofuPath: () => Promise<string> = () => toolPathOf('tofu'),
+): Promise<WorkspaceLinkSettings> => {
+  const folder = installFolderOf({
+    ...flags,
+    values: { folder: markedCloudOf(process.cwd()) === cloud ? process.cwd() : `~/spyria-${cloud}`, ...flags.values },
+  })
+  if (markedCloudOf(folder) !== cloud)
+    throw new Error(`${folder} holds no Spyria on ${cloudNames[cloud]}: pass --folder with the folder of its setup`)
+  const outputs = outputsIn(folder, await tofuPath())
+  const origin = String(outputs.origin_url?.value ?? '')
+  const key = String(outputs.workspace_link_key?.value ?? '')
+  if (!origin || !key)
+    throw new Error(
+      `This install predates workspace links: run ${setupCommandOf(cloud, folder)} to update it, then try again`,
+    )
+  return { origin, key }
 }

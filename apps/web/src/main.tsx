@@ -10,7 +10,6 @@ import {
 } from '@spyria/workspace'
 import { createRoot } from 'react-dom/client'
 import {
-  createWorkspaceOfAccount,
   isServerUp,
   loadAuthMode,
   loadSessions,
@@ -76,20 +75,7 @@ const openAppWhenSignedIn = async (result: Awaited<ReturnType<typeof signInWithE
   return { status: 'refused', message: sessionEndedNotice } as const
 }
 
-let workspaceCreation: Promise<unknown> | undefined
-const createWorkspaceOnce = async (name: string) => {
-  workspaceCreation ??= createWorkspaceOfAccount(name)
-  try {
-    await workspaceCreation
-  } catch (error) {
-    workspaceCreation = undefined
-    return { status: 'refused', message: (error as Error).message } as const
-  }
-  return openAppWhenSignedIn({ status: 'signed_in' })
-}
-
 const showSignIn = async (notice?: string) => {
-  workspaceCreation = undefined
   const setupToken = new URLSearchParams(location.search).get('setup') ?? undefined
   const { authMode, isBeingSetUp, canCreateWorkspace, accountProviders, instanceApps, callbackOrigin } =
     await loadAuthMode(setupToken)
@@ -108,7 +94,6 @@ const showSignIn = async (notice?: string) => {
       signInWithEmailCode={async (email, code) => openAppWhenSignedIn(await signInWithEmailCode(email, code))}
       signIn={async (target) => openAppWhenSignedIn(await signInWithPopup(target))}
       createFirstWorkspace={async (form) => openAppWhenSignedIn(await submitInPopup(form, '/auth/first-workspace'))}
-      createWorkspace={createWorkspaceOnce}
     />,
   )
 }

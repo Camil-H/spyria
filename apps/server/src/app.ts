@@ -117,7 +117,6 @@ import {
   ssoPresetPath,
   ssoSettingsPath,
   ssoStopPath,
-  workspaceCreationPath,
   workspaceMutators,
 } from '@spyria/workspace/server'
 import { type Context, Hono } from 'hono'
@@ -939,9 +938,6 @@ export const createApp = ({
         claims: await releaseDomainClaim(context.get('database'), context.get('zeroContext'), body?.domain),
       }))
     })
-    .get(workspaceCreationPath, (context) =>
-      context.json({ isOpen: (context.get('zeroContext').signedInThrough ?? 'account') === 'account' }),
-    )
     .get(spyriaVersionPath, (context) =>
       endpointResponse('Reading the version of Spyria', 200, () =>
         spyriaVersionOf(

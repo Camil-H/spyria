@@ -223,6 +223,12 @@ output "setup_link" {
   value     = "${local.origin}/?setup=${var.secrets.setup_token}"
 }
 
+output "workspace_link_key" {
+  description = "Signs the links that create a workspace each, printed by spyria workspace-link"
+  sensitive   = true
+  value       = sha512("${var.secrets.token_secret}:workspace-link")
+}
+
 output "install_host_claim_url" {
   description = "The claim URL a runtime host pairs with the first workspace through, once"
   sensitive   = true

@@ -29,8 +29,6 @@ import {
 } from '@spyria/db/zero-queries'
 import {
   adminRoleId,
-  builtInChatRoles,
-  builtInWorkspaceRoles,
   ChatNotFound,
   type ChatPermission,
   type ChatRole,
@@ -42,7 +40,6 @@ import {
   projectId,
   repositoryRestrictionsFrom,
   type WorkspacePermission,
-  type WorkspaceRole,
   workspaceId,
   workspacePermissions,
 } from '@spyria/kernel'
@@ -110,7 +107,6 @@ const eventPayloadOf: Record<ChatChange['type'], (chat: Chat) => object> = {
 }
 
 export const createZeroTransactor = (tx: Transaction, context: ZeroContext): WorkspaceTransactor => {
-  const createdWorkspaceIds = new Set<string>()
   const inContextWorkspace = <Row extends { workspaceId: string }>(row: Row) => {
     if (row.workspaceId !== context.workspaceId) throw new ForeignWorkspace()
     return row
@@ -134,11 +130,6 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       row.permissions.some((granted) => granted.permission === permission),
     ),
   })
-  const insertWorkspaceRole = async (inWorkspaceId: string, role: WorkspaceRole, builtIn: boolean) => {
-    await tx.mutate.workspaceRoles.insert({ workspaceId: inWorkspaceId, id: role.id, name: role.name, builtIn })
-    for (const permission of role.permissions)
-      await tx.mutate.workspaceRolePermissions.insert({ workspaceId: inWorkspaceId, roleId: role.id, permission })
-  }
   const repositoryRestrictionsOf = async () =>
     repositoryRestrictionsFrom(
       (await tx.run(zql.workspaces.where('workspaceId', context.workspaceId).one()))?.repositoryRestrictions,
@@ -157,19 +148,6 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
   }
   const unitOfWork: UnitOfWork = {
     workspaces: {
-      add: async ({ id, name }) => {
-        if (await tx.run(zql.workspaces.where('workspaceId', id).one())) throw new ForeignWorkspace()
-        createdWorkspaceIds.add(id)
-        await tx.mutate.workspaces.insert({ workspaceId: id, name, createdBy: context.userId, createdAt: Date.now() })
-        for (const role of builtInChatRoles)
-          await tx.mutate.chatRoles.insert({
-            ...role,
-            workspaceId: id,
-            permissions: [...role.permissions],
-            builtIn: true,
-          })
-        for (const role of builtInWorkspaceRoles) await insertWorkspaceRole(id, role, true)
-      },
       setSetupCommands: async (commands) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, setupCommands: commands })
         await refillWarmPoolsOnServer(tx, context.workspaceId)
@@ -205,19 +183,6 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       },
     },
     memberships: {
-      add: async (membership) => {
-        if (!createdWorkspaceIds.has(membership.workspaceId) || membership.memberId !== context.userId)
-          throw new ForeignWorkspace()
-        const creator = await tx.run(
-          zql.memberships.where('workspaceId', context.workspaceId).where('userId', context.userId).one(),
-        )
-        await tx.mutate.memberships.insert({
-          workspaceId: membership.workspaceId,
-          userId: membership.memberId,
-          role: membership.role,
-          displayName: creator?.displayName ?? '',
-        })
-      },
       get: async (id) => {
         const row = await tx.run(membershipsInContext.where('userId', id).one())
         return row && toMember(row)
@@ -479,7 +444,20 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           )
         ).length,
       }),
-      add: (role) => insertWorkspaceRole(context.workspaceId, role, false),
+      add: async (role) => {
+        await tx.mutate.workspaceRoles.insert({
+          workspaceId: context.workspaceId,
+          id: role.id,
+          name: role.name,
+          builtIn: false,
+        })
+        for (const permission of role.permissions)
+          await tx.mutate.workspaceRolePermissions.insert({
+            workspaceId: context.workspaceId,
+            roleId: role.id,
+            permission,
+          })
+      },
       save: async (role) => {
         await tx.mutate.workspaceRoles.update({ workspaceId: context.workspaceId, id: role.id, name: role.name })
         for (const granted of await grantsOf(role.id))

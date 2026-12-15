@@ -5,6 +5,7 @@ import { hasNoWorkspace } from './auth/sso.ts'
 import { startJobWorker } from './job-worker.ts'
 import {
   acme,
+  addWorkspaceWithAdmin,
   alice,
   aliceInAcme,
   bobInAcme,
@@ -201,9 +202,7 @@ test('a deleted workspace keeps its verified domains reserved but without effect
 test('the purge erases every row of the workspace with its chat history, gateway keys, shared connections and members who belong nowhere else, and leaves other workspaces untouched', async () => {
   const wayne = 'workspace-wayne'
   const aliceInWayne = { workspaceId: wayne, userId: alice }
-  expect(
-    await resultOf(aliceInAcme, 'workspace.createWorkspace', { workspaceId: acme, id: wayne, name: 'Wayne' }),
-  ).toEqual(succeeded)
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
   await database.$client`insert into users (id, email) values ('member-dana', 'dana@example.com')`
   await database.$client`
     insert into memberships (workspace_id, user_id, role, display_name) values (${wayne}, 'member-dana', 'member', 'Dana')`
@@ -288,7 +287,7 @@ const cleanupJobsOf = (workspaceId: string) =>
     where workspace_id = ${workspaceId} and type in ('runtime.stop', 'runtime.remove', 'runtime.discard', 'profile.gateway-sync')
     order by id`
 const deletedWorkspaceNamed = async (id: string, name: string) => {
-  expect(await resultOf(aliceInAcme, 'workspace.createWorkspace', { workspaceId: acme, id, name })).toEqual(succeeded)
+  await addWorkspaceWithAdmin(database, id, name, alice)
   expect(await deleteAs({ workspaceId: id, userId: alice })).toEqual(succeeded)
   return id
 }

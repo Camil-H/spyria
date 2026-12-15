@@ -41,7 +41,7 @@ test.describe('Workspaces', () => {
     }, async ({ page }) => {
       await signInThroughProvider(page, 'bob@example.com')
       await expect(switcherOf(page)).toContainText('Acme')
-      expect(await menuItemNamesOf(page)).toEqual(['New workspace', 'Acme', 'Log out of Acme'])
+      expect(await menuItemNamesOf(page)).toEqual(['Acme', 'Log out of Acme'])
 
       await page.goto('/w/workspace-globex/chats/chat-launch-plan')
       await expect(page.getByText("You don't have access to this workspace")).toBeVisible()
@@ -49,147 +49,21 @@ test.describe('Workspaces', () => {
       await expect(page.getByText(/Globex|Launch plan/)).toHaveCount(0)
     })
 
-    test('As a person signed in without a workspace, I create one and land in it as its Admin, and a blank name is refused', {
+    test('As a person signed in without a workspace, I am told none of mine opens, and nothing offers to create one', {
       tag: ['@spec-05'],
     }, async ({ page, workerStack }) => {
       await signInThroughProvider(page, 'olive@example.com')
-      await expect(page.getByRole('heading', { name: 'Create a workspace' })).toBeVisible()
       await expect(
         page.getByText(
-          'You are signed in, but no workspace of yours opens with this account. Create one, or ask an Admin to invite this address.',
+          'You are signed in, but no workspace of yours opens with this account: ask an Admin to invite this address.',
         ),
       ).toBeVisible()
-      const form = creationFormOf(page)
-
-      await test.step('a blank name is refused with its reason and creates nothing', async () => {
-        await form.getByRole('textbox', { name: 'Workspace name' }).fill('   ')
-        await form.getByRole('button', { name: 'Create workspace' }).click()
-        await expect(page.getByText('A name must contain at least one non-blank character')).toBeVisible()
-        expect(
-          await workerStack.database.$client`
-            select 1 from workspaces join users on users.id = workspaces.created_by
-            where users.email = 'olive@example.com'`,
-        ).toHaveLength(0)
-      })
-
-      await test.step('a name creates the workspace and opens it, with me as its Admin, even after a reload', async () => {
-        await form.getByRole('textbox', { name: 'Workspace name' }).fill('Olive lab')
-        await form.getByRole('button', { name: 'Create workspace' }).click()
-        await expect(switcherOf(page)).toContainText('Olive lab')
-        expect(await menuItemNamesOf(page)).toEqual(['New workspace', 'Olive lab', 'Log out of Olive lab'])
-        await expect(sidebarOf(page).getByRole('link', { name: /^Workspace settings/ })).toBeVisible()
-        await page.reload()
-        await expect(switcherOf(page)).toContainText('Olive lab')
-        await expect(page.getByText(/Acme|Globex/)).toHaveCount(0)
-      })
-    })
-
-    test('As a person signed in without a workspace, when my new workspace fails to open and I change its name, trying again opens the workspace already created instead of creating another', {
-      tag: ['@spec-05'],
-    }, async ({ page, workerStack }) => {
-      await signInThroughProvider(page, 'olive@example.com')
-      const form = creationFormOf(page)
-      let failsNextSessionsRead = true
-      await page.route('**/auth/sessions', (route) => {
-        if (route.request().method() !== 'GET' || !failsNextSessionsRead) return route.continue()
-        failsNextSessionsRead = false
-        return route.fulfill({ status: 503, body: 'Service unavailable' })
-      })
-
-      await form.getByRole('textbox', { name: 'Workspace name' }).fill('Olive stuido')
-      await form.getByRole('button', { name: 'Create workspace' }).click()
-      await expect(page.getByText('Something went wrong. Try again.')).toBeVisible()
-      await form.getByRole('textbox', { name: 'Workspace name' }).fill('Olive studio')
-      await form.getByRole('button', { name: 'Create workspace' }).click()
-
-      await expect(switcherOf(page)).toContainText('Olive stuido')
-      expect([
-        ...(await workerStack.database.$client`
-          select workspaces.name from workspaces join users on users.id = workspaces.created_by
-          where users.email = 'olive@example.com'`),
-      ]).toEqual([{ name: 'Olive stuido' }])
-    })
-  })
-
-  test('As a member, when my new workspace fails to open, confirming again opens it without creating a second one', {
-    tag: ['@spec-05'],
-  }, async ({ page, workerStack }) => {
-    let failsNextSessionOpening = true
-    await page.route('**/auth/sessions', (route) => {
-      if (route.request().method() !== 'POST' || !failsNextSessionOpening) return route.continue()
-      failsNextSessionOpening = false
-      return route.fulfill({ status: 503, body: 'Service unavailable' })
-    })
-    await openMenu(page)
-    await page.getByRole('menuitem', { name: 'New workspace' }).click()
-    const dialog = page.getByRole('dialog', { name: 'New workspace' })
-    await dialog.getByRole('textbox', { name: 'Workspace name' }).fill('Initech')
-    await dialog.getByRole('button', { name: 'Confirm' }).click()
-    await expect(dialog.getByText('Something went wrong. Try again.')).toBeVisible()
-
-    await dialog.getByRole('button', { name: 'Confirm' }).click()
-    await expect(dialog).toHaveCount(0)
-    await expect(switcherOf(page)).toContainText('Initech')
-    expect(await workerStack.database.$client`select 1 from workspaces where name = 'Initech'`).toHaveLength(1)
-  })
-
-  test('As a member, I create a workspace, signed in at once, build in it without touching the others, then log out of another and go to the next', async ({
-    page,
-  }) => {
-    await test.step('opens the new workspace signed in, and it stays signed in on a reload right after', async () => {
-      await openMenu(page)
-      await page.getByRole('menuitem', { name: 'New workspace' }).click()
-      await page.getByRole('textbox', { name: 'Workspace name' }).fill(' Initech ')
-      await page.getByRole('button', { name: 'Confirm' }).click()
-      await expect(page.getByRole('dialog', { name: 'New workspace' })).toHaveCount(0)
-      await page.reload()
-      await expect(switcherOf(page)).toContainText('Initech')
-      await expect(anySignedOutScreenOf(page)).toHaveCount(0)
-    })
-
-    await test.step('opens the new empty workspace and lists it in the menu', async () => {
-      const sidebarLinks = sidebarOf(page).getByRole('link')
-      await expect(sidebarLinks).toHaveCount(3)
-      await expect(sidebarLinks.nth(0)).toHaveAccessibleName('Get started: 0 of 5 done')
-      await expect(sidebarLinks.nth(1)).toHaveAccessibleName(/^Workspace settings/)
-      await expect(sidebarLinks.nth(2)).toHaveAccessibleName(/^Profile/)
-      await expect(sidebarOf(page).getByRole('group')).toHaveCount(1)
-      await expect(mainOf(page)).toContainText('Select a chat')
-      expect(await menuItemNamesOf(page)).toEqual([
-        'New workspace',
-        'Acme',
-        'Log out of Acme',
-        'Globex',
-        'Log out of Globex',
-        'Initech',
-        'Log out of Initech',
-      ])
-    })
-
-    await test.step('lets the member build content in it without touching the other workspaces', async () => {
-      await page.getByRole('button', { name: 'New project' }).click()
-      await page.getByRole('textbox', { name: 'Project name' }).fill('Roadmap')
-      await page.getByRole('button', { name: 'Confirm' }).click()
-      await expect(sidebarOf(page).getByRole('group', { name: 'Roadmap' })).toBeVisible()
-      await switchWorkspace(page, 'Acme')
-      await expect(sidebarOf(page).getByRole('group', { name: 'Roadmap' })).toHaveCount(0)
-      await expect(sidebarOf(page).getByRole('group', { name: 'Onboarding' })).toBeVisible()
-    })
-
-    await test.step('shows the signed-out screen with a link to every other signed-in workspace', async () => {
-      await logOutOf(page, 'Acme')
-      await expect(signedOutScreenOf(page, 'Acme')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Go to Globex' })).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Go to Initech' })).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Go to Acme' })).toHaveCount(0)
-      await expect(sidebarOf(page)).toHaveCount(0)
-    })
-
-    await test.step('opens the chosen workspace', async () => {
-      await page.getByRole('link', { name: 'Go to Globex' }).click()
-      await expect(switcherOf(page)).toContainText('Globex')
-      await expect(sidebarOf(page).getByRole('group', { name: 'Launch' })).toBeVisible()
+      await expect(creationFormOf(page)).toHaveCount(0)
+      expect(
+        await workerStack.database.$client`
+          select 1 from workspaces join users on users.id = workspaces.created_by
+          where users.email = 'olive@example.com'`,
+      ).toHaveLength(0)
     })
   })
 
@@ -201,40 +75,14 @@ test.describe('Workspaces', () => {
       await openMenu(page)
       await page.keyboard.press('Escape')
       await expect(page.getByRole('menuitem', { name: /Log out of/ })).toHaveCount(0)
-      await expect(page.getByRole('menuitem', { name: 'New workspace' })).toHaveCount(0)
     })
 
-    await test.step('lists New workspace first, then each workspace with its log-out icon', async () => {
-      expect(await menuItemNamesOf(page)).toEqual([
-        'New workspace',
-        'Acme',
-        'Log out of Acme',
-        'Globex',
-        'Log out of Globex',
-      ])
-    })
-
-    await test.step('opens a dialog with a name field and Confirm disabled while blank', async () => {
-      await openMenu(page)
-      await page.getByRole('menuitem', { name: 'New workspace' }).click()
-      const dialog = page.getByRole('dialog', { name: 'New workspace' })
-      await expect(dialog.getByRole('textbox', { name: 'Workspace name' })).toBeFocused()
-      expect(await dialog.evaluate((element) => element.matches(':modal'))).toBe(true)
-      await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled()
-      await dialog.getByRole('textbox', { name: 'Workspace name' }).fill('   ')
-      await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled()
-    })
-
-    await test.step('creates nothing when cancelled', async () => {
-      await page.getByRole('textbox', { name: 'Workspace name' }).fill('Initech')
-      await page.getByRole('button', { name: 'Cancel' }).click()
-      await expect(page.getByRole('dialog', { name: 'New workspace' })).toHaveCount(0)
-      await expect(switcherOf(page)).toContainText('Acme')
-      await openMenu(page)
-      await expect(page.getByRole('menuitem', { name: 'Initech' })).toHaveCount(0)
+    await test.step('lists each workspace with its log-out icon, and offers no way to create a workspace', async () => {
+      expect(await menuItemNamesOf(page)).toEqual(['Acme', 'Log out of Acme', 'Globex', 'Log out of Globex'])
     })
 
     await test.step('asks for confirmation before logging out and cancels cleanly', async () => {
+      await openMenu(page)
       await page.getByRole('menuitem', { name: 'Log out of Acme' }).click()
       await expect(logoutDialogOf(page, 'Acme')).toBeVisible()
       await expect(logoutDialogOf(page, 'Acme').getByRole('button', { name: 'Log out' })).toBeVisible()

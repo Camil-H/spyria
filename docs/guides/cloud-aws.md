@@ -74,6 +74,16 @@ Press Enter at each question to keep the saved answer. It changes nothing when t
 - **The records were not found** (`The records are not in public DNS yet`): check each record's name and value at your DNS provider, that it is not proxied and that it is in the domain's zone; `dig +short CNAME <name> @1.1.1.1` shows what public DNS answers. Then run the command again.
 - **HTTPS did not answer** (`https://<hostname> does not answer yet`): the certificate is still being issued; ACM shows its status in the console, under Certificate Manager. Run the command again later.
 
+### More workspaces
+
+Signing in never creates a workspace. For each other team or organization, print a link that creates one workspace, once, within 7 days, and send it to its first Admin:
+
+```sh
+spyria workspace-link --cloud aws
+```
+
+Run it in the folder of the setup, or add `--folder`. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. An install set up before workspace links needs `spyria setup --cloud aws` once first. The runtime host VM serves the first workspace only: each other workspace needs a runtime host of its own, added with **Add runtime host** in its settings on a machine you provide.
+
 ## Upgrades
 
 - A workspace admin upgrades from **Upgrade to …**, next to the version at the bottom of the sidebar. Spyria is unavailable for a few minutes; a failed upgrade leaves the old release running, and its log is in the CloudWatch log group `/spyria/services`, under `upgrade`.

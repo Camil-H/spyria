@@ -17,7 +17,6 @@ import type { Invitation } from '../domain/invitation.ts'
 import type { Member } from '../domain/member.ts'
 import type { Project } from '../domain/project.ts'
 import type { RoleHolders, StoredChatRole, StoredWorkspaceRole, WorkspaceRoleHolders } from '../domain/role.ts'
-import type { Membership, Workspace } from '../domain/workspace.ts'
 
 export type ProjectRepository = {
   get(projectId: ProjectId): Promise<Project>
@@ -61,7 +60,6 @@ export type WorkspaceRoleRepository = {
 }
 
 export type WorkspaceRepository = {
-  add(workspace: Workspace): Promise<void>
   scheduleDeletion(deletion: { purgeAt: number; haltDelayMilliseconds: number; actorId: MemberId }): Promise<void>
   setDevLoop(settings: DevLoopSettings | null): Promise<void>
   setSetupCommands(commands: readonly SetupCommand[]): Promise<void>
@@ -87,7 +85,6 @@ export type DeletedWorkspace = {
 }
 
 export type MembershipRepository = {
-  add(membership: Membership): Promise<void>
   get(memberId: MemberId): Promise<Member | undefined>
   lock(memberId: MemberId): Promise<Member | undefined>
   findByEmail(email: string): Promise<Member | undefined>

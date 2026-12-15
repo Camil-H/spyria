@@ -67,7 +67,7 @@ spyria setup --unattended --hostname spyria.example.com
 
 ## External guests
 
-People sign in to Spyria with an account provider, create workspaces and join the ones they are invited to. With none, people sign in only through the first workspace's own provider, and nobody can create more workspaces. External guests, people outside the workspace's own sign-in provider such as a contractor or a client, sign in either way:
+People sign in to Spyria with an account provider and join the workspaces that invite them. With none, people sign in only through their workspace's own provider. Only you create workspaces, with the links of [After setup](#after-setup). External guests, people outside the workspace's own sign-in provider such as a contractor or a client, sign in either way:
 
 - **With a code by email**, once setup has a from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login. Any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own.
 - **With an account**, through one of these apps, each with the redirect URI `https://<hostname>/auth/callback`:
@@ -109,6 +109,13 @@ Spyria serves plain HTTP on `127.0.0.1:3300` (`--port` changes it), and your pro
 
 Setup starts Spyria with a runtime host on the machine and prints the **setup link**. Open it and create the first workspace by signing in. To print the link again, run `spyria setup-link`; it is refused once a workspace exists.
 
+Signing in never creates a workspace. For each other team or organization that should have its own, print a **workspace link** and send it to the person who will be its first Admin:
+
+```sh
+spyria workspace-link
+```
+
+The link creates one workspace, once, within 7 days. That person names it and signs in with an account of this Spyria, or with their organization's provider, which their workspace then enforces; they can claim their organization's domain later in **Workspace settings › Single sign-on**. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. The runtime host of this machine serves the first workspace only: pair a separate machine for each other workspace with **Add runtime host** in its settings.
 ## Upgrades
 
 Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. Or, on the machine:

@@ -63,12 +63,6 @@ export const renew = async (workspaceId: WorkspaceId): Promise<WorkspaceSession 
 
 export const logOut = (workspaceId: WorkspaceId) => postAuth('/auth/logout', workspaceId)
 
-export const openSession = async (workspaceId: WorkspaceId, bearerToken: string): Promise<WorkspaceSession> => {
-  const response = await postAuth('/auth/sessions', workspaceId, { authorization: `Bearer ${bearerToken}` })
-  if (!response.ok) throw new Error(`Opening a session in ${workspaceId} failed with ${response.status}`)
-  return response.json()
-}
-
 const isFromSpyria = async ({ origin }: MessageEvent) =>
   origin === location.origin || origin === (await sharedAuthMode()).callbackOrigin
 
@@ -141,18 +135,6 @@ export const submitInPopup = (form: HTMLFormElement, action: string) => {
   const popup = openPopup('')
   Object.assign(form, { method: 'post', action, target: popupName }).submit()
   return resultOf(popup)
-}
-
-export const createWorkspaceOfAccount = async (name: string): Promise<WorkspaceSession> => {
-  const response = await fetch('/auth/workspaces', {
-    method: 'POST',
-    headers: csrfHeaders,
-    body: JSON.stringify({ name }),
-  })
-  const body = await response.json().catch(() => ({}))
-  if (response.status === 401) throw new Error('Your sign-in expired: sign in again to create a workspace')
-  if (!response.ok) throw new Error(body.message ?? 'The workspace could not be created. Try again.')
-  return body
 }
 
 export const isServerUp = () =>

@@ -12,7 +12,6 @@ import { changeVisibility } from '../operations/change-visibility.ts'
 import { createChat } from '../operations/create-chat.ts'
 import { createChatRole } from '../operations/create-chat-role.ts'
 import { createProject } from '../operations/create-project.ts'
-import { createWorkspace } from '../operations/create-workspace.ts'
 import { createWorkspaceRole } from '../operations/create-workspace-role.ts'
 import { deleteChatRole } from '../operations/delete-chat-role.ts'
 import { deleteWorkspace } from '../operations/delete-workspace.ts'
@@ -135,13 +134,6 @@ export const workspaceMutators = defineMutators({
     renameProject: defineMutator(
       z.extend(workspaceArguments, { projectId: projectIdArgument, name }),
       ({ tx, ctx, args }) => renameProject(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId }),
-    ),
-    createWorkspace: defineMutator(z.extend(workspaceArguments, { id, name }), ({ tx, ctx, args }) =>
-      createWorkspace(dependenciesOf(tx, ctx, args), {
-        ...args,
-        ownerId: ctx.userId,
-        signedInThrough: ctx.signedInThrough ?? 'account',
-      }),
     ),
     inviteMember: defineMutator(
       z.extend(workspaceArguments, {

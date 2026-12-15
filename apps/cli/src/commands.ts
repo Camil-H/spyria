@@ -48,6 +48,7 @@ import {
 } from './release-assets.ts'
 import { say } from './terminal.ts'
 import { type Release, type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
+import { type WorkspaceLinkSettings, workspaceLinkKeyOf } from './workspace-link.ts'
 
 const backupDatabases = ['spyria', 'bifrost'] as const
 const databaseOwners: Record<(typeof backupDatabases)[number], string> = { spyria: 'spyria', bifrost: 'bifrost' }
@@ -706,3 +707,10 @@ const runOperator = (folder: string, operatorArguments: string[]) =>
   mustSucceed(runCompose(folder, operatorCommandOf(operatorArguments)), `spyria ${operatorArguments[0]}`)
 
 export const printSetupLink = (folder: string) => runOperator(folder, ['setup-link'])
+
+export const workspaceLinkSettingsIn = (folder: string): WorkspaceLinkSettings => {
+  const { SPYRIA_APP_ORIGIN = '', SPYRIA_TOKEN_SECRET = '' } = readEnvironment(folder)
+  if (!SPYRIA_APP_ORIGIN || !SPYRIA_TOKEN_SECRET)
+    throw new Error(`${environmentFileOf(folder)} has no SPYRIA_APP_ORIGIN or SPYRIA_TOKEN_SECRET: run spyria setup`)
+  return { origin: SPYRIA_APP_ORIGIN, key: workspaceLinkKeyOf(SPYRIA_TOKEN_SECRET) }
+}
