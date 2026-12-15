@@ -82,6 +82,7 @@ test.describe('Workspaces', () => {
     })
 
     await test.step('asks for confirmation before logging out and cancels cleanly', async () => {
+      await openMenu(page)
       await page.getByRole('menuitem', { name: 'Log out of Acme' }).click()
       await expect(logoutDialogOf(page, 'Acme')).toBeVisible()
       await expect(logoutDialogOf(page, 'Acme').getByRole('button', { name: 'Log out' })).toBeVisible()

@@ -30,7 +30,7 @@ export const isWorkspaceLinkUnspent = async (sql: Sql, { id }: WorkspaceLink) =>
 export const spendWorkspaceLink = async (sql: Sql, { id, expiresAt }: WorkspaceLink) => {
   if (expiresAt <= Date.now()) throw new WorkspaceLinkNotValid()
   const spent = await sql`
-    insert into workspace_links (id, expires_at, used_at) values (${id}, ${new Date(expiresAt)}, now())
+    insert into workspace_links (id, expires_at, used_at) values (${id}, ${new Date(expiresAt).toISOString()}::timestamptz, now())
     on conflict (id) do nothing returning id`
   if (spent.length === 0) throw new WorkspaceLinkNotValid()
 }
@@ -40,7 +40,7 @@ export const revokeWorkspaceLink = async (
   { id, expiresAt }: WorkspaceLink,
 ): Promise<WorkspaceLinkRevocation> => {
   const revoked = await sql`
-    insert into workspace_links (id, expires_at, revoked_at) values (${id}, ${new Date(expiresAt)}, now())
+    insert into workspace_links (id, expires_at, revoked_at) values (${id}, ${new Date(expiresAt).toISOString()}::timestamptz, now())
     on conflict (id) do nothing returning id`
   if (revoked.length > 0) return 'revoked'
   const [existing] = await sql<

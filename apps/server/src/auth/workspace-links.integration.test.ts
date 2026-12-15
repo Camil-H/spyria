@@ -97,7 +97,7 @@ test("on a Spyria that has workspaces, an operator's link lets one person create
   const reused = await startCreation(link, withAccount)
   expect(reused.status).toBe(400)
   expect(await reused.text()).toContain(linkNotValid)
-  expect(await workspaceNames()).toEqual(['Olive lab', 'stark'])
+  expect(await workspaceNames()).toEqual(['Acme', 'Globex', 'Olive lab', 'stark'])
 })
 
 test('two people completing sign-in from the same link at once create one workspace', async () => {
@@ -109,7 +109,7 @@ test('two people completing sign-in from the same link at once create one worksp
   ])
   expect(results.map(({ status }) => status).sort()).toEqual([200, 403])
   expect(results.find(({ status }) => status === 403)?.page).toContain(linkNotValid)
-  expect(await workspaceNames()).toEqual(['Olive lab', 'stark'])
+  expect(await workspaceNames()).toEqual(['Acme', 'Globex', 'Olive lab', 'stark'])
 })
 
 test('an expired or altered link, a link signed with another secret and the setup token offer no creation and create nothing', async () => {
@@ -132,7 +132,7 @@ test('an expired or altered link, a link signed with another secret and the setu
   expect(await (await startCreation(testAuthSettings.setupToken, withAccount)).text()).toContain(
     'This Spyria already has a workspace: ask the person who runs it for a link that creates yours',
   )
-  expect(await workspaceNames()).toEqual(['stark'])
+  expect(await workspaceNames()).toEqual(['Acme', 'Globex', 'stark'])
 })
 
 test('an operator revokes an unused link, which then creates nothing; revoking it again or once used says so, and an altered link is refused', async () => {
@@ -156,7 +156,7 @@ test('an operator revokes an unused link, which then creates nothing; revoking i
     expect(refused.status).toBe(400)
     expect(await refused.json()).toEqual({ error: 'workspace_link_not_valid' })
   }
-  expect(await workspaceNames()).toEqual(['Olive lab', 'stark'])
+  expect(await workspaceNames()).toEqual(['Acme', 'Globex', 'Olive lab', 'stark'])
 })
 
 test('an address at a domain another workspace claimed cannot create a workspace from a link, through its own provider, and the link stays unused', async () => {
@@ -171,7 +171,7 @@ test('an address at a domain another workspace claimed cannot create a workspace
   })
   expect(refused.status).toBe(403)
   expect(refused.page).toContain('umbrella.com belongs to another workspace of this Spyria')
-  expect(await workspaceNames()).toEqual(['stark'])
+  expect(await workspaceNames()).toEqual(['Acme', 'Globex', 'stark'])
   expect(await canCreateWith(link)).toBe(true)
 })
 
