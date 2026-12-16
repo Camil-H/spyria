@@ -1,6 +1,8 @@
+import { createHash, createHmac } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
-import { mainOf, sidebarOf, switcherOf } from '../fixtures.ts'
+import { mainOf, sidebarOf, ssoProviderIssuer, switcherOf } from '../fixtures.ts'
 import type { WorkerStack } from '../stack'
+import { e2eTokenSecret } from '../stack-ports.ts'
 
 export * from '../fixtures.ts'
 
@@ -81,4 +83,17 @@ export const invite = async (page: Page, email: string) => {
   await form.getByRole('textbox', { name: 'Email' }).fill(email)
   await form.getByRole('combobox', { name: 'Role' }).selectOption('member')
   await form.getByRole('button', { name: 'Invite' }).click()
+}
+export const signInThroughPopup = async (page: Page, open: () => Promise<void>, email: string) => {
+  const popupOpened = page.waitForEvent('popup')
+  await open()
+  const popup = await popupOpened
+  await expect(popup).toHaveURL(new RegExp(`^${ssoProviderIssuer}/`))
+  await logInAtProvider(popup, email)
+}
+export const workspaceLinkOf = (expiresAtSeconds = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60) => {
+  const id = crypto.randomUUID()
+  const key = createHash('sha512').update(`${e2eTokenSecret}:workspace-link`).digest('hex')
+  const signature = createHmac('sha384', key).update(`workspace-link.${id}.${expiresAtSeconds}`).digest('base64url')
+  return `${id}.${expiresAtSeconds}.${signature}`
 }

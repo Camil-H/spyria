@@ -73,6 +73,7 @@ test('an unattended setup creates the tunnel and writes the Compose file, the ga
     SPYRIA_APP_ORIGIN: 'https://spyria.example.com',
     CLOUDFLARE_TUNNEL_TOKEN: 'tunnel-token-1',
     COMPOSE_PROFILES: 'host,cloudflare',
+    SPYRIA_ORGANIZATIONS: 'one',
   })
   expect(readFileSync(join(folder, '.env'), 'utf8')).not.toContain('api-token')
 })
@@ -732,6 +733,37 @@ test('a removed or unknown setup flag is refused before any question or file', a
         ),
       ).toBe(`${flag} is not a setup flag: spyria --help lists them`)
     expect(readdirSync(install)).toEqual([])
+  } finally {
+    rmSync(install, { recursive: true, force: true })
+  }
+})
+
+test('an install set up before setup asked about organizations keeps serving several; --organizations changes it, and workspace-link refuses an install serving one', async () => {
+  const install = mkdtempSync(join(tmpdir(), 'spyria-setup-'))
+  const workspaceLinkIn = async () => {
+    const commandLine = ['bun', 'main.ts', 'workspace-link', '--folder', install]
+    return printedBy(async () => commandsOf(parseFlags(commandLine.slice(2)), commandLine)['workspace-link']?.()).then(
+      () => 'link printed',
+      (error: Error) => `refused: ${error.message}`,
+    )
+  }
+  try {
+    await directSetupIn(install, ['--hostname', 'spyria.example.com', '--https', 'direct'])
+    expect(readEnvironment(install).SPYRIA_ORGANIZATIONS).toBe('one')
+    expect(await workspaceLinkIn()).toBe(
+      'refused: This Spyria serves one organization, which holds a single workspace: to serve several, run spyria setup --organizations several',
+    )
+    const { SPYRIA_ORGANIZATIONS: _, ...earlier } = readEnvironment(install)
+    writeFileSync(join(install, '.env'), serializeEnvironment(earlier))
+    await directSetupIn(install, [])
+    expect(readEnvironment(install).SPYRIA_ORGANIZATIONS).toBe('several')
+    expect(await workspaceLinkIn()).toBe('link printed')
+    await directSetupIn(install, ['--organizations', 'one'])
+    expect(readEnvironment(install).SPYRIA_ORGANIZATIONS).toBe('one')
+    expect(await directSetupIn(install, ['--organizations', 'two']).catch((error: Error) => error.message)).toBe(
+      '--organizations must be one or several',
+    )
+    expect(readEnvironment(install).SPYRIA_ORGANIZATIONS).toBe('one')
   } finally {
     rmSync(install, { recursive: true, force: true })
   }

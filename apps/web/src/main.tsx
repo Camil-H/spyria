@@ -77,7 +77,7 @@ const openAppWhenSignedIn = async (result: Awaited<ReturnType<typeof signInWithE
 
 const showSignIn = async (notice?: string) => {
   const setupToken = new URLSearchParams(location.search).get('setup') ?? undefined
-  const { authMode, isBeingSetUp, canCreateWorkspace, accountProviders, instanceApps, callbackOrigin } =
+  const { authMode, isBeingSetUp, canCreateWorkspace, accountProviders, instanceApps, callbackOrigin, setupNotice } =
     await loadAuthMode(setupToken)
   root.render(
     <SignInScreen
@@ -88,7 +88,7 @@ const showSignIn = async (notice?: string) => {
       accountProviders={accountProviders}
       instanceApps={instanceApps}
       callbackOrigin={callbackOrigin}
-      notice={notice}
+      notice={notice ?? setupNotice}
       signInWithEmail={async (email) => openAppWhenSignedIn(await signInWithEmail(email))}
       requestEmailCode={requestEmailCode}
       signInWithEmailCode={async (email, code) => openAppWhenSignedIn(await signInWithEmailCode(email, code))}

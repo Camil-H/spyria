@@ -43,6 +43,10 @@ variable "oidc_client_secret" {
   default   = ""
   sensitive = true
 }
+variable "organizations" {
+  type    = string
+  default = "several"
+}
 variable "mail_from" {
   type    = string
   default = ""
@@ -82,6 +86,7 @@ module "control_plane" {
   oidc_client_secret      = var.oidc_client_secret
   smtp_url                = var.smtp_url
   mail_from               = var.mail_from
+  organizations           = var.organizations
   size                    = var.size
   upgrade = var.state_backend == "" ? null : {
     backend = jsondecode(var.state_backend)
@@ -94,6 +99,7 @@ module "control_plane" {
       oidc_issuer         = var.oidc_issuer
       oidc_client_id      = var.oidc_client_id
       mail_from           = var.mail_from
+      organizations       = var.organizations
       size                = var.size
       state_backend       = var.state_backend
     }

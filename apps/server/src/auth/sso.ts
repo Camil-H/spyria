@@ -31,6 +31,8 @@ import {
   NoAccountSignIn,
   normalizedEmail,
   normalizedIssuerOf,
+  OneOrganizationOnly,
+  type Organizations,
   SsoAccountOfAnotherMember,
   SsoAddressMismatch,
   SsoDiscoveryFailed,
@@ -41,6 +43,7 @@ import {
   ssoSettingsFrom,
   ssoSuggestionOf,
   tenantIdOf,
+  tooManyWorkspacesFor,
   WorkspaceCreationClosed,
   WorkspaceLinkNotValid,
 } from '@spyria/workspace/server'
@@ -70,6 +73,7 @@ export type SsoDependencies = {
   instanceApps?: InstanceApps
   installHostToken?: string
   requiresHttpsIssuers?: boolean
+  organizations?: Organizations
 }
 type Member = { workspaceId: string; userId: string }
 type OwnProvider = Omit<SsoProvider, 'workspaceId'>
@@ -388,12 +392,14 @@ export type FirstWorkspace = { workspaceName: Name; workspaceLink?: WorkspaceLin
   | { accountProvider?: undefined; provider: OwnProvider }
 )
 
-const assertWorkspaceCreationOpen = async (sql: Sql | Database['$client']) => {
-  if (!(await hasNoWorkspace(sql))) throw new WorkspaceCreationClosed()
+const assertWorkspaceCreationOpen = async (sql: Sql | Database['$client'], organizations?: Organizations) => {
+  if (await hasNoWorkspace(sql)) return
+  throw organizations === 'one' ? new OneOrganizationOnly() : new WorkspaceCreationClosed()
 }
 
-const assertCreationFromLink = async (sql: Sql | Database['$client']) => {
+const assertCreationFromLink = async (sql: Sql | Database['$client'], organizations?: Organizations) => {
   if (await hasNoWorkspace(sql)) throw new InstanceBeingSetUp()
+  if (organizations === 'one') throw new OneOrganizationOnly()
 }
 
 export const prepareFirstWorkspace = async (
@@ -403,9 +409,9 @@ export const prepareFirstWorkspace = async (
   accountProviders: readonly AccountProvider[],
   workspaceLink?: WorkspaceLink,
 ): Promise<FirstWorkspace> => {
-  if (!workspaceLink) await assertWorkspaceCreationOpen(database.$client)
+  if (!workspaceLink) await assertWorkspaceCreationOpen(database.$client, dependencies.organizations)
   else {
-    await assertCreationFromLink(database.$client)
+    await assertCreationFromLink(database.$client, dependencies.organizations)
     if (!(await isWorkspaceLinkUnspent(database.$client, workspaceLink))) throw new WorkspaceLinkNotValid()
   }
   const workspaceName = Name(formField(form, 'name'))
@@ -433,14 +439,14 @@ export const createFirstWorkspace = async (
   database: Database,
   { workspaceName, workspaceLink, provider }: FirstWorkspace,
   identity: VerifiedIdentity,
-  { installHostToken }: Pick<SsoDependencies, 'installHostToken'> = {},
+  { installHostToken, organizations }: Pick<SsoDependencies, 'installHostToken' | 'organizations'> = {},
 ) => {
   const email = confirmedEmailOf(identity)
   return database.$client.begin(async (sql) => {
     await sql`lock table workspaces in share row exclusive mode`
-    if (!workspaceLink) await assertWorkspaceCreationOpen(sql)
+    if (!workspaceLink) await assertWorkspaceCreationOpen(sql, organizations)
     else {
-      await assertCreationFromLink(sql)
+      await assertCreationFromLink(sql, organizations)
       await spendWorkspaceLink(sql, workspaceLink)
     }
     if ((await claimedDomainsOf(sql, domainOfEmail(email))).length > 0)
@@ -479,4 +485,10 @@ export const assertInstanceAppsConfigured = async (database: Database, instanceA
         .map(({ preset, count }) => `${preset} (${count} workspace${count === 1 ? '' : 's'})`)
         .join(', ')}. Set SPYRIA_GOOGLE_CLIENT_*, SPYRIA_MICROSOFT_CLIENT_* or SPYRIA_OIDC_* again.`,
     )
+}
+
+export const assertOrganizationsServed = async (database: Database, organizations: Organizations) => {
+  const [counted] = await database.$client<{ count: number }[]>`select count(*)::int as count from workspaces`
+  const problem = tooManyWorkspacesFor(organizations, counted?.count ?? 0)
+  if (problem) throw new Error(problem)
 }

@@ -109,7 +109,9 @@ Spyria serves plain HTTP on `127.0.0.1:3300` (`--port` changes it), and your pro
 
 Setup starts Spyria with a runtime host on the machine and prints the **setup link**. Open it and create the first workspace by signing in. To print the link again, run `spyria setup-link`; it is refused once a workspace exists.
 
-Signing in never creates a workspace. For each other team or organization that should have its own, print a **workspace link** and send it to the person who will be its first Admin:
+Setup asks whether this Spyria serves **one organization** (the default of a first setup) or **several** (`--organizations`, [decision 0049](../decisions/0049-one-organization-or-several.md)). Serving one, it holds that single workspace: people join it by invite, and its Admins enforce your organization's provider and claim its domains in **Workspace settings › Single sign-on**. Teams divide it into channels, projects and roles.
+
+Serving several, each other organization gets its own workspace; signing in never creates one. Print a **workspace link** and send it to the person who will be its first Admin:
 
 ```sh
 spyria workspace-link
@@ -190,6 +192,7 @@ What stays:
 | `SPYRIA_GOOGLE_CLIENT_ID` and `_SECRET`, `SPYRIA_MICROSOFT_CLIENT_ID` and `_SECRET` | Optional account providers ([External guests](#external-guests)). |
 | `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_CLIENT_SECRET` | Optional account provider of any other OIDC provider, all three or none. |
 | `SPYRIA_SMTP_URL`, `SPYRIA_MAIL_FROM` | Optional email sending, both or none. |
+| `SPYRIA_ORGANIZATIONS` | `one` (the default of a first setup): this Spyria holds a single workspace, the one its setup link creates. `several`, or unset: each organization gets its workspace from `spyria workspace-link` ([decision 0049](../decisions/0049-one-organization-or-several.md)). |
 | `SPYRIA_RELEASE_CHECK` | `off` stops the server asking GitHub for the newest release. |
 | `SPYRIA_ACME_EMAIL` | Direct only: optional contact address for Let's Encrypt. |
 | `SPYRIA_DOCKER_GROUP` | Group of the Docker socket for the host and the updater: `0` on macOS, `stat -c %g /var/run/docker.sock` on Linux. Setup sets it. |

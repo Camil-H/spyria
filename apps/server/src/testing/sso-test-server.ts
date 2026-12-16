@@ -1,5 +1,6 @@
 import { createDatabase, type Database } from '@spyria/db/postgres'
 import { databaseUrlOf } from '@spyria/db/testing'
+import { organizationsOf } from '@spyria/workspace/server'
 import { createApp } from '../app.ts'
 import { createSmtpMailer } from '../mail/mailer.ts'
 import { serverWebSocket } from '../runtime-hosts/gateway.ts'
@@ -27,6 +28,7 @@ const app = createApp({
   oidc: { ...testAuthSettings.oidc, redirectUri: `http://localhost:${port}/auth/callback` },
   authMode: 'sso',
   secretsKeyring: testSecretsKeyring,
+  organizations: organizationsOf(process.env.SPYRIA_ORGANIZATIONS),
   testDatabaseByName: databaseNamed,
   instanceSignInApps: {
     oidc: { issuer: testAuthSettings.oidc.issuer, clientId: 'spyria-sso', clientSecret: 'spyria-sso-e2e-secret' },

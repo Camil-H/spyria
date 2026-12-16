@@ -111,6 +111,7 @@ import {
   githubSettingsPath,
   githubWebhooksPath,
   type InstanceApps,
+  type Organizations,
   spyriaUpgradePath,
   spyriaVersionPath,
   ssoAddressesPath,
@@ -290,6 +291,7 @@ export const createApp = ({
   version = 'dev',
   setupToken,
   installHostToken,
+  organizations = 'several',
   rateLimits = rateBudgets,
   rateLimiter: limit = createRateLimiter(rateLimits),
   runtimeHosts = createRuntimeHostGateway({
@@ -335,6 +337,7 @@ export const createApp = ({
   version?: string
   setupToken?: string
   installHostToken?: string
+  organizations?: Organizations
 }) => {
   const rateLimited = rateLimitedBy(limit, trustedProxy)
   const mutatorNamed = (name: string) =>
@@ -362,6 +365,7 @@ export const createApp = ({
     microsoftLoginOrigin,
     instanceApps: instanceSignInApps,
     installHostToken,
+    organizations,
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }

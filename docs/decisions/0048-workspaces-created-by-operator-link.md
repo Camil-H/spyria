@@ -2,6 +2,8 @@
 
 Amends [decision 0029](0029-account-sign-in-and-workspace-sso.md) (anyone signed in creates a workspace; `account_identities` the one table besides `users` without `workspace_id`) and [decision 0035](0035-domain-claims.md) (anyone signed in with an account creates workspaces freely).
 
+Amended by [decision 0049](0049-one-organization-or-several.md): an instance serving one organization holds one workspace, which no link adds to.
+
 ## Context
 
 Under decision 0029, once the first workspace exists, anyone who signs in with an account provider of the instance creates workspaces, and on an instance without account providers nobody does. Neither suits an instance shared by several organizations, such as a hosted offering serving small ones: each brings its own provider and its own domain, and the operator decides who gets a workspace. Nor does it suit a company's instance, where anyone at the company's provider could create workspaces.

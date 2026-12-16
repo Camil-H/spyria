@@ -6,6 +6,8 @@ Amended by [decision 0045](0045-external-guests.md): a workspace enforcing SSO w
 
 Amended by [decision 0048](0048-workspaces-created-by-operator-link.md): account sign-in no longer creates workspaces; an operator link does.
 
+Amended by [decision 0049](0049-one-organization-or-several.md): an instance serving one organization holds a single workspace, so the exclusivity of a claim matters only on an instance serving several.
+
 ## Context
 
 Decision 0029 made a workspace's own provider open only that workspace: its Admin chooses the provider, so a provider that asserts any address could otherwise sign in as anyone, into every workspace of that address. The price is that a person who signs in through their organization's provider cannot create a workspace, and on a deployment without account providers nobody creates a second workspace at all.

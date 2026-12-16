@@ -111,6 +111,7 @@ export type SetupAnswers = InstallMachine & {
     microsoft?: { clientId: string; clientSecret: string }
     oidc?: { issuer: string; clientId: string; clientSecret: string }
   }
+  organizations: 'one' | 'several'
   mail?: { smtpUrl: string; from: string }
   localPort: number
   pairingCode?: string
@@ -183,6 +184,7 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     SPYRIA_OIDC_ISSUER: answers.instanceApps.oidc?.issuer ?? '',
     SPYRIA_OIDC_CLIENT_ID: answers.instanceApps.oidc?.clientId ?? '',
     SPYRIA_OIDC_CLIENT_SECRET: answers.instanceApps.oidc?.clientSecret ?? '',
+    SPYRIA_ORGANIZATIONS: answers.organizations,
     SPYRIA_SMTP_URL: answers.mail?.smtpUrl ?? '',
     SPYRIA_MAIL_FROM: answers.mail?.from ?? '',
   })

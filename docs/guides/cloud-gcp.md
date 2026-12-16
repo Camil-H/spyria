@@ -75,7 +75,7 @@ Press Enter at each question to keep the saved answer. It changes nothing when t
 
 ### More workspaces
 
-Signing in never creates a workspace. For each other team or organization, print a link that creates one workspace, once, within 7 days, and send it to its first Admin:
+Setup asks whether this Spyria serves **one organization** (the default of a first setup), which holds a single workspace, or **several** (`--organizations`, the variable `organizations`, [decision 0049](../decisions/0049-one-organization-or-several.md)). Serving several, signing in never creates a workspace: for each other organization, print a link that creates one workspace, once, within 7 days, and send it to its first Admin:
 
 ```sh
 spyria workspace-link --cloud gcp
@@ -148,3 +148,4 @@ What stays:
 | `google_client_id` and `_secret`, `microsoft_client_id` and `_secret` | Optional account providers: a Google OAuth client and a Microsoft app for any organization and personal accounts, with the redirect URI `https://<hostname>/auth/callback`. |
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
+| `organizations` | `one`: a single workspace, the one the setup link creates; `several` (the default of a configuration written before this variable): each organization gets its workspace from `spyria workspace-link`. Setup writes the answer. |

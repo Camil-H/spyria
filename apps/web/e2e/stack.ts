@@ -30,7 +30,15 @@ import {
 } from '@spyria/db/testing'
 import { createZeroStore, type WorkspaceSession } from '@spyria/db/zero-store'
 import { memberId, workspaceId } from '@spyria/kernel'
-import { gatewayUrl, serverUrl, ssoServerUrl, templateDatabaseName, viteUrl, zeroCachePortOf } from './stack-ports.ts'
+import {
+  gatewayUrl,
+  oneOrganizationServerUrl,
+  serverUrl,
+  ssoServerUrl,
+  templateDatabaseName,
+  viteUrl,
+  zeroCachePortOf,
+} from './stack-ports.ts'
 
 export { expect } from '@playwright/test'
 
@@ -185,7 +193,7 @@ type TestOptions = ResetOptions & {
 const repositoryRoot = new URL('../../../', import.meta.url).pathname
 const stackState = async () => {
   const serverLogs = await Promise.all(
-    [serverUrl, ssoServerUrl].map(async (url) => ({
+    [serverUrl, ssoServerUrl, oneOrganizationServerUrl].map(async (url) => ({
       url,
       health: await httpStatusOf(`${url}/health`),
       lastLinesNotRequests: (
@@ -229,7 +237,7 @@ const postgresActivityOf = async (database: Database) => {
 
 const serverRequestsSince = async (startedAt: string) => {
   const logs = await Promise.all(
-    [serverUrl, ssoServerUrl].map((url) =>
+    [serverUrl, ssoServerUrl, oneOrganizationServerUrl].map((url) =>
       readFile(join(tmpdir(), `spyria-e2e-${new URL(url).port}.log`), 'utf8').catch(String),
     ),
   )

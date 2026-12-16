@@ -27,6 +27,7 @@ variable "smtp_url" {
   sensitive = true
 }
 variable "mail_from" { type = string }
+variable "organizations" { type = string }
 variable "secrets" {
   type      = map(string)
   sensitive = true
@@ -107,6 +108,7 @@ output "server_environment" {
     SPYRIA_OIDC_ISSUER            = var.oidc_issuer
     SPYRIA_OIDC_CLIENT_ID         = var.oidc_client_id
     SPYRIA_MAIL_FROM              = var.mail_from
+    SPYRIA_ORGANIZATIONS          = var.organizations
     DATABASE_POOL_MAX             = "20"
     DATABASE_IDLE_TIMEOUT_SECONDS = "60"
     DATABASE_MAX_LIFETIME_SECONDS = "1800"

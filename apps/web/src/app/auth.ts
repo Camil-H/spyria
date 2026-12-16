@@ -46,6 +46,7 @@ export const loadAuthMode = async (
   accountProviders: ('google' | 'microsoft' | 'oidc')[]
   callbackOrigin: string
   instanceApps: ('google' | 'microsoft' | 'oidc')[]
+  setupNotice?: string
 }> => authJsonOf(setupToken ? `/auth/mode?${new URLSearchParams({ setup: setupToken })}` : '/auth/mode')
 
 let sharedAuthModeLoading: ReturnType<typeof loadAuthMode> | undefined

@@ -42,3 +42,10 @@ export const revokeWorkspaceLink = async (link: string, fetcher: Fetcher = fetch
   const { status } = (await response.json()) as { status: string }
   return revocationAnswers[status] ?? status
 }
+
+export const assertServesSeveralOrganizations = (organizations: string | undefined, setupCommand: string) => {
+  if (organizations === 'one')
+    throw new Error(
+      `This Spyria serves one organization, which holds a single workspace: to serve several, run ${setupCommand} --organizations several`,
+    )
+}

@@ -16,7 +16,7 @@ import {
   releaseAssetsOf,
   type SignatureCheck,
 } from './release-assets.ts'
-import { mailFromQuestion, mailGuide, removal, smtpUrlOf } from './setup-steps.ts'
+import { mailFromQuestion, mailGuide, organizationsOf, removal, smtpUrlOf } from './setup-steps.ts'
 import { say } from './terminal.ts'
 import {
   bundledLockfileOf,
@@ -30,7 +30,7 @@ import {
   writeTofuBundle,
 } from './tofu-bundle.ts'
 import { pinnedTools, toolPathOf, toolsFolder } from './tools.ts'
-import type { WorkspaceLinkSettings } from './workspace-link.ts'
+import { assertServesSeveralOrganizations, type WorkspaceLinkSettings } from './workspace-link.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
 export type Cloud = (typeof clouds)[number]
@@ -466,6 +466,11 @@ export const setupCloud = async (
     spyria_version: version,
     size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
     ...cloudVariablesOf(cloud, asker, existing, runner),
+    organizations: organizationsOf(
+      { ...asker, isUnattended },
+      existing.organizations === undefined ? undefined : stringOf(existing.organizations),
+      Object.keys(existing).length === 0,
+    ),
     ...mailVariablesOf(asker, existing, isUnattended),
   }
   say.blank()
@@ -570,6 +575,12 @@ export const workspaceLinkSettingsInCloud = async (
   })
   if (markedCloudOf(folder) !== cloud)
     throw new Error(`${folder} holds no Spyria on ${cloudNames[cloud]}: pass --folder with the folder of its setup`)
+  const variablesFile = join(folder, 'terraform.tfvars')
+  if (existsSync(variablesFile))
+    assertServesSeveralOrganizations(
+      stringOf(tfVariablesFrom(readFileSync(variablesFile, 'utf8')).organizations),
+      setupCommandOf(cloud, folder),
+    )
   const outputs = outputsIn(folder, await tofuPath())
   const origin = String(outputs.origin_url?.value ?? '')
   const key = String(outputs.workspace_link_key?.value ?? '')
