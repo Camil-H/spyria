@@ -121,6 +121,7 @@ const pin = (harness: HarnessId, bumps: Bump[]) => {
   const pins = readJson<HarnessPins>(harnessesFile)
   for (const bump of bumps) pins[harness].packages[bump.package] = bump.to
   writeJson(harnessesFile, pins)
+  run(['bunx', 'biome', 'format', '--write', harnessesFile])
 }
 
 const registryOf = async (name: string): Promise<Registry> => {
