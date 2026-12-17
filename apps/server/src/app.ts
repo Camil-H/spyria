@@ -159,6 +159,7 @@ import {
 import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { createModelCallRelay } from './llm-relay.ts'
 import type { Mailer } from './mail/mailer.ts'
+import { createOperatorRoutes } from './operator/operator-routes.ts'
 import {
   createRateLimiter,
   limitOfMutation,
@@ -627,6 +628,7 @@ export const createApp = ({
         mailer,
       }),
     )
+    .route('/operator', createOperatorRoutes({ tokenSecret, database, rateLimited }))
     .use('/api/*', async (context, next) => {
       const authentication = await authenticate(context.req.header('authorization'))
       if (authentication.status !== 200)

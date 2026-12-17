@@ -52,3 +52,15 @@ export const questionOf = (question: string, fallback = '', stream: Stream = pro
   const asked = printed(question, { marker: '?', markerStyle: 'cyan', textStyle: 'bold' }, stream)
   return fallback ? `${asked} ${paint('dim', `[${fallback}]`, stream)}` : asked
 }
+
+export const tableLinesOf = (headings: readonly string[], rows: readonly (readonly string[])[]) => {
+  const widths = headings.map((heading, column) =>
+    Math.max(heading.length, ...rows.map((row) => row[column]?.length ?? 0)),
+  )
+  const lineOf = (cells: readonly string[]) =>
+    cells
+      .map((cell, column) => cell.padEnd(widths[column] ?? 0))
+      .join('  ')
+      .trimEnd()
+  return [lineOf(headings), ...rows.map(lineOf)]
+}

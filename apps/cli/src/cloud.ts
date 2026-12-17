@@ -8,6 +8,7 @@ import { type DnsRecord, finishHttps, recordLinesOf } from './cloud-https.ts'
 import { backendFileOf, hasOwnBackend, signedInPrincipalOf, stateBackendOf, stateFileName } from './cloud-state.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
+import type { OperatorSettings } from './operator-api.ts'
 import { cliVersion, isNewerVersion, latestVersion, repository } from './release.ts'
 import {
   type AssetDownload,
@@ -30,7 +31,7 @@ import {
   writeTofuBundle,
 } from './tofu-bundle.ts'
 import { pinnedTools, toolPathOf, toolsFolder } from './tools.ts'
-import { assertServesSeveralOrganizations, type WorkspaceLinkSettings } from './workspace-link.ts'
+import { assertServesSeveralOrganizations } from './workspace-link.ts'
 
 export const clouds = ['aws', 'azure', 'gcp'] as const
 export type Cloud = (typeof clouds)[number]
@@ -564,11 +565,12 @@ export const setupCloud = async (
   say.note(runtimeHostLines.join('\n'))
 }
 
-export const workspaceLinkSettingsInCloud = async (
+export const operatorSettingsInCloud = async (
   flags: Flags,
   cloud: Cloud,
   tofuPath: () => Promise<string> = () => toolPathOf('tofu'),
-): Promise<WorkspaceLinkSettings> => {
+  { forNewWorkspace = false } = {},
+): Promise<OperatorSettings> => {
   const folder = installFolderOf({
     ...flags,
     values: { folder: markedCloudOf(process.cwd()) === cloud ? process.cwd() : `~/spyria-${cloud}`, ...flags.values },
@@ -576,7 +578,7 @@ export const workspaceLinkSettingsInCloud = async (
   if (markedCloudOf(folder) !== cloud)
     throw new Error(`${folder} holds no Spyria on ${cloudNames[cloud]}: pass --folder with the folder of its setup`)
   const variablesFile = join(folder, 'terraform.tfvars')
-  if (existsSync(variablesFile))
+  if (forNewWorkspace && existsSync(variablesFile))
     assertServesSeveralOrganizations(
       stringOf(tfVariablesFrom(readFileSync(variablesFile, 'utf8')).organizations),
       setupCommandOf(cloud, folder),

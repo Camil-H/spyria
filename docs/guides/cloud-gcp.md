@@ -81,7 +81,7 @@ Setup asks whether this Spyria serves **one organization** (the default of a fir
 spyria workspace-link --cloud gcp
 ```
 
-Run it in the folder of the setup, or add `--folder`. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. An install set up before workspace links needs `spyria setup --cloud gcp` once first. The runtime host VM serves the first workspace only: each other workspace needs a runtime host of its own, added with **Add runtime host** in its settings on a machine you provide.
+Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud gcp` or `spyria workspace-remove <id> --cloud gcp` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud gcp` once first. The runtime host VM serves the first workspace only: each other workspace needs a runtime host of its own, added with **Add runtime host** in its settings on a machine you provide.
 
 ## Upgrades
 

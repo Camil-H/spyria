@@ -1,0 +1,143 @@
+import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Flags } from './flags.ts'
+import { type Fetcher, type OperatorSettings, requestOperator } from './operator-api.ts'
+import { tableLinesOf } from './terminal.ts'
+
+export type InstanceWorkspace = {
+  id: string
+  name: string
+  createdAt: string
+  memberCount: number
+  signIn: 'account' | 'google' | 'microsoft' | 'oidc'
+  signInIssuer: string | null
+  claimedDomains: string[]
+  isBeingRemoved: boolean
+}
+export type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
+export type ArchiveCounts = Record<string, number>
+type RemovalSteps = {
+  fetcher?: Fetcher
+  confirmedName: (question: string) => string
+  report: (line: string) => void
+}
+
+const signInNames = { account: 'Their own accounts', google: 'Google', microsoft: 'Microsoft', oidc: 'OIDC' }
+const archiveKindNames: Record<string, string> = {
+  member: 'members',
+  chat: 'chats',
+  event: 'events',
+  workspace_event: 'workspace events',
+  file: 'files',
+}
+
+export const workspaceRemovalOf = ({ values, positionals }: Flags, now = new Date()): WorkspaceRemovalRequest => {
+  const [, workspaceId, ...rest] = positionals
+  if (!workspaceId || rest.length > 0)
+    throw new Error('spyria workspace-remove takes the id of one workspace, as spyria workspaces lists it')
+  const day = now.toISOString().slice(0, 10)
+  return {
+    workspaceId,
+    archivePath: resolve(values.archive ?? `spyria-workspace-${workspaceId}-${day}.ndjson.gz`),
+  }
+}
+
+export const listWorkspaces = async (settings: OperatorSettings, fetcher: Fetcher = fetch) => {
+  const response = await requestOperator(settings, { method: 'GET', path: '/operator/workspaces' }, fetcher)
+  return ((await response.json()) as { workspaces: InstanceWorkspace[] }).workspaces
+}
+
+const signInOf = ({ signIn, signInIssuer }: InstanceWorkspace) => {
+  const host = signInIssuer ? URL.parse(signInIssuer)?.host : undefined
+  return signIn === 'oidc' && host ? `OIDC (${host})` : signInNames[signIn]
+}
+
+export const workspaceLinesOf = (workspaces: readonly InstanceWorkspace[]) => {
+  if (workspaces.length === 0) return ['This Spyria has no workspace yet']
+  return tableLinesOf(
+    ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Claimed domains'],
+    workspaces.map((workspace) => [
+      workspace.id,
+      workspace.isBeingRemoved ? `${workspace.name} (being deleted)` : workspace.name,
+      workspace.createdAt.slice(0, 10),
+      String(workspace.memberCount),
+      signInOf(workspace),
+      workspace.claimedDomains.join(', ') || '-',
+    ]),
+  )
+}
+
+export const archiveCountsOf = async (archive: ReadableStream<BufferSource>) => {
+  const counts: ArchiveCounts = {}
+  let pending = ''
+  const count = (line: string) => {
+    if (line === '') return
+    const { kind } = JSON.parse(line) as { kind: string }
+    counts[kind] = (counts[kind] ?? 0) + 1
+  }
+  for await (const text of archive.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream())) {
+    const lines = (pending + text).split('\n')
+    pending = lines.pop() ?? ''
+    lines.forEach(count)
+  }
+  count(pending)
+  if (counts.archive !== 1 || counts.workspace !== 1) throw new Error('The archive is incomplete')
+  return counts
+}
+
+const archiveSummaryOf = (counts: ArchiveCounts) =>
+  Object.entries(archiveKindNames)
+    .map(([kind, name]) => `${counts[kind] ?? 0} ${name}`)
+    .join(', ')
+
+const writeArchive = async (
+  settings: OperatorSettings,
+  { workspaceId, archivePath }: WorkspaceRemovalRequest,
+  fetcher: Fetcher,
+) => {
+  const partialPath = `${archivePath}.partial`
+  try {
+    const response = await requestOperator(
+      settings,
+      { method: 'GET', path: `/operator/workspaces/${encodeURIComponent(workspaceId)}/archive` },
+      fetcher,
+    )
+    writeFileSync(partialPath, '', { mode: 0o600 })
+    await Bun.write(partialPath, response)
+    const counts = await archiveCountsOf(Bun.file(partialPath).stream())
+    renameSync(partialPath, archivePath)
+    return counts
+  } catch (error) {
+    rmSync(partialPath, { force: true })
+    throw new Error(`The export failed, so nothing was removed: ${(error as Error).message}`, { cause: error })
+  }
+}
+
+export const removeWorkspace = async (
+  settings: OperatorSettings,
+  request: WorkspaceRemovalRequest,
+  { fetcher = fetch, confirmedName, report }: RemovalSteps,
+) => {
+  const workspace = (await listWorkspaces(settings, fetcher)).find(({ id }) => id === request.workspaceId)
+  if (!workspace) throw new Error(`This Spyria has no workspace ${request.workspaceId}: spyria workspaces lists them`)
+  if (existsSync(request.archivePath))
+    throw new Error(`${request.archivePath} already exists: pass --archive with another path`)
+  report(
+    `${workspace.name} has ${workspace.memberCount} member${workspace.memberCount === 1 ? '' : 's'}${workspace.claimedDomains.length > 0 ? ` and claims ${workspace.claimedDomains.join(', ')}` : ''}. Removing it exports it to ${request.archivePath}, then erases it from this Spyria for good and releases its domains.`,
+  )
+  const typed = confirmedName(`Type the workspace name, ${workspace.name}, to remove it`).trim()
+  if (typed !== workspace.name) throw new Error(`That is not ${workspace.name}: nothing was exported or removed`)
+  const counts = await writeArchive(settings, request, fetcher)
+  report(`Exported ${archiveSummaryOf(counts)} to ${request.archivePath}`)
+  const response = await requestOperator(
+    settings,
+    {
+      method: 'POST',
+      path: `/operator/workspaces/${encodeURIComponent(request.workspaceId)}/remove`,
+      body: { name: workspace.name },
+    },
+    fetcher,
+  )
+  const { releasedDomains } = (await response.json()) as { releasedDomains: string[] }
+  return { name: workspace.name, releasedDomains }
+}

@@ -742,10 +742,15 @@ test('an install set up before setup asked about organizations keeps serving sev
   const install = mkdtempSync(join(tmpdir(), 'spyria-setup-'))
   const workspaceLinkIn = async () => {
     const commandLine = ['bun', 'main.ts', 'workspace-link', '--folder', install]
-    return printedBy(async () => commandsOf(parseFlags(commandLine.slice(2)), commandLine)['workspace-link']?.()).then(
-      () => 'link printed',
-      (error: Error) => `refused: ${error.message}`,
+    const recording = spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ status: 'recorded' }, { status: 201 }),
     )
+    return printedBy(async () => commandsOf(parseFlags(commandLine.slice(2)), commandLine)['workspace-link']?.())
+      .then(
+        () => 'link printed',
+        (error: Error) => `refused: ${error.message}`,
+      )
+      .finally(() => recording.mockRestore())
   }
   try {
     await directSetupIn(install, ['--hostname', 'spyria.example.com', '--https', 'direct'])
