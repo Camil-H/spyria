@@ -41,7 +41,11 @@ const completeArchive = archiveOf('archive', 'workspace', 'member', 'member', 'c
 const purgeAtOfServer = '2026-12-17T10:06:00.000Z'
 
 const fakeServer = ({
-  archive = completeArchive as Uint8Array<ArrayBuffer> | 'unreachable' | 'purge_started',
+  archive = completeArchive as
+    | Uint8Array<ArrayBuffer>
+    | 'unreachable'
+    | 'workspace_purge_started'
+    | 'workspace_not_closed',
 } = {}) => {
   const requests: string[] = []
   const fetcher = async (url: string, init: RequestInit) => {
@@ -50,7 +54,8 @@ const fakeServer = ({
     if (path === '/operator/workspaces') return Response.json({ workspaces: [umbrella, stark] })
     if (path.endsWith('/archive')) {
       if (archive === 'unreachable') throw new TypeError('connection reset')
-      if (archive === 'purge_started') return Response.json({ error: 'workspace_purge_started' }, { status: 409 })
+      if (archive === 'workspace_purge_started' || archive === 'workspace_not_closed')
+        return Response.json({ error: archive }, { status: 409 })
       return new Response(archive)
     }
     if (path.endsWith('/close')) return Response.json({ status: 'closed' })
@@ -149,13 +154,8 @@ test('a wrong name, an unknown id or an existing archive file removes nothing an
   expect(existsSync(archivePath)).toBe(false)
 })
 
-test('an export cut short, incomplete or refused leaves the workspace closed but not purged, and no archive behind', async () => {
-  const refusedExports = [
-    'unreachable',
-    'purge_started',
-    archiveOf('archive', 'member'),
-    completeArchive.slice(0, -12),
-  ] as const
+test('an export cut short or incomplete leaves the workspace closed but not purged, and no archive behind', async () => {
+  const refusedExports = ['unreachable', archiveOf('archive', 'member'), completeArchive.slice(0, -12)] as const
   for (const archive of refusedExports) {
     const { requests, fetcher } = fakeServer({ archive })
     const folder = mkdtempSync(join(work, 'cut-'))
@@ -172,12 +172,26 @@ test('an export cut short, incomplete or refused leaves the workspace closed but
     ])
     expect(readdirSync(folder)).toEqual([])
   }
-  const { fetcher } = fakeServer({ archive: 'purge_started' })
-  expect(
-    await removeWorkspace(
-      settings,
-      { workspaceId: 'w-umbrella', archivePath: join(mkdtempSync(join(work, 'started-')), 'umbrella.ndjson.gz') },
-      { fetcher, confirmedName: () => 'Umbrella', report: () => undefined },
-    ).catch((error: Error) => error.message),
-  ).toEndWith('its erase has already started, so it can no longer be exported')
+})
+
+test('an export the server refuses says why, without advising a retry that cannot succeed, and sends no purge', async () => {
+  const refusals = {
+    workspace_purge_started:
+      'Its erase has already started, so it can no longer be exported: nothing more can be done from here',
+    workspace_not_closed:
+      'It was reopened after it was closed, so it was neither exported nor erased: run spyria workspace-remove again to remove it',
+  } as const
+  for (const [archive, message] of Object.entries(refusals) as [keyof typeof refusals, string][]) {
+    const { requests, fetcher } = fakeServer({ archive })
+    const folder = mkdtempSync(join(work, 'refused-'))
+    expect(
+      await removeWorkspace(
+        settings,
+        { workspaceId: 'w-umbrella', archivePath: join(folder, 'umbrella.ndjson.gz') },
+        { fetcher, confirmedName: () => 'Umbrella', report: () => undefined },
+      ).catch((error: Error) => error.message),
+    ).toBe(message)
+    expect(requests.some((request) => request.includes('/purge'))).toBe(false)
+    expect(readdirSync(folder)).toEqual([])
+  }
 })

@@ -343,7 +343,6 @@ test('purging a closed workspace waits for the job lease after closing, runs on 
 
   await closedTenMinutesAgo(wayne)
   expect((await purge(wayne, 'Wayne')).status).toBe(200)
-  expect(await deletionOf(wayne)).toMatchObject({ purgeJobsAtPurge: 1, purgeJobs: 1 })
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
 
   expect(Object.entries(await rowCountsOf(wayne)).filter(([, count]) => count > 0)).toEqual([])
@@ -363,8 +362,9 @@ test('removing a workspace its Admin already deleted keeps its one purge job and
   expect((await close(wayne, 'Wayne')).status).toBe(200)
   expect((await deletionOf(wayne))?.purgeJobs).toBe(1)
   expect((await asOperator('GET', `/operator/workspaces/${wayne}/archive`)).status).toBe(200)
+  expect((await purge(wayne, 'Wayne')).status).toBe(200)
+  expect(await deletionOf(wayne)).toEqual({ leaseAfterDeletion: true, purgeJobsAtPurge: 1, purgeJobs: 1 })
   await closedTenMinutesAgo(wayne)
   expect((await purge(wayne, 'Wayne')).status).toBe(200)
-  expect(await deletionOf(wayne)).toMatchObject({ purgeJobsAtPurge: 1, purgeJobs: 1 })
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
 })

@@ -90,6 +90,27 @@ const archiveSummaryOf = (counts: ArchiveCounts) =>
     .map(([kind, name]) => `${counts[kind] ?? 0} ${name}`)
     .join(', ')
 
+class ExportRefused extends Error {}
+
+const exportRefusals: Record<string, string> = {
+  workspace_purge_started:
+    'Its erase has already started, so it can no longer be exported: nothing more can be done from here',
+  workspace_not_closed:
+    'It was reopened after it was closed, so it was neither exported nor erased: run spyria workspace-remove again to remove it',
+}
+
+const archiveResponseOf = async (settings: OperatorSettings, workspaceId: string, fetcher: Fetcher) => {
+  const response = await requestOperator(
+    settings,
+    { method: 'GET', path: `/operator/workspaces/${encodeURIComponent(workspaceId)}/archive` },
+    fetcher,
+    [409],
+  )
+  if (response.status !== 409) return response
+  const { error = '' } = (await response.json().catch(() => ({}))) as { error?: string }
+  throw new ExportRefused(exportRefusals[error] ?? `The export was refused (${error || 'no reason given'}): try again`)
+}
+
 const writeArchive = async (
   settings: OperatorSettings,
   { workspaceId, archivePath }: WorkspaceRemovalRequest,
@@ -97,13 +118,7 @@ const writeArchive = async (
 ) => {
   const partialPath = `${archivePath}.partial`
   try {
-    const response = await requestOperator(
-      settings,
-      { method: 'GET', path: `/operator/workspaces/${encodeURIComponent(workspaceId)}/archive` },
-      fetcher,
-      [409],
-    )
-    if (response.status === 409) throw new Error('its erase has already started, so it can no longer be exported')
+    const response = await archiveResponseOf(settings, workspaceId, fetcher)
     writeFileSync(partialPath, '', { mode: 0o600 })
     await Bun.write(partialPath, response)
     const counts = await archiveCountsOf(Bun.file(partialPath).stream())
@@ -111,6 +126,7 @@ const writeArchive = async (
     return counts
   } catch (error) {
     rmSync(partialPath, { force: true })
+    if (error instanceof ExportRefused) throw error
     throw new Error(
       `The export failed: the workspace is closed, but nothing is erased and no domain is released. Run spyria workspace-remove again to retry the export. ${(error as Error).message}`,
       { cause: error },
