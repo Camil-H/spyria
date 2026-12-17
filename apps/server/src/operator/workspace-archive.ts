@@ -5,12 +5,35 @@ type Reserved = Awaited<ReturnType<Sql['reserve']>>
 type ArchiveRow = { row: Record<string, unknown> }
 
 export const workspaceArchiveFormat = 1
-const rowsPerBatch = 500
-const filesPerBatch = 10
+const rowsPerBatch = 100
+export const fileChunkBytes = 3 * 1024 * 1024
+const idleExportTimeout = '5min'
 const encoder = new TextEncoder()
 
 const recordsOf = async function* (kind: string, batches: AsyncIterable<ArchiveRow[]>) {
   for await (const batch of batches) for (const { row } of batch) yield { kind, ...row }
+}
+
+const fileRecordsOf = async function* (sql: Reserved, workspaceId: string) {
+  const files = await sql<{ id: string }[]>`
+    select id from message_attachments where workspace_id = ${workspaceId} order by created_at, id`
+  for (const { id } of files) {
+    const [file] = await sql<(ArchiveRow & { bytes: number })[]>`
+      select jsonb_build_object('id', id, 'chat_id', chat_id, 'message_id', message_id, 'uploader_id', uploader_id,
+          'name', name, 'media_type', media_type, 'size', size, 'created_at', created_at) as row,
+        octet_length(content) as bytes
+      from message_attachments where workspace_id = ${workspaceId} and id = ${id}`
+    if (!file) continue
+    const chunkCount = Math.ceil(file.bytes / fileChunkBytes)
+    yield { kind: 'file', ...file.row, chunks: chunkCount }
+    for (let index = 0; index < chunkCount; index++) {
+      const [chunk] = await sql<{ contentBase64: string }[]>`
+        select translate(encode(substring(content from ${index * fileChunkBytes + 1} for ${fileChunkBytes}), 'base64'), E'\n', '')
+          as "contentBase64"
+        from message_attachments where workspace_id = ${workspaceId} and id = ${id}`
+      yield { kind: 'file_chunk', file_id: id, index, content_base64: chunk?.contentBase64 ?? '' }
+    }
+  }
 }
 
 const archiveRecordsOf = async function* (sql: Reserved, workspaceId: string) {
@@ -53,19 +76,14 @@ const archiveRecordsOf = async function* (sql: Reserved, workspaceId: string) {
       select to_jsonb(workspace_events) - 'workspace_id' as row from workspace_events
       where workspace_id = ${workspaceId} order by created_at, id`.cursor(rowsPerBatch),
   )
-  yield* recordsOf(
-    'file',
-    sql<ArchiveRow[]>`
-      select to_jsonb(message_attachments) - 'workspace_id' - 'content'
-        || jsonb_build_object('content_base64', encode(content, 'base64')) as row
-      from message_attachments where workspace_id = ${workspaceId} order by created_at, id`.cursor(filesPerBatch),
-  )
+  yield* fileRecordsOf(sql, workspaceId)
 }
 
 const archiveLinesOf = async function* (sql: Sql, workspaceId: string) {
   const reserved = await sql.reserve()
   try {
     await reserved`begin isolation level repeatable read read only`
+    await reserved`select set_config('idle_in_transaction_session_timeout', ${idleExportTimeout}, true)`
     for await (const record of archiveRecordsOf(reserved, workspaceId))
       yield encoder.encode(`${JSON.stringify(record)}\n`)
   } finally {

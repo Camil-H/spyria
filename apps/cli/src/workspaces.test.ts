@@ -35,8 +35,9 @@ const stark: InstanceWorkspace = {
   claimedDomains: [],
   isBeingRemoved: true,
 }
-const archiveOf = (...kinds: string[]) =>
-  Bun.gzipSync(new TextEncoder().encode(kinds.map((kind) => `${JSON.stringify({ kind })}\n`).join('')))
+const archiveOfRecords = (...records: object[]) =>
+  Bun.gzipSync(new TextEncoder().encode(records.map((record) => `${JSON.stringify(record)}\n`).join('')))
+const archiveOf = (...kinds: string[]) => archiveOfRecords(...kinds.map((kind) => ({ kind })))
 const completeArchive = archiveOf('archive', 'workspace', 'member', 'member', 'chat', 'event', 'event', 'event', 'file')
 const purgeAtOfServer = '2026-12-17T10:06:00.000Z'
 
@@ -155,7 +156,18 @@ test('a wrong name, an unknown id or an existing archive file removes nothing an
 })
 
 test('an export cut short or incomplete leaves the workspace closed but not purged, and no archive behind', async () => {
-  const refusedExports = ['unreachable', archiveOf('archive', 'member'), completeArchive.slice(0, -12)] as const
+  const missingAChunk = archiveOfRecords(
+    { kind: 'archive' },
+    { kind: 'workspace' },
+    { kind: 'file', chunks: 2 },
+    { kind: 'file_chunk', index: 0 },
+  )
+  const refusedExports = [
+    'unreachable',
+    archiveOf('archive', 'member'),
+    missingAChunk,
+    completeArchive.slice(0, -12),
+  ] as const
   for (const archive of refusedExports) {
     const { requests, fetcher } = fakeServer({ archive })
     const folder = mkdtempSync(join(work, 'cut-'))

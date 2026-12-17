@@ -70,10 +70,12 @@ export const workspaceLinesOf = (workspaces: readonly InstanceWorkspace[]) => {
 export const archiveCountsOf = async (archive: ReadableStream<BufferSource>) => {
   const counts: ArchiveCounts = {}
   let pending = ''
+  let declaredChunks = 0
   const count = (line: string) => {
     if (line === '') return
-    const { kind } = JSON.parse(line) as { kind: string }
+    const { kind, chunks = 0 } = JSON.parse(line) as { kind: string; chunks?: number }
     counts[kind] = (counts[kind] ?? 0) + 1
+    if (kind === 'file') declaredChunks += chunks
   }
   for await (const text of archive.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream())) {
     const lines = (pending + text).split('\n')
@@ -81,7 +83,8 @@ export const archiveCountsOf = async (archive: ReadableStream<BufferSource>) => 
     lines.forEach(count)
   }
   count(pending)
-  if (counts.archive !== 1 || counts.workspace !== 1) throw new Error('The archive is incomplete')
+  if (counts.archive !== 1 || counts.workspace !== 1 || (counts.file_chunk ?? 0) !== declaredChunks)
+    throw new Error('The archive is incomplete')
   return counts
 }
 

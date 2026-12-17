@@ -19,6 +19,7 @@ import {
   waitFor,
 } from '../testing/testing.ts'
 import { operatorSignatureOf } from './operator-requests.ts'
+import { fileChunkBytes } from './workspace-archive.ts'
 
 const { database, app, llmGateway, resultOf } = await openSharedTestApp()
 const worker = startJobWorker(database, {
@@ -256,6 +257,12 @@ const closedTenMinutesAgo = async (workspaceId: string) => {
 
 test('the archive of a closed workspace holds its events, files and members, and nothing of another workspace', async () => {
   await addWayneWithChatAndFile()
+  const scanContent = Buffer.alloc(2 * fileChunkBytes + 5, 7)
+  await database.$client`
+    insert into message_attachments (workspace_id, chat_id, id, uploader_id, name, media_type, size, content, created_at)
+    select workspace_id, chat_id, 'attachment-scan', uploader_id, 'scan.bin', 'application/octet-stream',
+      ${scanContent.length}, ${scanContent}, created_at + interval '1 second'
+    from message_attachments where workspace_id = ${wayne} and id = 'attachment-wayne'`
   expect((await asOperator('GET', '/operator/workspaces/workspace-missing/archive')).status).toBe(404)
   const whileOpen = await asOperator('GET', `/operator/workspaces/${wayne}/archive`)
   expect(whileOpen.status).toBe(409)
@@ -282,7 +289,22 @@ test('the archive of a closed workspace holds its events, files and members, and
   expect(recordsOfKind('workspace_event')).toContainEqual(
     expect.objectContaining({ type: 'workspace.deleted', actor_kind: 'system', actor_id: 'operator' }),
   )
-  expect(recordsOfKind('file')).toMatchObject([{ id: 'attachment-wayne', name: 'photo.png', content_base64: 'AQID' }])
+  expect(recordsOfKind('file')).toMatchObject([
+    { id: 'attachment-wayne', name: 'photo.png', size: 3, chunks: 1 },
+    { id: 'attachment-scan', name: 'scan.bin', size: scanContent.length, chunks: 3 },
+  ])
+  expect(recordsOfKind('file').every((record) => !('content' in record))).toBe(true)
+  const contentOf = (fileId: string) =>
+    Buffer.from(
+      recordsOfKind('file_chunk')
+        .filter(({ file_id }) => file_id === fileId)
+        .sort((first, second) => Number(first.index) - Number(second.index))
+        .map(({ content_base64 }) => String(content_base64))
+        .join(''),
+      'base64',
+    )
+  expect(contentOf('attachment-wayne')).toEqual(Buffer.from([1, 2, 3]))
+  expect(contentOf('attachment-scan').equals(scanContent)).toBe(true)
   expect(records.slice(1).every((record) => !('workspace_id' in record))).toBe(true)
 
   await database.$client`update workspaces set purge_at = now() - interval '1 second' where workspace_id = ${wayne}`
@@ -361,7 +383,9 @@ test('removing a workspace its Admin already deleted keeps its one purge job and
   ).toEqual(succeeded)
   expect((await close(wayne, 'Wayne')).status).toBe(200)
   expect((await deletionOf(wayne))?.purgeJobs).toBe(1)
-  expect((await asOperator('GET', `/operator/workspaces/${wayne}/archive`)).status).toBe(200)
+  const archived = await asOperator('GET', `/operator/workspaces/${wayne}/archive`)
+  expect(archived.status).toBe(200)
+  expect((await archiveRecordsOf(archived)).filter(({ kind }) => kind === 'workspace')).toHaveLength(1)
   expect((await purge(wayne, 'Wayne')).status).toBe(200)
   expect(await deletionOf(wayne)).toEqual({ leaseAfterDeletion: true, purgeJobsAtPurge: 1, purgeJobs: 1 })
   await closedTenMinutesAgo(wayne)
