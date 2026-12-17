@@ -7,7 +7,7 @@ type ArchiveRow = { row: Record<string, unknown> }
 export const workspaceArchiveFormat = 1
 const rowsPerBatch = 100
 export const fileChunkBytes = 3 * 1024 * 1024
-const idleExportTimeout = '5min'
+export const stalledExportMilliseconds = 5 * 60 * 1000
 const encoder = new TextEncoder()
 
 const recordsOf = async function* (kind: string, batches: AsyncIterable<ArchiveRow[]>) {
@@ -83,7 +83,6 @@ const archiveLinesOf = async function* (sql: Sql, workspaceId: string) {
   const reserved = await sql.reserve()
   try {
     await reserved`begin isolation level repeatable read read only`
-    await reserved`select set_config('idle_in_transaction_session_timeout', ${idleExportTimeout}, true)`
     for await (const record of archiveRecordsOf(reserved, workspaceId))
       yield encoder.encode(`${JSON.stringify(record)}\n`)
   } finally {
@@ -92,16 +91,38 @@ const archiveLinesOf = async function* (sql: Sql, workspaceId: string) {
   }
 }
 
-export const workspaceArchiveOf = (sql: Sql, workspaceId: string) => {
+export class ExportStalled extends Error {
+  constructor() {
+    super('The archive was not read for too long, so its export ended')
+  }
+}
+
+export const archiveLinesStreamOf = (
+  sql: Sql,
+  workspaceId: string,
+  { stalledAfterMilliseconds = stalledExportMilliseconds } = {},
+) => {
   const lines = archiveLinesOf(sql, workspaceId)
+  let stallTimer: ReturnType<typeof setTimeout> | undefined
+  const end = async () => {
+    clearTimeout(stallTimer)
+    await lines.return(undefined)
+  }
   return new ReadableStream<BufferSource>({
     pull: async (controller) => {
+      clearTimeout(stallTimer)
       const { done, value } = await lines.next()
-      if (done) controller.close()
-      else controller.enqueue(value)
+      if (done) return controller.close()
+      controller.enqueue(value)
+      stallTimer = setTimeout(() => {
+        void end()
+          .then(() => controller.error(new ExportStalled()))
+          .catch(() => undefined)
+      }, stalledAfterMilliseconds)
     },
-    cancel: async () => {
-      await lines.return(undefined)
-    },
-  }).pipeThrough(new CompressionStream('gzip'))
+    cancel: end,
+  })
 }
+
+export const workspaceArchiveOf = (sql: Sql, workspaceId: string) =>
+  archiveLinesStreamOf(sql, workspaceId).pipeThrough(new CompressionStream('gzip'))

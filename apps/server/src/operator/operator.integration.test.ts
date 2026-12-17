@@ -19,7 +19,7 @@ import {
   waitFor,
 } from '../testing/testing.ts'
 import { operatorSignatureOf } from './operator-requests.ts'
-import { fileChunkBytes } from './workspace-archive.ts'
+import { archiveLinesStreamOf, fileChunkBytes } from './workspace-archive.ts'
 
 const { database, app, llmGateway, resultOf } = await openSharedTestApp()
 const worker = startJobWorker(database, {
@@ -311,6 +311,24 @@ test('the archive of a closed workspace holds its events, files and members, and
   const oncePurgeDue = await asOperator('GET', `/operator/workspaces/${wayne}/archive`)
   expect(oncePurgeDue.status).toBe(409)
   expect(await oncePurgeDue.json()).toEqual({ error: 'workspace_purge_started' })
+})
+
+test('an export left unread ends its own snapshot after a while, releasing its locks, and its reader is told so', async () => {
+  await addWayneWithChatAndFile()
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
+  const canLockArchivedTables = () =>
+    database.$client
+      .begin((sql) => sql`lock table workspaces, memberships, users in access exclusive mode nowait`)
+      .then(
+        () => true,
+        () => false,
+      )
+  const reader = archiveLinesStreamOf(database.$client, wayne, { stalledAfterMilliseconds: 500 }).getReader()
+  expect((await reader.read()).done).toBe(false)
+  expect((await reader.read()).done).toBe(false)
+  expect(await canLockArchivedTables()).toBe(false)
+  await waitFor(canLockArchivedTables)
+  expect((await rejectionOf(reader.read())).message).toBe('The archive was not read for too long, so its export ended')
 })
 
 test('closing a workspace needs its exact name and ends its sessions like an Admin deletion, keeping its data and domains', async () => {
