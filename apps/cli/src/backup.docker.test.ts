@@ -23,7 +23,7 @@ writeFileSync(
     '  postgres:',
     '    image: postgres:18',
     '    environment: { POSTGRES_USER: spyria, POSTGRES_PASSWORD: test, POSTGRES_DB: spyria }',
-    '    healthcheck: { test: pg_isready -U spyria -d spyria, interval: 1s, retries: 60 }',
+    '    healthcheck: { test: pg_isready -h 127.0.0.1 -U spyria -d spyria, interval: 1s, retries: 60 }',
     sleeper('server'),
     sleeper('zero-cache'),
     sleeper('gateway'),
