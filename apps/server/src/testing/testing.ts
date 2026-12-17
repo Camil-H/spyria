@@ -222,13 +222,6 @@ export const queryWith = (app: RequestingApp, token: string) =>
     body: JSON.stringify(['transform', [{ id: 'chats', name: 'chats', args: [] }]]),
   })
 
-export const openSessionWith = (app: RequestingApp, token: string, workspaceId: string) =>
-  app.request('/auth/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ workspaceId }),
-  })
-
 const integrationGatewayPort = 4880
 const integrationAppPort = 4882
 const integrationFakeMcpPort = 4883

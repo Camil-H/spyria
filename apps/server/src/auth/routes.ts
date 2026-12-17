@@ -47,10 +47,8 @@ import {
   findLiveSessions,
   findMemberSessions,
   hasPendingGuestInvite,
-  isSignedOutSince,
   markGuestEmailCodeSignIns,
   openSessions,
-  signInOf,
   signInThroughWorkspace,
   signInWithAccount,
   signInWithGuestEmailCode,
@@ -478,7 +476,7 @@ export const createAuthRoutes = ({
   }
 
   return new Hono()
-    .use('/:action{renew|logout|workspaces}', async (context, next) => {
+    .use('/:action{renew|logout}', async (context, next) => {
       if (!isSameOrigin(context) || context.req.header('x-spyria-csrf') !== '1')
         return context.json({ error: 'forbidden' }, 403)
       await next()
@@ -698,30 +696,6 @@ export const createAuthRoutes = ({
       deleteCookie(context, `${sessionCookiePrefix}${workspaceId}`, { path: '/auth' })
       return context.body(null, 204)
     })
-    .post('/sessions', (context) =>
-      asMember(context, async ({ context: member, sessionId, scope }) => {
-        if (member.signedInThrough === 'workspace sso' || member.signedInThrough === 'email code')
-          return context.json({ error: 'forbidden' }, 403)
-        const workspaceId = await workspaceIdOfBody(context)
-        if (workspaceId === member.workspaceId) return context.json({ error: 'forbidden' }, 403)
-        const signIn = await signInOf(scope.database, { ...member, sessionId })
-        if (!signIn) return context.json({ error: 'unauthorized' }, 401)
-        if (await isSignedOutSince(scope.database, workspaceId, member.userId, signIn.signedInAt))
-          return context.json({ error: 'forbidden' }, 403)
-        const [session] = await openSessions(
-          scope.database,
-          member.userId,
-          workspaceId,
-          signIn.providerWorkspaceId,
-          userAgentOf(context),
-          signIn.signedInAt,
-          signIn.expiresAt,
-        )
-        if (!session) return context.json({ error: 'forbidden' }, 403)
-        setSessionCookie(context, appOrigin, session)
-        return context.json(await scope.issue(session))
-      }),
-    )
     .get('/active-sessions', (context) =>
       asMember(context, async ({ context: { workspaceId, userId }, sessionId: currentSessionId, scope }) => {
         const sessions = await findMemberSessions(scope.database, workspaceId, userId)
