@@ -21,6 +21,7 @@ const answers: SetupAnswers = {
   installUser: '1000:1000',
   dockerGroup: '999',
   instanceApps: {},
+  organizations: 'one',
   localPort: 3300,
 }
 
@@ -49,6 +50,7 @@ test('a first setup generates every secret, the install code and the settings of
     CLOUDFLARE_TUNNEL_TOKEN: 'tunnel-token',
     SPYRIA_HOST_CLAIM_URL: `http://server:3000/h/${environment.SPYRIA_INSTALL_HOST_TOKEN}`,
     SPYRIA_DOCKER_GROUP: '999',
+    SPYRIA_ORGANIZATIONS: 'one',
   })
 })
 

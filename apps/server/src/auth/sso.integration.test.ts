@@ -160,6 +160,7 @@ test('the server tells its auth mode, the account providers of this Spyria and w
     accountProviders: ['microsoft', 'oidc'],
     callbackOrigin,
     instanceApps: ['microsoft', 'oidc'],
+    organizations: 'several',
   }
   expect(await modeOf(app)).toEqual({ ...mode, isBeingSetUp: false, canCreateWorkspace: false })
   const google = { clientId: 'spyria-google', clientSecret: 'google-secret' }
@@ -176,6 +177,7 @@ test('the server tells its auth mode, the account providers of this Spyria and w
     authMode: 'dex',
     isBeingSetUp: false,
     canCreateWorkspace: false,
+    organizations: 'several',
     accountProviders: [],
     callbackOrigin,
     instanceApps: [],
@@ -1083,6 +1085,7 @@ test('the first workspace needs the setup token: refused without it, with a wron
     accountProviders: ['microsoft', 'oidc'],
     callbackOrigin,
     instanceApps: ['microsoft', 'oidc'],
+    organizations: 'several',
   }
   expect(await modeOf()).toEqual({ ...mode, isBeingSetUp: true, canCreateWorkspace: false })
   expect(await modeOf('?setup=not-the-token')).toEqual({ ...mode, isBeingSetUp: true, canCreateWorkspace: false })

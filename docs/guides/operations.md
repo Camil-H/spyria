@@ -52,7 +52,9 @@ Until the first workspace exists, only the setup link creates one. To print it a
 spyria setup-link
 ```
 
-It is refused once a workspace exists. Each later workspace needs a workspace link, which creates one workspace, once, within 7 days ([decision 0048](../decisions/0048-workspaces-created-by-operator-link.md)):
+It is refused once a workspace exists. An instance serving one organization (`SPYRIA_ORGANIZATIONS=one`, the default of a first setup) holds no other workspace, and `spyria workspace-link` refuses to print a link ([decision 0049](../decisions/0049-one-organization-or-several.md)). To serve several, run `spyria setup --organizations several` (or `--cloud ... --organizations several`); the way back is refused while the instance holds more than one workspace, deleted ones included until they are erased, and the server then refuses to start and names the setting. An instance set up before this setting existed serves several.
+
+Serving several, each later workspace needs a workspace link, which creates one workspace, once, within 7 days ([decision 0048](../decisions/0048-workspaces-created-by-operator-link.md)):
 
 ```sh
 spyria workspace-link                       # on this machine

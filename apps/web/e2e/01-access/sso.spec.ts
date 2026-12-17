@@ -1,24 +1,24 @@
-import { createHash, createHmac } from 'node:crypto'
 import { openPageAs, type WorkerStack } from '../stack'
-import { e2eSetupToken, e2eTokenSecret } from '../stack-ports'
+import { e2eSetupToken } from '../stack-ports'
 import {
   type Browser,
   continueWith,
   creationFormOf,
   expect,
   type Locator,
-  logInAtProvider,
   mainOf,
   membersSectionOf,
   menuItemNamesOf,
   openMenu,
   openSettings,
   type Page,
+  signInThroughPopup,
   ssoProviderIssuer,
   ssoServerUrl,
   ssoViteUrl,
   switcherOf,
   test,
+  workspaceLinkOf,
 } from './fixtures'
 
 const providerClientId = 'spyria-sso'
@@ -31,12 +31,6 @@ const notEnforcedText = 'Members sign in with their own account, through the sig
 const enforcedText = "This workspace enforces SSO: only your organization's provider opens it"
 const noWorkspaceText =
   'You are signed in, but no workspace of yours opens with this account: ask an Admin to invite this address.'
-const workspaceLinkOf = (expiresAtSeconds = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60) => {
-  const id = crypto.randomUUID()
-  const key = createHash('sha512').update(`${e2eTokenSecret}:workspace-link`).digest('hex')
-  const signature = createHmac('sha384', key).update(`workspace-link.${id}.${expiresAtSeconds}`).digest('base64url')
-  return `${id}.${expiresAtSeconds}.${signature}`
-}
 
 const signInSectionOf = (page: Page) => mainOf(page).getByRole('region', { name: 'Sign-in' })
 const providerFormOf = (page: Page) => signInSectionOf(page).getByRole('form', { name: 'SSO provider' })
@@ -47,14 +41,6 @@ const fillProvider = async (scope: Locator, issuer: string) => {
   await scope.getByLabel('Issuer').fill(issuer)
   await scope.getByLabel('Client id').fill(providerClientId)
   await scope.getByLabel('Client secret').fill(providerClientSecret)
-}
-
-const signInThroughPopup = async (page: Page, open: () => Promise<void>, email: string) => {
-  const popupOpened = page.waitForEvent('popup')
-  await open()
-  const popup = await popupOpened
-  await expect(popup).toHaveURL(new RegExp(`^${ssoProviderIssuer}/`))
-  await logInAtProvider(popup, email)
 }
 
 const signInStraightThroughProvider = (page: Page, email: string) =>

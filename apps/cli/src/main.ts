@@ -31,8 +31,9 @@ ${heading('Commands')}
                             and, with direct HTTPS, the certificate
   setup-link                print the link that creates the first workspace
   workspace-link [--cloud aws|azure|gcp]
-                            print a link that creates one more workspace, once, within
-                            7 days; its first user becomes the workspace's Admin
+                            on an install serving several organizations, print a link
+                            that creates one more workspace, once, within 7 days; its
+                            first user becomes the workspace's Admin
   workspace-link --revoke '<link>'
                             revoke a link before it is used
   compose <arguments>       run docker compose on the install,
@@ -50,6 +51,11 @@ ${heading('Setup flags')}  each answers a question, which setup then skips
   --oidc-issuer, --oidc-client-id
   --mail-from               the from address of Spyria's emails, for example
                             'Spyria <no-reply@example.com>', with SPYRIA_SETUP_SMTP_URL
+  --organizations one|several
+                            one: a single workspace, the one the setup link creates
+                            (the default of a first setup); several: one per
+                            organization, from spyria workspace-link; kept when you
+                            set up again
   --no-host                 no runtime host on this machine; kept when you set up again
   --host                    turn it back on; once a workspace exists, with the command
                             of Add runtime host

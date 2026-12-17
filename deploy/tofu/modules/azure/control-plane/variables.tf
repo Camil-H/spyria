@@ -67,6 +67,16 @@ variable "oidc_client_secret" {
   }
 }
 
+variable "organizations" {
+  description = "one: this Spyria holds a single workspace, the one its setup link creates; several: each organization gets its own workspace from spyria workspace-link"
+  type        = string
+  default     = "several"
+  validation {
+    condition     = contains(["one", "several"], var.organizations)
+    error_message = "organizations is one or several."
+  }
+}
+
 variable "mail_from" {
   description = "From address of Spyria's emails, for example Spyria <no-reply@example.com>; with smtp_url, Spyria emails external guests a sign-in code"
   type        = string

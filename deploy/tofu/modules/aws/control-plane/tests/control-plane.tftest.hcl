@@ -370,3 +370,22 @@ run "with_a_state_backend_the_server_may_start_the_upgrade_job_which_applies_the
     error_message = "The server gets a role of its own and is told how to start the job"
   }
 }
+
+run "the_server_serves_the_organizations_the_setup_answered" {
+  command = plan
+  variables {
+    organizations = "one"
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_ORGANIZATIONS == "one"
+    error_message = "The server gets the organizations it serves as a setting"
+  }
+}
+
+run "the_organizations_are_one_or_several" {
+  command = plan
+  variables {
+    organizations = "two"
+  }
+  expect_failures = [var.organizations]
+}

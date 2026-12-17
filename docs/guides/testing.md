@@ -133,6 +133,7 @@ Tests start and own their containers; they never touch the dev stack.
 | e2e gateway | `spyria-test-gateway-e2e` on 4881 | One for the whole e2e run. |
 | e2e test server and app | server 3100, app 5190 | One database (`spyria_e2e_w<n>`) and one zero-cache (ports from 4900, 50 pairs) per worker instance, keyed by Playwright's `workerIndex`, so a worker that replaces a failed one never shares a database or ports with its predecessor. |
 | SSO-mode stack | server 3102, app 5191 | For sign-in tests in `sso` mode. |
+| One-organization stack | server 3103, app 5192 | The `sso` stack serving one organization (`SPYRIA_ORGANIZATIONS=one`). |
 | Fake MCP server | 3101 | Must be free when e2e starts. |
 
 Both test gateways read model prices, context windows and deprecations from `packages/db/src/postgres/test-gateway-datasheet.json`, mounted into the container, instead of Bifrost's live datasheet, which changes upstream (it deprecated GPT-5 on 2026-12-11) and would make a test pass one day and fail the next. It holds the real datasheet's entries for the models the fake LLM lists, with no deprecations; add an entry when a test needs another model's datasheet prices.

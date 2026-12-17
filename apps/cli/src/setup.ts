@@ -32,7 +32,7 @@ import {
 } from './environment.ts'
 import { askerOf, type Flags, type ProcessEnvironment, secretVariables } from './flags.ts'
 import { cliVersion, defaultImages, latestVersion } from './release.ts'
-import { type Asker, mailFromQuestion, mailGuide, removal, smtpUrlOf } from './setup-steps.ts'
+import { type Asker, mailFromQuestion, mailGuide, organizationsOf, removal, smtpUrlOf } from './setup-steps.ts'
 import { say } from './terminal.ts'
 
 const googleClientIdPattern = /^[\w-]+\.apps\.googleusercontent\.com$/
@@ -47,7 +47,7 @@ const localPortOf = (given: string) => {
 
 const setupFlags = new Set([
   ...['folder', 'name', 'port', 'hostname', 'https', 'host', 'no-host', 'version', 'images', 'no-start', 'unattended'],
-  ...['google-client-id', 'microsoft-client-id', 'oidc-issuer', 'oidc-client-id', 'mail-from'],
+  ...['google-client-id', 'microsoft-client-id', 'oidc-issuer', 'oidc-client-id', 'mail-from', 'organizations'],
 ])
 
 const assertSetupFlags = (flags: Flags) => {
@@ -270,6 +270,8 @@ export const setup = async (
       { holdsPublicPortsAlready: existing.SPYRIA_HTTPS === 'direct' },
       directHttpsProbes,
     )
+  const isFirstSetup = secretNames.every((name) => !existing[name])
+  const organizations = organizationsOf(asker, existing.SPYRIA_ORGANIZATIONS, isFirstSetup)
   const runsHost = runsHostOf(flags, existing.COMPOSE_PROFILES)
   const pairingCode = pairingCodeFor(asker, { folder, origin, existing, runsHost }, workspaceExistsIn)
   const keepsTunnel =
@@ -309,7 +311,7 @@ export const setup = async (
     : instanceAppOf(asker, 'microsoft', microsoftClientId, savedMicrosoftApp)
   const oidc = oidcAccountAppOf(asker, origin, existing)
   const mail = mailOf(asker, existing)
-  if (secretNames.every((name) => !existing[name])) assertNoEarlierData(folder, deployment, dataVolumesOf(deployment))
+  if (isFirstSetup) assertNoEarlierData(folder, deployment, dataVolumesOf(deployment))
   const version =
     flags.values.version ?? existing.SPYRIA_VERSION ?? (cliVersion === 'dev' ? await latestVersion() : cliVersion)
   let answers: SetupAnswers = {
@@ -323,6 +325,7 @@ export const setup = async (
     pairingCode,
     ...installMachineOf(folder),
     instanceApps: { google, microsoft, oidc },
+    organizations,
     mail,
     localPort,
   }
@@ -404,9 +407,9 @@ export const setup = async (
           ? 'This machine runs a runtime host: it joins the first workspace when you create it.'
           : '',
       'Then, in Workspace settings, open GitHub to connect it and work on repositories.',
-      Object.values(answers.instanceApps).some(Boolean)
-        ? 'Anyone who signs in with an app of this Spyria can then create a workspace.'
-        : 'People join the first workspace by invite, signing in with its own provider.',
+      answers.organizations === 'one'
+        ? 'This Spyria serves one organization: people join its workspace by invite.'
+        : 'Each other organization gets its workspace from a link you print with spyria workspace-link.',
     ]
       .filter(Boolean)
       .join('\n'),

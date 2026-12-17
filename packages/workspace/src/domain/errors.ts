@@ -111,6 +111,11 @@ export const WorkspaceLinkNotValid = errorKind(
   () => 'This link is not valid, has expired or was already used: ask the person who runs this Spyria for a new one',
   WorkspaceError,
 )
+export const OneOrganizationOnly = errorKind(
+  'one_organization_only',
+  () => 'This Spyria serves one organization, which has its workspace already: ask one of its Admins to invite you',
+  WorkspaceError,
+)
 export const InvalidGitHubSettings = errorKind('invalid_github_settings', (reason: string) => reason, WorkspaceError)
 export const GitHubNotConfigured = errorKind(
   'github_not_configured',

@@ -11,6 +11,7 @@ import {
   InvitedGuestNeedsAccountSignIn,
   instanceAppFor,
   normalizedEmail,
+  OneOrganizationOnly,
   type SignInScope,
   type SsoPreset,
   ssoCanBindByEmail,
@@ -115,6 +116,7 @@ const accountProviderCookieSeconds = 365 * 24 * 60 * 60
 const popupSelfCloseMilliseconds = 10_000
 const workspaceProviderPrefix = 'workspace-'
 const setupLinkNeededNotice = new InstanceBeingSetUp().message
+const oneOrganizationNotice = new OneOrganizationOnly().message
 const untrustedEmailNotice = 'Your provider gave no email address that Spyria can trust for this sign-in'
 export const testCookie = 'spyria_test'
 const loginCookieSeconds = 5 * 60
@@ -178,6 +180,7 @@ export const createAuthRoutes = ({
   rateLimited,
   mailer,
 }: AuthRouteSettings) => {
+  const { organizations = 'several' } = sso
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
   const workspaceLinkIn = (given: unknown) =>
@@ -482,12 +485,16 @@ export const createAuthRoutes = ({
     })
     .get('/mode', setupLinkLimited, async (context) => {
       const isBeingSetUp = authMode === 'sso' && (await hasNoWorkspace(scopeOf(context).database.$client))
+      const setup = context.req.query('setup')
+      const servesOneOrganization = authMode === 'sso' && organizations === 'one'
       return context.json({
         authMode,
         isBeingSetUp,
+        organizations,
         canCreateWorkspace: isBeingSetUp
-          ? isSetupToken(context.req.query('setup'))
-          : await canCreateFromLink(scopeOf(context).database, context.req.query('setup')),
+          ? isSetupToken(setup)
+          : !servesOneOrganization && (await canCreateFromLink(scopeOf(context).database, setup)),
+        ...(!isBeingSetUp && servesOneOrganization && setup !== undefined && { setupNotice: oneOrganizationNotice }),
         accountProviders,
         callbackOrigin: new URL(redirectUri).origin,
         instanceApps: accountProviders,
@@ -511,7 +518,9 @@ export const createAuthRoutes = ({
       if (!isSetupToken(form.setupToken) && !workspaceLink) {
         const message = (await hasNoWorkspace(scopeOf(context).database.$client))
           ? setupLinkNeededNotice
-          : new WorkspaceLinkNotValid().message
+          : organizations === 'one'
+            ? oneOrganizationNotice
+            : new WorkspaceLinkNotValid().message
         return popup(context, { status: 'refused', message }, 403)
       }
       const firstWorkspace = await prepareFirstWorkspace(

@@ -34,6 +34,7 @@ module "settings" {
   oidc_client_secret      = var.oidc_client_secret
   smtp_url                = var.smtp_url
   mail_from               = var.mail_from
+  organizations           = var.organizations
   secrets                 = module.secrets.values
   database = {
     host              = aws_db_instance.postgres.address

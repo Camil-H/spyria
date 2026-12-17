@@ -16,6 +16,7 @@ import {
   signInTo,
   tfVariablesFrom,
   tfVariablesOf,
+  workspaceLinkSettingsInCloud,
 } from './cloud.ts'
 import { parseFlags } from './flags.ts'
 
@@ -105,6 +106,7 @@ test('spyria setup --cloud writes the configuration and private variables of the
       'size = "small"',
       'project = "acme-prod"',
       'region = "europe-west1"',
+      'organizations = "one"',
       '',
     ].join('\n'),
   )
@@ -780,4 +782,39 @@ test('on Google Cloud, setup removes the default network Google creates and its 
   const absent = googleRunnerOf({})
   removeGoogleDefaultNetwork('acme', absent.runner)
   expect(absent.deletions).toEqual([])
+})
+
+test('cloud setup asks the organizations a first setup serves, one unless answered, keeps several for a configuration written before the question, and workspace-link refuses one', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (extra: string[]) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', ...extra],
+        ]),
+        'gcp',
+        { environment: {}, release },
+      )
+    const variablesFile = join(cloudFolder, 'terraform.tfvars')
+    const organizations = () => tfVariablesFrom(readFileSync(variablesFile, 'utf8')).organizations
+    const workspaceLinkRefusal = () =>
+      workspaceLinkSettingsInCloud(parseFlags(['workspace-link', '--folder', cloudFolder]), 'gcp', async () => {
+        throw new Error('tofu is not reached')
+      }).catch((error: Error) => error.message)
+    await setupGcp([])
+    expect(organizations()).toBe('one')
+    expect(await workspaceLinkRefusal()).toStartWith(
+      'This Spyria serves one organization, which holds a single workspace: to serve several, run spyria setup --cloud gcp',
+    )
+    const { organizations: _, ...earlier } = tfVariablesFrom(readFileSync(variablesFile, 'utf8'))
+    writeFileSync(variablesFile, tfVariablesOf(earlier))
+    await setupGcp([])
+    expect(organizations()).toBe('several')
+    expect(await workspaceLinkRefusal()).toBe('tofu is not reached')
+    await setupGcp(['--organizations', 'one'])
+    expect(organizations()).toBe('one')
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
 })

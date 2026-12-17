@@ -5,12 +5,13 @@ import { deploymentOf, log } from '@spyria/kernel'
 import { createLlmGateway } from '@spyria/profile/server'
 import { hostUpdateCommandOf } from '@spyria/runtime/server'
 import { createBifrostUsageLogs } from '@spyria/usage/server'
+import { organizationsOf } from '@spyria/workspace/server'
 import { createAgentBridge } from './agent-bridge/bridge.ts'
 import { createApp, sessionClassifierOf } from './app.ts'
 import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, secretsKeyringFrom } from './auth/secret-box.ts'
 import { enqueueSweeps } from './auth/sessions.ts'
-import { assertInstanceAppsConfigured, hasNoWorkspace } from './auth/sso.ts'
+import { assertInstanceAppsConfigured, assertOrganizationsServed, hasNoWorkspace } from './auth/sso.ts'
 import { createGitHubCheckouts, createRepositoryAccess } from './github/github.ts'
 import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { startJobWorker } from './job-worker.ts'
@@ -113,6 +114,8 @@ const instanceSignInApps = {
   }),
 }
 await assertInstanceAppsConfigured(database, instanceSignInApps)
+const organizations = organizationsOf(process.env.SPYRIA_ORGANIZATIONS)
+await assertOrganizationsServed(database, organizations)
 const app = createApp({
   database,
   tokenSecret,
@@ -142,6 +145,7 @@ const app = createApp({
   upgrader,
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
+  organizations,
 })
 setModelDirectory(llmGateway.listedModels)
 void llmGateway.refreshListedModels()

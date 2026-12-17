@@ -25,6 +25,7 @@ export {
   InvitedGuestNeedsAccountSignIn,
   MicrosoftSignInNameMismatch,
   NoAccountSignIn,
+  OneOrganizationOnly,
   OutsideClaimedDomains,
   RepositoryNotGranted,
   SignInThroughClaimingProvider,
@@ -54,6 +55,7 @@ export {
 } from './domain/github.ts'
 export { displayNameFrom, normalizedEmail } from './domain/invitation.ts'
 export { Name } from './domain/name.ts'
+export { type Organizations, organizationsOf, tooManyWorkspacesFor } from './domain/organizations.ts'
 export {
   type AccountProvider,
   accountIssuerOf,
