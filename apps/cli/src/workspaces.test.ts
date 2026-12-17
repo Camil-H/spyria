@@ -38,8 +38,11 @@ const stark: InstanceWorkspace = {
 const archiveOf = (...kinds: string[]) =>
   Bun.gzipSync(new TextEncoder().encode(kinds.map((kind) => `${JSON.stringify({ kind })}\n`).join('')))
 const completeArchive = archiveOf('archive', 'workspace', 'member', 'member', 'chat', 'event', 'event', 'event', 'file')
+const purgeAtOfServer = '2026-12-17T10:06:00.000Z'
 
-const fakeServer = ({ archive = completeArchive as Uint8Array<ArrayBuffer> | 'unreachable' } = {}) => {
+const fakeServer = ({
+  archive = completeArchive as Uint8Array<ArrayBuffer> | 'unreachable' | 'purge_started',
+} = {}) => {
   const requests: string[] = []
   const fetcher = async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname
@@ -47,9 +50,12 @@ const fakeServer = ({ archive = completeArchive as Uint8Array<ArrayBuffer> | 'un
     if (path === '/operator/workspaces') return Response.json({ workspaces: [umbrella, stark] })
     if (path.endsWith('/archive')) {
       if (archive === 'unreachable') throw new TypeError('connection reset')
+      if (archive === 'purge_started') return Response.json({ error: 'workspace_purge_started' }, { status: 409 })
       return new Response(archive)
     }
-    if (path.endsWith('/remove')) return Response.json({ status: 'removed', releasedDomains: umbrella.claimedDomains })
+    if (path.endsWith('/close')) return Response.json({ status: 'closed' })
+    if (path.endsWith('/purge'))
+      return Response.json({ status: 'purging', releasedDomains: umbrella.claimedDomains, purgeAt: purgeAtOfServer })
     return Response.json({}, { status: 404 })
   }
   return { requests, fetcher }
@@ -82,7 +88,7 @@ test('the workspace list shows metadata only: id, name, creation day, members, s
   expect(workspaceLinesOf([])).toEqual(['This Spyria has no workspace yet'])
 })
 
-test('removing a workspace asks for its name, exports it to a file only its owner reads, then removes it', async () => {
+test('removing a workspace asks for its name, closes it, exports it to a file only its owner reads, then has it purged', async () => {
   const { requests, fetcher } = fakeServer()
   const archivePath = join(work, 'umbrella.ndjson.gz')
   const reported: string[] = []
@@ -99,15 +105,21 @@ test('removing a workspace asks for its name, exports it to a file only its owne
       report: (line) => reported.push(line),
     },
   )
-  expect(removal).toEqual({ name: 'Umbrella', releasedDomains: ['umbrella.com', 'umbrella.org'] })
+  expect(removal).toEqual({
+    name: 'Umbrella',
+    releasedDomains: ['umbrella.com', 'umbrella.org'],
+    purgeAt: purgeAtOfServer,
+  })
   expect(questions).toEqual(['Type the workspace name, Umbrella, to remove it'])
   expect(requests).toEqual([
     'GET /operator/workspaces',
+    'POST /operator/workspaces/w-umbrella/close {"name":"Umbrella"}',
     'GET /operator/workspaces/w-umbrella/archive',
-    'POST /operator/workspaces/w-umbrella/remove {"name":"Umbrella"}',
+    'POST /operator/workspaces/w-umbrella/purge {"name":"Umbrella"}',
   ])
   expect(reported).toEqual([
-    `Umbrella has 12 members and claims umbrella.com, umbrella.org. Removing it exports it to ${archivePath}, then erases it from this Spyria for good and releases its domains.`,
+    `Umbrella has 12 members and claims umbrella.com, umbrella.org. Removing it closes it to its members and stops its runtimes, exports it to ${archivePath}, then erases it from this Spyria for good and releases its domains.`,
+    'Closed Umbrella: its members are signed out and its runtimes stop',
     `Exported 2 members, 1 chats, 3 events, 0 workspace events, 1 files to ${archivePath}`,
   ])
   expect(statSync(archivePath).mode & 0o777).toBe(0o600)
@@ -137,8 +149,14 @@ test('a wrong name, an unknown id or an existing archive file removes nothing an
   expect(existsSync(archivePath)).toBe(false)
 })
 
-test('an export cut short or incomplete leaves no archive behind and removes nothing', async () => {
-  for (const archive of ['unreachable', archiveOf('archive', 'member'), completeArchive.slice(0, -12)] as const) {
+test('an export cut short, incomplete or refused leaves the workspace closed but not purged, and no archive behind', async () => {
+  const refusedExports = [
+    'unreachable',
+    'purge_started',
+    archiveOf('archive', 'member'),
+    completeArchive.slice(0, -12),
+  ] as const
+  for (const archive of refusedExports) {
     const { requests, fetcher } = fakeServer({ archive })
     const folder = mkdtempSync(join(work, 'cut-'))
     const message = await removeWorkspace(
@@ -146,8 +164,20 @@ test('an export cut short or incomplete leaves no archive behind and removes not
       { workspaceId: 'w-umbrella', archivePath: join(folder, 'umbrella.ndjson.gz') },
       { fetcher, confirmedName: () => 'Umbrella', report: () => undefined },
     ).catch((error: Error) => error.message)
-    expect(message).toStartWith('The export failed, so nothing was removed: ')
-    expect(requests.some((request) => request.startsWith('POST'))).toBe(false)
+    expect(message).toStartWith(
+      'The export failed: the workspace is closed, but nothing is erased and no domain is released. Run spyria workspace-remove again to retry the export.',
+    )
+    expect(requests.filter((request) => request.startsWith('POST'))).toEqual([
+      'POST /operator/workspaces/w-umbrella/close {"name":"Umbrella"}',
+    ])
     expect(readdirSync(folder)).toEqual([])
   }
+  const { fetcher } = fakeServer({ archive: 'purge_started' })
+  expect(
+    await removeWorkspace(
+      settings,
+      { workspaceId: 'w-umbrella', archivePath: join(mkdtempSync(join(work, 'started-')), 'umbrella.ndjson.gz') },
+      { fetcher, confirmedName: () => 'Umbrella', report: () => undefined },
+    ).catch((error: Error) => error.message),
+  ).toEndWith('its erase has already started, so it can no longer be exported')
 })

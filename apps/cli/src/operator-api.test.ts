@@ -4,14 +4,14 @@ import { workspaceLinkKeyOf } from './workspace-link.ts'
 
 const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const signedForServerTest =
-  'Spyria-Operator 2000000000.Fr7PfVUqx2VTBwPIrBUHbOCdHKslujqPH3tQg5FVVchG4XNB5FaRtGaPGZFzG03L'
+  'Spyria-Operator 2000000000.nonce-of-the-server-test.N5D65lPNyExX6AZeGk_E-YR3cj6wN2LXMNMiejnViT0fOIobgkZxulIDU8qnDd6v'
 
 test('an operator request is signed over its method, path, time and body, as the server checks it', () => {
   expect(
     operatorAuthorizationOf(
       settings.key,
-      { method: 'POST', path: '/operator/workspaces/w-1/remove', body: '{"name":"Umbrella"}' },
-      2_000_000_000_999,
+      { method: 'POST', path: '/operator/workspaces/w-1/purge', body: '{"name":"Umbrella"}' },
+      { now: 2_000_000_000_999, nonce: 'nonce-of-the-server-test' },
     ),
   ).toBe(signedForServerTest)
 })
@@ -30,7 +30,11 @@ test('a request goes to the origin with its signature and body, and a refusal sa
   const [sent] = requests
   expect(sent?.url).toBe('https://spyria.example.com/operator/workspace-links')
   expect(sent?.init.body).toBe('{"id":"l"}')
-  expect(new Headers(sent?.init.headers).get('authorization')).toMatch(/^Spyria-Operator \d+\.[\w-]{64}$/)
+  expect(new Headers(sent?.init.headers).get('authorization')).toMatch(/^Spyria-Operator \d+\.[\w-]{24}\.[\w-]{64}$/)
+  const sameMoment = { method: 'GET', path: '/operator/workspaces', body: '' }
+  expect(operatorAuthorizationOf(settings.key, sameMoment, { now: 1 })).not.toBe(
+    operatorAuthorizationOf(settings.key, sameMoment, { now: 1 }),
+  )
   const messageOf = (status: number) =>
     requestOperator(settings, { method: 'GET', path: '/operator/workspaces' }, answering(status)).catch(
       (error: Error) => error.message,

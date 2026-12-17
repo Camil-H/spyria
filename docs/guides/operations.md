@@ -82,11 +82,12 @@ spyria workspace-remove <workspace id> [--archive <file>]
 ```
 
 1. It asks you to type the workspace's name.
-2. It exports the workspace (its members, chats, events and files) to `spyria-workspace-<id>-<date>.ndjson.gz` in the current folder, or to `--archive`, readable by you only.
-3. It releases the workspace's claimed domains, so another workspace can claim them.
-4. It erases the workspace now, through the same purge as [deleting a workspace](#deleting-a-workspace).
+2. It closes the workspace, as an Admin's deletion does: its members are signed out and its runtimes stop.
+3. It exports the workspace (its members, chats, events and files) to `spyria-workspace-<id>-<date>.ndjson.gz` in the current folder, or to `--archive`, readable by you only.
+4. It releases the workspace's claimed domains, so another workspace can claim them.
+5. It has the workspace erased, through the same purge as [deleting a workspace](#deleting-a-workspace), six minutes after it was closed at the earliest, once runtimes still starting have been stopped.
 
-If the export fails, nothing is removed. The archive holds the client's content: hand it to them, then delete it.
+If the export fails, the workspace stays closed but nothing is erased and no domain is released: run the command again to retry the export. The archive holds the client's content: hand it to them, then delete it. Each request of these commands is signed for one use.
 
 ## Account providers
 
@@ -134,7 +135,7 @@ Good to know:
 
 ## Deleting a workspace
 
-An Admin deletes a workspace from **Workspace settings**, or the operator removes it with [`spyria workspace-remove`](#workspaces-on-this-spyria), which erases it at once. Members lose access at once; seven days later a job erases it: it removes its runtimes through the hosts, its keys and tool servers from the gateway, then its rows.
+An Admin deletes a workspace from **Workspace settings**. Members lose access at once; seven days later a job erases it: it removes its runtimes through the hosts, its keys and tool servers from the gateway, then its rows. The operator removes a client's workspace with [`spyria workspace-remove`](#workspaces-on-this-spyria) instead, which closes it the same way and has it erased six minutes later, after exporting it.
 
 To restore it, or erase it now, during those seven days:
 

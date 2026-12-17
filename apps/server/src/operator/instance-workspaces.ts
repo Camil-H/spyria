@@ -1,13 +1,12 @@
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import type { Database } from '@spyria/db/postgres'
-import {
-  enqueueJob,
-  scheduleWorkspaceDeletion,
-  workspaceHaltJobType,
-  workspacePurgeJobType,
-} from '@spyria/db/server-writes'
+import { workspacePurgeJobType } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
+import { workspaceId as toWorkspaceId } from '@spyria/kernel'
+import { closeWorkspaceByOperatorIn, haltAfterJobLeaseMilliseconds } from '@spyria/workspace/server'
+import type { Sql as TransactionSql } from '../auth/sessions.ts'
 
+type Sql = Database['$client']
 export type InstanceWorkspace = {
   id: string
   name: string
@@ -18,14 +17,16 @@ export type InstanceWorkspace = {
   claimedDomains: string[]
   isBeingRemoved: boolean
 }
-export type WorkspaceRemoval =
-  | { status: 'removed'; releasedDomains: string[] }
-  | { status: 'not_found' }
-  | { status: 'name_mismatch' }
+type NamedWorkspace = { workspaceId: string; confirmedName: string }
+type Refusal = { status: 'not_found' } | { status: 'name_mismatch' }
+export type WorkspaceClosing = { status: 'closed' } | Refusal
+export type WorkspacePurge =
+  | { status: 'purging'; releasedDomains: string[]; purgeAt: Date }
+  | Refusal
+  | { status: 'not_closed' }
+export type ArchiveReadiness = 'ready' | 'not_found' | 'not_closed' | 'purge_started'
 
-const operatorActorId = 'operator'
-
-export const listInstanceWorkspaces = (sql: Database['$client']) =>
+export const listInstanceWorkspaces = (sql: Sql) =>
   sql<InstanceWorkspace[]>`
     select workspaces.workspace_id as id, workspaces.name, workspaces.created_at as "createdAt",
       (select count(*)::int from memberships
@@ -38,62 +39,57 @@ export const listInstanceWorkspaces = (sql: Database['$client']) =>
     from workspaces left join workspace_sso using (workspace_id)
     order by workspaces.created_at, workspaces.workspace_id`
 
-export const workspaceExists = async (sql: Database['$client'], workspaceId: string) =>
-  (await sql`select 1 from workspaces where workspace_id = ${workspaceId}`).length > 0
+export const archiveReadinessOf = async (sql: Sql, workspaceId: string): Promise<ArchiveReadiness> => {
+  const [workspace] = await sql<{ isDeleted: boolean; isPurgeDue: boolean }[]>`
+    select deleted_at is not null as "isDeleted", coalesce(purge_at <= now(), false) as "isPurgeDue"
+    from workspaces where workspace_id = ${workspaceId}`
+  if (!workspace) return 'not_found'
+  if (!workspace.isDeleted) return 'not_closed'
+  return workspace.isPurgeDue ? 'purge_started' : 'ready'
+}
 
-export const removeWorkspaceByOperator = (
-  database: Database,
-  { workspaceId, confirmedName }: { workspaceId: string; confirmedName: string },
-): Promise<WorkspaceRemoval> =>
+const lockNamedWorkspace = async (
+  sql: TransactionSql,
+  { workspaceId, confirmedName }: NamedWorkspace,
+): Promise<Refusal | { status: 'locked'; isDeleted: boolean }> => {
+  const [workspace] = await sql<{ name: string; isDeleted: boolean }[]>`
+    select name, deleted_at is not null as "isDeleted" from workspaces where workspace_id = ${workspaceId} for update`
+  if (!workspace) return { status: 'not_found' }
+  if (workspace.name !== confirmedName) return { status: 'name_mismatch' }
+  return { status: 'locked', isDeleted: workspace.isDeleted }
+}
+
+export const closeWorkspaceByOperator = (database: Database, named: NamedWorkspace): Promise<WorkspaceClosing> =>
   zeroDrizzle(schema, database).transaction(async (tx) => {
-    const query = <Row>(statement: string, parameters: unknown[]) =>
-      tx.dbTransaction.query(statement, parameters) as unknown as Promise<Iterable<Row>>
     const [workspace] = [
-      ...(await query<{ name: string; isDeleted: boolean }>(
-        'select name, deleted_at is not null as "isDeleted" from workspaces where workspace_id = $1 for update',
-        [workspaceId],
-      )),
+      ...((await tx.dbTransaction.query('select name from workspaces where workspace_id = $1 for update', [
+        named.workspaceId,
+      ])) as unknown as Iterable<{ name: string }>),
     ]
     if (!workspace) return { status: 'not_found' }
-    if (workspace.name !== confirmedName) return { status: 'name_mismatch' }
-    const releasedDomains = [
-      ...(await query<{ domain: string }>('delete from domain_claims where workspace_id = $1 returning domain', [
-        workspaceId,
-      ])),
-    ]
+    if (workspace.name !== named.confirmedName) return { status: 'name_mismatch' }
+    await closeWorkspaceByOperatorIn(tx, toWorkspaceId(named.workspaceId))
+    return { status: 'closed' }
+  })
+
+export const purgeClosedWorkspace = (database: Database, named: NamedWorkspace): Promise<WorkspacePurge> =>
+  database.$client.begin(async (sql) => {
+    const locked = await lockNamedWorkspace(sql, named)
+    if (locked.status !== 'locked') return locked
+    if (!locked.isDeleted) return { status: 'not_closed' }
+    const releasedDomains = (
+      await sql<{ domain: string }[]>`
+        delete from domain_claims where workspace_id = ${named.workspaceId} returning domain`
+    )
       .map(({ domain }) => domain)
       .sort()
-    if (workspace.isDeleted) {
-      await query('update workspaces set purge_at = now() where workspace_id = $1', [workspaceId])
-      await query(
-        `update jobs set run_at = now() where workspace_id = $1 and state = 'queued' and type = any($2::text[])`,
-        [workspaceId, [workspacePurgeJobType, workspaceHaltJobType]],
-      )
-    } else {
-      const purgeAt = Date.now()
-      await scheduleWorkspaceDeletion(tx, workspaceId, purgeAt)
-      await enqueueJob(tx, {
-        workspaceId,
-        type: workspaceHaltJobType,
-        payload: { actorId: operatorActorId },
-        delayMilliseconds: 0,
-      })
-      await enqueueJob(tx, {
-        workspaceId,
-        type: workspacePurgeJobType,
-        payload: { stage: 'release', actorId: operatorActorId },
-        delayMilliseconds: 0,
-      })
-      await query(
-        `insert into workspace_events (workspace_id, id, type, actor_kind, actor_id, payload, created_at)
-         values ($1, $2, 'workspace.deleted', 'system', $3, $4::jsonb, now())`,
-        [
-          workspaceId,
-          crypto.randomUUID(),
-          operatorActorId,
-          JSON.stringify({ purgeAt: new Date(purgeAt).toISOString() }),
-        ],
-      )
-    }
-    return { status: 'removed', releasedDomains }
+    const [{ purgeAt = new Date() } = {}] = await sql<{ purgeAt: Date }[]>`
+      update workspaces
+      set purge_at = greatest(now(), deleted_at + make_interval(secs => ${haltAfterJobLeaseMilliseconds / 1000}))
+      where workspace_id = ${named.workspaceId} returning purge_at as "purgeAt"`
+    await sql`
+      update jobs set run_at = workspaces.purge_at from workspaces
+      where workspaces.workspace_id = jobs.workspace_id and jobs.workspace_id = ${named.workspaceId}
+        and jobs.state = 'queued' and jobs.type = ${workspacePurgeJobType}`
+    return { status: 'purging', releasedDomains, purgeAt }
   })

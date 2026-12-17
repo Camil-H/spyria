@@ -21,6 +21,8 @@ export type WorkspaceLinkListing = {
 
 const linkPattern = /^([\w-]{1,64})\.(\d{1,12})\.([\w-]{1,128})$/
 const linkIdPattern = /^[\w-]{1,64}$/
+const latestTimestampMilliseconds = 8.64e15
+const isTimestamp = (milliseconds: number) => Math.abs(milliseconds) <= latestTimestampMilliseconds
 export const workspaceLinkNoteMaxLength = 200
 
 export const workspaceLinkKeyOf = (tokenSecret: string) =>
@@ -41,7 +43,7 @@ export const issuedWorkspaceLinkOf = (body: unknown): IssuedWorkspaceLink | unde
   const { id, expiresAt, note } = (body ?? {}) as Record<string, unknown>
   const trimmedNote = typeof note === 'string' ? note.trim() : ''
   if (typeof id !== 'string' || !linkIdPattern.test(id)) return undefined
-  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt)) return undefined
+  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || !isTimestamp(expiresAt)) return undefined
   if (note !== undefined && note !== null && typeof note !== 'string') return undefined
   if (trimmedNote.length > workspaceLinkNoteMaxLength) return undefined
   return { id, expiresAt, note: trimmedNote || null }

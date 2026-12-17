@@ -101,7 +101,9 @@ const writeArchive = async (
       settings,
       { method: 'GET', path: `/operator/workspaces/${encodeURIComponent(workspaceId)}/archive` },
       fetcher,
+      [409],
     )
+    if (response.status === 409) throw new Error('its erase has already started, so it can no longer be exported')
     writeFileSync(partialPath, '', { mode: 0o600 })
     await Bun.write(partialPath, response)
     const counts = await archiveCountsOf(Bun.file(partialPath).stream())
@@ -109,7 +111,10 @@ const writeArchive = async (
     return counts
   } catch (error) {
     rmSync(partialPath, { force: true })
-    throw new Error(`The export failed, so nothing was removed: ${(error as Error).message}`, { cause: error })
+    throw new Error(
+      `The export failed: the workspace is closed, but nothing is erased and no domain is released. Run spyria workspace-remove again to retry the export. ${(error as Error).message}`,
+      { cause: error },
+    )
   }
 }
 
@@ -123,21 +128,24 @@ export const removeWorkspace = async (
   if (existsSync(request.archivePath))
     throw new Error(`${request.archivePath} already exists: pass --archive with another path`)
   report(
-    `${workspace.name} has ${workspace.memberCount} member${workspace.memberCount === 1 ? '' : 's'}${workspace.claimedDomains.length > 0 ? ` and claims ${workspace.claimedDomains.join(', ')}` : ''}. Removing it exports it to ${request.archivePath}, then erases it from this Spyria for good and releases its domains.`,
+    `${workspace.name} has ${workspace.memberCount} member${workspace.memberCount === 1 ? '' : 's'}${workspace.claimedDomains.length > 0 ? ` and claims ${workspace.claimedDomains.join(', ')}` : ''}. Removing it closes it to its members and stops its runtimes, exports it to ${request.archivePath}, then erases it from this Spyria for good and releases its domains.`,
   )
   const typed = confirmedName(`Type the workspace name, ${workspace.name}, to remove it`).trim()
   if (typed !== workspace.name) throw new Error(`That is not ${workspace.name}: nothing was exported or removed`)
+  const workspacePath = `/operator/workspaces/${encodeURIComponent(request.workspaceId)}`
+  await requestOperator(
+    settings,
+    { method: 'POST', path: `${workspacePath}/close`, body: { name: workspace.name } },
+    fetcher,
+  )
+  report(`Closed ${workspace.name}: its members are signed out and its runtimes stop`)
   const counts = await writeArchive(settings, request, fetcher)
   report(`Exported ${archiveSummaryOf(counts)} to ${request.archivePath}`)
   const response = await requestOperator(
     settings,
-    {
-      method: 'POST',
-      path: `/operator/workspaces/${encodeURIComponent(request.workspaceId)}/remove`,
-      body: { name: workspace.name },
-    },
+    { method: 'POST', path: `${workspacePath}/purge`, body: { name: workspace.name } },
     fetcher,
   )
-  const { releasedDomains } = (await response.json()) as { releasedDomains: string[] }
-  return { name: workspace.name, releasedDomains }
+  const { releasedDomains, purgeAt } = (await response.json()) as { releasedDomains: string[]; purgeAt: string }
+  return { name: workspace.name, releasedDomains, purgeAt }
 }

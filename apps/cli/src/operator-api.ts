@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 
 export type OperatorSettings = { origin: string; key: string }
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>
@@ -7,14 +7,14 @@ type OperatorRequest = { method: 'GET' | 'POST'; path: string; body?: object }
 export const operatorAuthorizationOf = (
   key: string,
   { method, path, body }: { method: string; path: string; body: string },
-  now = Date.now(),
+  { now = Date.now(), nonce = randomBytes(18).toString('base64url') }: { now?: number; nonce?: string } = {},
 ) => {
   const timestamp = Math.floor(now / 1000)
   const bodyHash = createHash('sha256').update(body).digest('hex')
   const signature = createHmac('sha384', key)
-    .update(`spyria-operator.${method}.${path}.${timestamp}.${bodyHash}`)
+    .update(`spyria-operator.${method}.${path}.${timestamp}.${nonce}.${bodyHash}`)
     .digest('base64url')
-  return `Spyria-Operator ${timestamp}.${signature}`
+  return `Spyria-Operator ${timestamp}.${nonce}.${signature}`
 }
 
 const refusalOf = (origin: string, status: number) => {

@@ -11,6 +11,7 @@ import {
   addWorkspaceWithAdmin,
   alice,
   globex,
+  issueTestSession,
   openSharedTestApp,
   rejectionOf,
   succeeded,
@@ -46,7 +47,9 @@ const authorizationOf = (
   { key = operatorKey, signedAt = Date.now() }: Signing,
 ) => {
   const timestamp = Math.floor(signedAt / 1000)
-  return `Spyria-Operator ${timestamp}.${operatorSignatureOf(key, { method, pathAndQuery: path, body }, timestamp)}`
+  const nonce = crypto.randomUUID()
+  const signature = operatorSignatureOf(key, { method, pathAndQuery: path, body }, { timestamp, nonce })
+  return `Spyria-Operator ${timestamp}.${nonce}.${signature}`
 }
 const asOperator = (method: 'GET' | 'POST', path: string, body?: object, signing: Signing = {}) => {
   const text = body === undefined ? '' : JSON.stringify(body)
@@ -112,11 +115,12 @@ const archiveRecordsOf = async (response: Response) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as { kind: string } & Record<string, unknown>)
 
-test('a request without the operator signature, signed with another secret, or signed over five minutes ago is refused and changes nothing', async () => {
+test('a request without the operator signature, signed with another secret, signed over five minutes ago, or sent a second time is refused and changes nothing', async () => {
   const requests = [
     ['GET', '/operator/workspaces', undefined],
+    ['POST', `/operator/workspaces/${acme}/close`, { name: 'Acme' }],
     ['GET', `/operator/workspaces/${acme}/archive`, undefined],
-    ['POST', `/operator/workspaces/${acme}/remove`, { name: 'Acme' }],
+    ['POST', `/operator/workspaces/${acme}/purge`, { name: 'Acme' }],
     ['GET', '/operator/workspace-links', undefined],
     ['POST', '/operator/workspace-links', { id: 'link-1', expiresAt: Date.now() + weekMilliseconds }],
   ] as const
@@ -125,13 +129,18 @@ test('a request without the operator signature, signed with another secret, or s
     for (const signing of [{ key: workspaceLinkKeyOf('another-secret') }, { signedAt: Date.now() - 301_000 }])
       expect((await asOperator(method, path, body, signing)).status).toBe(401)
   }
+  const sendWith = (authorization: string, path: string, body?: object) =>
+    app.request(path, {
+      method: body ? 'POST' : 'GET',
+      headers: { authorization },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
   const signedForTheList = authorizationOf('GET', '/operator/workspaces', '', {})
-  const replayed = await app.request(`/operator/workspaces/${acme}/remove`, {
-    method: 'POST',
-    headers: { authorization: signedForTheList },
-    body: JSON.stringify({ name: 'Acme' }),
-  })
-  expect(replayed.status).toBe(401)
+  expect((await sendWith(signedForTheList, `/operator/workspaces/${acme}/close`, { name: 'Acme' })).status).toBe(401)
+  expect((await sendWith(signedForTheList, '/operator/workspaces')).status).toBe(200)
+  expect((await sendWith(signedForTheList, '/operator/workspaces')).status).toBe(401)
+  const oversized = await asOperator('POST', '/operator/workspace-links', { id: 'link-1', note: 'x'.repeat(70_000) })
+  expect(oversized.status).toBe(413)
   expect(await isDeleted(acme)).toBe(false)
   expect(await database.$client`select 1 from workspace_links`).toHaveLength(0)
 })
@@ -192,6 +201,7 @@ test('a link is recorded when issued with its note, still creates one workspace,
     issue('link-long', { note: 'x'.repeat(201) }),
     issue('link.with.dots'),
     asOperator('POST', '/operator/workspace-links', { id: 'link-no-expiry' }),
+    issue('link-beyond-dates', { expiresAt: 9e15 }),
   ])
     expect((await refused).status).toBe(400)
   for (const id of ['link-used', 'link-revoked']) expect((await issue(id)).status).toBe(201)
@@ -219,10 +229,38 @@ test('a link is recorded when issued with its note, still creates one workspace,
   ])
 })
 
-test('the archive of a workspace holds its events, files and members, and nothing of another workspace', async () => {
+const close = (workspaceId: string, name: string) =>
+  asOperator('POST', `/operator/workspaces/${workspaceId}/close`, { name })
+const purge = (workspaceId: string, name: string) =>
+  asOperator('POST', `/operator/workspaces/${workspaceId}/purge`, { name })
+const deletionOf = async (workspaceId: string) =>
+  (
+    await database.$client<{ leaseAfterDeletion: boolean; purgeJobsAtPurge: number; purgeJobs: number }[]>`
+      select purge_at >= deleted_at + interval '6 minutes' as "leaseAfterDeletion",
+        (select count(*)::int from jobs where jobs.workspace_id = workspaces.workspace_id
+          and jobs.type = 'workspace.purge' and jobs.state = 'queued' and jobs.run_at = workspaces.purge_at)
+          as "purgeJobsAtPurge",
+        (select count(*)::int from jobs where jobs.workspace_id = workspaces.workspace_id
+          and jobs.type = 'workspace.purge') as "purgeJobs"
+      from workspaces where workspace_id = ${workspaceId}`
+  )[0]
+const sessionsOf = async (workspaceId: string) =>
+  database.$client`select id from sessions where workspace_id = ${workspaceId}`
+const closedTenMinutesAgo = async (workspaceId: string) => {
+  await database.$client`
+    update workspaces set deleted_at = deleted_at - interval '10 minutes' where workspace_id = ${workspaceId}`
+  await database.$client`
+    update jobs set run_at = run_at - interval '10 minutes'
+    where workspace_id = ${workspaceId} and type = 'workspace.halt' and state = 'queued'`
+}
+
+test('the archive of a closed workspace holds its events, files and members, and nothing of another workspace', async () => {
   await addWayneWithChatAndFile()
-  const missing = await asOperator('GET', '/operator/workspaces/workspace-missing/archive')
-  expect(missing.status).toBe(404)
+  expect((await asOperator('GET', '/operator/workspaces/workspace-missing/archive')).status).toBe(404)
+  const whileOpen = await asOperator('GET', `/operator/workspaces/${wayne}/archive`)
+  expect(whileOpen.status).toBe(409)
+  expect(await whileOpen.json()).toEqual({ error: 'workspace_not_closed' })
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
   const archived = await asOperator('GET', `/operator/workspaces/${wayne}/archive`)
   expect(archived.status).toBe(200)
   const records = await archiveRecordsOf(archived)
@@ -241,41 +279,80 @@ test('the archive of a workspace holds its events, files and members, and nothin
   expect(eventCount).toBeGreaterThan(0)
   expect(recordsOfKind('event')).toHaveLength(eventCount)
   expect(recordsOfKind('event').every(({ chat_id }) => wayneChatIds.includes(String(chat_id)))).toBe(true)
+  expect(recordsOfKind('workspace_event')).toContainEqual(
+    expect.objectContaining({ type: 'workspace.deleted', actor_kind: 'system', actor_id: 'operator' }),
+  )
   expect(recordsOfKind('file')).toMatchObject([{ id: 'attachment-wayne', name: 'photo.png', content_base64: 'AQID' }])
   expect(records.slice(1).every((record) => !('workspace_id' in record))).toBe(true)
+
+  await database.$client`update workspaces set purge_at = now() - interval '1 second' where workspace_id = ${wayne}`
+  const oncePurgeDue = await asOperator('GET', `/operator/workspaces/${wayne}/archive`)
+  expect(oncePurgeDue.status).toBe(409)
+  expect(await oncePurgeDue.json()).toEqual({ error: 'workspace_purge_started' })
 })
 
-test('removing a workspace needs its exact name, releases its domains for another workspace, purges it, and leaves the others untouched', async () => {
+test('closing a workspace needs its exact name and ends its sessions like an Admin deletion, keeping its data and domains', async () => {
+  await addWayneWithChatAndFile()
+  await claimDomain(wayne, 'wayne.com')
+  await issueTestSession(database, wayne, alice)
+  expect((await sessionsOf(wayne)).length).toBeGreaterThan(0)
+
+  const misnamed = await close(wayne, 'wayne')
+  expect(misnamed.status).toBe(400)
+  expect(await misnamed.json()).toEqual({ error: 'name_mismatch' })
+  expect((await asOperator('POST', `/operator/workspaces/${wayne}/close`, {})).status).toBe(400)
+  expect((await close('workspace-missing', 'Wayne')).status).toBe(404)
+  expect((await purge(wayne, 'Wayne')).status).toBe(409)
+  expect(await isDeleted(wayne)).toBe(false)
+
+  expect(await (await close(wayne, 'Wayne')).json()).toEqual({ status: 'closed' })
+  expect(await isDeleted(wayne)).toBe(true)
+  expect(await sessionsOf(wayne)).toHaveLength(0)
+  expect(await claimedDomainsOf(wayne)).toEqual(['wayne.com'])
+  expect((await rowCountsOf(wayne)).message_attachments).toBe(1)
+  expect(
+    (
+      await database.$client<{ type: string }[]>`
+        select type from jobs where workspace_id = ${wayne} and type like 'workspace.%' order by type`
+    ).map(({ type }) => type),
+  ).toEqual(['workspace.halt', 'workspace.purge'])
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
+  expect((await deletionOf(wayne))?.purgeJobs).toBe(1)
+})
+
+test('purging a closed workspace waits for the job lease after closing, runs on the database clock, releases its domains and leaves the others untouched', async () => {
   await addWayneWithChatAndFile()
   await claimDomain(wayne, 'wayne.com')
   await claimDomain(acme, 'acme.com')
   const [acmeRowsBefore, globexRowsBefore] = [await rowCountsOf(acme), await rowCountsOf(globex)]
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
 
-  const misnamed = await asOperator('POST', `/operator/workspaces/${wayne}/remove`, { name: 'wayne' })
-  expect(misnamed.status).toBe(400)
-  expect(await misnamed.json()).toEqual({ error: 'name_mismatch' })
-  expect((await asOperator('POST', `/operator/workspaces/${wayne}/remove`, {})).status).toBe(400)
-  expect((await asOperator('POST', '/operator/workspaces/workspace-missing/remove', { name: 'Wayne' })).status).toBe(
-    404,
-  )
-  expect(await isDeleted(wayne)).toBe(false)
+  expect((await purge(wayne, 'wayne')).status).toBe(400)
   expect(await claimedDomainsOf(wayne)).toEqual(['wayne.com'])
-
-  const removed = await asOperator('POST', `/operator/workspaces/${wayne}/remove`, { name: 'Wayne' })
-  expect(removed.status).toBe(200)
-  expect(await removed.json()).toEqual({ status: 'removed', releasedDomains: ['wayne.com'] })
+  const justClosed = await purge(wayne, 'Wayne')
+  expect(justClosed.status).toBe(200)
+  const { purgeAt, ...released } = (await justClosed.json()) as { purgeAt: string }
+  expect(released).toEqual({ status: 'purging', releasedDomains: ['wayne.com'] })
+  expect(Date.parse(purgeAt)).toBeGreaterThan(Date.now() + 5 * 60 * 1000)
+  expect(await deletionOf(wayne)).toEqual({ leaseAfterDeletion: true, purgeJobsAtPurge: 1, purgeJobs: 1 })
   expect(await claimedDomainsOf(wayne)).toEqual([])
+  await claimDomain(globex, 'wayne.com')
+  expect(await claimedDomainsOf(globex)).toEqual(['wayne.com'])
+  await database.$client`delete from domain_claims where workspace_id = ${globex}`
+  await database.$client`delete from workspace_sso where workspace_id = ${globex}`
+
+  await closedTenMinutesAgo(wayne)
+  expect((await purge(wayne, 'Wayne')).status).toBe(200)
+  expect(await deletionOf(wayne)).toMatchObject({ purgeJobsAtPurge: 1, purgeJobs: 1 })
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
 
   expect(Object.entries(await rowCountsOf(wayne)).filter(([, count]) => count > 0)).toEqual([])
   expect({ ...(await rowCountsOf(acme)), jobs: 0 }).toEqual({ ...acmeRowsBefore, jobs: 0 })
   expect({ ...(await rowCountsOf(globex)), jobs: 0 }).toEqual({ ...globexRowsBefore, jobs: 0 })
   expect(await claimedDomainsOf(acme)).toEqual(['acme.com'])
-  await claimDomain(globex, 'wayne.com')
-  expect(await claimedDomainsOf(globex)).toEqual(['wayne.com'])
 })
 
-test('removing a workspace its Admin already deleted purges it now instead of after the grace period', async () => {
+test('removing a workspace its Admin already deleted keeps its one purge job and brings it forward instead of adding another', async () => {
   await addWayneWithChatAndFile()
   expect(
     await resultOf({ workspaceId: wayne, userId: alice }, 'workspace.deleteWorkspace', {
@@ -283,6 +360,11 @@ test('removing a workspace its Admin already deleted purges it now instead of af
       confirmation: 'DELETE',
     }),
   ).toEqual(succeeded)
-  expect((await asOperator('POST', `/operator/workspaces/${wayne}/remove`, { name: 'Wayne' })).status).toBe(200)
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
+  expect((await deletionOf(wayne))?.purgeJobs).toBe(1)
+  expect((await asOperator('GET', `/operator/workspaces/${wayne}/archive`)).status).toBe(200)
+  await closedTenMinutesAgo(wayne)
+  expect((await purge(wayne, 'Wayne')).status).toBe(200)
+  expect(await deletionOf(wayne)).toMatchObject({ purgeJobsAtPurge: 1, purgeJobs: 1 })
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
 })

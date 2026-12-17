@@ -90,11 +90,13 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
     },
     'workspace-remove': async () => {
       const request = workspaceRemovalOf(flags)
-      const { name, releasedDomains } = await removeWorkspace(await operatorSettings(), request, {
+      const { name, releasedDomains, purgeAt } = await removeWorkspace(await operatorSettings(), request, {
         confirmedName: (question) => prompt(questionOf(question)) ?? '',
         report: say.step,
       })
-      say.success(`${name} is removed: its data is being erased from this Spyria now`)
+      say.success(
+        `${name} is removed: its data is erased from this Spyria from ${purgeAt}, once its runtimes have stopped`,
+      )
       if (releasedDomains.length > 0)
         say.note(`Released ${releasedDomains.join(', ')}, which another workspace can now claim`)
       say.note(`Hand ${request.archivePath} to its organization, then delete it from this machine`)
