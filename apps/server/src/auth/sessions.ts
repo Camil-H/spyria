@@ -24,20 +24,18 @@ export const openSessions = (
   workspaceId?: string,
   providerWorkspaceId: string | null = null,
   userAgent = '',
-  signedInAt?: string,
-  expiresAt?: string,
 ) =>
   database.$client<LiveSession[]>`
     with opened as (
       insert into sessions (workspace_id, id, user_id, provider_workspace_id, user_agent, signed_in_at,
         created_at, expires_at)
       select workspace_id, gen_random_uuid()::text, user_id, ${providerWorkspaceId}, ${userAgent},
-        coalesce(${signedInAt ?? null}::timestamptz, now()), now(),
+        now(), now(),
         least(
-          coalesce(${expiresAt ?? null}::timestamptz, now() + interval '7 days'),
+          now() + interval '7 days',
           case when ${providerWorkspaceId}::text is null
             and exists(select 1 from workspace_sso where workspace_sso.workspace_id = memberships.workspace_id)
-          then coalesce(${signedInAt ?? null}::timestamptz, now()) + ${externalGuestSignInLifetime}::interval end)
+          then now() + ${externalGuestSignInLifetime}::interval end)
       from memberships where user_id = ${userId} and workspace_id = coalesce(${workspaceId ?? null}::text, workspace_id)
         and removed_at is null
         and provider_opens_workspace(${providerWorkspaceId}::text, memberships.workspace_id, memberships.user_id)
@@ -83,28 +81,11 @@ export const signOutMemberEverywhere = (database: Database, workspaceId: string,
     insert into member_sign_outs (workspace_id, user_id, signed_out_at) values (${workspaceId}, ${userId}, now())
     on conflict (workspace_id, user_id) do update set signed_out_at = excluded.signed_out_at`
 
-export const signInOf = async (database: Database, { workspaceId, sessionId }: SessionClaims) => {
-  const [session] = await database.$client<
-    { signedInAt: string; expiresAt: string; providerWorkspaceId: string | null }[]
-  >`
-    select signed_in_at as "signedInAt", expires_at as "expiresAt", provider_workspace_id as "providerWorkspaceId"
-    from sessions
-    where workspace_id = ${workspaceId} and id = ${sessionId}`
-  return session
-}
-
 const storedEmailOf = async (sql: Sql | Database['$client'], userId: string) =>
   (await sql<{ email: string }[]>`select email from users where id = ${userId}`)[0]?.email
 
 export const emailOfUser = async (database: Database, userId: string) =>
   (await storedEmailOf(database.$client, userId)) ?? ''
-
-export const isSignedOutSince = async (database: Database, workspaceId: string, userId: string, signedInAt: string) => {
-  const [signedOut] = await database.$client`
-    select 1 from member_sign_outs where workspace_id = ${workspaceId} and user_id = ${userId}
-      and signed_out_at >= ${signedInAt}::timestamptz`
-  return signedOut !== undefined
-}
 
 export const findMemberIn =
   (databaseOf: (databaseName: string | undefined) => Database | undefined): FindMember =>

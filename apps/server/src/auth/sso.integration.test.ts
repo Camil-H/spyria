@@ -14,7 +14,6 @@ import {
   captureLogs,
   globex,
   lee,
-  openSessionWith,
   queryWith,
   rejectionOf,
   sessionTokenOf,
@@ -461,7 +460,7 @@ test('a Microsoft guest account from another tenant is never bound to a user by 
   expect(await accountIdentitiesOf('00000000-0000-4000-8000-00000000000d')).toEqual([])
 })
 
-test("a workspace's own provider opens only that workspace, and its session can neither open another workspace nor be widened by account sign-in", async () => {
+test("a workspace's own provider opens only that workspace, and its session is not widened by account sign-in", async () => {
   await database.$client`insert into users (id, email) values ('member-theo', 'theo@example.com')`
   await addMember(acme, 'member-theo')
   await addMember('hooli', 'member-theo')
@@ -478,16 +477,12 @@ test("a workspace's own provider opens only that workspace, and its session can 
   ])
   const hooliToken = throughHooli.sessions[0]?.token ?? ''
   expect((await queryWith(app, hooliToken)).status).toBe(200)
-  const widened = await openSessionWith(app, hooliToken, acme)
-  expect(widened.status).toBe(403)
-  expect(cookieHeaderOf(widened)).not.toContain('spyria_s_')
 
   const throughAccount = await signInThrough(accountIdp, 'provider=oidc', {
     sub: 'theo-account',
     email: 'theo@example.com',
   })
   expect(workspaceIdsOf(throughAccount)).toEqual([acme])
-  expect((await openSessionWith(app, throughAccount.sessions[0]?.token ?? '', 'hooli')).status).toBe(403)
   const renamedAtHooli = await signInThrough(hooliIdp, 'workspace=hooli', {
     sub: 'theo-hooli',
     email: 'theo.new@example.com',
@@ -509,7 +504,6 @@ test('a session keeps how it was opened: once its workspace starts or stops enfo
   expect((await queryWith(app, ssoToken)).status).toBe(200)
   await database.$client`delete from workspace_sso where workspace_id = 'vandelay'`
   expect(await renewStatus('vandelay', throughSso)).toBe(401)
-  expect((await openSessionWith(app, ssoToken, acme)).status).toBe(401)
 })
 
 test('the invites of a workspace with its own SSO are accepted only through its provider, at the invited address', async () => {
@@ -594,8 +588,6 @@ test("a workspace provider asserting someone else's address gets at most a sessi
   const forged = await signInThrough(evilIdp, 'workspace=evil', { sub: 'forged-alice', email: 'alice@example.com' })
   expect(forged.userId).toBe(alice)
   expect(workspaceIdsOf(forged)).toEqual(['evil'])
-  for (const workspaceId of [acme, globex, 'stark'])
-    expect((await openSessionWith(app, forged.sessions[0]?.token ?? '', workspaceId)).status).toBe(403)
   expect(await accountIdentitiesOf('forged-alice')).toEqual([])
   expect(await accountIdentitiesOf('alice-account')).toEqual([{ issuer: accountIdp.issuer, user_id: alice }])
 })
@@ -752,7 +744,6 @@ test('once its admin confirms Setup SSO, the workspace signs in only through its
   ])
   expect(await renewStatus('stark', aliceCookie)).toBe(401)
   expect((await queryWith(app, bobToken)).status).toBe(401)
-  expect((await openSessionWith(app, confirmed.sessions[0]?.token ?? '', acme)).status).toBe(403)
 
   const [stored] = await database.$client<{ encryptedClientSecret: string }[]>`
     select encrypted_client_secret as "encryptedClientSecret" from workspace_sso where workspace_id = 'stark'`
@@ -1257,7 +1248,6 @@ test('workspaces signing in through the same app of a provider offer one button,
   ])
   for (const { token, workspaceId } of signedIn.sessions) {
     expect((await queryWith(app, token)).status).toBe(200)
-    expect((await openSessionWith(app, token, 'gavin')).status).toBe(403)
     expect(workspaceId).not.toBe('gavin')
   }
 
@@ -1304,7 +1294,6 @@ test("an Admin whose account is at this Spyria's OIDC provider enforces it throu
     client_id: 'spyria-accounts',
     client_secret: 'accounts-secret',
   })
-  expect((await openSessionWith(app, bobSignedIn.sessions[0]?.token ?? '', acme)).status).toBe(403)
 })
 
 test('the SSO settings suggest Microsoft Entra with the tenant of an Admin signed in with a work account, and nothing for a personal account or a session opened through the provider of another workspace', async () => {

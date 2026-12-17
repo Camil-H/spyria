@@ -288,7 +288,7 @@ test('with email sending and no Google or Microsoft sign-in, an Admin invites an
   ).toEqual(succeeded)
 })
 
-test('a code session stays in the workspaces of its code: it lists no other workspace and opens no other session', async () => {
+test('a code session stays in the workspaces of its code: it lists no other workspace', async () => {
   const gus = 'member-gus'
   await database.$client`insert into users (id, email) values (${gus}, 'gus@gmail.com')`
   await database.$client`
@@ -316,14 +316,4 @@ test('a code session stays in the workspaces of its code: it lists no other work
     )
   expect(await workspacesQueryOf(codeToken)).toContain('"umbrella"')
   expect(await workspacesQueryOf(accountToken)).not.toContain('"side"')
-
-  const hopped = await app.request('/auth/sessions', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${codeToken}`, origin: testAuthSettings.appOrigin },
-    body: JSON.stringify({ workspaceId: 'side' }),
-  })
-  expect(hopped.status).toBe(403)
-  expect(
-    await database.$client`select workspace_id as "workspaceId" from sessions where user_id = ${gus} order by workspace_id`,
-  ).toEqual([{ workspaceId: 'side' }, { workspaceId: 'umbrella' }] as never)
 })

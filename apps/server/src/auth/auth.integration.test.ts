@@ -5,17 +5,7 @@ import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { createApp } from '../app.ts'
 import { cookieHeaderOf } from '../testing/sign-in.ts'
 import { startTestTelemetry } from '../testing/telemetry.ts'
-import {
-  acme,
-  alice,
-  bob,
-  globex,
-  issueTestSession,
-  openSessionWith,
-  queryWith,
-  testAuthSettings,
-  workspaceEventsOf,
-} from '../testing/testing.ts'
+import { acme, alice, bob, globex, queryWith, testAuthSettings, workspaceEventsOf } from '../testing/testing.ts'
 import { issueSessionToken } from './session-tokens.ts'
 import { openSessions } from './sessions.ts'
 
@@ -437,58 +427,18 @@ test("a member sees by device where they are signed in to a workspace, never a s
   expect((await queryWith(app, laptopInGlobex.token)).status).toBe(200)
   expect((await postAuth('/auth/renew', laptopCookie, { workspaceId: globex })).status).toBe(200)
   expect((await queryWith(app, bobToken)).status).toBe(200)
-
-  expect((await openSessionWith(app, laptopInGlobex.token, acme)).status).toBe(403)
-  expect((await openSessionWith(app, laptopInGlobex.token, globex)).status).toBe(403)
-  const [laterInGlobex] = await openSessions(database, alice, globex)
-  if (!laterInGlobex) throw new Error('missing session')
-  const laterToken = (await issueSessionToken(testAuthSettings.tokenSecret, laterInGlobex)).token
-  expect((await openSessionWith(app, laterToken, acme)).status).toBe(200)
   expect(
     (await sessionsOf((await signInAs('alice@example.com')).cookie)).sessions.map(({ workspaceId }) => workspaceId),
   ).toEqual([acme, globex])
 })
 
-test('a session opened from another expires with it, and a session cannot open another in its own workspace', async () => {
-  const aliceInAcme = await issueTestSession(database, acme, alice)
-  await database.$client`update sessions set expires_at = now() + interval '1 hour'
-    where workspace_id = ${acme} and id = ${aliceInAcme.sessionId}`
-  expect((await openSessionWith(app, aliceInAcme.token, acme)).status).toBe(403)
-  const opened = await openSessionWith(app, aliceInAcme.token, globex)
-  expect(opened.status).toBe(200)
-  const expiries = await database.$client<{ inherited: boolean }[]>`
-    select opened.expires_at = origin.expires_at as inherited from sessions opened, sessions origin
-    where opened.workspace_id = ${globex} and opened.user_id = ${alice}
-      and origin.workspace_id = ${acme} and origin.id = ${aliceInAcme.sessionId}`
-  expect([...expiries]).toEqual([{ inherited: true }])
-})
-
-test('a new session for another workspace needs a bearer token of a member of both', async () => {
-  const withoutToken = await app.request('/auth/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ workspaceId: globex }),
-  })
-  expect(withoutToken.status).toBe(401)
-  const bobInAcme = await issueTestSession(database, acme, bob)
-  expect((await openSessionWith(app, bobInAcme.token, globex)).status).toBe(403)
-  const aliceInAcme = await issueTestSession(database, acme, alice)
-  const opened = await openSessionWith(app, aliceInAcme.token, globex)
-  expect(opened.status).toBe(200)
-  expect(cookieHeaderOf(opened)).toContain(`spyria_s_${globex}=`)
-  expect((await queryWith(app, ((await opened.json()) as { token: string }).token)).status).toBe(200)
-})
-
-test('a session copied in from another workspace as its member signs out everywhere there is refused once the sign-out commits, and a later sign-in works', async () => {
-  const aliceInAcme = await issueTestSession(database, acme, alice)
-  const [source] = await database.$client<{ signedInAt: string }[]>`
-    select signed_in_at::text as "signedInAt" from sessions where workspace_id = ${acme} and id = ${aliceInAcme.sessionId}`
+test('a session signed in before its member signed out everywhere is refused once the sign-out commits, and a later sign-in works', async () => {
+  const [openedPastTheSignOut] = await openSessions(database, alice, globex)
+  if (!openedPastTheSignOut) throw new Error('missing session')
   await database.$client`
     insert into member_sign_outs (workspace_id, user_id, signed_out_at) values (${globex}, ${alice}, now())`
-  const [copiedPastTheCheck] = await openSessions(database, alice, globex, null, 'copy', source?.signedInAt)
-  if (!copiedPastTheCheck) throw new Error('missing session')
-  const copiedToken = (await issueSessionToken(testAuthSettings.tokenSecret, copiedPastTheCheck)).token
-  expect((await queryWith(app, copiedToken)).status).toBe(401)
+  const openedToken = (await issueSessionToken(testAuthSettings.tokenSecret, openedPastTheSignOut)).token
+  expect((await queryWith(app, openedToken)).status).toBe(401)
 
   const [signedInLater] = await openSessions(database, alice, globex)
   if (!signedInLater) throw new Error('missing session')
