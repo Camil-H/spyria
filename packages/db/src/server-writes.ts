@@ -314,7 +314,7 @@ export const lockRuntimes = async (
 }
 
 const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol}
-    and (machine_state is null or machine_state = 'running') as online,
+    and (machine_state is null or machine_state = 'running' and machine_desired_state = 'running') as online,
     status = 'online' and protocol_version < ${minimumHostProtocol} as "outOfDate", coalesce((capacity->>'cap')::int, 0) as cap,
     (select count(*)::int from runtimes where runtimes.workspace_id = runtime_hosts.workspace_id
        and runtimes.host_id = runtime_hosts.id and runtimes.state in ('creating', 'starting', 'installing', 'running', 'stopping')
@@ -369,7 +369,8 @@ const warmRuntimeLocks = {
   all: 'true order by id for update',
   id: 'id = $2 for update',
   claimable: `repository = $2 and base_branch = $3 and setup_command = $4 and image = $5 and state = 'ready'
-    and host_id not in (select id from runtime_hosts where workspace_id = $1 and machine_state <> 'running')
+    and host_id not in (select id from runtime_hosts where workspace_id = $1 and machine_state is not null
+      and (machine_state <> 'running' or machine_desired_state <> 'running'))
     order by created_at limit 1 for update skip locked`,
   host: 'host_id = $2 order by id for update',
 }
@@ -432,22 +433,6 @@ export const updateWarmRuntime = (tx: Transaction, warm: WarmRuntimeRow) =>
 
 export const deleteWarmRuntime = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'delete from warm_runtimes where workspace_id = $1 and id = $2', [workspaceId, id])
-
-export const setRuntimeHostMachineId = (tx: Transaction, host: RuntimeHostKey, machineId: string | null) =>
-  onServer(tx, 'update runtime_hosts set machine_id = $3 where workspace_id = $1 and id = $2', [
-    host.workspaceId,
-    host.id,
-    machineId,
-  ])
-
-export const runtimeHostMachineIdOf = async (tx: Transaction, host: RuntimeHostKey) =>
-  (
-    await firstOnServer<{ machineId: string | null }>(
-      tx,
-      `select machine_id as "machineId" from runtime_hosts where workspace_id = $1 and id = $2`,
-      [host.workspaceId, host.id],
-    )
-  )?.machineId ?? undefined
 
 export const openCreatedHostPeriod = (
   tx: Transaction,
@@ -1169,8 +1154,7 @@ export const workspaceCleanupJobTypes = [
   'runtime.stop',
   'runtime.remove',
   'runtime.discard',
-  'runtime.machine_stop',
-  'runtime.machine_remove',
+  'runtime.machine_reconcile',
   'profile.gateway-sync',
   'profile.tool-server-removal',
 ] as const

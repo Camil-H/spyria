@@ -64,9 +64,7 @@ const errorOf = (promise: Promise<unknown>) =>
 
 test('a created host is inserted from the instance template with its name, size, cloud-init and labels, with the service account token', async () => {
   const { calls, cloud } = fakeCompute(() => undefined)
-  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })).toEqual({
-    machineId: 'spyria-created-0b6f3c1e8f4a',
-  })
+  await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })
   const [call] = calls
   expect(call?.method).toBe('POST')
   const url = new URL(call?.url ?? '')
@@ -107,9 +105,7 @@ test('an insert still running is waited for, and a retried insert of an existing
   const running = fakeCompute((call) =>
     call.url.endsWith('/wait') ? done : { json: { name: 'operation-1', status: 'RUNNING' } },
   )
-  expect(await running.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
-    machineId: 'spyria-created-0b6f3c1e8f4a',
-  })
+  await running.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
   expect(running.calls.map((call) => [call.method, call.url.split('?')[0]])).toEqual([
     ['POST', `${zoneUrl}/instances`],
     ['POST', `${zoneUrl}/operations/operation-1/wait`],
@@ -117,9 +113,7 @@ test('an insert still running is waited for, and a retried insert of an existing
   const retried = fakeCompute(() =>
     refused(409, 'alreadyExists', "The resource 'projects/project/zones/europe-west1-b/instances/x' already exists"),
   )
-  expect(await retried.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
-    machineId: 'spyria-created-0b6f3c1e8f4a',
-  })
+  await retried.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
   expect(retried.calls).toHaveLength(1)
 })
 
@@ -127,10 +121,10 @@ test('start, stop, resize and remove name the instance and wait for their operat
   const { calls, cloud } = fakeCompute((call) =>
     call.url.endsWith('/wait') ? done : { json: { name: 'operation-1', status: 'PENDING' } },
   )
-  await cloud.start('spyria-created-0b6f3c1e8f4a')
-  await cloud.stop('spyria-created-0b6f3c1e8f4a')
-  await cloud.resize('spyria-created-0b6f3c1e8f4a', 'large')
-  await cloud.remove('spyria-created-0b6f3c1e8f4a')
+  await cloud.start(hostId)
+  await cloud.stop(hostId)
+  await cloud.resize(hostId, 'large')
+  await cloud.remove(hostId)
   const instanceUrl = `${zoneUrl}/instances/spyria-created-0b6f3c1e8f4a`
   const wait = ['POST', `${zoneUrl}/operations/operation-1/wait`, undefined]
   expect(calls.map((call) => [call.method, call.url, call.body])).toEqual([
@@ -154,7 +148,7 @@ test('an operation that ends in an error is a refusal', async () => {
       error: { errors: [{ code: 'INVALID_FIELD_VALUE', message: 'The instance must be stopped' }] },
     },
   }))
-  const error = await errorOf(cloud.resize('spyria-created-0b6f3c1e8f4a', 'small'))
+  const error = await errorOf(cloud.resize(hostId, 'small'))
   expect(error).toBeInstanceOf(CloudRefused)
   expect((error as CloudRefused).message).toBe(
     'Compute Engine instances.setMachineType answered 400: INVALID_FIELD_VALUE: The instance must be stopped',
@@ -163,10 +157,10 @@ test('an operation that ends in an error is a refusal', async () => {
 
 test('removing an instance that no longer exists succeeds, any other refusal does not', async () => {
   const gone = fakeCompute(() => refused(404, 'notFound', "The resource 'instances/x' was not found"))
-  expect(await errorOf(gone.cloud.remove('spyria-created-0b6f3c1e8f4a'))).toBeUndefined()
+  expect(await errorOf(gone.cloud.remove(hostId))).toBeUndefined()
   expect(gone.calls).toHaveLength(1)
   const denied = fakeCompute(() => refused(403, 'forbidden', "Required 'compute.instances.delete' permission"))
-  const error = await errorOf(denied.cloud.remove('spyria-created-0b6f3c1e8f4a'))
+  const error = await errorOf(denied.cloud.remove(hostId))
   expect(error).toBeInstanceOf(CloudRefused)
   expect((error as CloudRefused).status).toBe(403)
   expect((error as CloudRefused).message).toContain('forbidden')
@@ -214,18 +208,18 @@ test('the state of an instance is read from its status, and an instance that is 
   }
   for (const [status, powerState] of Object.entries(expected)) {
     const { calls, cloud } = fakeCompute(() => ({ json: { name: 'spyria-created-0b6f3c1e8f4a', status } }))
-    expect(await cloud.stateOf('spyria-created-0b6f3c1e8f4a')).toBe(powerState)
+    expect(await cloud.stateOf(hostId)).toBe(powerState)
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ['GET', `${zoneUrl}/instances/spyria-created-0b6f3c1e8f4a`],
     ])
   }
   const gone = fakeCompute(() => refused(404, 'notFound', "The resource 'instances/x' was not found"))
-  expect(await gone.cloud.stateOf('spyria-created-0b6f3c1e8f4a')).toBe('missing')
+  expect(await gone.cloud.stateOf(hostId)).toBe('missing')
 })
 
 test('a refused state read is a refusal', async () => {
   const { cloud } = fakeCompute(() => refused(403, 'forbidden', "Required 'compute.instances.get' permission"))
-  const error = await errorOf(cloud.stateOf('spyria-created-0b6f3c1e8f4a'))
+  const error = await errorOf(cloud.stateOf(hostId))
   expect(error).toBeInstanceOf(CloudRefused)
   expect((error as CloudRefused).status).toBe(403)
   expect((error as CloudRefused).message).toContain('Compute Engine instances.get answered 403: forbidden')

@@ -5,17 +5,21 @@ import {
   type CreatedHost,
   canRestartNow,
   createKeyOf,
+  isComingUp,
   isIdleStopDue,
   isOfflineWhileRunning,
+  isReconcileDue,
+  isRemovalPending,
   isRunningUnpaired,
-  isUnpairedRemovalDue,
   isWakeable,
   machineFieldsOf,
-  machineTransitioned,
   monthStartOf,
+  nextMachineStep,
+  settled,
   sizeAtStartOf,
   takesNewRuntimes,
   unpairedFailure,
+  withMachineState,
 } from './created-host.ts'
 import type { Runtime } from './runtime.ts'
 import { waitingHostOf } from './runtime-host.ts'
@@ -35,6 +39,7 @@ const host: CreatedHost = {
   ...machineFieldsOf({ size: 'small', idleStopMinutes: 60 }, now - 600 * minute),
   status: 'online',
   machineState: 'running',
+  machineDesiredState: 'running',
 }
 const runtimeOn = (state: Runtime['state'], lastActiveAt: number): Runtime => ({
   workspaceId: host.workspaceId,
@@ -51,10 +56,10 @@ const runtimeOn = (state: Runtime['state'], lastActiveAt: number): Runtime => ({
   createdAt: lastActiveAt,
   stateChangedAt: lastActiveAt,
 })
-
-test('a new created host is creating, at the size and idle stop chosen', () => {
+test('a new created host is wanted running and creating, at the size and idle stop chosen', () => {
   expect(machineFieldsOf({ size: 'medium', idleStopMinutes: null }, now)).toEqual({
     machineState: 'creating',
+    machineDesiredState: 'running',
     machineSize: 'medium',
     machinePendingSize: null,
     idleStopMinutes: null,
@@ -63,16 +68,77 @@ test('a new created host is creating, at the size and idle stop chosen', () => {
   })
 })
 
-test('a created host moves only along its lifecycle, and a failure keeps the cloud’s reason, cut short', () => {
-  expect(machineTransitioned(host, 'stopping', now)).toMatchObject({
+test('a state change dates the change only when the state differs, and a failure keeps the cloud’s reason, cut short', () => {
+  expect(withMachineState(host, 'stopping', now)).toMatchObject({
     machineState: 'stopping',
     machineStateChangedAt: now,
   })
-  expect(() => machineTransitioned(host, 'creating', now)).toThrow('A created host cannot go from running to creating')
-  expect(() => machineTransitioned({ ...host, machineState: 'stopped' }, 'stopping', now)).toThrow()
-  const failed = machineTransitioned(host, 'failed', now, 'x'.repeat(500))
+  expect(withMachineState(host, 'running', now).machineStateChangedAt).toBe(host.machineStateChangedAt)
+  const failed = withMachineState(host, 'failed', now, 'x'.repeat(500))
   expect(failed.machineFailure).toHaveLength(300)
-  expect(machineTransitioned(failed, 'starting', now).machineFailure).toBeNull()
+  expect(withMachineState(failed, 'starting', now).machineFailure).toBeNull()
+})
+
+test('the next step takes the machine the cloud reports one step towards the state Spyria wants', () => {
+  const wanted = (machineDesiredState: CreatedHost['machineDesiredState']) => ({ ...host, machineDesiredState })
+  expect(nextMachineStep(wanted('running'), 'missing')).toEqual({ action: 'create' })
+  expect(nextMachineStep(wanted('running'), 'stopped')).toEqual({ action: 'start' })
+  expect(nextMachineStep(wanted('running'), 'running')).toEqual({ action: 'settle', state: 'running' })
+  expect(nextMachineStep(wanted('running'), 'changing')).toEqual({ action: 'wait' })
+  expect(nextMachineStep(wanted('stopped'), 'running')).toEqual({ action: 'stop' })
+  expect(nextMachineStep(wanted('stopped'), 'stopped')).toEqual({ action: 'settle', state: 'stopped' })
+  expect(nextMachineStep(wanted('stopped'), 'missing')).toEqual({ action: 'settle', state: 'stopped' })
+  expect(nextMachineStep(wanted('stopped'), 'changing')).toEqual({ action: 'wait' })
+  expect(nextMachineStep(wanted('restarted'), 'running')).toEqual({ action: 'stop' })
+  expect(nextMachineStep(wanted('restarted'), 'stopped')).toEqual({ action: 'restarted' })
+  expect(nextMachineStep(wanted('absent'), 'running')).toEqual({ action: 'remove' })
+  expect(nextMachineStep(wanted('absent'), 'changing')).toEqual({ action: 'remove' })
+  expect(nextMachineStep(wanted('absent'), 'missing')).toEqual({ action: 'settle', state: 'gone' })
+  expect(nextMachineStep({ ...host, removedAt: now }, 'stopped')).toEqual({ action: 'remove' })
+})
+
+test('a machine gone for a removed host settles the host, and one that never paired leaves the host failed to try again', () => {
+  const removed = { ...withMachineState(host, 'stopping', now), machineDesiredState: 'absent' as const, removedAt: now }
+  expect(isRemovalPending(removed)).toBe(true)
+  expect(isRemovalPending(settled(removed, 'gone', now))).toBe(false)
+  const unpaired = {
+    ...withMachineState(host, 'failed', now, unpairedFailure),
+    machineDesiredState: 'absent' as const,
+  }
+  expect(isRemovalPending(unpaired)).toBe(true)
+  expect(settled(unpaired, 'gone', now)).toMatchObject({
+    machineState: 'failed',
+    machineFailure: unpairedFailure,
+    machineDesiredState: 'stopped',
+  })
+})
+
+test('the sweep reconciles a host left away from the state Spyria wants for ten minutes, and never a settled one', () => {
+  const stale = now - 11 * minute
+  expect(isReconcileDue({ ...host, machineStateChangedAt: stale }, now)).toBe(false)
+  expect(isReconcileDue({ ...host, machineState: 'starting', machineStateChangedAt: stale }, now)).toBe(true)
+  expect(isReconcileDue({ ...host, machineState: 'starting', machineStateChangedAt: now - 9 * minute }, now)).toBe(
+    false,
+  )
+  expect(isReconcileDue({ ...host, machineState: 'failed', machineStateChangedAt: stale }, now)).toBe(false)
+  expect(
+    isReconcileDue(
+      { ...host, machineState: 'failed', machineDesiredState: 'absent', machineStateChangedAt: stale },
+      now,
+    ),
+  ).toBe(true)
+  expect(
+    isReconcileDue(
+      {
+        ...host,
+        machineState: 'stopped',
+        machineDesiredState: 'absent',
+        removedAt: stale,
+        machineStateChangedAt: stale,
+      },
+      now,
+    ),
+  ).toBe(false)
 })
 
 test('a running host stops once no chat has run on it for its idle time; never while a chat runs, offline or kept on', () => {
@@ -85,26 +151,34 @@ test('a running host stops once no chat has run on it for its idle time; never w
   expect(isIdleStopDue({ ...host, idleStopMinutes: null }, [], now)).toBe(false)
   expect(isIdleStopDue({ ...host, status: 'offline' }, [], now)).toBe(false)
   expect(isIdleStopDue({ ...host, machineState: 'starting' }, [], now)).toBe(false)
+  expect(isIdleStopDue({ ...host, machineDesiredState: 'stopped' }, [], now)).toBe(false)
   expect(isIdleStopDue({ ...host, removedAt: now }, [], now)).toBe(false)
 })
 
-test('a stopped or stopping created host is woken, and a restart waits until no chat runs', () => {
-  expect(isWakeable({ ...host, machineState: 'stopped' })).toBe(true)
-  expect(isWakeable({ ...host, machineState: 'stopping' })).toBe(true)
-  expect(machineTransitioned({ ...host, machineState: 'stopping' }, 'starting', now).machineState).toBe('starting')
+test('a host wanted stopped is woken, one wanted running is already coming up, and a restart waits until no chat runs', () => {
+  const stopping = { ...host, machineState: 'stopping' as const, machineDesiredState: 'stopped' as const }
+  expect(isWakeable(stopping)).toBe(true)
+  expect(isWakeable({ ...stopping, machineState: 'stopped' })).toBe(true)
+  expect(isWakeable({ ...stopping, machineState: 'failed' })).toBe(false)
+  expect(isWakeable({ ...stopping, removedAt: now })).toBe(false)
   expect(isWakeable(host)).toBe(false)
-  expect(isWakeable({ ...host, machineState: 'stopped', removedAt: now })).toBe(false)
-  expect(isWakeable({ ...host, machineState: null, machineSize: null })).toBe(false)
+  expect(isWakeable({ ...host, machineState: null, machineSize: null, machineDesiredState: null })).toBe(false)
+  expect(isComingUp({ ...host, machineState: 'stopping' })).toBe(true)
+  expect(isComingUp({ ...host, machineState: 'creating', machineDesiredState: 'restarted' })).toBe(true)
+  expect(isComingUp(host)).toBe(false)
+  expect(isComingUp({ ...host, machineState: 'failed' })).toBe(false)
   expect(canRestartNow(host, [runtimeOn('stopped', now)])).toBe(true)
   expect(canRestartNow(host, [runtimeOn('running', now)])).toBe(false)
   expect(canRestartNow({ ...host, machineState: 'stopped' }, [])).toBe(false)
 })
 
-test('a created host takes new runtimes only while it runs, and a host added by command always does', () => {
+test('a created host takes new runtimes only while it runs and is wanted running, and a host added by command always does', () => {
   expect(takesNewRuntimes(host)).toBe(true)
   for (const machineState of ['creating', 'starting', 'stopping', 'stopped', 'failed'] as const)
     expect(takesNewRuntimes({ ...host, machineState })).toBe(false)
-  expect(takesNewRuntimes({ ...host, machineState: null, machineSize: null })).toBe(true)
+  for (const machineDesiredState of ['stopped', 'restarted', 'absent'] as const)
+    expect(takesNewRuntimes({ ...host, machineDesiredState })).toBe(false)
+  expect(takesNewRuntimes({ ...host, machineState: null, machineSize: null, machineDesiredState: null })).toBe(true)
 })
 
 test('a running host that has not paired twenty minutes after it started is caught; a paired one or a recent one is not', () => {
@@ -114,19 +188,6 @@ test('a running host that has not paired twenty minutes after it started is caug
   expect(isRunningUnpaired({ ...unpaired, machineStateChangedAt: now - 19 * minute }, now)).toBe(false)
   expect(isRunningUnpaired({ ...unpaired, status: 'offline' }, now)).toBe(false)
   expect(isRunningUnpaired({ ...unpaired, machineState: 'stopped' }, now)).toBe(false)
-})
-
-test('a machine that never paired is deleted again every ten minutes until it is gone', () => {
-  const failed = {
-    ...host,
-    machineState: 'failed' as const,
-    machineFailure: unpairedFailure,
-    machineStateChangedAt: now - 11 * minute,
-  }
-  expect(isUnpairedRemovalDue(failed, now)).toBe(true)
-  expect(isUnpairedRemovalDue({ ...failed, machineStateChangedAt: now - 9 * minute }, now)).toBe(false)
-  expect(isUnpairedRemovalDue({ ...failed, machineFailure: 'EC2 refused' }, now)).toBe(false)
-  expect(isUnpairedRemovalDue({ ...failed, removedAt: now }, now)).toBe(false)
 })
 
 test('a create is keyed by the host and the time it began, so its retries match and a Try again does not', () => {

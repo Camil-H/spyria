@@ -50,7 +50,8 @@ class GceRefused extends CloudRefused {
 
 export const createGcpMachineCloud = (settings: GcpMachineSettings, context: MachineCloudContext): MachineCloud => {
   const zoneUrl = `${computeApi}/projects/${encodeURIComponent(settings.project)}/zones/${encodeURIComponent(settings.zone)}`
-  const instanceUrl = (machineId: string) => `${zoneUrl}/instances/${encodeURIComponent(machineId)}`
+  const instanceUrl = (hostId: string) =>
+    `${zoneUrl}/instances/${encodeURIComponent(machineNameOf(context.deployment, hostId))}`
   const machineTypeOf = (size: MachineSize) => `zones/${settings.zone}/machineTypes/${gcpMachineTypes[size]}`
 
   const compute = async <Answer>(
@@ -125,16 +126,15 @@ export const createGcpMachineCloud = (settings: GcpMachineSettings, context: Mac
         throw error
       })
       if (inserted) await finished('instances.insert', inserted, secrets)
-      return { machineId: name }
     },
-    start: (machineId) => operated('instances.start', `${instanceUrl(machineId)}/start`),
-    stop: (machineId) => operated('instances.stop', `${instanceUrl(machineId)}/stop`),
-    resize: (machineId, size) =>
-      operated('instances.setMachineType', `${instanceUrl(machineId)}/setMachineType`, {
+    start: (hostId) => operated('instances.start', `${instanceUrl(hostId)}/start`),
+    stop: (hostId) => operated('instances.stop', `${instanceUrl(hostId)}/stop`),
+    resize: (hostId, size) =>
+      operated('instances.setMachineType', `${instanceUrl(hostId)}/setMachineType`, {
         machineType: machineTypeOf(size),
       }),
-    remove: async (machineId) => {
-      const deleted = await compute<Operation>('instances.delete', instanceUrl(machineId), { method: 'DELETE' }).catch(
+    remove: async (hostId) => {
+      const deleted = await compute<Operation>('instances.delete', instanceUrl(hostId), { method: 'DELETE' }).catch(
         (error: unknown) => {
           if (error instanceof GceRefused && error.status === 404) return undefined
           throw error
@@ -142,8 +142,8 @@ export const createGcpMachineCloud = (settings: GcpMachineSettings, context: Mac
       )
       if (deleted) await finished('instances.delete', deleted)
     },
-    stateOf: async (machineId) => {
-      const instance = await compute<Instance>('instances.get', instanceUrl(machineId), { method: 'GET' }).catch(
+    stateOf: async (hostId) => {
+      const instance = await compute<Instance>('instances.get', instanceUrl(hostId), { method: 'GET' }).catch(
         (error: unknown) => {
           if (error instanceof GceRefused && error.status === 404) return undefined
           throw error

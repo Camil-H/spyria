@@ -69,6 +69,7 @@ const machineUsageOf = ({ machines, claudeCode, codex }: Omit<MachineCountsRow, 
 const createdHostStatusOf = (host: RuntimeHostRow): HostStatus | undefined => {
   if (!host.machineState) return undefined
   if (host.machineState !== 'running') return host.machineState
+  if (host.machineDesiredState !== 'running') return 'stopping'
   return host.status === 'waiting' ? 'starting' : host.status
 }
 
@@ -171,7 +172,7 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
     if (!isCreatedHostRow(host)) return [remove]
     return [
       { label: 'Edit', onSelect: () => setOpenDialog({ kind: 'edit', host }) },
-      ...(host.machineState === 'running' && host.runningRuntimes === 0
+      ...(host.machineState === 'running' && host.machineDesiredState === 'running' && host.runningRuntimes === 0
         ? [{ label: 'Restart now', onSelect: () => commands.restartCreatedHost(hostInput) }]
         : []),
       ...(host.machineState === 'stopped' || host.machineState === 'failed'

@@ -16,15 +16,15 @@ export const createdHostTag = 'spyria:created-host'
 const liveInstanceStates = ['pending', 'running', 'stopping', 'stopped']
 const apiVersion = '2016-11-15'
 const maximumMessageLength = 300
-const powerStates: Record<string, MachinePowerState> = {
-  pending: 'changing',
-  running: 'running',
-  stopping: 'changing',
-  stopped: 'stopped',
-  'shutting-down': 'missing',
-  terminated: 'missing',
-}
 const instanceGone = 'InvalidInstanceID.NotFound'
+
+type Instance = { id: string; state: string }
+
+const powerOf = (instances: Instance[]): MachinePowerState => {
+  if (instances.length === 0) return 'missing'
+  if (instances.some(({ state }) => state === 'pending' || state === 'stopping')) return 'changing'
+  return instances.some(({ state }) => state === 'running') ? 'running' : 'stopped'
+}
 
 const namedEntities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const decodedXml = (text: string) =>
@@ -106,8 +106,9 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
       withoutSecrets(textAt(error, 'Message'), secrets),
     )
   }
-  const instanceParameter = (machineId: string) => ({ 'InstanceId.1': machineId })
-  const liveInstanceOf = async (hostId: string) => {
+  const instanceParameters = (instances: Instance[]) =>
+    Object.fromEntries(instances.map(({ id }, index) => [`InstanceId.${index + 1}`, id]))
+  const liveInstancesOf = async (hostId: string): Promise<Instance[]> => {
     const answer = await ec2('DescribeInstances', {
       'Filter.1.Name': `tag:${createdHostTag}`,
       'Filter.1.Value.1': context.deployment,
@@ -116,13 +117,17 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
       'Filter.3.Name': 'instance-state-name',
       ...Object.fromEntries(liveInstanceStates.map((state, index) => [`Filter.3.Value.${index + 1}`, state])),
     })
-    const [instance] = descendantsNamed(answer, 'instanceId')
-    return instance?.text.trim() || undefined
+    return descendantsNamed(answer, 'instancesSet').flatMap((set) =>
+      set.children.map((item) => ({ id: textAt(item, 'instanceId'), state: textAt(item, 'instanceState', 'name') })),
+    )
+  }
+  const onLiveInstances = async (hostId: string, action: string) => {
+    const instances = await liveInstancesOf(hostId)
+    if (instances.length > 0) await ec2(action, instanceParameters(instances))
   }
   return {
     create: async ({ workspaceId, hostId, size, claimUrl, createKey }) => {
-      const launched = await liveInstanceOf(hostId)
-      if (launched) return { machineId: launched }
+      if ((await liveInstancesOf(hostId)).length > 0) return
       const userData = await context.userDataOf(claimUrl)
       const encodedUserData = Buffer.from(userData).toString('base64')
       const tags = {
@@ -131,7 +136,7 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
         'spyria:host': hostId,
         Name: machineNameOf(context.deployment, hostId),
       }
-      const answer = await ec2(
+      await ec2(
         'RunInstances',
         {
           'LaunchTemplate.LaunchTemplateId': settings.launchTemplateId,
@@ -146,32 +151,17 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
         },
         [claimUrl, userData, encodedUserData],
       )
-      const [instance] = descendantsNamed(answer, 'instanceId')
-      if (!instance?.text.trim()) throw new CloudRefused('EC2 RunInstances', 200, 'The answer named no instance')
-      return { machineId: instance.text.trim() }
     },
-    start: async (machineId) => {
-      await ec2('StartInstances', instanceParameter(machineId))
+    start: (hostId) => onLiveInstances(hostId, 'StartInstances'),
+    stop: (hostId) => onLiveInstances(hostId, 'StopInstances'),
+    resize: async (hostId, size) => {
+      for (const { id } of await liveInstancesOf(hostId))
+        await ec2('ModifyInstanceAttribute', { InstanceId: id, 'InstanceType.Value': awsInstanceTypes[size] })
     },
-    stop: async (machineId) => {
-      await ec2('StopInstances', instanceParameter(machineId))
-    },
-    resize: async (machineId, size) => {
-      await ec2('ModifyInstanceAttribute', { InstanceId: machineId, 'InstanceType.Value': awsInstanceTypes[size] })
-    },
-    remove: async (machineId) => {
-      await ec2('TerminateInstances', instanceParameter(machineId)).catch((error: unknown) => {
+    remove: (hostId) =>
+      onLiveInstances(hostId, 'TerminateInstances').catch((error: unknown) => {
         if (!(error instanceof Ec2Refused && error.code === instanceGone)) throw error
-      })
-    },
-    stateOf: async (machineId) => {
-      const answer = await ec2('DescribeInstances', instanceParameter(machineId)).catch((error: unknown) => {
-        if (error instanceof Ec2Refused && error.code === instanceGone) return undefined
-        throw error
-      })
-      const [instanceState] = answer ? descendantsNamed(answer, 'instanceState') : []
-      if (!instanceState) return 'missing'
-      return powerStates[textAt(instanceState, 'name')] ?? 'changing'
-    },
+      }),
+    stateOf: async (hostId) => powerOf(await liveInstancesOf(hostId)),
   }
 }

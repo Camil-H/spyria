@@ -103,8 +103,7 @@ export const removeMemberMachineOnServer = async (tx: Transaction, workspaceId: 
     : undefined
 
 export const stopCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
-  if (tx.location === 'server')
-    await stopCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId, Date.now())
+  if (tx.location === 'server') await stopCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId)
 }
 
 export const removeCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {

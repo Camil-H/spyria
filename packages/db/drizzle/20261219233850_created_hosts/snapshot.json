@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "04b121dc-98b7-4a44-ae7e-0062ee0a67f7",
+  "id": "0ccad950-665a-4d72-9b27-493a54d36595",
   "prevIds": ["9e5e5e8b-d0eb-4a9c-9d16-a7ce7f616156"],
   "ddl": [
     {
@@ -3852,7 +3852,7 @@
       "default": null,
       "generated": null,
       "identity": null,
-      "name": "machine_id",
+      "name": "machine_state",
       "entityType": "columns",
       "schema": "public",
       "table": "runtime_hosts"
@@ -3865,7 +3865,7 @@
       "default": null,
       "generated": null,
       "identity": null,
-      "name": "machine_state",
+      "name": "machine_desired_state",
       "entityType": "columns",
       "schema": "public",
       "table": "runtime_hosts"

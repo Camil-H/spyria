@@ -33,6 +33,7 @@ import { defineRelations } from 'drizzle-orm/relations'
 import type {
   AccessLevel,
   ConnectionSignIn,
+  MachineDesiredState,
   MachineSize,
   MachineState,
   MessageAttachment,
@@ -799,8 +800,8 @@ export const runtimeHosts = table(
     createdAt: instant().notNull(),
     removedAt: instant(),
     deleteRuntimesOnRemoval: boolean().notNull().default(false),
-    machineId: text(),
     machineState: text().$type<MachineState>(),
+    machineDesiredState: text().$type<MachineDesiredState>(),
     machineSize: text().$type<MachineSize>(),
     machinePendingSize: text().$type<MachineSize>(),
     idleStopMinutes: integer(),

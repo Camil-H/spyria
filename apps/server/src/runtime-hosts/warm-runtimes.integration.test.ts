@@ -256,7 +256,8 @@ test('a runtime kept ready on a created host is taken only while that host runs'
   const host = await fakeHost('Created host', { memoryGibibytes: 16 })
   await warmJobsSettled()
   await database.$client`
-    update runtime_hosts set machine_state = 'starting', machine_size = 'small' where id = ${host.id}`
+    update runtime_hosts set machine_state = 'starting', machine_desired_state = 'running', machine_size = 'small'
+    where id = ${host.id}`
   const warmId = crypto.randomUUID()
   await database.$client`
     insert into warm_runtimes (workspace_id, id, repository, base_branch, setup_command, host_id, state, image,

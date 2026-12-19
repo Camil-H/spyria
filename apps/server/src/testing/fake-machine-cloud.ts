@@ -1,3 +1,4 @@
+import type { RuntimeHostId } from '@spyria/kernel'
 import {
   type CreatedHostSettings,
   type MachineCloud,
@@ -11,8 +12,8 @@ import { testAuthSettings } from './testing.ts'
 
 type MachineCall =
   | { action: 'create'; request: MachineRequest }
-  | { action: 'start' | 'stop' | 'remove'; machineId: string }
-  | { action: 'resize'; machineId: string; size: MachineSize }
+  | { action: 'start' | 'stop' | 'remove'; hostId: RuntimeHostId }
+  | { action: 'resize'; hostId: RuntimeHostId; size: MachineSize }
 
 export const createFakeMachineCloud = () => {
   const calls: MachineCall[] = []
@@ -28,35 +29,37 @@ export const createFakeMachineCloud = () => {
       calls.push({ action: 'create', request })
       refusedIfSet('create')
       await whileCreating?.()
-      const machineId = `machine-${request.hostId}`
-      states.set(machineId, 'running')
-      return { machineId }
+      if (!states.has(request.hostId)) states.set(request.hostId, 'running')
     },
-    start: async (machineId) => {
-      calls.push({ action: 'start', machineId })
+    start: async (hostId) => {
+      calls.push({ action: 'start', hostId })
       refusedIfSet('start')
-      states.set(machineId, 'running')
+      if (states.has(hostId)) states.set(hostId, 'running')
     },
-    stop: async (machineId) => {
-      calls.push({ action: 'stop', machineId })
+    stop: async (hostId) => {
+      calls.push({ action: 'stop', hostId })
       refusedIfSet('stop')
-      states.set(machineId, 'stopped')
+      if (states.has(hostId)) states.set(hostId, 'stopped')
     },
-    resize: async (machineId, size) => {
-      calls.push({ action: 'resize', machineId, size })
+    resize: async (hostId, size) => {
+      calls.push({ action: 'resize', hostId, size })
       refusedIfSet('resize')
     },
-    remove: async (machineId) => {
-      calls.push({ action: 'remove', machineId })
+    remove: async (hostId) => {
+      calls.push({ action: 'remove', hostId })
       refusedIfSet('remove')
-      states.delete(machineId)
+      states.delete(hostId)
     },
-    stateOf: async (machineId) => states.get(machineId) ?? 'missing',
+    stateOf: async (hostId) => states.get(hostId) ?? 'missing',
   }
   return {
     machineCloud,
     calls,
     states,
+    actionsOn: (hostId: RuntimeHostId) =>
+      calls
+        .filter((call) => (call.action === 'create' ? call.request.hostId : call.hostId) === hostId)
+        .map(({ action }) => action),
     refuse: (action: MachineCall['action'], reason: string) => refusals.set(action, reason),
     allow: (action: MachineCall['action']) => refusals.delete(action),
     whileCreating: (work: () => Promise<unknown>) => {

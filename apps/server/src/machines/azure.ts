@@ -95,7 +95,7 @@ export const createAzureMachineCloud = (
     type.startsWith('Microsoft.Compute') ? computeApiVersion : networkApiVersion
   const urlOf = (type: ResourceType, name: string, action = '') =>
     `https://management.azure.com${idOf(type, name)}${action}?api-version=${apiVersionOf(type)}`
-  const nameOf = (machineId: string) => machineId.split('/').at(-1) ?? ''
+  const nameOf = (hostId: string) => machineNameOf(context.deployment, hostId)
 
   const arm = async (
     method: string,
@@ -147,9 +147,8 @@ export const createAzureMachineCloud = (
 
   return {
     create: async ({ workspaceId, hostId, size, claimUrl }) => {
-      const name = machineNameOf(context.deployment, hostId)
-      const existing = await resourceOf(resourceTypes.machine, name).catch(goneOnNotFound)
-      if (existing) return { machineId: existing.id ?? idOf(resourceTypes.machine, name) }
+      const name = nameOf(hostId)
+      if (await resourceOf(resourceTypes.machine, name).catch(goneOnNotFound)) return
       const placed = {
         location: settings.location,
         tags: { [createdHostTag]: context.deployment, 'spyria:workspace': workspaceId, 'spyria:host': hostId },
@@ -178,7 +177,7 @@ export const createAzureMachineCloud = (
       })
       const userData = await context.userDataOf(claimUrl)
       const customData = Buffer.from(userData).toString('base64')
-      const machine = await put(
+      await put(
         resourceTypes.machine,
         name,
         {
@@ -219,21 +218,20 @@ export const createAzureMachineCloud = (
         },
         [claimUrl, userData, customData],
       )
-      return { machineId: machine.id ?? idOf(resourceTypes.machine, name) }
     },
-    start: async (machineId) => {
-      await arm('POST', urlOf(resourceTypes.machine, nameOf(machineId), '/start'), 'POST start')
+    start: async (hostId) => {
+      await arm('POST', urlOf(resourceTypes.machine, nameOf(hostId), '/start'), 'POST start')
     },
-    stop: async (machineId) => {
-      await arm('POST', urlOf(resourceTypes.machine, nameOf(machineId), '/deallocate'), 'POST deallocate')
+    stop: async (hostId) => {
+      await arm('POST', urlOf(resourceTypes.machine, nameOf(hostId), '/deallocate'), 'POST deallocate')
     },
-    resize: async (machineId, size) => {
-      await arm('PATCH', urlOf(resourceTypes.machine, nameOf(machineId)), `PATCH ${resourceTypes.machine}`, {
+    resize: async (hostId, size) => {
+      await arm('PATCH', urlOf(resourceTypes.machine, nameOf(hostId)), `PATCH ${resourceTypes.machine}`, {
         body: { properties: { hardwareProfile: { vmSize: azureVmSizes[size] } } },
       })
     },
-    remove: async (machineId) => {
-      const name = nameOf(machineId)
+    remove: async (hostId) => {
+      const name = nameOf(hostId)
       for (const type of [
         resourceTypes.machine,
         resourceTypes.networkInterface,
@@ -242,12 +240,8 @@ export const createAzureMachineCloud = (
       ])
         await deleted(type, name)
     },
-    stateOf: async (machineId) => {
-      const view = (await arm(
-        'GET',
-        urlOf(resourceTypes.machine, nameOf(machineId), '/instanceView'),
-        'GET instanceView',
-      )
+    stateOf: async (hostId) => {
+      const view = (await arm('GET', urlOf(resourceTypes.machine, nameOf(hostId), '/instanceView'), 'GET instanceView')
         .then((response) => response.json())
         .catch(goneOnNotFound)) as InstanceView | undefined
       if (!view) return 'missing'

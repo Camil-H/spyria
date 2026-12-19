@@ -17,11 +17,11 @@ const asMachineRefused = <Result>(work: Promise<Result>) =>
 
 const refusalsTyped = (cloud: MachineCloud): MachineCloud => ({
   create: (request) => asMachineRefused(cloud.create(request)),
-  start: (machineId) => asMachineRefused(cloud.start(machineId)),
-  stop: (machineId) => asMachineRefused(cloud.stop(machineId)),
-  resize: (machineId, size) => asMachineRefused(cloud.resize(machineId, size)),
-  remove: (machineId) => asMachineRefused(cloud.remove(machineId)),
-  stateOf: (machineId) => asMachineRefused(cloud.stateOf(machineId)),
+  start: (hostId) => asMachineRefused(cloud.start(hostId)),
+  stop: (hostId) => asMachineRefused(cloud.stop(hostId)),
+  resize: (hostId, size) => asMachineRefused(cloud.resize(hostId, size)),
+  remove: (hostId) => asMachineRefused(cloud.remove(hostId)),
+  stateOf: (hostId) => asMachineRefused(cloud.stateOf(hostId)),
 })
 
 export const createMachineCloud = (

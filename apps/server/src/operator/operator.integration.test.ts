@@ -201,8 +201,8 @@ test('the operator lists every workspace with its metadata only: name, creation 
 test('the operator sees the hours the hosts Spyria created for each workspace have run this month', async () => {
   await database.$client`
     insert into runtime_hosts (workspace_id, id, name, status, running_runtimes, created_by, created_at,
-      machine_state, machine_size, machine_state_changed_at)
-    values (${acme}, 'created-host', 'Created host', 'online', 0, ${alice}, now(), 'running', 'small', now())`
+      machine_state, machine_desired_state, machine_size, machine_state_changed_at)
+    values (${acme}, 'created-host', 'Created host', 'online', 0, ${alice}, now(), 'running', 'running', 'small', now())`
   await database.$client`
     insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
     values (${acme}, 'closed', 'created-host', 'small', now() - interval '30 minutes', now() - interval '15 minutes'),

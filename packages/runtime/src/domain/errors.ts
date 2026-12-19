@@ -136,11 +136,6 @@ export const NotACreatedHost = errorKind(
   (hostId: string) => `Runtime host ${hostId} was not created by Spyria`,
   RuntimeError,
 )
-export const MachineTransitionRefused = errorKind(
-  'machine_transition_refused',
-  (from: string, to: string) => `A created host cannot go from ${from} to ${to}`,
-  RuntimeError,
-)
 export const RestartRefused = errorKind(
   'restart_refused',
   () => 'Restart a host only while it runs and no chat runs on it',
@@ -149,7 +144,7 @@ export const RestartRefused = errorKind(
 export const MachineRefused = errorKind('machine_refused', (reason: string) => reason, RuntimeError)
 export const MachineStillChanging = errorKind(
   'machine_still_changing',
-  (wanted: string) => `The machine did not become ${wanted} in time`,
+  () => 'The cloud did not finish changing the machine in time',
   RuntimeError,
 )
 export const MachineBeingDeleted = errorKind(

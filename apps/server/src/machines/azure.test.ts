@@ -76,7 +76,7 @@ const errorOf = (promise: Promise<unknown>) =>
 
 test('a created host is its public IP, network interface and VM, named after the host, tagged and authorized by the apps identity', async () => {
   const { calls, identityCalls, cloud } = fakeArm(creating)
-  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })).toEqual({ machineId })
+  await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })
   expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
     `GET ${arm}/Microsoft.Compute/virtualMachines/${name}?api-version=2024-07-01`,
     `PUT ${arm}/Microsoft.Network/publicIPAddresses/${name}?api-version=2024-05-01`,
@@ -217,20 +217,15 @@ test('a retried create converges on the same names, and on a VM that exists answ
   ])
 
   const existing = fakeArm(() => succeeded(machineId))
-  expect(await existing.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
-    machineId,
-  })
+  await existing.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
   expect(existing.calls.map((call) => call.method)).toEqual(['GET'])
 })
 
-test('start starts, stop deallocates and resize changes the VM size, in the created hosts group only', async () => {
+test('start starts, stop deallocates and resize changes the size of the VM named after the host, in the created hosts group', async () => {
   const { calls, cloud } = fakeArm(() => ({ status: 202 }))
-  const elsewhere =
-    '/subscriptions/sub-1/resourceGroups/spyria/providers/Microsoft.Compute/virtualMachines/spyria-runtime-host'
-  await cloud.start(machineId)
-  await cloud.stop(machineId)
-  await cloud.resize(machineId, 'large')
-  await cloud.stop(elsewhere)
+  await cloud.start(hostId)
+  await cloud.stop(hostId)
+  await cloud.resize(hostId, 'large')
   expect(calls.map((call) => [call.method, call.url, call.body])).toEqual([
     ['POST', `${arm}/Microsoft.Compute/virtualMachines/${name}/start?api-version=2024-07-01`, undefined],
     ['POST', `${arm}/Microsoft.Compute/virtualMachines/${name}/deallocate?api-version=2024-07-01`, undefined],
@@ -238,11 +233,6 @@ test('start starts, stop deallocates and resize changes the VM size, in the crea
       'PATCH',
       `${arm}/Microsoft.Compute/virtualMachines/${name}?api-version=2024-07-01`,
       { properties: { hardwareProfile: { vmSize: 'Standard_D8s_v5' } } },
-    ],
-    [
-      'POST',
-      `${arm}/Microsoft.Compute/virtualMachines/spyria-runtime-host/deallocate?api-version=2024-07-01`,
-      undefined,
     ],
   ])
 })
@@ -258,7 +248,7 @@ test('remove deletes the VM, waits for it to be gone, then any network interface
     if (call.url.includes('networkInterfaces')) return { status: 200 }
     return notFound
   })
-  expect(await errorOf(cloud.remove(machineId))).toBeUndefined()
+  expect(await errorOf(cloud.remove(hostId))).toBeUndefined()
   expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
     `DELETE ${arm}/Microsoft.Compute/virtualMachines/${name}?api-version=2024-07-01`,
     `GET ${arm}/Microsoft.Compute/virtualMachines/${name}?api-version=2024-07-01`,
@@ -271,12 +261,12 @@ test('remove deletes the VM, waits for it to be gone, then any network interface
 
 test('removing a VM that no longer exists succeeds, any other refusal does not', async () => {
   const gone = fakeArm(() => notFound)
-  expect(await errorOf(gone.cloud.remove(machineId))).toBeUndefined()
+  expect(await errorOf(gone.cloud.remove(hostId))).toBeUndefined()
   const denied = fakeArm(() => ({
     status: 403,
     json: { error: { code: 'AuthorizationFailed', message: 'The client does not have authorization.' } },
   }))
-  const error = await errorOf(denied.cloud.remove(machineId))
+  const error = await errorOf(denied.cloud.remove(hostId))
   expect(error).toBeInstanceOf(CloudRefused)
   expect((error as CloudRefused).status).toBe(403)
   expect((error as CloudRefused).message).toContain('AuthorizationFailed')
@@ -321,13 +311,13 @@ test('the state of a VM is read from the power state of its instance view, and a
     const { calls, cloud } = fakeArm(() => ({
       json: { statuses: [{ code: 'ProvisioningState/succeeded' }, { code }] },
     }))
-    expect(await cloud.stateOf(machineId)).toBe(powerState)
+    expect(await cloud.stateOf(hostId)).toBe(powerState)
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
       `GET ${arm}/Microsoft.Compute/virtualMachines/${name}/instanceView?api-version=2024-07-01`,
     ])
   }
   const gone = fakeArm(() => notFound)
-  expect(await gone.cloud.stateOf(machineId)).toBe('missing')
+  expect(await gone.cloud.stateOf(hostId)).toBe('missing')
 })
 
 test('a refused state read is a refusal', async () => {
@@ -335,7 +325,7 @@ test('a refused state read is a refusal', async () => {
     status: 403,
     json: { error: { code: 'AuthorizationFailed', message: 'The client does not have authorization.' } },
   }))
-  const error = await errorOf(cloud.stateOf(machineId))
+  const error = await errorOf(cloud.stateOf(hostId))
   expect(error).toBeInstanceOf(CloudRefused)
   expect((error as CloudRefused).status).toBe(403)
   expect((error as CloudRefused).message).toContain('AuthorizationFailed')

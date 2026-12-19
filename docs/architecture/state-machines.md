@@ -111,26 +111,33 @@ Conventions used below:
 
 ### Created hosts
 
-A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_state` (`packages/runtime/src/domain/created-host.ts`); it is null for every other host. The machine jobs (`runtime.machine_create`, `_start`, `_stop`, `_remove`) call the cloud, wait until the VM reaches the state, then write it; each write checks that the host is still in the state the job began from. Only a created host that is running takes new runtimes (`takesNewRuntimes`), and a create is keyed by the host and the time it began (`createKeyOf`), so its retries return the same machine and a Try again makes a new one; on AWS a create first adopts a live instance tagged with the host, so a launch whose answer was lost is never run twice. On the last attempt a refused step sets `failed` with the cloud's reason.
+A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_desired_state`, what Spyria wants of its machine, and `machine_state`, what Spyria last saw of it (`packages/runtime/src/domain/created-host.ts`); both are null for every other host. Members, the sweep and the workspace's halt and purge write the desired state, then queue `runtime.machine_reconcile`; they also set `machine_state` only where the page must show the change at once (Start and Try again show starting, a removal stopping, a machine that never paired failed). The job asks the cloud for the host's machine by host (a tag on AWS, the name on Azure and Google Cloud, never a stored machine ID), takes one step towards the desired state (`nextMachineStep`), and repeats until they match. Every step is safe to repeat, so a lost answer, a retried job or two jobs at once converge on the same machine. Only a created host that runs and is wanted running takes new runtimes (`takesNewRuntimes`). A create is keyed by the host and the time it began (`createKeyOf`), so its retries return the same machine and a Try again makes a new one; it resets the host to `waiting` with a renewed claim only when the cloud has no machine for it, so a paired machine keeps its pairing. Connection `status` is otherwise the gateway's.
 
-| From | To | Trigger | Guard |
+| Desired | Machine in the cloud | Step | `machine_state` |
 |---|---|---|---|
-| none | creating | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock |
-| creating | running | create job: VM created | still creating |
-| stopped, failed | starting | `startCreatedHost`, a prompt waking the host (`wakeHostOf`) | not removed; a failed host whose machine is still being deleted is refused |
-| failed, no machine | creating, claim renewed | `startCreatedHost` (Try again) | not removed |
-| stopping | starting | a prompt waking the host | not removed; the start job stops a machine still running before it starts it, so the host reconnects |
-| starting | running | start job: VM running; opens a `created_host_periods` row | still starting |
-| running | stopping | the sweep (`isIdleStopDue`), `restartCreatedHost` (`canRestartNow`), workspace halt | no chat running, idle time passed |
-| stopping | stopped | stop job: VM stopped; closes the open period | still stopping |
-| running | stopped | the sweep: the cloud reports the VM stopped (`isOfflineWhileRunning`) | offline over ten minutes |
-| running, not paired | failed, machine deleted | the sweep (`isRunningUnpaired`) | 20 minutes after it started |
-| failed, not paired, machine still there | failed, deletion queued again | the sweep (`isUnpairedRemovalDue`) | every 10 minutes until the remove job clears the machine |
-| creating | failed | workspace halt | then, if the create job still makes the machine, failed → stopping and a stop job |
-| any | failed | the last attempt of a job | still in the job's state |
-| any | `removed_at` set | `removeRuntimeHost`, workspace release; remove job deletes the VM | may manage it |
+| running | none | create; claim renewed | creating |
+| running | stopped | resize to the pending size, start | starting |
+| running | running | open a `created_host_periods` row | running |
+| stopped | running | stop | stopping |
+| stopped | stopped or none | close the open period | stopped |
+| restarted | running | stop | stopping |
+| restarted | stopped | desired becomes running | |
+| absent, or the host removed | any | delete | |
+| absent, or the host removed | none | close the open period | removed: stopped; not removed: failed, desired stopped |
+| any | changing | wait | |
 
-One open period per host (partial unique index `created_host_periods_one_open_per_host`); machine hours are the sum of periods within the month.
+| Desired from | To | Trigger | Guard |
+|---|---|---|---|
+| none | running | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock |
+| stopped | running | a prompt waking the host (`wakeHostOf`, `wakeAnyCreatedHost`) | not removed, not failed (`isWakeable`) |
+| any | running, `machine_state` starting | `startCreatedHost` (Start, Try again) | not removed; stopped or failed; refused while a machine that never paired is being deleted |
+| running | stopped | the sweep (`isIdleStopDue`); workspace halt | no chat running, idle time passed |
+| running | stopped | the sweep: the cloud reports the machine stopped (`isOfflineWhileRunning`) | offline over ten minutes |
+| running | restarted | `restartCreatedHost` (`canRestartNow`) | running, no chat running |
+| running | absent, `machine_state` failed | the sweep (`isRunningUnpaired`) | not paired 20 minutes after it started |
+| any | absent, `removed_at` set | `removeRuntimeHost`, workspace release (`retireHost`) | may manage it |
+
+A refused step, on the job's last attempt, sets `failed` with the cloud's reason and leaves the desired state; for a removed host the job fails instead, so a workspace purge waits for it and retries it. The sweep queues the job again for any host whose state has not matched its desired state for ten minutes (`isReconcileDue`), except a failed one wanted running or stopped, which waits for Try again; a machine being deleted is retried until the cloud has deleted it. On a machine the cloud deleted outside Spyria, the next job creates another. One open period per host (partial unique index `created_host_periods_one_open_per_host`); machine hours are the sum of periods within the month.
 
 ## Agent turns and prompts
 

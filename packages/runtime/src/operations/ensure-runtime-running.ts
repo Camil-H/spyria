@@ -88,10 +88,10 @@ const isOnHostGoingDown = async ({ runtimeHosts }: UnitOfWork, runtime: Runtime)
   return host ? !takesNewRuntimes(host) && host.machineState !== 'failed' : false
 }
 
-const placedOrWaking = async (unitOfWork: UnitOfWork, runtime: Runtime, now: number): Promise<EnsuredRuntime> => ({
+const placedOrWaking = async (unitOfWork: UnitOfWork, runtime: Runtime): Promise<EnsuredRuntime> => ({
   ...runtime,
   isHostStarting: unplacedFailures.has(runtime.failure)
-    ? await wakeAnyCreatedHost(unitOfWork, runtime.workspaceId, now)
+    ? await wakeAnyCreatedHost(unitOfWork, runtime.workspaceId)
     : false,
 })
 
@@ -102,7 +102,7 @@ export const ensureRuntimeRunning = ({ transactor, ...placement }: Dependencies,
     const existing = await lockedRuntimeOfOpenChat(unitOfWork, input)
     const step = ensureStepOf(existing)
     if (existing && (isAwaitingHost(existing) || (step !== 'place' && (await isOnHostGoingDown(unitOfWork, existing)))))
-      return { ...existing, isHostStarting: await wakeHostOf(unitOfWork, existing, now) }
+      return { ...existing, isHostStarting: await wakeHostOf(unitOfWork, existing) }
     if (existing && step === 'none') return { ...existing, isHostStarting: false }
     if (existing && step !== 'place') {
       const ensured = step === 'start' ? transitioned(existing, 'starting', now) : { ...existing, lastActiveAt: now }
@@ -110,7 +110,7 @@ export const ensureRuntimeRunning = ({ transactor, ...placement }: Dependencies,
       if (step === 'start') await jobs.enqueue(workspaceId, runtimeJobTypes.start, { runtimeId: existing.id })
       return { ...ensured, isHostStarting: false }
     }
-    return placedOrWaking(unitOfWork, await placeRuntime(unitOfWork, input, existing, placement), now)
+    return placedOrWaking(unitOfWork, await placeRuntime(unitOfWork, input, existing, placement))
   })
 
 export const retryRuntime = ({ transactor, ...placement }: Dependencies, input: Input) =>

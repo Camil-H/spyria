@@ -66,6 +66,7 @@ export type RuntimeHostCapacity = {
 }
 export type MachineSize = 'small' | 'medium' | 'large'
 export type MachineState = 'creating' | 'starting' | 'running' | 'stopping' | 'stopped' | 'failed'
+export type MachineDesiredState = 'running' | 'stopped' | 'restarted' | 'absent'
 export type RuntimeHostRow = {
   workspaceId: WorkspaceId
   id: RuntimeHostId
@@ -78,6 +79,7 @@ export type RuntimeHostRow = {
   protocolVersion: number
   ownerId: MemberId | null
   machineState?: MachineState | null
+  machineDesiredState?: MachineDesiredState | null
   machineSize?: MachineSize | null
   machinePendingSize?: MachineSize | null
   idleStopMinutes?: number | null

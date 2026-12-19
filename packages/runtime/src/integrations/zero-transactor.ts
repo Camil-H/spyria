@@ -18,9 +18,7 @@ import {
   refreshMachineCounts,
   rememberAgentConversation,
   runtimeChatOfLlmTokenHash,
-  runtimeHostMachineIdOf,
   serverOnlyRuntimeValueOf,
-  setRuntimeHostMachineId,
   setRuntimeHostSecretHash,
   setRuntimesHostOnline,
   setServerOnlyRuntimeValue,
@@ -151,14 +149,10 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
             zql.runtimeHosts
               .where('workspaceId', workspaceId)
               .where('machineState', 'IS NOT', null)
-              .where('removedAt', 'IS', null)
+              .where(({ or, cmp }) => or(cmp('removedAt', 'IS', null), cmp('machineState', '!=', 'stopped')))
               .orderBy('createdAt', 'asc'),
           )
         ).map(hostOf),
-      machineIdOf: (host) => runtimeHostMachineIdOf(tx, host),
-      setMachineId: async (host, machineId) => {
-        await setRuntimeHostMachineId(tx, host, machineId)
-      },
       openPeriod: async (host, period) => {
         await openCreatedHostPeriod(tx, { workspaceId: host.workspaceId, hostId: host.id, ...period })
       },

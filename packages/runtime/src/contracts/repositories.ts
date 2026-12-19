@@ -20,8 +20,6 @@ export type RuntimeHostRepository = {
   listOnline(workspaceId: WorkspaceId): Promise<RuntimeHost[]>
   expireClaims(workspaceId: WorkspaceId, now: number): Promise<void>
   listCreated(workspaceId: WorkspaceId): Promise<RuntimeHost[]>
-  machineIdOf(host: RuntimeHost): Promise<string | undefined>
-  setMachineId(host: RuntimeHost, machineId: string | null): Promise<void>
   openPeriod(host: RuntimeHost, period: { id: string; size: MachineSize; startedAt: number }): Promise<void>
   closePeriod(host: RuntimeHost, stoppedAt: number): Promise<void>
 }

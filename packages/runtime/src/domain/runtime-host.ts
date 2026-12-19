@@ -6,7 +6,7 @@ import {
   type WorkspacePermission,
 } from '@spyria/kernel'
 import { HostNotFound, HostRemoved, HostRemovedWithRuntimes, PairedAsMachine, PairedAsWorkspaceHost } from './errors.ts'
-import type { MachineSize, MachineState } from './machine.ts'
+import type { MachineDesiredState, MachineSize, MachineState } from './machine.ts'
 
 export type HostSystem = {
   cpus: number
@@ -43,6 +43,7 @@ export type RuntimeHost = Readonly<{
   removedAt: number | null
   deleteRuntimesOnRemoval: boolean
   machineState: MachineState | null
+  machineDesiredState: MachineDesiredState | null
   machineSize: MachineSize | null
   machinePendingSize: MachineSize | null
   idleStopMinutes: number | null
@@ -63,6 +64,7 @@ export const waitingHostOf = (
   removedAt: null,
   deleteRuntimesOnRemoval: false,
   machineState: null,
+  machineDesiredState: null,
   machineSize: null,
   machinePendingSize: null,
   idleStopMinutes: null,
