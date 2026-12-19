@@ -29,6 +29,7 @@ export const rateBudgets = {
   emailCodeChecks: { count: 30, perMilliseconds: hour, per: 'address' },
   emailCodeChecksPerEmail: { count: 20, perMilliseconds: hour, per: 'address' },
   workspaceCreation: { count: 5, perMilliseconds: hour, per: 'address' },
+  operatorRequests: { count: 600, perMilliseconds: minute, per: 'address' },
   ssoChanges: { count: 10, perMilliseconds: hour, per: 'address' },
   domainClaims: { count: 30, perMilliseconds: hour, per: 'address' },
   setupToken: { count: 10, perMilliseconds: hour, per: 'address' },

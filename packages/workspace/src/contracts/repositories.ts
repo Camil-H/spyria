@@ -60,6 +60,7 @@ export type WorkspaceRoleRepository = {
 }
 
 export type WorkspaceRepository = {
+  isDeleted(): Promise<boolean>
   scheduleDeletion(deletion: { purgeAt: number; haltDelayMilliseconds: number; actorId: MemberId }): Promise<void>
   setDevLoop(settings: DevLoopSettings | null): Promise<void>
   setSetupCommands(commands: readonly SetupCommand[]): Promise<void>
@@ -113,6 +114,7 @@ export type MemberAccess = {
 
 export type WorkspaceEventLog = {
   record(event: { type: string; actorId: MemberId; payload: object }): Promise<void>
+  recordBySystem(event: { type: string; job: string; payload: object }): Promise<void>
 }
 
 export type ChatRuntimeRepository = {

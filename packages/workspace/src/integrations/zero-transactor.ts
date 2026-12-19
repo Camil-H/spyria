@@ -4,6 +4,7 @@ import {
   appendWorkspaceEvent,
   enforcesSsoOn,
   enqueueJob,
+  isWorkspaceDeleted,
   lockActiveAdminIds,
   lockInvitation,
   lockMembership,
@@ -39,6 +40,7 @@ import {
   memberRoleId,
   projectId,
   repositoryRestrictionsFrom,
+  systemActor,
   type WorkspacePermission,
   workspaceId,
   workspacePermissions,
@@ -148,6 +150,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
   }
   const unitOfWork: UnitOfWork = {
     workspaces: {
+      isDeleted: () => isWorkspaceDeleted(tx, context.workspaceId),
       setSetupCommands: async (commands) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, setupCommands: commands })
         await refillWarmPoolsOnServer(tx, context.workspaceId)
@@ -259,6 +262,9 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
     workspaceEvents: {
       record: async ({ actorId, ...event }) => {
         await appendWorkspaceEvent(tx, { ...event, actor: memberActor(actorId), workspaceId: context.workspaceId })
+      },
+      recordBySystem: async ({ job, ...event }) => {
+        await appendWorkspaceEvent(tx, { ...event, actor: systemActor(job), workspaceId: context.workspaceId })
       },
     },
     domainClaims: {

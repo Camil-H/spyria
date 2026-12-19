@@ -30,12 +30,20 @@ ${heading('Commands')}
                             disk, the .env mode, its credentials, the published ports
                             and, with direct HTTPS, the certificate
   setup-link                print the link that creates the first workspace
-  workspace-link [--cloud aws|azure|gcp]
+  workspace-link [--note '<who it is for>']
                             on an install serving several organizations, print a link
                             that creates one more workspace, once, within 7 days; its
                             first user becomes the workspace's Admin
+  workspace-link --list     list the links printed: pending, used, revoked or expired
   workspace-link --revoke '<link>'
                             revoke a link before it is used
+  workspaces                list the workspaces: name, creation date, members, sign-in
+                            and claimed domains, never what is in them
+  workspace-remove <id> [--archive <file>]
+                            after you type its name, export a workspace (events, files,
+                            members) to a file, then erase it and release its domains
+  --cloud aws|azure|gcp     with workspace-link, workspaces or workspace-remove, for an
+                            install on that cloud
   compose <arguments>       run docker compose on the install,
                             for example spyria compose logs -f server
   version                   print the version of this tool

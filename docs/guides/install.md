@@ -117,7 +117,7 @@ Serving several, each other organization gets its own workspace; signing in neve
 spyria workspace-link
 ```
 
-The link creates one workspace, once, within 7 days. That person names it and signs in with an account of this Spyria, or with their organization's provider, which their workspace then enforces; they can claim their organization's domain later in **Workspace settings › Single sign-on**. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. The runtime host of this machine serves the first workspace only: pair a separate machine for each other workspace with **Add runtime host** in its settings.
+The link creates one workspace, once, within 7 days. That person names it and signs in with an account of this Spyria, or with their organization's provider, which their workspace then enforces; they can claim their organization's domain later in **Workspace settings › Single sign-on**. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the links or the workspaces, or remove a client's workspace, see [operations](./operations.md#workspaces-on-this-spyria). The runtime host of this machine serves the first workspace only: pair a separate machine for each other workspace with **Add runtime host** in its settings.
 ## Upgrades
 
 Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. Or, on the machine:

@@ -233,10 +233,15 @@ export const workspaceLinks = table(
   {
     id: text().primaryKey(),
     expiresAt: instant().notNull(),
+    issuedAt: instant(),
+    note: text(),
     usedAt: instant(),
     revokedAt: instant(),
   },
-  () => [check('workspace_links_used_or_revoked', sql`(used_at is null) <> (revoked_at is null)`)],
+  () => [
+    check('workspace_links_used_or_revoked', sql`used_at is null or revoked_at is null`),
+    check('workspace_links_note_length', sql`char_length(note) <= 200`),
+  ],
 )
 
 export const workspaceSso = table('workspace_sso', {

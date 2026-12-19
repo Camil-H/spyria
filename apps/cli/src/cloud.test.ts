@@ -7,6 +7,7 @@ import {
   type CommandRunner,
   hostUpdateStepsOf,
   initCommandFollowing,
+  operatorSettingsInCloud,
   preparedAzureSubscription,
   releasedModulesOf,
   removeGoogleDefaultNetwork,
@@ -16,7 +17,6 @@ import {
   signInTo,
   tfVariablesFrom,
   tfVariablesOf,
-  workspaceLinkSettingsInCloud,
 } from './cloud.ts'
 import { parseFlags } from './flags.ts'
 
@@ -784,7 +784,7 @@ test('on Google Cloud, setup removes the default network Google creates and its 
   expect(absent.deletions).toEqual([])
 })
 
-test('cloud setup asks the organizations a first setup serves, one unless answered, keeps several for a configuration written before the question, and workspace-link refuses one', async () => {
+test('cloud setup asks the organizations a first setup serves, one unless answered, keeps several for a configuration written before the question, and workspace-link refuses one while the operator still lists its workspaces', async () => {
   const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
   try {
     const setupGcp = (extra: string[]) =>
@@ -798,15 +798,22 @@ test('cloud setup asks the organizations a first setup serves, one unless answer
       )
     const variablesFile = join(cloudFolder, 'terraform.tfvars')
     const organizations = () => tfVariablesFrom(readFileSync(variablesFile, 'utf8')).organizations
-    const workspaceLinkRefusal = () =>
-      workspaceLinkSettingsInCloud(parseFlags(['workspace-link', '--folder', cloudFolder]), 'gcp', async () => {
-        throw new Error('tofu is not reached')
-      }).catch((error: Error) => error.message)
+    const refusalOf = (command: string, options: { forNewWorkspace?: boolean }) =>
+      operatorSettingsInCloud(
+        parseFlags([command, '--folder', cloudFolder]),
+        'gcp',
+        async () => {
+          throw new Error('tofu is not reached')
+        },
+        options,
+      ).catch((error: Error) => error.message)
+    const workspaceLinkRefusal = () => refusalOf('workspace-link', { forNewWorkspace: true })
     await setupGcp([])
     expect(organizations()).toBe('one')
     expect(await workspaceLinkRefusal()).toStartWith(
       'This Spyria serves one organization, which holds a single workspace: to serve several, run spyria setup --cloud gcp',
     )
+    expect(await refusalOf('workspaces', {})).toBe('tofu is not reached')
     const { organizations: _, ...earlier } = tfVariablesFrom(readFileSync(variablesFile, 'utf8'))
     writeFileSync(variablesFile, tfVariablesOf(earlier))
     await setupGcp([])
