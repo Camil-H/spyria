@@ -7,6 +7,7 @@ import {
   isIdleStopDue,
   isOfflineWhileRunning,
   isRunningUnpaired,
+  isUnpairedRemovalDue,
   machineJobTypes,
   machineTransitioned,
   unpairedFailure,
@@ -64,6 +65,14 @@ const deleteIfUnpaired = ({ transactor }: Dependencies, { workspaceId, now }: In
     await jobs.enqueue(workspaceId, machineJobTypes.remove, { hostId: host.id })
   })
 
+const retryUnpairedRemoval = ({ transactor }: Dependencies, { workspaceId, now }: Input, listed: CreatedHost) =>
+  transactor.run(async ({ runtimeHosts, jobs }) => {
+    const host = await runtimeHosts.get(workspaceId, listed.id)
+    if (!isCreatedHost(host) || !isUnpairedRemovalDue(host, now) || !(await runtimeHosts.machineIdOf(host))) return
+    await runtimeHosts.save(machineTransitioned(host, 'failed', now, unpairedFailure))
+    await jobs.enqueue(workspaceId, machineJobTypes.remove, { hostId: host.id })
+  })
+
 export const settleCreatedHosts = async (dependencies: Dependencies, input: Input) => {
   const createdHosts = await dependencies.transactor.run(({ runtimeHosts }) =>
     runtimeHosts.listCreated(input.workspaceId),
@@ -71,6 +80,7 @@ export const settleCreatedHosts = async (dependencies: Dependencies, input: Inpu
   for (const host of createdHosts.filter(isCreatedHost)) {
     await stopIfIdle(dependencies, input, host)
     if (isRunningUnpaired(host, input.now)) await deleteIfUnpaired(dependencies, input, host)
+    if (isUnpairedRemovalDue(host, input.now)) await retryUnpairedRemoval(dependencies, input, host)
     if (isOfflineWhileRunning(host, input.now)) await recordStoppedOutsideSpyria(dependencies, input, host)
   }
 }

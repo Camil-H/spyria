@@ -8,12 +8,14 @@ import {
   isIdleStopDue,
   isOfflineWhileRunning,
   isRunningUnpaired,
+  isUnpairedRemovalDue,
   isWakeable,
   machineFieldsOf,
   machineTransitioned,
   monthStartOf,
   sizeAtStartOf,
   takesNewRuntimes,
+  unpairedFailure,
 } from './created-host.ts'
 import type { Runtime } from './runtime.ts'
 import { waitingHostOf } from './runtime-host.ts'
@@ -112,6 +114,19 @@ test('a running host that has not paired twenty minutes after it started is caug
   expect(isRunningUnpaired({ ...unpaired, machineStateChangedAt: now - 19 * minute }, now)).toBe(false)
   expect(isRunningUnpaired({ ...unpaired, status: 'offline' }, now)).toBe(false)
   expect(isRunningUnpaired({ ...unpaired, machineState: 'stopped' }, now)).toBe(false)
+})
+
+test('a machine that never paired is deleted again every ten minutes until it is gone', () => {
+  const failed = {
+    ...host,
+    machineState: 'failed' as const,
+    machineFailure: unpairedFailure,
+    machineStateChangedAt: now - 11 * minute,
+  }
+  expect(isUnpairedRemovalDue(failed, now)).toBe(true)
+  expect(isUnpairedRemovalDue({ ...failed, machineStateChangedAt: now - 9 * minute }, now)).toBe(false)
+  expect(isUnpairedRemovalDue({ ...failed, machineFailure: 'EC2 refused' }, now)).toBe(false)
+  expect(isUnpairedRemovalDue({ ...failed, removedAt: now }, now)).toBe(false)
 })
 
 test('a create is keyed by the host and the time it began, so its retries match and a Try again does not', () => {

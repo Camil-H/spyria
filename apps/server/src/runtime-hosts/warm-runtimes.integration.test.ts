@@ -252,6 +252,25 @@ test('a runtime whose preparation fails is removed and holds its place for an ho
   expect(commandsOf(host, 'snapshot')).toEqual([])
 })
 
+test('a runtime kept ready on a created host is taken only while that host runs', async () => {
+  const host = await fakeHost('Created host', { memoryGibibytes: 16 })
+  await warmJobsSettled()
+  await database.$client`
+    update runtime_hosts set machine_state = 'starting', machine_size = 'small' where id = ${host.id}`
+  const warmId = crypto.randomUUID()
+  await database.$client`
+    insert into warm_runtimes (workspace_id, id, repository, base_branch, setup_command, host_id, state, image,
+      api_key_id, created_at, state_changed_at)
+    values (${acme}, ${warmId}, 'acme/app', 'main', 'bun install', ${host.id}, 'ready', ${testSpyriaAgentImage},
+      ${testSecretsKeyring.currentKeyId}, now(), now())`
+  await keepReady([{ repository: 'acme/app', command: 'bun install', warmRuntimes: 1 }])
+  const whileStarting = await ensure(await devChat('acme/app'))
+  expect(whileStarting).toMatchObject({ hostId: null, failure: 'no_host' })
+  expect((await warmRuntimes()).map(({ id }) => id)).toContain(warmId)
+  await database.$client`update runtime_hosts set machine_state = 'running' where id = ${host.id}`
+  expect(await ensure(await devChat('acme/app'))).toMatchObject({ id: warmId, state: 'running', hostId: host.id })
+})
+
 test('replacing failed runtimes kept ready frees no slot they did not hold, so the host keeps its last place for chats', async () => {
   const agent = preparingAgent()
   const host = await fakeHost('Full host', { memoryGibibytes: 4, containerAgent: agent.containerAgent })

@@ -13,6 +13,7 @@ export const awsInstanceTypes: Record<MachineSize, string> = {
   large: 'm7g.2xlarge',
 }
 export const createdHostTag = 'spyria:created-host'
+const liveInstanceStates = ['pending', 'running', 'stopping', 'stopped']
 const apiVersion = '2016-11-15'
 const maximumMessageLength = 300
 const powerStates: Record<string, MachinePowerState> = {
@@ -106,8 +107,22 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
     )
   }
   const instanceParameter = (machineId: string) => ({ 'InstanceId.1': machineId })
+  const liveInstanceOf = async (hostId: string) => {
+    const answer = await ec2('DescribeInstances', {
+      'Filter.1.Name': `tag:${createdHostTag}`,
+      'Filter.1.Value.1': context.deployment,
+      'Filter.2.Name': 'tag:spyria:host',
+      'Filter.2.Value.1': hostId,
+      'Filter.3.Name': 'instance-state-name',
+      ...Object.fromEntries(liveInstanceStates.map((state, index) => [`Filter.3.Value.${index + 1}`, state])),
+    })
+    const [instance] = descendantsNamed(answer, 'instanceId')
+    return instance?.text.trim() || undefined
+  }
   return {
     create: async ({ workspaceId, hostId, size, claimUrl, createKey }) => {
+      const launched = await liveInstanceOf(hostId)
+      if (launched) return { machineId: launched }
       const userData = await context.userDataOf(claimUrl)
       const encodedUserData = Buffer.from(userData).toString('base64')
       const tags = {

@@ -111,7 +111,7 @@ Conventions used below:
 
 ### Created hosts
 
-A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_state` (`packages/runtime/src/domain/created-host.ts`); it is null for every other host. The machine jobs (`runtime.machine_create`, `_start`, `_stop`, `_remove`) call the cloud, wait until the VM reaches the state, then write it; each write checks that the host is still in the state the job began from. Only a created host that is running takes new runtimes (`takesNewRuntimes`), and a create is keyed by the host and the time it began (`createKeyOf`), so its retries return the same machine and a Try again makes a new one. On the last attempt a refused step sets `failed` with the cloud's reason.
+A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_state` (`packages/runtime/src/domain/created-host.ts`); it is null for every other host. The machine jobs (`runtime.machine_create`, `_start`, `_stop`, `_remove`) call the cloud, wait until the VM reaches the state, then write it; each write checks that the host is still in the state the job began from. Only a created host that is running takes new runtimes (`takesNewRuntimes`), and a create is keyed by the host and the time it began (`createKeyOf`), so its retries return the same machine and a Try again makes a new one; on AWS a create first adopts a live instance tagged with the host, so a launch whose answer was lost is never run twice. On the last attempt a refused step sets `failed` with the cloud's reason.
 
 | From | To | Trigger | Guard |
 |---|---|---|---|
@@ -125,6 +125,7 @@ A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-in
 | stopping | stopped | stop job: VM stopped; closes the open period | still stopping |
 | running | stopped | the sweep: the cloud reports the VM stopped (`isOfflineWhileRunning`) | offline over ten minutes |
 | running, not paired | failed, machine deleted | the sweep (`isRunningUnpaired`) | 20 minutes after it started |
+| failed, not paired, machine still there | failed, deletion queued again | the sweep (`isUnpairedRemovalDue`) | every 10 minutes until the remove job clears the machine |
 | creating | failed | workspace halt | then, if the create job still makes the machine, failed → stopping and a stop job |
 | any | failed | the last attempt of a job | still in the job's state |
 | any | `removed_at` set | `removeRuntimeHost`, workspace release; remove job deletes the VM | may manage it |

@@ -15,14 +15,26 @@ const workspaceId = 'workspace-1' as WorkspaceId
 const hostId = '0b6f3c1e-8f4a-4d2b-9c71-5a2e8d9f0a11' as RuntimeHostId
 const createKey = `${hostId}-1`
 
-const fakeEc2 = (answer: (call: Call) => Answer | undefined) => {
+const noInstance = { xml: '<DescribeInstancesResponse><reservationSet/></DescribeInstancesResponse>' }
+const instanceNamed = (instanceId: string) => ({
+  xml: `<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>${instanceId}</instanceId></item></instancesSet></item></reservationSet></DescribeInstancesResponse>`,
+})
+const isLookup = (call: Call) => call.parameters.Action === 'DescribeInstances' && 'Filter.1.Name' in call.parameters
+
+const fakeEc2 = (answer: (call: Call) => Answer | undefined, launched: () => string | undefined = () => undefined) => {
   const calls: Call[] = []
+  const lookups: Call[] = []
   const fetchWith = async (url: string, init: RequestInit = {}) => {
     if (url.startsWith('http://169.254.170.2')) return Response.json(credentials)
     const call = {
       url,
       headers: Object.fromEntries(new Headers(init.headers).entries()),
       parameters: Object.fromEntries(new URLSearchParams(String(init.body))),
+    }
+    if (isLookup(call)) {
+      lookups.push(call)
+      const instanceId = launched()
+      return new Response((instanceId ? instanceNamed(instanceId) : noInstance).xml, { status: 200 })
     }
     calls.push(call)
     const { status = 200, xml } = answer(call) ?? { xml: '<Answer/>' }
@@ -36,7 +48,7 @@ const fakeEc2 = (answer: (call: Call) => Answer | undefined) => {
     now: () => new Date('2026-12-19T10:00:00Z'),
   }
   const cloud = createAwsMachineCloud({ cloud: 'aws', region: 'eu-west-1', launchTemplateId: 'lt-0abc' }, context)
-  return { calls, cloud }
+  return { calls, lookups, cloud }
 }
 
 const ran = (instanceId: string) => ({
@@ -100,6 +112,33 @@ test('a created host runs from the launch template with its size, cloud-init and
   }
   expect(tagsOf(parameters, 1)).toEqual(tags)
   expect(tagsOf(parameters, 2)).toEqual(tags)
+})
+
+test('a create first looks for a live instance of the host, and returns it instead of launching another', async () => {
+  let launched: string | undefined
+  const { calls, lookups, cloud } = fakeEc2(
+    () => ran('i-0123'),
+    () => launched,
+  )
+  expect(await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
+    machineId: 'i-0123',
+  })
+  launched = 'i-0123'
+  expect(await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey: `${hostId}-2` })).toEqual({
+    machineId: 'i-0123',
+  })
+  expect(calls.map((call) => call.parameters.Action)).toEqual(['RunInstances'])
+  expect(lookups).toHaveLength(2)
+  expect(lookups[0]?.parameters).toMatchObject({
+    'Filter.1.Name': 'tag:spyria:created-host',
+    'Filter.1.Value.1': 'spyria',
+    'Filter.2.Name': 'tag:spyria:host',
+    'Filter.2.Value.1': hostId,
+    'Filter.3.Name': 'instance-state-name',
+    'Filter.3.Value.1': 'pending',
+    'Filter.3.Value.4': 'stopped',
+  })
+  expect(Object.values(lookups[0]?.parameters ?? {})).not.toContain('terminated')
 })
 
 test('each size runs its instance type', async () => {

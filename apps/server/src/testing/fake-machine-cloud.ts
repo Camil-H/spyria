@@ -58,6 +58,7 @@ export const createFakeMachineCloud = () => {
     calls,
     states,
     refuse: (action: MachineCall['action'], reason: string) => refusals.set(action, reason),
+    allow: (action: MachineCall['action']) => refusals.delete(action),
     whileCreating: (work: () => Promise<unknown>) => {
       whileCreating = work
     },

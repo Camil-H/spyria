@@ -24,6 +24,7 @@ import {
   failedWith,
   globex,
   openSharedTestApp,
+  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -328,7 +329,7 @@ test('a prompt that needs a stopped host starts it and says so, and the size an 
   expect((await periodsOf(hostId)).at(-1)).toEqual({ size: 'large', stoppedAt: null })
 })
 
-test('a machine that never pairs is deleted twenty minutes after it started, and Try again creates another with a renewed claim and a new create key', async () => {
+test('a machine that never pairs is deleted twenty minutes after it started, again until the cloud deletes it, and Try again creates another with a renewed claim and a new create key', async () => {
   const hostId = await runningCreatedHost()
   await database.$client`
     update runtime_hosts set status = 'expired', claim_expires_at = now() - interval '1 hour',
@@ -343,6 +344,18 @@ test('a machine that never pairs is deleted twenty minutes after it started, and
   expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(
     failedWith('The machine that did not connect is still being deleted: try again in a minute'),
   )
+  fakeCloud.refuse('remove', 'EC2 TerminateInstances answered 503: Unavailable')
+  await rejectionOf(runJob('runtime.machine_remove', hostId, { isLastAttempt: true }))
+  await database.$client`
+    update jobs set state = 'failed' where workspace_id = ${acme} and type = 'runtime.machine_remove'`
+  expect((await hostRow(hostId)).machine_id).toBe(`machine-${hostId}`)
+  await sweep()
+  expect(await queuedJobs('runtime.machine_remove')).toEqual([])
+  await database.$client`
+    update runtime_hosts set machine_state_changed_at = now() - interval '11 minutes' where id = ${hostId}`
+  await sweep()
+  expect(await queuedJobs('runtime.machine_remove')).toEqual([{ payload: { hostId } }])
+  fakeCloud.allow('remove')
   await runJob('runtime.machine_remove', hostId)
   expect((await hostRow(hostId)).machine_id).toBeNull()
   expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
@@ -372,6 +385,22 @@ test('a prompt sent while a host stops is not placed on it, and turns the host a
   expect(fakeCloud.calls.map(({ action }) => action)).toEqual(['create', 'stop', 'start'])
   expect((await hostRow(hostId)).machine_state).toBe('running')
   expect((await periodsOf(hostId)).filter(({ stoppedAt }) => stoppedAt === null)).toHaveLength(1)
+})
+
+test('a chat whose runtime is on a host going down waits for the host to wake instead of starting there, and starts once it runs', async () => {
+  const hostId = await runningCreatedHost()
+  await pairHost(hostId)
+  const chat = await newRuntimeChat()
+  const placed = await ensure(chat)
+  expect(placed).toMatchObject({ hostId, state: 'creating' })
+  await database.$client`update runtimes set state = 'stopped' where id = ${placed.id}`
+  await database.$client`update runtime_hosts set machine_state = 'stopping' where id = ${hostId}`
+  expect(await ensure(chat)).toMatchObject({ id: placed.id, state: 'stopped', isHostStarting: true })
+  expect((await hostRow(hostId)).machine_state).toBe('starting')
+  expect(await queuedJobs('runtime.start')).toEqual([])
+  await database.$client`update runtime_hosts set machine_state = 'running' where id = ${hostId}`
+  expect(await ensure(chat)).toMatchObject({ id: placed.id, state: 'starting', isHostStarting: false })
+  expect(await queuedJobs('runtime.start')).toEqual([{ payload: { runtimeId: placed.id } }])
 })
 
 test('restart applies a new size at once while no chat runs, and is refused while the host is not running', async () => {

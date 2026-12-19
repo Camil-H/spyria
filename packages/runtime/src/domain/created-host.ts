@@ -114,6 +114,14 @@ export const isRunningUnpaired = (host: CreatedHost, now: number) =>
   isUnpaired(host) &&
   now - (host.machineStateChangedAt ?? 0) > pairingGraceMilliseconds
 
+const removalRetryMilliseconds = 10 * minute
+
+export const isUnpairedRemovalDue = (host: CreatedHost, now: number) =>
+  host.removedAt === null &&
+  host.machineState === 'failed' &&
+  host.machineFailure === unpairedFailure &&
+  now - (host.machineStateChangedAt ?? 0) > removalRetryMilliseconds
+
 export const createKeyOf = (host: CreatedHost) => `${host.id}-${host.machineStateChangedAt ?? 0}`
 
 export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
