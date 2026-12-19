@@ -8,9 +8,9 @@ const stateDirectory = process.env.STUB_STATE ?? '/tmp/stub-acp-state'
 const gapMilliseconds = Number(process.env.STUB_GAP_MS ?? 20)
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
 const holdUrl = process.env.STUB_HOLD_URL
+const lingerMilliseconds = Number(process.env.STUB_LINGER_MS ?? 1500)
 const steerAnswerDelayMilliseconds = Number(process.env.STUB_STEER_DELAY_MS ?? 0)
-const lingerAs = (name) =>
-  holdUrl ? fetch(`${holdUrl}&name=${name}`, { method: 'POST' }) : sleep(Number(process.env.STUB_LINGER_MS ?? 1500))
+const lingerAs = (name) => (holdUrl ? fetch(`${holdUrl}&name=${name}`, { method: 'POST' }) : sleep(lingerMilliseconds))
 const send = (frame) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`)
 const piSend = (record) => process.stdout.write(`${JSON.stringify(record)}\n`)
 const isPi = process.env.STUB_FLAVOUR === 'pi'
@@ -483,7 +483,7 @@ const gatewayTurn = async (session, text, state, update) => {
     session.history.push({ role: 'tool', tool_call_id: toolCall.id, content: output })
   }
 }
-const turn = async (id, { sessionId, prompt }) => {
+const turn = async (id, { sessionId, prompt }, { isStartedBySteering = false } = {}) => {
   const session = sessions.get(sessionId)
   if (deadSessions.has(sessionId)) return send({ id, error: claudeExited })
   if (cancelledBeforeStart.delete(id)) return send({ id, result: { stopReason: 'cancelled' } })
@@ -585,6 +585,7 @@ const turn = async (id, { sessionId, prompt }) => {
       }
     }
     if (has('slow')) await lingerAs('slow')
+    if (isStartedBySteering) await sleep(lingerMilliseconds)
     await say(`[t${session.prompts}] `)
     if (has('system-prompt')) await say(`system-prompt:${JSON.stringify(systemPromptOptions)} `)
     if (has('env')) await say(`env:${JSON.stringify(Object.keys(process.env).sort())} `)
@@ -900,7 +901,7 @@ const steer = ({ sessionId, prompt, _meta }) => {
   const started = Promise.withResolvers()
   queue(sessionId, async () => {
     await sleep(steerAnswerDelayMilliseconds)
-    const detached = turn(`steered-${randomUUID()}`, { sessionId, prompt })
+    const detached = turn(`steered-${randomUUID()}`, { sessionId, prompt }, { isStartedBySteering: true })
     started.resolve()
     return detached
   })
