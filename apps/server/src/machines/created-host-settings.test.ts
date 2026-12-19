@@ -20,12 +20,16 @@ test('a created host gets the same claim code at every attempt, and no other hos
   expect(await claimCodeOfCreatedHosts('another secret')(host)).not.toBe(code)
 })
 
-test('an install creates hosts only with a cloud to create them in and a limit above 0', () => {
+test('an install creates hosts only with a cloud to create them in and a limit above 0, and with 0 still stops and deletes those it created', () => {
   expect(createdHostSettingsOf({}, instance)).toBeUndefined()
-  expect(createdHostSettingsOf({ SPYRIA_MACHINE_CLOUD: machineCloud }, instance)).toBeUndefined()
-  expect(
-    createdHostSettingsOf({ SPYRIA_MACHINE_CLOUD: machineCloud, SPYRIA_CREATED_HOSTS: '0' }, instance),
-  ).toBeUndefined()
+  for (const limit of [undefined, '0']) {
+    const settings = createdHostSettingsOf(
+      { SPYRIA_MACHINE_CLOUD: machineCloud, SPYRIA_CREATED_HOSTS: limit },
+      instance,
+    )
+    expect(settings?.createdHostLimit).toBe(0)
+    expect(settings?.machineCloud).toBeDefined()
+  }
   expect(
     createdHostSettingsOf({ SPYRIA_MACHINE_CLOUD: machineCloud, SPYRIA_CREATED_HOSTS: '2' }, instance),
   ).toMatchObject({ createdHostLimit: 2, origin: 'https://spyria.example.com' })

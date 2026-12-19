@@ -150,4 +150,4 @@ What stays:
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
 | `organizations` | `one`: a single workspace, the one the setup link creates; `several` (the default of a configuration written before this variable): each organization gets its workspace from `spyria workspace-link`. Setup writes the answer. |
-| `created_hosts` | How many hosts each workspace may create with **Create a host**: 1 by default, 0 to turn it off. Only with the upgrade job; without it, no workspace creates hosts. |
+| `created_hosts` | How many hosts each workspace may create with **Create a host**: 1 by default. At 0 no workspace creates another, and Spyria still stops, starts and deletes those already created. Only with the upgrade job; without it, no workspace creates hosts. |

@@ -12,6 +12,7 @@ const claimUrl = 'https://spyria.example.com/h/CLAIMCODE1234567'
 const userData = `#cloud-config\nruncmd:\n  - spyria-host ${claimUrl}\n`
 const workspaceId = 'workspace-1' as WorkspaceId
 const hostId = '0b6f3c1e-8f4a-4d2b-9c71-5a2e8d9f0a11' as RuntimeHostId
+const createKey = `${hostId}-1`
 const name = 'spyria-created-0b6f3c1e8f4a'
 const group = '/subscriptions/sub-1/resourceGroups/spyria-created-hosts'
 const arm = `https://management.azure.com${group}/providers`
@@ -75,7 +76,7 @@ const errorOf = (promise: Promise<unknown>) =>
 
 test('a created host is its public IP, network interface and VM, named after the host, tagged and authorized by the apps identity', async () => {
   const { calls, identityCalls, cloud } = fakeArm(creating)
-  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl })).toEqual({ machineId })
+  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })).toEqual({ machineId })
   expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
     `GET ${arm}/Microsoft.Compute/virtualMachines/${name}?api-version=2024-07-01`,
     `PUT ${arm}/Microsoft.Network/publicIPAddresses/${name}?api-version=2024-05-01`,
@@ -148,7 +149,8 @@ test('a created host is its public IP, network interface and VM, named after the
 
 test('each size creates its VM size', async () => {
   const { calls, cloud } = fakeArm(creating)
-  for (const size of ['small', 'medium', 'large'] as const) await cloud.create({ workspaceId, hostId, size, claimUrl })
+  for (const size of ['small', 'medium', 'large'] as const)
+    await cloud.create({ workspaceId, hostId, size, claimUrl, createKey })
   expect(
     calls
       .filter((call) => call.method === 'PUT' && call.url.includes('virtualMachines'))
@@ -170,7 +172,7 @@ test('the network interface waits for its public IP, and the VM for its network 
     if (call.url.includes('virtualMachines')) return succeeded(machineId)
     return { status: 201, json: { properties: { provisioningState: 'Updating' } } }
   })
-  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl })
+  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
   expect(calls.map((call) => `${call.method} ${call.url.split('/providers/')[1]?.split('?')[0]}`)).toEqual([
     `GET Microsoft.Compute/virtualMachines/${name}`,
     `PUT Microsoft.Network/publicIPAddresses/${name}`,
@@ -187,19 +189,20 @@ test('a public IP that fails to provision refuses the create before any VM is as
     if (call.method === 'GET') return notFound
     return { status: 201, json: { properties: { provisioningState: 'Failed' } } }
   })
-  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl }))
+  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey }))
   expect(error).toBeInstanceOf(CloudRefused)
   expect(calls.some((call) => call.url.includes('networkInterfaces'))).toBe(false)
 })
 
 test('a retried create converges on the same names, and on a VM that exists answers with it untouched', async () => {
   const { calls, cloud } = fakeArm(creating)
-  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl })
+  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
   await cloud.create({
     workspaceId,
     hostId: '7d1e2f3a-0000-4000-8000-000000000000' as RuntimeHostId,
     size: 'small',
     claimUrl,
+    createKey,
   })
   const putNames = calls
     .filter((call) => call.method === 'PUT')
@@ -214,7 +217,9 @@ test('a retried create converges on the same names, and on a VM that exists answ
   ])
 
   const existing = fakeArm(() => succeeded(machineId))
-  expect(await existing.cloud.create({ workspaceId, hostId, size: 'small', claimUrl })).toEqual({ machineId })
+  expect(await existing.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
+    machineId,
+  })
   expect(existing.calls.map((call) => call.method)).toEqual(['GET'])
 })
 
@@ -289,7 +294,7 @@ test('a refused create names the Azure error code, but never the cloud-init, the
       },
     }
   })
-  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl }))
+  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey }))
   expect(error).toBeInstanceOf(CloudRefused)
   const message = (error as CloudRefused).message
   expect(message).toContain('answered 400: InvalidParameter')

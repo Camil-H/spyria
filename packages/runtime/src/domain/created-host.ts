@@ -21,7 +21,7 @@ const nextMachineStates: Record<MachineState, readonly MachineState[]> = {
   creating: ['running', 'failed'],
   starting: ['running', 'stopping', 'stopped', 'failed'],
   running: ['stopping', 'stopped', 'failed'],
-  stopping: ['stopped', 'running', 'failed'],
+  stopping: ['stopped', 'starting', 'running', 'failed'],
   stopped: ['starting', 'failed'],
   failed: ['creating', 'starting', 'stopping', 'stopped', 'failed'],
 }
@@ -67,8 +67,12 @@ export const machineTransitioned = (
 
 export const sizeAtStartOf = (host: CreatedHost) => host.machinePendingSize ?? host.machineSize
 
+const wakeableStates = new Set<MachineState>(['stopped', 'stopping'])
+
 export const isWakeable = (host: RuntimeHost) =>
-  isCreatedHost(host) && host.removedAt === null && host.machineState === 'stopped'
+  isCreatedHost(host) && host.removedAt === null && wakeableStates.has(host.machineState)
+
+export const takesNewRuntimes = (host: RuntimeHost) => host.machineState === null || host.machineState === 'running'
 
 export const assertBelowLimit = (createdHosts: readonly RuntimeHost[], limit: number) => {
   if (createdHosts.filter((host) => host.removedAt === null).length >= limit) throw new CreatedHostLimitReached(limit)
@@ -97,6 +101,20 @@ export const monthStartOf = (now: number) => {
 }
 
 const offlineGraceMilliseconds = 10 * minute
+const pairingGraceMilliseconds = 20 * minute
+const unpairedStatuses = new Set<RuntimeHost['status']>(['waiting', 'expired'])
+
+export const unpairedFailure = 'The machine did not connect to Spyria: try again'
+
+const isUnpaired = (host: RuntimeHost) => unpairedStatuses.has(host.status)
+
+export const isRunningUnpaired = (host: CreatedHost, now: number) =>
+  host.removedAt === null &&
+  host.machineState === 'running' &&
+  isUnpaired(host) &&
+  now - (host.machineStateChangedAt ?? 0) > pairingGraceMilliseconds
+
+export const createKeyOf = (host: CreatedHost) => `${host.id}-${host.machineStateChangedAt ?? 0}`
 
 export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
   host.removedAt === null &&

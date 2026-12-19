@@ -4,13 +4,16 @@ import {
   assertBelowLimit,
   type CreatedHost,
   canRestartNow,
+  createKeyOf,
   isIdleStopDue,
   isOfflineWhileRunning,
+  isRunningUnpaired,
   isWakeable,
   machineFieldsOf,
   machineTransitioned,
   monthStartOf,
   sizeAtStartOf,
+  takesNewRuntimes,
 } from './created-host.ts'
 import type { Runtime } from './runtime.ts'
 import { waitingHostOf } from './runtime-host.ts'
@@ -83,14 +86,39 @@ test('a running host stops once no chat has run on it for its idle time; never w
   expect(isIdleStopDue({ ...host, removedAt: now }, [], now)).toBe(false)
 })
 
-test('only a stopped created host is woken, and a restart waits until no chat runs', () => {
+test('a stopped or stopping created host is woken, and a restart waits until no chat runs', () => {
   expect(isWakeable({ ...host, machineState: 'stopped' })).toBe(true)
+  expect(isWakeable({ ...host, machineState: 'stopping' })).toBe(true)
+  expect(machineTransitioned({ ...host, machineState: 'stopping' }, 'starting', now).machineState).toBe('starting')
   expect(isWakeable(host)).toBe(false)
   expect(isWakeable({ ...host, machineState: 'stopped', removedAt: now })).toBe(false)
   expect(isWakeable({ ...host, machineState: null, machineSize: null })).toBe(false)
   expect(canRestartNow(host, [runtimeOn('stopped', now)])).toBe(true)
   expect(canRestartNow(host, [runtimeOn('running', now)])).toBe(false)
   expect(canRestartNow({ ...host, machineState: 'stopped' }, [])).toBe(false)
+})
+
+test('a created host takes new runtimes only while it runs, and a host added by command always does', () => {
+  expect(takesNewRuntimes(host)).toBe(true)
+  for (const machineState of ['creating', 'starting', 'stopping', 'stopped', 'failed'] as const)
+    expect(takesNewRuntimes({ ...host, machineState })).toBe(false)
+  expect(takesNewRuntimes({ ...host, machineState: null, machineSize: null })).toBe(true)
+})
+
+test('a running host that has not paired twenty minutes after it started is caught; a paired one or a recent one is not', () => {
+  const unpaired = { ...host, status: 'waiting' as const, machineStateChangedAt: now - 21 * minute }
+  expect(isRunningUnpaired(unpaired, now)).toBe(true)
+  expect(isRunningUnpaired({ ...unpaired, status: 'expired' }, now)).toBe(true)
+  expect(isRunningUnpaired({ ...unpaired, machineStateChangedAt: now - 19 * minute }, now)).toBe(false)
+  expect(isRunningUnpaired({ ...unpaired, status: 'offline' }, now)).toBe(false)
+  expect(isRunningUnpaired({ ...unpaired, machineState: 'stopped' }, now)).toBe(false)
+})
+
+test('a create is keyed by the host and the time it began, so its retries match and a Try again does not', () => {
+  const creating = { ...host, machineState: 'creating' as const, machineStateChangedAt: now }
+  expect(createKeyOf(creating)).toBe(createKeyOf({ ...creating }))
+  expect(createKeyOf({ ...creating, machineStateChangedAt: now + minute })).not.toBe(createKeyOf(creating))
+  expect(createKeyOf(creating).length).toBeLessThanOrEqual(64)
 })
 
 test('a size changed while the host runs applies at its next start', () => {

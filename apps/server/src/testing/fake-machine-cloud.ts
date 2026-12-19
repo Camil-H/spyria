@@ -18,6 +18,7 @@ export const createFakeMachineCloud = () => {
   const calls: MachineCall[] = []
   const states = new Map<string, MachinePowerState>()
   const refusals = new Map<MachineCall['action'], string>()
+  let whileCreating: (() => Promise<unknown>) | undefined
   const refusedIfSet = (action: MachineCall['action']) => {
     const reason = refusals.get(action)
     if (reason) throw new MachineRefused(reason)
@@ -26,6 +27,7 @@ export const createFakeMachineCloud = () => {
     create: async (request) => {
       calls.push({ action: 'create', request })
       refusedIfSet('create')
+      await whileCreating?.()
       const machineId = `machine-${request.hostId}`
       states.set(machineId, 'running')
       return { machineId }
@@ -56,10 +58,14 @@ export const createFakeMachineCloud = () => {
     calls,
     states,
     refuse: (action: MachineCall['action'], reason: string) => refusals.set(action, reason),
+    whileCreating: (work: () => Promise<unknown>) => {
+      whileCreating = work
+    },
     reset: () => {
       calls.splice(0)
       states.clear()
       refusals.clear()
+      whileCreating = undefined
     },
   }
 }

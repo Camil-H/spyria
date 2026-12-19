@@ -13,6 +13,7 @@ const claimUrl = 'https://spyria.example.com/h/CLAIMCODE1234567'
 const userData = `#cloud-config\nruncmd:\n  - spyria-host ${claimUrl}\n`
 const workspaceId = 'workspace-1' as WorkspaceId
 const hostId = '0b6f3c1e-8f4a-4d2b-9c71-5a2e8d9f0a11' as RuntimeHostId
+const createKey = `${hostId}-1`
 const zoneUrl = 'https://compute.googleapis.com/compute/v1/projects/project/zones/europe-west1-b'
 const done: Answer = { json: { name: 'operation-1', status: 'DONE' } }
 
@@ -63,7 +64,7 @@ const errorOf = (promise: Promise<unknown>) =>
 
 test('a created host is inserted from the instance template with its name, size, cloud-init and labels, with the service account token', async () => {
   const { calls, cloud } = fakeCompute(() => undefined)
-  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl })).toEqual({
+  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })).toEqual({
     machineId: 'spyria-created-0b6f3c1e8f4a',
   })
   const [call] = calls
@@ -93,7 +94,8 @@ test('a created host is inserted from the instance template with its name, size,
 
 test('each size inserts its machine type', async () => {
   const { calls, cloud } = fakeCompute(() => undefined)
-  for (const size of ['small', 'medium', 'large'] as const) await cloud.create({ workspaceId, hostId, size, claimUrl })
+  for (const size of ['small', 'medium', 'large'] as const)
+    await cloud.create({ workspaceId, hostId, size, claimUrl, createKey })
   expect(calls.map((call) => call.body?.machineType)).toEqual([
     'zones/europe-west1-b/machineTypes/e2-standard-2',
     'zones/europe-west1-b/machineTypes/e2-standard-4',
@@ -105,7 +107,7 @@ test('an insert still running is waited for, and a retried insert of an existing
   const running = fakeCompute((call) =>
     call.url.endsWith('/wait') ? done : { json: { name: 'operation-1', status: 'RUNNING' } },
   )
-  expect(await running.cloud.create({ workspaceId, hostId, size: 'small', claimUrl })).toEqual({
+  expect(await running.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
     machineId: 'spyria-created-0b6f3c1e8f4a',
   })
   expect(running.calls.map((call) => [call.method, call.url.split('?')[0]])).toEqual([
@@ -115,7 +117,7 @@ test('an insert still running is waited for, and a retried insert of an existing
   const retried = fakeCompute(() =>
     refused(409, 'alreadyExists', "The resource 'projects/project/zones/europe-west1-b/instances/x' already exists"),
   )
-  expect(await retried.cloud.create({ workspaceId, hostId, size: 'small', claimUrl })).toEqual({
+  expect(await retried.cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })).toEqual({
     machineId: 'spyria-created-0b6f3c1e8f4a',
   })
   expect(retried.calls).toHaveLength(1)
@@ -175,7 +177,7 @@ test('a refused create names the Compute Engine reason, but never the cloud-init
     const [item] = (call.body?.metadata as { items: { value: string }[] } | undefined)?.items ?? []
     return refused(400, 'invalid', `Invalid value for field 'metadata': '${item?.value}', it reached ${claimUrl}`)
   })
-  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl }))
+  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey }))
   expect(error).toBeInstanceOf(CloudRefused)
   const message = (error as CloudRefused).message
   expect(message).toContain('Compute Engine instances.insert answered 400: invalid')
@@ -191,8 +193,9 @@ test('a create whose operation fails hides the cloud-init and the claim URL too'
       error: { errors: [{ code: 'QUOTA_EXCEEDED', message: `Quota exceeded for a VM started with ${claimUrl}` }] },
     },
   }))
-  const message = ((await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl }))) as CloudRefused)
-    .message
+  const message = (
+    (await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey }))) as CloudRefused
+  ).message
   expect(message).toContain('Compute Engine instances.insert answered 403: QUOTA_EXCEEDED')
   expect(message).not.toContain('CLAIMCODE')
 })

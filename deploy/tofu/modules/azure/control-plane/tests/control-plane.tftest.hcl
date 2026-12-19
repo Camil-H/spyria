@@ -425,7 +425,7 @@ run "with_the_upgrade_job_each_workspace_may_create_a_host_in_the_created_hosts_
   }
 }
 
-run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
+run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none_but_still_manages_those_it_created" {
   command = apply
 
   variables {
@@ -438,8 +438,8 @@ run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
   }
 
   assert {
-    condition     = length(azurerm_resource_group.created_hosts) == 0 && length(azurerm_role_assignment.server_creates_hosts) == 0 && !contains([for env in azurerm_container_app.server.template[0].container[0].env : env.name], "SPYRIA_MACHINE_CLOUD")
-    error_message = "created_hosts = 0 turns created hosts off"
+    condition     = length(azurerm_resource_group.created_hosts) == 1 && length(azurerm_role_assignment.server_creates_hosts) == 1 && contains([for env in azurerm_container_app.server.template[0].container[0].env : env.name], "SPYRIA_MACHINE_CLOUD") && anytrue([for env in azurerm_container_app.server.template[0].container[0].env : env.name == "SPYRIA_CREATED_HOSTS" && env.value == "0"])
+    error_message = "created_hosts = 0 lets no workspace create a host, and keeps the rights that stop and delete the hosts already created"
   }
 }
 

@@ -350,7 +350,7 @@ run "with_the_upgrade_job_each_workspace_may_create_a_host_from_the_deployment_i
     error_message = "The services account manages only instances and disks named spyria-created-"
   }
   assert {
-    condition     = toset(google_project_iam_custom_role.manages_created_hosts[0].permissions) == toset(["compute.instances.create", "compute.instances.setMetadata", "compute.instances.setLabels", "compute.instances.setTags", "compute.instances.start", "compute.instances.stop", "compute.instances.setMachineType", "compute.instances.delete", "compute.disks.create", "compute.disks.delete", "compute.zoneOperations.get"]) && toset(google_project_iam_custom_role.lists_instances[0].permissions) == toset(["compute.instances.list"]) && toset(google_project_iam_custom_role.builds_created_hosts[0].permissions) == toset(["compute.instanceTemplates.useReadOnly", "compute.subnetworks.use"])
+    condition     = toset(google_project_iam_custom_role.manages_created_hosts[0].permissions) == toset(["compute.instances.create", "compute.instances.get", "compute.instances.setMetadata", "compute.instances.setLabels", "compute.instances.setTags", "compute.instances.start", "compute.instances.stop", "compute.instances.setMachineType", "compute.instances.delete", "compute.disks.create", "compute.disks.delete", "compute.zoneOperations.get"]) && toset(google_project_iam_custom_role.lists_instances[0].permissions) == toset(["compute.instances.list"]) && toset(google_project_iam_custom_role.builds_created_hosts[0].permissions) == toset(["compute.instanceTemplates.useReadOnly", "compute.subnetworks.use"])
     error_message = "The roles hold only the instance and disk rights created hosts need, and the right to list instances, use the template and the subnetwork"
   }
   assert {
@@ -363,7 +363,7 @@ run "with_the_upgrade_job_each_workspace_may_create_a_host_from_the_deployment_i
   }
 }
 
-run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
+run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none_but_still_manages_those_it_created" {
   command = apply
 
   variables {
@@ -375,8 +375,8 @@ run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
   }
 
   assert {
-    condition     = length(google_compute_instance_template.created_host) == 0 && length(google_project_iam_member.services_manage_created_hosts) == 0 && !anytrue([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : env.name == "SPYRIA_MACHINE_CLOUD"])
-    error_message = "created_hosts = 0 turns created hosts off"
+    condition     = length(google_compute_instance_template.created_host) == 1 && length(google_project_iam_member.services_manage_created_hosts) == 1 && anytrue([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : env.name == "SPYRIA_MACHINE_CLOUD"]) && anytrue([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : env.name == "SPYRIA_CREATED_HOSTS" && env.value == "0"])
+    error_message = "created_hosts = 0 lets no workspace create a host, and keeps the rights that stop and delete the hosts already created"
   }
 }
 

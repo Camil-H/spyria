@@ -8,6 +8,7 @@ export type MachineRequest = {
   hostId: RuntimeHostId
   size: MachineSize
   claimUrl: string
+  createKey: string
 }
 
 export type MachinePowerState = 'running' | 'stopped' | 'changing' | 'missing'

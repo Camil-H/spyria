@@ -111,17 +111,21 @@ Conventions used below:
 
 ### Created hosts
 
-A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_state` (`packages/runtime/src/domain/created-host.ts`); it is null for every other host. The machine jobs (`runtime.machine_create`, `_start`, `_stop`, `_remove`) call the cloud, wait until the VM reaches the state, then write it; each write checks that the host is still in the state the job began from. On the last attempt a refused step sets `failed` with the cloud's reason.
+A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_state` (`packages/runtime/src/domain/created-host.ts`); it is null for every other host. The machine jobs (`runtime.machine_create`, `_start`, `_stop`, `_remove`) call the cloud, wait until the VM reaches the state, then write it; each write checks that the host is still in the state the job began from. Only a created host that is running takes new runtimes (`takesNewRuntimes`), and a create is keyed by the host and the time it began (`createKeyOf`), so its retries return the same machine and a Try again makes a new one. On the last attempt a refused step sets `failed` with the cloud's reason.
 
 | From | To | Trigger | Guard |
 |---|---|---|---|
 | none | creating | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock |
 | creating | running | create job: VM created | still creating |
-| stopped, failed | starting | `startCreatedHost`, a prompt waking the host (`wakeHostOf`) | not removed |
+| stopped, failed | starting | `startCreatedHost`, a prompt waking the host (`wakeHostOf`) | not removed; a failed host whose machine is still being deleted is refused |
+| failed, no machine | creating, claim renewed | `startCreatedHost` (Try again) | not removed |
+| stopping | starting | a prompt waking the host | not removed; the start job stops a machine still running before it starts it, so the host reconnects |
 | starting | running | start job: VM running; opens a `created_host_periods` row | still starting |
 | running | stopping | the sweep (`isIdleStopDue`), `restartCreatedHost` (`canRestartNow`), workspace halt | no chat running, idle time passed |
 | stopping | stopped | stop job: VM stopped; closes the open period | still stopping |
 | running | stopped | the sweep: the cloud reports the VM stopped (`isOfflineWhileRunning`) | offline over ten minutes |
+| running, not paired | failed, machine deleted | the sweep (`isRunningUnpaired`) | 20 minutes after it started |
+| creating | failed | workspace halt | then, if the create job still makes the machine, failed → stopping and a stop job |
 | any | failed | the last attempt of a job | still in the job's state |
 | any | `removed_at` set | `removeRuntimeHost`, workspace release; remove job deletes the VM | may manage it |
 

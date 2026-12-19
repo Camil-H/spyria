@@ -13,6 +13,7 @@ const claimUrl = 'https://spyria.example.com/h/CLAIMCODE1234567'
 const userData = `#cloud-config\nruncmd:\n  - spyria-host ${claimUrl}\n`
 const workspaceId = 'workspace-1' as WorkspaceId
 const hostId = '0b6f3c1e-8f4a-4d2b-9c71-5a2e8d9f0a11' as RuntimeHostId
+const createKey = `${hostId}-1`
 
 const fakeEc2 = (answer: (call: Call) => Answer | undefined) => {
   const calls: Call[] = []
@@ -68,7 +69,9 @@ const tagsOf = (parameters: Record<string, string>, index: number) =>
 
 test('a created host runs from the launch template with its size, cloud-init and tags, signed with the task role', async () => {
   const { calls, cloud } = fakeEc2(() => ran('i-0123'))
-  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl })).toEqual({ machineId: 'i-0123' })
+  expect(await cloud.create({ workspaceId, hostId, size: 'medium', claimUrl, createKey })).toEqual({
+    machineId: 'i-0123',
+  })
   const [call] = calls
   expect(call?.url).toBe('https://ec2.eu-west-1.amazonaws.com/')
   expect(call?.headers.authorization).toStartWith(
@@ -101,24 +104,21 @@ test('a created host runs from the launch template with its size, cloud-init and
 
 test('each size runs its instance type', async () => {
   const { calls, cloud } = fakeEc2(() => ran('i-0123'))
-  for (const size of ['small', 'medium', 'large'] as const) await cloud.create({ workspaceId, hostId, size, claimUrl })
+  for (const size of ['small', 'medium', 'large'] as const)
+    await cloud.create({ workspaceId, hostId, size, claimUrl, createKey })
   expect(calls.map((call) => call.parameters.InstanceType)).toEqual(['m7g.large', 'm7g.xlarge', 'm7g.2xlarge'])
 })
 
-test('a retried create sends the same client token, so EC2 answers with the instance it already runs', async () => {
+test('a retried create sends the same client token, so EC2 answers with the instance it already runs, and Try again sends another', async () => {
   const { calls, cloud } = fakeEc2(() => ran('i-0123'))
-  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl })
-  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl })
-  await cloud.create({
-    workspaceId,
-    hostId: '7d1e2f3a-0000-4000-8000-000000000000' as RuntimeHostId,
-    size: 'small',
-    claimUrl,
-  })
+  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
+  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey })
+  await cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey: `${hostId}-2` })
   const [first, retried, other] = calls.map((call) => call.parameters.ClientToken)
   expect(first).toBeTruthy()
   expect(retried).toBe(first)
   expect(other).not.toBe(first)
+  expect(first).toBe(createKey)
   expect(first?.length).toBeLessThanOrEqual(64)
 })
 
@@ -161,7 +161,7 @@ test('a refused create names the AWS error code, but never the cloud-init, the c
       `Value (${call.parameters.UserData}) for parameter userData is invalid, it reached ${claimUrl}`,
     ),
   )
-  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl }))
+  const error = await errorOf(cloud.create({ workspaceId, hostId, size: 'small', claimUrl, createKey }))
   expect(error).toBeInstanceOf(CloudRefused)
   const message = (error as CloudRefused).message
   expect(message).toContain('EC2 RunInstances answered 400: InvalidParameterValue')

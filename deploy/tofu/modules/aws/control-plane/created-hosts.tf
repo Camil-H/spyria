@@ -1,10 +1,10 @@
 locals {
   created_hosts               = local.upgrades ? var.created_hosts : 0
-  creates_hosts               = local.created_hosts > 0
+  manages_created_hosts       = local.upgrades
   created_host_instance_types = ["m7g.large", "m7g.xlarge", "m7g.2xlarge"]
   created_host_tag_keys       = ["spyria:created-host", "spyria:workspace", "spyria:host", "Name"]
   created_host_ec2_arn        = "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
-  created_host_environment = local.creates_hosts ? {
+  created_host_environment = local.manages_created_hosts ? {
     SPYRIA_MACHINE_CLOUD = jsonencode({
       cloud            = "aws"
       region           = data.aws_region.current.region
@@ -17,12 +17,12 @@ locals {
 data "aws_caller_identity" "current" {}
 
 data "aws_ssm_parameter" "created_host_ubuntu" {
-  count = local.creates_hosts ? 1 : 0
+  count = local.manages_created_hosts ? 1 : 0
   name  = "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
 }
 
 resource "aws_security_group" "created_host" {
-  count       = local.creates_hosts ? 1 : 0
+  count       = local.manages_created_hosts ? 1 : 0
   name        = "${var.name}-created-host"
   description = "A created runtime host dials out to Spyria; nothing reaches it"
   vpc_id      = aws_vpc.main.id
@@ -35,7 +35,7 @@ resource "aws_security_group" "created_host" {
 }
 
 resource "aws_iam_role" "created_host" {
-  count = local.creates_hosts ? 1 : 0
+  count = local.manages_created_hosts ? 1 : 0
   name  = "${var.name}-created-host"
   assume_role_policy = jsonencode({
     Version   = "2012-10-17"
@@ -44,19 +44,19 @@ resource "aws_iam_role" "created_host" {
 }
 
 resource "aws_iam_role_policy_attachment" "created_host_session_manager" {
-  count      = local.creates_hosts ? 1 : 0
+  count      = local.manages_created_hosts ? 1 : 0
   role       = aws_iam_role.created_host[0].name
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_instance_profile" "created_host" {
-  count = local.creates_hosts ? 1 : 0
+  count = local.manages_created_hosts ? 1 : 0
   name  = "${var.name}-created-host"
   role  = aws_iam_role.created_host[0].name
 }
 
 resource "aws_launch_template" "created_host" {
-  count                  = local.creates_hosts ? 1 : 0
+  count                  = local.manages_created_hosts ? 1 : 0
   name                   = "${var.name}-created-host"
   image_id               = data.aws_ssm_parameter.created_host_ubuntu[0].insecure_value
   update_default_version = true
@@ -88,7 +88,7 @@ resource "aws_launch_template" "created_host" {
 }
 
 data "aws_iam_policy_document" "server_creates_hosts" {
-  count = local.creates_hosts ? 1 : 0
+  count = local.manages_created_hosts ? 1 : 0
   statement {
     sid       = "RunFromTheLaunchTemplate"
     actions   = ["ec2:RunInstances"]
@@ -207,7 +207,7 @@ data "aws_iam_policy_document" "server_creates_hosts" {
 }
 
 resource "aws_iam_role_policy" "server_creates_hosts" {
-  count  = local.creates_hosts ? 1 : 0
+  count  = local.manages_created_hosts ? 1 : 0
   name   = "create-hosts"
   role   = aws_iam_role.server[0].id
   policy = data.aws_iam_policy_document.server_creates_hosts[0].json

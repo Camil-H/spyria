@@ -313,7 +313,8 @@ export const lockRuntimes = async (
   return rows.map((row) => row.id)
 }
 
-const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol} as online,
+const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol}
+    and (machine_state is null or machine_state = 'running') as online,
     status = 'online' and protocol_version < ${minimumHostProtocol} as "outOfDate", coalesce((capacity->>'cap')::int, 0) as cap,
     (select count(*)::int from runtimes where runtimes.workspace_id = runtime_hosts.workspace_id
        and runtimes.host_id = runtime_hosts.id and runtimes.state in ('creating', 'starting', 'installing', 'running', 'stopping')
@@ -368,6 +369,7 @@ const warmRuntimeLocks = {
   all: 'true order by id for update',
   id: 'id = $2 for update',
   claimable: `repository = $2 and base_branch = $3 and setup_command = $4 and image = $5 and state = 'ready'
+    and host_id not in (select id from runtime_hosts where workspace_id = $1 and machine_state <> 'running')
     order by created_at limit 1 for update skip locked`,
   host: 'host_id = $2 order by id for update',
 }

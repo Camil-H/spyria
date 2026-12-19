@@ -1,5 +1,6 @@
 import { type ChatId, runtimeId, type WorkspaceId } from '@spyria/kernel'
 import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
+import { takesNewRuntimes } from '../domain/created-host.ts'
 import { RetryRefused, RuntimeChatArchived } from '../domain/errors.ts'
 import {
   ensureStepOf,
@@ -82,6 +83,11 @@ export type EnsuredRuntime = Runtime & { isHostStarting: boolean }
 
 const unplacedFailures = new Set<Runtime['failure']>(['no_host', 'no_capacity'])
 
+const isOnHostGoingDown = async ({ runtimeHosts }: UnitOfWork, runtime: Runtime) => {
+  const host = runtime.hostId && (await runtimeHosts.find(runtime.workspaceId, runtime.hostId))
+  return host ? !takesNewRuntimes(host) && host.machineState !== 'failed' : false
+}
+
 const placedOrWaking = async (unitOfWork: UnitOfWork, runtime: Runtime, now: number): Promise<EnsuredRuntime> => ({
   ...runtime,
   isHostStarting: unplacedFailures.has(runtime.failure)
@@ -95,7 +101,7 @@ export const ensureRuntimeRunning = ({ transactor, ...placement }: Dependencies,
     const { workspaceId, now } = input
     const existing = await lockedRuntimeOfOpenChat(unitOfWork, input)
     const step = ensureStepOf(existing)
-    if (existing && isAwaitingHost(existing))
+    if (existing && (isAwaitingHost(existing) || (step !== 'place' && (await isOnHostGoingDown(unitOfWork, existing)))))
       return { ...existing, isHostStarting: await wakeHostOf(unitOfWork, existing, now) }
     if (existing && step === 'none') return { ...existing, isHostStarting: false }
     if (existing && step !== 'place') {

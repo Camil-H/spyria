@@ -107,7 +107,7 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
   }
   const instanceParameter = (machineId: string) => ({ 'InstanceId.1': machineId })
   return {
-    create: async ({ workspaceId, hostId, size, claimUrl }) => {
+    create: async ({ workspaceId, hostId, size, claimUrl, createKey }) => {
       const userData = await context.userDataOf(claimUrl)
       const encodedUserData = Buffer.from(userData).toString('base64')
       const tags = {
@@ -124,7 +124,7 @@ export const createAwsMachineCloud = (settings: AwsMachineSettings, context: Mac
           InstanceType: awsInstanceTypes[size],
           MinCount: '1',
           MaxCount: '1',
-          ClientToken: hostId,
+          ClientToken: createKey,
           UserData: encodedUserData,
           ...tagParametersOf(1, 'instance', tags),
           ...tagParametersOf(2, 'volume', tags),

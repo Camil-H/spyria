@@ -46,14 +46,16 @@ export const whenStill = (
 export const untilState = async (
   machineCloud: MachineCloud,
   machineId: string,
-  wanted: MachinePowerState,
+  wanted: MachinePowerState | readonly MachinePowerState[],
   pollMilliseconds = defaultPollMilliseconds,
 ) => {
+  const wantedStates: readonly MachinePowerState[] = typeof wanted === 'string' ? [wanted] : wanted
   for (let poll = 0; poll < maximumPolls; poll += 1) {
-    if ((await machineCloud.stateOf(machineId)) === wanted) return
+    const state = await machineCloud.stateOf(machineId)
+    if (wantedStates.includes(state)) return state
     await Bun.sleep(pollMilliseconds)
   }
-  throw new MachineStillChanging(wanted)
+  throw new MachineStillChanging(wantedStates.join(' or '))
 }
 
 export const recordingFailure = async (

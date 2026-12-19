@@ -1,6 +1,6 @@
 locals {
-  created_hosts = local.upgrades ? var.created_hosts : 0
-  creates_hosts = local.created_hosts > 0
+  created_hosts         = local.upgrades ? var.created_hosts : 0
+  manages_created_hosts = local.upgrades
   created_host_actions = [
     "Microsoft.Compute/virtualMachines/read",
     "Microsoft.Compute/virtualMachines/write",
@@ -24,7 +24,7 @@ locals {
     "Microsoft.Network/virtualNetworks/subnets/join/action",
     "Microsoft.Network/networkSecurityGroups/join/action",
   ]
-  created_host_environment = local.creates_hosts ? {
+  created_host_environment = local.manages_created_hosts ? {
     SPYRIA_MACHINE_CLOUD = jsonencode({
       cloud                  = "azure"
       subscription           = data.azurerm_client_config.current.subscription_id
@@ -39,20 +39,20 @@ locals {
 }
 
 resource "azurerm_resource_group" "created_hosts" {
-  count    = local.creates_hosts ? 1 : 0
+  count    = local.manages_created_hosts ? 1 : 0
   name     = "${var.name}-created-hosts"
   location = var.location
 }
 
 resource "azurerm_network_security_group" "created_hosts" {
-  count               = local.creates_hosts ? 1 : 0
+  count               = local.manages_created_hosts ? 1 : 0
   name                = "${var.name}-created-hosts"
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
 }
 
 resource "azurerm_role_definition" "created_hosts" {
-  count             = local.creates_hosts ? 1 : 0
+  count             = local.manages_created_hosts ? 1 : 0
   name              = "${var.name}-created-hosts"
   scope             = azurerm_resource_group.created_hosts[0].id
   description       = "Creates, starts, stops, resizes and deletes the runtime host VMs Spyria creates, with their disks, network interfaces and public IPs"
@@ -63,7 +63,7 @@ resource "azurerm_role_definition" "created_hosts" {
 }
 
 resource "azurerm_role_definition" "created_hosts_join" {
-  count             = local.creates_hosts ? 1 : 0
+  count             = local.manages_created_hosts ? 1 : 0
   name              = "${var.name}-created-hosts-join"
   scope             = azurerm_resource_group.main.id
   description       = "Puts the runtime host VMs Spyria creates in the deployment's subnet, behind their network security group"
@@ -74,7 +74,7 @@ resource "azurerm_role_definition" "created_hosts_join" {
 }
 
 resource "azurerm_role_assignment" "server_creates_hosts" {
-  count              = local.creates_hosts ? 1 : 0
+  count              = local.manages_created_hosts ? 1 : 0
   scope              = azurerm_resource_group.created_hosts[0].id
   role_definition_id = azurerm_role_definition.created_hosts[0].role_definition_resource_id
   principal_id       = azurerm_user_assigned_identity.apps.principal_id
@@ -82,7 +82,7 @@ resource "azurerm_role_assignment" "server_creates_hosts" {
 }
 
 resource "azurerm_role_assignment" "server_joins_created_hosts" {
-  for_each = local.creates_hosts ? {
+  for_each = local.manages_created_hosts ? {
     subnet                 = azurerm_subnet.hosts.id
     network_security_group = azurerm_network_security_group.created_hosts[0].id
   } : {}

@@ -20,8 +20,8 @@ Both are added with one command to run on the machine, `curl -fsSL <your Spyria 
 On a cloud install that keeps its state in its own cloud account, **Create a host** in **Workspace settings > Runtimes** has Spyria create a runtime host VM for the workspace, with no machine or command to bring ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)). The button shows to whoever may manage runtime hosts, until the workspace has as many created hosts as the install allows (`created_hosts`, 1 by default). A Docker Compose install, or a cloud install with its own OpenTofu backend, never shows it.
 
 - **Size:** Small, Medium or Large, about 6, 14 or 30 chats at once. **Edit** changes it; on a running host, the new size applies at its next start.
-- **When idle:** stop after 30 minutes, 1 hour (the default) or 4 hours without a chat running, or keep it on. A chat sent while the host is stopped starts it, and says "Starting the runtime host: this takes about a minute".
-- **Status:** Creating…, Starting…, Online, Stopping…, Stopped, or Could not start with the cloud's reason; **Start** or **Try again** starts it again. **Restart now** shows while it runs no chat.
+- **When idle:** stop after 30 minutes, 1 hour (the default) or 4 hours without a chat running, or keep it on. A chat sent while the host is stopped or stopping starts it, and says "Starting the runtime host: this takes about a minute".
+- **Status:** Creating…, Starting…, Online, Stopping…, Stopped, or Could not start with the reason; **Start** or **Try again** starts it again. **Restart now** shows while it runs no chat. A machine that has not connected to Spyria 20 minutes after it started is deleted and shows Could not start; **Try again** creates a new one.
 - **Machine hours this month** counts the hours the workspace's created hosts ran since the first of the month (UTC), per size; a stopped host is not counted. The operator sees the same total in `spyria workspaces`.
 - **Remove** deletes the machine with its runtimes and their files. Removing the workspace deletes its created hosts too.
 

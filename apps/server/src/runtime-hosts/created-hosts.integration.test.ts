@@ -134,6 +134,21 @@ const sweep = () =>
     isRetry: false,
     transact: (work) => zeroDatabase.transaction(work),
   })
+const workspaceJobs = createWorkspaceJobs({ cleanupPollMilliseconds: 1, failedCleanupRetryMilliseconds: 1 })
+const workspaceJob = (
+  workspace: WorkspaceId,
+  type: keyof typeof workspaceJobs,
+  payload: Record<string, unknown> = {},
+) =>
+  workspaceJobs[type]({
+    workspaceId: workspace,
+    payload: { actorId: alice, ...payload },
+    isLastAttempt: false,
+    isRetry: false,
+    transact: (work) => zeroDatabase.transaction(work),
+  })
+const deleteWorkspace = (workspace: WorkspaceId) =>
+  database.$client`update workspaces set deleted_at = now(), purge_at = now() where workspace_id = ${workspace}`
 const mutate = (member: Member, name: string, args: Record<string, unknown>) =>
   requestMutation(app, database, member, name, args)
 
@@ -207,11 +222,18 @@ test('an admin creates a host: Spyria starts a machine in its cloud with a claim
     machine_id: null,
   })
   expect(await queuedJobs('runtime.machine_create')).toEqual([{ payload: { hostId } }])
+  const createdAt = ((await hostRow(hostId)).machine_state_changed_at as Date).getTime()
   await runJob('runtime.machine_create', hostId)
   expect(fakeCloud.calls as unknown[]).toEqual([
     {
       action: 'create',
-      request: { workspaceId: acme, hostId, size: 'small', claimUrl: `${testAuthSettings.appOrigin}/h/${code}` },
+      request: {
+        workspaceId: acme,
+        hostId,
+        size: 'small',
+        claimUrl: `${testAuthSettings.appOrigin}/h/${code}`,
+        createKey: `${hostId}-${createdAt}`,
+      },
     },
   ])
   expect(await hostRow(hostId)).toMatchObject({ machine_state: 'running', machine_id: `machine-${hostId}` })
@@ -306,6 +328,52 @@ test('a prompt that needs a stopped host starts it and says so, and the size an 
   expect((await periodsOf(hostId)).at(-1)).toEqual({ size: 'large', stoppedAt: null })
 })
 
+test('a machine that never pairs is deleted twenty minutes after it started, and Try again creates another with a renewed claim and a new create key', async () => {
+  const hostId = await runningCreatedHost()
+  await database.$client`
+    update runtime_hosts set status = 'expired', claim_expires_at = now() - interval '1 hour',
+      machine_state_changed_at = now() - interval '21 minutes' where id = ${hostId}`
+  await sweep()
+  expect(await hostRow(hostId)).toMatchObject({
+    machine_state: 'failed',
+    machine_failure: 'The machine did not connect to Spyria: try again',
+  })
+  expect((await periodsOf(hostId)).every(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
+  expect(await queuedJobs('runtime.machine_remove')).toEqual([{ payload: { hostId } }])
+  expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(
+    failedWith('The machine that did not connect is still being deleted: try again in a minute'),
+  )
+  await runJob('runtime.machine_remove', hostId)
+  expect((await hostRow(hostId)).machine_id).toBeNull()
+  expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
+  const retried = await hostRow(hostId)
+  expect(retried).toMatchObject({ machine_state: 'creating', status: 'waiting' })
+  expect((retried.claim_expires_at as Date).getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000)
+  await runJob('runtime.machine_create', hostId)
+  const [first, second] = fakeCloud.calls.flatMap((call) => (call.action === 'create' ? [call.request.createKey] : []))
+  expect(second).toBeDefined()
+  expect(second).not.toBe(first)
+  await pairHost(hostId)
+  expect((await hostRow(hostId)).status).toBe('online')
+})
+
+test('a prompt sent while a host stops is not placed on it, and turns the host around: its machine stops and starts again, so the host reconnects', async () => {
+  const hostId = await runningCreatedHost()
+  await pairHost(hostId)
+  await makeIdle(hostId)
+  await sweep()
+  expect((await hostRow(hostId)).machine_state).toBe('stopping')
+  const runtime = await ensure(await newRuntimeChat())
+  expect(runtime).toMatchObject({ hostId: null, failure: 'no_host', isHostStarting: true })
+  expect((await hostRow(hostId)).machine_state).toBe('starting')
+  await runJob('runtime.machine_stop', hostId)
+  expect((await hostRow(hostId)).machine_state).toBe('starting')
+  await runJob('runtime.machine_start', hostId)
+  expect(fakeCloud.calls.map(({ action }) => action)).toEqual(['create', 'stop', 'start'])
+  expect((await hostRow(hostId)).machine_state).toBe('running')
+  expect((await periodsOf(hostId)).filter(({ stoppedAt }) => stoppedAt === null)).toHaveLength(1)
+})
+
 test('restart applies a new size at once while no chat runs, and is refused while the host is not running', async () => {
   const hostId = await runningCreatedHost()
   await mutate(aliceInAcme, 'runtime.editCreatedHost', {
@@ -386,25 +454,38 @@ test('deleting a workspace stops its created hosts, and its purge deletes them',
   const { body } = await createHost({ workspaceId: wayne, userId: alice })
   const hostId = String(body?.id)
   await runJob('runtime.machine_create', hostId, { workspace: wayne })
-  const workspaceJobs = createWorkspaceJobs({ cleanupPollMilliseconds: 1, failedCleanupRetryMilliseconds: 1 })
-  const workspaceJob = (type: keyof typeof workspaceJobs, payload: Record<string, unknown>) =>
-    workspaceJobs[type]({
-      workspaceId: wayne,
-      payload: { actorId: alice, ...payload },
-      isLastAttempt: false,
-      isRetry: false,
-      transact: (work) => zeroDatabase.transaction(work),
-    })
-  await database.$client`update workspaces set deleted_at = now(), purge_at = now() where workspace_id = ${wayne}`
-  await workspaceJob('workspace.halt', {})
+  await deleteWorkspace(wayne)
+  await workspaceJob(wayne, 'workspace.halt')
   expect((await hostRow(hostId)).machine_state).toBe('stopping')
   await runJob('runtime.machine_stop', hostId, { workspace: wayne })
   expect((await hostRow(hostId)).machine_state).toBe('stopped')
-  await workspaceJob('workspace.purge', { stage: 'release' })
+  await workspaceJob(wayne, 'workspace.purge', { stage: 'release' })
   expect((await hostRow(hostId)).removed_at).not.toBeNull()
   expect(await queuedJobs('runtime.machine_remove', wayne)).toEqual([{ payload: { hostId } }])
   await runJob('runtime.machine_remove', hostId, { workspace: wayne })
   expect(fakeCloud.calls.at(-1)).toEqual({ action: 'remove', machineId: `machine-${hostId}` })
+})
+
+test('a workspace closed while its host is being created gets that machine stopped once the cloud has made it', async () => {
+  const oscorp = toWorkspaceId('workspace-oscorp')
+  await addWorkspaceWithAdmin(database, oscorp, 'Oscorp', alice)
+  const { body } = await createHost({ workspaceId: oscorp, userId: alice })
+  const hostId = String(body?.id)
+  await deleteWorkspace(oscorp)
+  fakeCloud.whileCreating(async () => {
+    await workspaceJob(oscorp, 'workspace.halt')
+    expect(await hostRow(hostId)).toMatchObject({
+      machine_state: 'failed',
+      machine_failure: 'The workspace was closed',
+    })
+  })
+  await runJob('runtime.machine_create', hostId, { workspace: oscorp })
+  expect(await hostRow(hostId)).toMatchObject({ machine_state: 'stopping', machine_id: `machine-${hostId}` })
+  expect(await queuedJobs('runtime.machine_stop', oscorp)).toContainEqual({ payload: { hostId } })
+  await runJob('runtime.machine_stop', hostId, { workspace: oscorp })
+  expect(fakeCloud.calls.map(({ action }) => action)).toEqual(['create', 'stop'])
+  expect((await hostRow(hostId)).machine_state).toBe('stopped')
+  expect(await periodsOf(hostId)).toEqual([])
 })
 
 test('admins read this month’s machine hours per size; a member does not', async () => {

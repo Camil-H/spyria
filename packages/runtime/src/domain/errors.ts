@@ -152,6 +152,11 @@ export const MachineStillChanging = errorKind(
   (wanted: string) => `The machine did not become ${wanted} in time`,
   RuntimeError,
 )
+export const MachineBeingDeleted = errorKind(
+  'machine_being_deleted',
+  () => 'The machine that did not connect is still being deleted: try again in a minute',
+  RuntimeError,
+)
 export const CreatedHostRequestInvalid = errorKind(
   'created_host_request_invalid',
   () => 'Give the host a name, a size and when it stops while idle',

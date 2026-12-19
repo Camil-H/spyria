@@ -6,8 +6,10 @@ import {
   isCreatedHost,
   isIdleStopDue,
   isOfflineWhileRunning,
+  isRunningUnpaired,
   machineJobTypes,
   machineTransitioned,
+  unpairedFailure,
 } from '../domain/created-host.ts'
 
 type Dependencies = { transactor: RuntimeTransactor; createdHosts?: CreatedHostSettings }
@@ -53,12 +55,22 @@ const recordStoppedOutsideSpyria = async (
   })
 }
 
+const deleteIfUnpaired = ({ transactor }: Dependencies, { workspaceId, now }: Input, listed: CreatedHost) =>
+  transactor.run(async ({ runtimeHosts, jobs }) => {
+    const host = await runtimeHosts.get(workspaceId, listed.id)
+    if (!isCreatedHost(host) || !isRunningUnpaired(host, now)) return
+    await runtimeHosts.closePeriod(host, now)
+    await runtimeHosts.save(machineTransitioned(host, 'failed', now, unpairedFailure))
+    await jobs.enqueue(workspaceId, machineJobTypes.remove, { hostId: host.id })
+  })
+
 export const settleCreatedHosts = async (dependencies: Dependencies, input: Input) => {
   const createdHosts = await dependencies.transactor.run(({ runtimeHosts }) =>
     runtimeHosts.listCreated(input.workspaceId),
   )
   for (const host of createdHosts.filter(isCreatedHost)) {
     await stopIfIdle(dependencies, input, host)
+    if (isRunningUnpaired(host, input.now)) await deleteIfUnpaired(dependencies, input, host)
     if (isOfflineWhileRunning(host, input.now)) await recordStoppedOutsideSpyria(dependencies, input, host)
   }
 }

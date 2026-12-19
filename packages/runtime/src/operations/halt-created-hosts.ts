@@ -3,6 +3,7 @@ import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import { isCreatedHost, machineJobTypes, machineTransitioned } from '../domain/created-host.ts'
 import { retireHost } from './remove-runtime-host.ts'
 
+const workspaceClosed = 'The workspace was closed'
 const stoppableStates = new Set(['creating', 'starting', 'running', 'failed'])
 
 export const stopCreatedHosts = (
@@ -14,7 +15,9 @@ export const stopCreatedHosts = (
     for (const host of (await runtimeHosts.listCreated(workspaceId)).filter(isCreatedHost))
       if (stoppableStates.has(host.machineState)) {
         await runtimeHosts.save(
-          machineTransitioned(host, host.machineState === 'creating' ? 'failed' : 'stopping', now),
+          host.machineState === 'creating'
+            ? machineTransitioned(host, 'failed', now, workspaceClosed)
+            : machineTransitioned(host, 'stopping', now),
         )
         await jobs.enqueue(workspaceId, machineJobTypes.stop, { hostId: host.id })
       }

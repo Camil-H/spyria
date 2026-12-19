@@ -419,7 +419,7 @@ run "with_the_upgrade_job_each_workspace_may_create_a_host_from_the_deployment_l
   }
 }
 
-run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
+run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none_but_still_manages_those_it_created" {
   command = apply
 
   variables {
@@ -431,8 +431,8 @@ run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
   }
 
   assert {
-    condition     = length(aws_launch_template.created_host) == 0 && length(aws_iam_role_policy.server_creates_hosts) == 0 && !strcontains(aws_ecs_task_definition.server.container_definitions, "SPYRIA_MACHINE_CLOUD")
-    error_message = "created_hosts = 0 turns created hosts off"
+    condition     = length(aws_launch_template.created_host) == 1 && length(aws_iam_role_policy.server_creates_hosts) == 1 && strcontains(aws_ecs_task_definition.server.container_definitions, "SPYRIA_MACHINE_CLOUD") && strcontains(aws_ecs_task_definition.server.container_definitions, jsonencode({ name = "SPYRIA_CREATED_HOSTS", value = "0" }))
+    error_message = "created_hosts = 0 lets no workspace create a host, and keeps the rights that stop and delete the hosts already created"
   }
 }
 

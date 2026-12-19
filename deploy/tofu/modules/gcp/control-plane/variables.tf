@@ -129,7 +129,7 @@ variable "upgrade" {
 }
 
 variable "created_hosts" {
-  description = "How many runtime hosts each workspace may create with Create a host, as VMs of this project in the region's zone b; 0 turns it off. Only with the upgrade job: without it the server holds no rights on the project's VMs"
+  description = "How many runtime hosts each workspace may create with Create a host, as VMs of this project in the region's zone b; at 0 no workspace creates another, and the server still manages those already created. Only with the upgrade job: without it the server holds no rights on the project's VMs"
   type        = number
   default     = 1
   validation {

@@ -31,7 +31,7 @@ export const createdHostSettingsOf = (
   { deployment, hostImage, origin, tokenSecret }: Instance,
 ): CreatedHostSettings | undefined => {
   const createdHostLimit = createdHostLimitOf(limit)
-  if (!machineCloud || createdHostLimit === 0) return undefined
+  if (!machineCloud) return undefined
   if (!hostImage)
     throw new Error('SPYRIA_MACHINE_CLOUD needs a release of Spyria, whose host image a created host runs')
   return {

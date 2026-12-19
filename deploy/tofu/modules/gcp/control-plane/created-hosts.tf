@@ -1,11 +1,11 @@
 locals {
-  created_hosts      = local.upgrades ? var.created_hosts : 0
-  creates_hosts      = local.created_hosts > 0
-  created_host_name  = "${var.name}-created-"
-  created_host_tag   = "${var.name}-created-host"
-  created_host_zone  = "${var.region}-b"
-  created_host_roles = replace(var.name, "-", "_")
-  created_host_environment = local.creates_hosts ? {
+  created_hosts         = local.upgrades ? var.created_hosts : 0
+  manages_created_hosts = local.upgrades
+  created_host_name     = "${var.name}-created-"
+  created_host_tag      = "${var.name}-created-host"
+  created_host_zone     = "${var.region}-b"
+  created_host_roles    = replace(var.name, "-", "_")
+  created_host_environment = local.manages_created_hosts ? {
     SPYRIA_MACHINE_CLOUD = jsonencode({
       cloud            = "gcp"
       project          = var.project
@@ -22,7 +22,7 @@ locals {
 }
 
 resource "google_compute_instance_template" "created_host" {
-  count        = local.creates_hosts ? 1 : 0
+  count        = local.manages_created_hosts ? 1 : 0
   project      = var.project
   name         = local.created_host_tag
   machine_type = "e2-standard-2"
@@ -48,7 +48,7 @@ resource "google_compute_instance_template" "created_host" {
 }
 
 resource "google_compute_firewall" "created_host_iap_ssh" {
-  count         = local.creates_hosts ? 1 : 0
+  count         = local.manages_created_hosts ? 1 : 0
   project       = var.project
   name          = "${local.created_host_tag}-iap-ssh"
   network       = google_compute_network.main.id
@@ -62,13 +62,14 @@ resource "google_compute_firewall" "created_host_iap_ssh" {
 }
 
 resource "google_project_iam_custom_role" "manages_created_hosts" {
-  count       = local.creates_hosts ? 1 : 0
+  count       = local.manages_created_hosts ? 1 : 0
   project     = var.project
   role_id     = "${local.created_host_roles}_manages_created_hosts"
   title       = "Spyria ${var.name}: manages created hosts"
   description = "Creates, starts, stops, resizes and deletes the runtime host VMs named ${local.created_host_name}*, under the condition of its grant"
   permissions = [
     "compute.instances.create",
+    "compute.instances.get",
     "compute.instances.setMetadata",
     "compute.instances.setLabels",
     "compute.instances.setTags",
@@ -83,7 +84,7 @@ resource "google_project_iam_custom_role" "manages_created_hosts" {
 }
 
 resource "google_project_iam_member" "services_manage_created_hosts" {
-  count   = local.creates_hosts ? 1 : 0
+  count   = local.manages_created_hosts ? 1 : 0
   project = var.project
   role    = google_project_iam_custom_role.manages_created_hosts[0].id
   member  = "serviceAccount:${google_service_account.services.email}"
@@ -95,7 +96,7 @@ resource "google_project_iam_member" "services_manage_created_hosts" {
 }
 
 resource "google_project_iam_custom_role" "lists_instances" {
-  count       = local.creates_hosts ? 1 : 0
+  count       = local.manages_created_hosts ? 1 : 0
   project     = var.project
   role_id     = "${local.created_host_roles}_lists_instances"
   title       = "Spyria ${var.name}: lists instances"
@@ -104,14 +105,14 @@ resource "google_project_iam_custom_role" "lists_instances" {
 }
 
 resource "google_project_iam_member" "services_list_instances" {
-  count   = local.creates_hosts ? 1 : 0
+  count   = local.manages_created_hosts ? 1 : 0
   project = var.project
   role    = google_project_iam_custom_role.lists_instances[0].id
   member  = "serviceAccount:${google_service_account.services.email}"
 }
 
 resource "google_project_iam_custom_role" "builds_created_hosts" {
-  count       = local.creates_hosts ? 1 : 0
+  count       = local.manages_created_hosts ? 1 : 0
   project     = var.project
   role_id     = "${local.created_host_roles}_builds_created_hosts"
   title       = "Spyria ${var.name}: builds created hosts"
@@ -120,7 +121,7 @@ resource "google_project_iam_custom_role" "builds_created_hosts" {
 }
 
 resource "google_compute_subnetwork_iam_member" "services_use_the_hosts_subnetwork" {
-  count      = local.creates_hosts ? 1 : 0
+  count      = local.manages_created_hosts ? 1 : 0
   project    = google_compute_subnetwork.hosts.project
   region     = google_compute_subnetwork.hosts.region
   subnetwork = google_compute_subnetwork.hosts.name
@@ -129,7 +130,7 @@ resource "google_compute_subnetwork_iam_member" "services_use_the_hosts_subnetwo
 }
 
 resource "google_compute_instance_template_iam_member" "services_use_the_template" {
-  count   = local.creates_hosts ? 1 : 0
+  count   = local.manages_created_hosts ? 1 : 0
   project = var.project
   name    = google_compute_instance_template.created_host[0].name
   role    = google_project_iam_custom_role.builds_created_hosts[0].id
