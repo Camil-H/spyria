@@ -1,10 +1,11 @@
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import type { Database } from '@spyria/db/postgres'
-import { workspacePurgeJobType } from '@spyria/db/server-writes'
+import { workspaceHaltJobType, workspacePurgeJobType } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import { workspaceId as toWorkspaceId } from '@spyria/kernel'
 import { closeWorkspaceByOperatorIn, haltAfterJobLeaseMilliseconds } from '@spyria/workspace/server'
 import type { Sql as TransactionSql } from '../auth/sessions.ts'
+import { archiveCountsOf, isSameArchiveCounts } from './workspace-archive.ts'
 
 type Sql = Database['$client']
 export type InstanceWorkspace = {
@@ -18,13 +19,15 @@ export type InstanceWorkspace = {
   isBeingRemoved: boolean
 }
 type NamedWorkspace = { workspaceId: string; confirmedName: string }
+type ArchivedWorkspace = NamedWorkspace & { archivedCounts: unknown }
 type Refusal = { status: 'not_found' } | { status: 'name_mismatch' }
 export type WorkspaceClosing = { status: 'closed' } | Refusal
 export type WorkspacePurge =
   | { status: 'purging'; releasedDomains: string[]; purgeAt: Date }
   | Refusal
   | { status: 'not_closed' }
-export type ArchiveReadiness = 'ready' | 'not_found' | 'not_closed' | 'purge_started'
+  | { status: 'archive_incomplete' }
+export type ArchiveReadiness = 'ready' | 'not_found' | 'not_closed' | 'stopping' | 'purge_started'
 
 export const listInstanceWorkspaces = (sql: Sql) =>
   sql<InstanceWorkspace[]>`
@@ -40,12 +43,15 @@ export const listInstanceWorkspaces = (sql: Sql) =>
     order by workspaces.created_at, workspaces.workspace_id`
 
 export const archiveReadinessOf = async (sql: Sql, workspaceId: string): Promise<ArchiveReadiness> => {
-  const [workspace] = await sql<{ isDeleted: boolean; isPurgeDue: boolean }[]>`
-    select deleted_at is not null as "isDeleted", coalesce(purge_at <= now(), false) as "isPurgeDue"
+  const [workspace] = await sql<{ isDeleted: boolean; isPurgeDue: boolean; isStopping: boolean }[]>`
+    select deleted_at is not null as "isDeleted", coalesce(purge_at <= now(), false) as "isPurgeDue",
+      exists(select 1 from jobs where jobs.workspace_id = workspaces.workspace_id
+        and jobs.type = ${workspaceHaltJobType} and jobs.state in ('queued', 'running')) as "isStopping"
     from workspaces where workspace_id = ${workspaceId}`
   if (!workspace) return 'not_found'
   if (!workspace.isDeleted) return 'not_closed'
-  return workspace.isPurgeDue ? 'purge_started' : 'ready'
+  if (workspace.isPurgeDue) return 'purge_started'
+  return workspace.isStopping ? 'stopping' : 'ready'
 }
 
 const lockNamedWorkspace = async (
@@ -72,11 +78,16 @@ export const closeWorkspaceByOperator = (database: Database, named: NamedWorkspa
     return { status: 'closed' }
   })
 
-export const purgeClosedWorkspace = (database: Database, named: NamedWorkspace): Promise<WorkspacePurge> =>
+export const purgeClosedWorkspace = (
+  database: Database,
+  { archivedCounts, ...named }: ArchivedWorkspace,
+): Promise<WorkspacePurge> =>
   database.$client.begin(async (sql) => {
     const locked = await lockNamedWorkspace(sql, named)
     if (locked.status !== 'locked') return locked
     if (!locked.isDeleted) return { status: 'not_closed' }
+    if (!isSameArchiveCounts(archivedCounts, await archiveCountsOf(sql, named.workspaceId)))
+      return { status: 'archive_incomplete' }
     const releasedDomains = (
       await sql<{ domain: string }[]>`
         delete from domain_claims where workspace_id = ${named.workspaceId} returning domain`

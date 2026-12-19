@@ -1,128 +1,98 @@
 import type { Database } from '@spyria/db/postgres'
+import type { Sql as TransactionSql } from '../auth/sessions.ts'
 
 type Sql = Database['$client']
-type Reserved = Awaited<ReturnType<Sql['reserve']>>
-type ArchiveRow = { row: Record<string, unknown> }
+type ArchivePageRow = { row: Record<string, unknown>; cursor: string }
 
 export const workspaceArchiveFormat = 1
-const rowsPerBatch = 100
+export const archivePageRows = 100
+export const filePageRows = 10
 export const fileChunkBytes = 3 * 1024 * 1024
-export const stalledExportMilliseconds = 5 * 60 * 1000
-const encoder = new TextEncoder()
+export const archiveKinds = ['member', 'chat', 'event', 'workspace_event', 'file'] as const
+export type ArchiveKind = (typeof archiveKinds)[number]
+export type ArchiveCounts = Record<ArchiveKind | 'file_chunk', number>
+export type ArchivePage = { records: Record<string, unknown>[]; next: string | null }
 
-const recordsOf = async function* (kind: string, batches: AsyncIterable<ArchiveRow[]>) {
-  for await (const batch of batches) for (const { row } of batch) yield { kind, ...row }
-}
+export const isArchiveKind = (kind: string | undefined): kind is ArchiveKind =>
+  archiveKinds.some((archiveKind) => archiveKind === kind)
 
-const fileRecordsOf = async function* (sql: Reserved, workspaceId: string) {
-  const files = await sql<{ id: string }[]>`
-    select id from message_attachments where workspace_id = ${workspaceId} order by created_at, id`
-  for (const { id } of files) {
-    const [file] = await sql<(ArchiveRow & { bytes: number })[]>`
-      select jsonb_build_object('id', id, 'chat_id', chat_id, 'message_id', message_id, 'uploader_id', uploader_id,
-          'name', name, 'media_type', media_type, 'size', size, 'created_at', created_at) as row,
-        octet_length(content) as bytes
-      from message_attachments where workspace_id = ${workspaceId} and id = ${id}`
-    if (!file) continue
-    const chunkCount = Math.ceil(file.bytes / fileChunkBytes)
-    yield { kind: 'file', ...file.row, chunks: chunkCount }
-    for (let index = 0; index < chunkCount; index++) {
-      const [chunk] = await sql<{ contentBase64: string }[]>`
-        select translate(encode(substring(content from ${index * fileChunkBytes + 1} for ${fileChunkBytes}), 'base64'), E'\n', '')
-          as "contentBase64"
-        from message_attachments where workspace_id = ${workspaceId} and id = ${id}`
-      yield { kind: 'file_chunk', file_id: id, index, content_base64: chunk?.contentBase64 ?? '' }
-    }
-  }
-}
-
-const archiveRecordsOf = async function* (sql: Reserved, workspaceId: string) {
-  yield {
-    kind: 'archive',
-    format: workspaceArchiveFormat,
-    workspace_id: workspaceId,
-    exported_at: new Date().toISOString(),
-  }
-  yield* recordsOf(
-    'workspace',
-    sql<ArchiveRow[]>`
-      select jsonb_build_object('id', workspace_id, 'name', name, 'created_at', created_at, 'deleted_at', deleted_at) as row
-      from workspaces where workspace_id = ${workspaceId}`.cursor(rowsPerBatch),
-  )
-  yield* recordsOf(
-    'member',
-    sql<ArchiveRow[]>`
+const pageRowsOf = (sql: Sql, kind: ArchiveKind, workspaceId: string, after: string) => {
+  if (kind === 'member')
+    return sql<ArchivePageRow[]>`
       select jsonb_build_object('user_id', memberships.user_id, 'email', users.email,
         'display_name', memberships.display_name, 'role', memberships.role, 'removed_at', memberships.removed_at,
-        'access_expires_at', memberships.access_expires_at) as row
+        'access_expires_at', memberships.access_expires_at) as row, memberships.user_id as cursor
       from memberships join users on users.id = memberships.user_id
-      where memberships.workspace_id = ${workspaceId} order by users.email`.cursor(rowsPerBatch),
-  )
-  yield* recordsOf(
-    'chat',
-    sql<ArchiveRow[]>`
-      select to_jsonb(chats) - 'workspace_id' as row from chats
-      where workspace_id = ${workspaceId} order by created_at, id`.cursor(rowsPerBatch),
-  )
-  yield* recordsOf(
-    'event',
-    sql<ArchiveRow[]>`
-      select to_jsonb(events) - 'workspace_id' as row from events
-      where workspace_id = ${workspaceId} order by chat_id, seq`.cursor(rowsPerBatch),
-  )
-  yield* recordsOf(
-    'workspace_event',
-    sql<ArchiveRow[]>`
-      select to_jsonb(workspace_events) - 'workspace_id' as row from workspace_events
-      where workspace_id = ${workspaceId} order by created_at, id`.cursor(rowsPerBatch),
-  )
-  yield* fileRecordsOf(sql, workspaceId)
+      where memberships.workspace_id = ${workspaceId} and memberships.user_id > ${after}
+      order by memberships.user_id limit ${archivePageRows}`
+  if (kind === 'chat')
+    return sql<ArchivePageRow[]>`
+      select to_jsonb(chats) - 'workspace_id' as row, id as cursor from chats
+      where workspace_id = ${workspaceId} and id > ${after} order by id limit ${archivePageRows}`
+  if (kind === 'event')
+    return sql<ArchivePageRow[]>`
+      select to_jsonb(events) - 'workspace_id' as row, id as cursor from events
+      where workspace_id = ${workspaceId} and id > ${after} order by id limit ${archivePageRows}`
+  if (kind === 'workspace_event')
+    return sql<ArchivePageRow[]>`
+      select to_jsonb(workspace_events) - 'workspace_id' as row, id as cursor from workspace_events
+      where workspace_id = ${workspaceId} and id > ${after} order by id limit ${archivePageRows}`
+  return sql<ArchivePageRow[]>`
+    select jsonb_build_object('id', id, 'chat_id', chat_id, 'message_id', message_id, 'uploader_id', uploader_id,
+        'name', name, 'media_type', media_type, 'size', size, 'created_at', created_at,
+        'bytes', octet_length(content), 'chunks', ceil(octet_length(content)::numeric / ${fileChunkBytes})::int,
+        'sha256', encode(sha256(content), 'hex')) as row, id as cursor
+    from message_attachments
+    where workspace_id = ${workspaceId} and id > ${after} order by id limit ${filePageRows}`
 }
 
-const archiveLinesOf = async function* (sql: Sql, workspaceId: string) {
-  const reserved = await sql.reserve()
-  try {
-    await reserved`begin isolation level repeatable read read only`
-    for await (const record of archiveRecordsOf(reserved, workspaceId))
-      yield encoder.encode(`${JSON.stringify(record)}\n`)
-  } finally {
-    await reserved`rollback`.catch(() => undefined)
-    reserved.release()
-  }
-}
-
-export class ExportStalled extends Error {
-  constructor() {
-    super('The archive was not read for too long, so its export ended')
-  }
-}
-
-export const archiveLinesStreamOf = (
+export const archivePageOf = async (
   sql: Sql,
-  workspaceId: string,
-  { stalledAfterMilliseconds = stalledExportMilliseconds } = {},
-) => {
-  const lines = archiveLinesOf(sql, workspaceId)
-  let stallTimer: ReturnType<typeof setTimeout> | undefined
-  const end = async () => {
-    clearTimeout(stallTimer)
-    await lines.return(undefined)
-  }
-  return new ReadableStream<BufferSource>({
-    pull: async (controller) => {
-      clearTimeout(stallTimer)
-      const { done, value } = await lines.next()
-      if (done) return controller.close()
-      controller.enqueue(value)
-      stallTimer = setTimeout(() => {
-        void end()
-          .then(() => controller.error(new ExportStalled()))
-          .catch(() => undefined)
-      }, stalledAfterMilliseconds)
-    },
-    cancel: end,
-  })
+  { workspaceId, kind, after }: { workspaceId: string; kind: ArchiveKind; after: string },
+): Promise<ArchivePage> => {
+  const rows = await pageRowsOf(sql, kind, workspaceId, after)
+  const isFull = rows.length === (kind === 'file' ? filePageRows : archivePageRows)
+  return { records: rows.map(({ row }) => row), next: isFull ? (rows.at(-1)?.cursor ?? null) : null }
 }
 
-export const workspaceArchiveOf = (sql: Sql, workspaceId: string) =>
-  archiveLinesStreamOf(sql, workspaceId).pipeThrough(new CompressionStream('gzip'))
+export const archiveCountsOf = async (sql: Sql | TransactionSql, workspaceId: string): Promise<ArchiveCounts> => {
+  const [counts] = await sql<ArchiveCounts[]>`
+    select
+      (select count(*)::int from memberships where workspace_id = ${workspaceId}) as member,
+      (select count(*)::int from chats where workspace_id = ${workspaceId}) as chat,
+      (select count(*)::int from events where workspace_id = ${workspaceId}) as event,
+      (select count(*)::int from workspace_events where workspace_id = ${workspaceId}) as workspace_event,
+      (select count(*)::int from message_attachments where workspace_id = ${workspaceId}) as file,
+      (select coalesce(sum(ceil(octet_length(content)::numeric / ${fileChunkBytes})), 0)::int
+        from message_attachments where workspace_id = ${workspaceId}) as file_chunk`
+  return counts ?? { member: 0, chat: 0, event: 0, workspace_event: 0, file: 0, file_chunk: 0 }
+}
+
+export const isSameArchiveCounts = (given: unknown, counts: ArchiveCounts) =>
+  typeof given === 'object' &&
+  given !== null &&
+  Object.keys(given).length === Object.keys(counts).length &&
+  Object.entries(counts).every(([kind, count]) => (given as Record<string, unknown>)[kind] === count)
+
+export const archiveManifestOf = async (sql: Sql, workspaceId: string) => {
+  const [workspace] = await sql<{ row: Record<string, unknown> }[]>`
+    select jsonb_build_object('id', workspace_id, 'name', name, 'created_at', created_at, 'deleted_at', deleted_at)
+      as row
+    from workspaces where workspace_id = ${workspaceId}`
+  return {
+    format: workspaceArchiveFormat,
+    workspace: workspace?.row ?? {},
+    counts: await archiveCountsOf(sql, workspaceId),
+  }
+}
+
+export const fileChunkOf = async (
+  sql: Sql,
+  { workspaceId, fileId, index }: { workspaceId: string; fileId: string; index: number },
+) => {
+  const [file] = await sql<{ bytes: number; chunk: Uint8Array }[]>`
+    select octet_length(content) as bytes,
+      substring(content from ${index * fileChunkBytes + 1} for ${fileChunkBytes}) as chunk
+    from message_attachments where workspace_id = ${workspaceId} and id = ${fileId}`
+  return file && index * fileChunkBytes < file.bytes ? file.chunk : undefined
+}

@@ -16,7 +16,7 @@ import {
   purgeClosedWorkspace,
 } from './instance-workspaces.ts'
 import { createSpentSignatures, operatorSignatureIn } from './operator-requests.ts'
-import { workspaceArchiveOf } from './workspace-archive.ts'
+import { archiveManifestOf, archivePageOf, fileChunkOf, isArchiveKind } from './workspace-archive.ts'
 
 type OperatorRouteSettings = {
   tokenSecret: string
@@ -46,6 +46,8 @@ const refusalOf = (context: Context<OperatorEnvironment>, status: string) => {
   if (status === 'not_found') return context.json({ error: 'workspace_not_found' }, 404)
   if (status === 'name_mismatch') return context.json({ error: 'name_mismatch' }, 400)
   if (status === 'not_closed') return context.json({ error: 'workspace_not_closed' }, 409)
+  if (status === 'stopping') return context.json({ error: 'workspace_still_stopping' }, 409)
+  if (status === 'archive_incomplete') return context.json({ error: 'archive_incomplete' }, 409)
   return context.json({ error: 'workspace_purge_started' }, 409)
 }
 
@@ -83,23 +85,44 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
       })
       return context.json(closing)
     })
-    .get('/workspaces/:workspaceId/archive', async (context) => {
-      const workspaceId = context.req.param('workspaceId')
-      const readiness = await archiveReadinessOf(sql, workspaceId)
+    .use('/workspaces/:workspaceId/archive/*', async (context, next) => {
+      const readiness = await archiveReadinessOf(sql, context.req.param('workspaceId') ?? '')
       if (readiness !== 'ready') return refusalOf(context, readiness)
+      await next()
+    })
+    .get('/workspaces/:workspaceId/archive/manifest', async (context) => {
+      const workspaceId = context.req.param('workspaceId')
       log.info({
         event: 'operator.workspace_exported',
-        body: 'The operator exported a closed workspace',
+        body: 'The operator started exporting a closed workspace',
         attributes: { 'workspace.id': workspaceId },
       })
-      return new Response(workspaceArchiveOf(sql, workspaceId), {
-        headers: { 'content-type': 'application/gzip', 'cache-control': 'no-store' },
+      return context.json(await archiveManifestOf(sql, workspaceId))
+    })
+    .get('/workspaces/:workspaceId/archive/records', async (context) => {
+      const kind = context.req.query('kind')
+      if (!isArchiveKind(kind)) return context.json({ error: 'archive_kind_not_valid' }, 400)
+      const page = { workspaceId: context.req.param('workspaceId'), kind, after: context.req.query('after') ?? '' }
+      return context.json(await archivePageOf(sql, page))
+    })
+    .get('/workspaces/:workspaceId/archive/files/:fileId/chunks/:index', async (context) => {
+      const index = Number(context.req.param('index'))
+      if (!Number.isSafeInteger(index) || index < 0) return context.json({ error: 'file_chunk_not_found' }, 404)
+      const chunk = await fileChunkOf(sql, {
+        workspaceId: context.req.param('workspaceId'),
+        fileId: context.req.param('fileId'),
+        index,
+      })
+      if (!chunk) return context.json({ error: 'file_chunk_not_found' }, 404)
+      return new Response(new Uint8Array(chunk), {
+        headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' },
       })
     })
     .post('/workspaces/:workspaceId/purge', async (context) => {
       const named = namedWorkspaceOf(context)
       if (!named) return context.json({ error: 'name_required' }, 400)
-      const purge = await purgeClosedWorkspace(database, named)
+      const { counts } = (context.get('operatorBody') ?? {}) as { counts?: unknown }
+      const purge = await purgeClosedWorkspace(database, { ...named, archivedCounts: counts })
       if (purge.status !== 'purging') return refusalOf(context, purge.status)
       log.info({
         event: 'operator.workspace_purge_scheduled',

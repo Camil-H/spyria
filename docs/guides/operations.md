@@ -83,11 +83,11 @@ spyria workspace-remove <workspace id> [--archive <file>]
 
 1. It asks you to type the workspace's name.
 2. It closes the workspace, as an Admin's deletion does: its members are signed out and its runtimes stop.
-3. It exports the workspace (its members, chats, events and files) to `spyria-workspace-<id>-<date>.ndjson.gz` in the current folder, or to `--archive`, readable by you only.
-4. It releases the workspace's claimed domains, so another workspace can claim them.
-5. It has the workspace erased, through the same purge as [deleting a workspace](#deleting-a-workspace), six minutes after it was closed at the earliest, once runtimes still starting have been stopped.
+3. It waits until runtimes that were still starting have been stopped too, up to six minutes after closing.
+4. It exports the workspace (its members, chats, events and files) to `spyria-workspace-<id>-<date>.ndjson.gz` in the current folder, or to `--archive`, readable by you only. It checks every file against its SHA-256 hash and every kind of record against the server's count, and the archive ends with those counts.
+5. It releases the workspace's claimed domains, so another workspace can claim them, and has the workspace erased through the same purge as [deleting a workspace](#deleting-a-workspace). The server does both only if the counts of the archive match the records it holds.
 
-If the export fails, the workspace stays closed but nothing is erased and no domain is released: run the command again to retry the export. The archive holds the client's content: hand it to them, then delete it. Each request of these commands is signed for one use.
+The export is a series of short requests, each retried a few times on its own when the connection or the server falters, so a dropped connection costs one request, not the whole download. If the export still fails, the workspace stays closed but nothing is erased and no domain is released: run the command again to retry the export. The archive holds the client's content: hand it to them, then delete it. Each request of these commands is signed for one use.
 
 ## Account providers
 

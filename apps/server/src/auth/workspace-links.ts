@@ -21,8 +21,8 @@ export type WorkspaceLinkListing = {
 
 const linkPattern = /^([\w-]{1,64})\.(\d{1,12})\.([\w-]{1,128})$/
 const linkIdPattern = /^[\w-]{1,64}$/
-const latestTimestampMilliseconds = 8.64e15
-const isTimestamp = (milliseconds: number) => Math.abs(milliseconds) <= latestTimestampMilliseconds
+const latestTimestampMilliseconds = Date.UTC(9999, 11, 31, 23, 59, 59)
+const isTimestamp = (milliseconds: number) => milliseconds >= 0 && milliseconds <= latestTimestampMilliseconds
 export const workspaceLinkNoteMaxLength = 200
 
 export const workspaceLinkKeyOf = (tokenSecret: string) =>
@@ -36,7 +36,7 @@ export const workspaceLinkOf = (key: string, token: unknown, now = Date.now()): 
     linkPattern.exec(typeof token === 'string' ? token : '') ?? []
   if (!isSameSecret(signatureOf(key, id, expiresAtSeconds), signature)) return undefined
   const expiresAt = Number(expiresAtSeconds) * 1000
-  return expiresAt > now ? { id, expiresAt } : undefined
+  return expiresAt > now && isTimestamp(expiresAt) ? { id, expiresAt } : undefined
 }
 
 export const issuedWorkspaceLinkOf = (body: unknown): IssuedWorkspaceLink | undefined => {
