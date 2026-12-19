@@ -83,6 +83,7 @@ test.describe('Workspace panel', () => {
     await sendMessage(page, 'Tightened the headline')
     const sent = messageContaining(page, 'Tightened the headline')
     await expect(sent).toContainText('New version of brand/notes.txt')
+    await expect(messageContaining(page, 'Read the new headline.')).toHaveCount(1)
     await finished(page)
     await viewer.getByRole('button', { name: 'All files' }).click()
     await treeRowOf(page, 'notes.txt').click()
