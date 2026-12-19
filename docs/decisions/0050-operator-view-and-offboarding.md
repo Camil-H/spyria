@@ -2,7 +2,7 @@
 
 Amends [decision 0048](0048-workspaces-created-by-operator-link.md): `workspace_links` records a link when it is printed, with an optional note, and the `spyria` tool reaches the server through a signed operator API, which 0048 set aside.
 
-Amended by [decision 0051](0051-hosts-created-by-the-instance.md): closing a workspace also stops the runtime host VMs it created, and erasing it deletes them.
+Amended by [decision 0051](0051-hosts-created-by-the-instance.md): closing a workspace also stops the runtime host VMs it created, erasing it deletes them, and the operator's view of workspaces shows their compute hours.
 
 ## Context
 
