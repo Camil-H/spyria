@@ -8,7 +8,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0002](0002-zero-for-ui-websocket-for-tokens.md) | Zero syncs UI state; agent tokens stream over a WebSocket |
 | [0003](0003-bounded-contexts.md) | Bounded contexts with inward-pointing layers |
 | [0004](0004-members-keys-through-a-gateway.md) | Members bring their own model keys, through one gateway |
-| [0005](0005-runtime-hosts-dial-out.md) | Runtime hosts dial out |
+| [0005](0005-runtime-hosts-dial-out.md) | Runtime hosts dial out (amended by 0051) |
 | [0006](0006-own-agent-process.md) | Spyria's own agent process, with Pi for API-key chats |
 | [0007](0007-subscriptions-on-the-members-machine.md) | Subscription harnesses run on the member's own machine |
 | [0008](0008-one-model-per-session.md) | One model per session, chosen at the first prompt |
@@ -53,4 +53,5 @@ Each record states one decision: the context that called for it, what was decide
 | [0047](0047-mobile-is-the-responsive-web-app.md) | Mobile is the responsive web app, one screen at a time, with no native app in v1 |
 | [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049 and 0050) |
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
-| [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace |
+| [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051) |
+| [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks |
