@@ -83,6 +83,7 @@ type AuthRouteSettings = {
   deployment: string
   version: string
   hostImage?: string
+  createdHostLimit?: number
   setupToken?: string
   database: Database
   authenticate: (authorization: string | undefined) => Promise<Authentication>
@@ -171,6 +172,7 @@ export const createAuthRoutes = ({
   deployment,
   version,
   hostImage,
+  createdHostLimit = 0,
   setupToken,
   database,
   authenticate,
@@ -680,7 +682,7 @@ export const createAuthRoutes = ({
       const userId = liveSessions.toSorted((first, second) => +second.createdAt - +first.createdAt)[0]?.userId
       const sessions = await Promise.all(liveSessions.filter((session) => session.userId === userId).map(scope.issue))
       if (!userId) return context.json({ sessions: [] })
-      return context.json({ userId, sessions, deployment, version, hostImage })
+      return context.json({ userId, sessions, deployment, version, hostImage, createdHostLimit })
     })
     .post('/renew', async (context) => {
       const workspaceId = await workspaceIdOfBody(context)

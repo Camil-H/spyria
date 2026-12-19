@@ -16,7 +16,8 @@ ${heading('Commands')}
                             write an OpenTofu configuration of the managed services
                             and apply it
   remove --cloud aws|azure|gcp [--keep-backups] [--yes]
-                            delete every resource setup made there, the database and
+                            stop Spyria, delete the runtime hosts it created, then
+                            every resource setup made there, the database and
                             its backups included unless --keep-backups, then the
                             OpenTofu state; it waits until the cloud is done (hours on
                             Google Cloud) and picks up where it stopped when run again
@@ -37,8 +38,9 @@ ${heading('Commands')}
   workspace-link --list     list the links printed: pending, used, revoked or expired
   workspace-link --revoke '<link>'
                             revoke a link before it is used
-  workspaces                list the workspaces: name, creation date, members, sign-in
-                            and claimed domains, never what is in them
+  workspaces                list the workspaces: name, creation date, members, sign-in,
+                            machine hours this month and claimed domains, never what
+                            is in them
   workspace-remove <id> [--archive <file>]
                             after you type its name, export a workspace (events, files,
                             members) to a file, then erase it and release its domains
@@ -78,6 +80,9 @@ ${heading('Cloud setup flags')}  with --cloud
   --bind-hostname yes|no    on AWS and Azure, serve the hostname over HTTPS once its DNS
                             records exist; unattended setup leaves it to a later run
   --open yes|no             open the setup link once HTTPS answers
+  --created-hosts <n>       the runtime hosts each workspace may create, 1 unless
+                            given, 0 to turn them off; kept when you set up again.
+                            Only with Spyria's OpenTofu state kept in the cloud
 
 ${heading('Secrets')}
   Secrets are never flags, so they stay out of your shell history and process list:

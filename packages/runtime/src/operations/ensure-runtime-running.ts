@@ -11,6 +11,7 @@ import {
   transitioned,
 } from '../domain/runtime.ts'
 import { isClaimable, runtimeOfClaimed } from '../domain/warm-runtime.ts'
+import { wakeAnyCreatedHost, wakeHostOf } from './wake-created-host.ts'
 
 export type RuntimePlacement = { spyriaAgentImage?: string }
 type Dependencies = RuntimePlacement & { transactor: RuntimeTransactor }
@@ -77,20 +78,33 @@ const lockedRuntimeOfOpenChat = async ({ runtimes }: UnitOfWork, { workspaceId, 
   return existing
 }
 
+export type EnsuredRuntime = Runtime & { isHostStarting: boolean }
+
+const unplacedFailures = new Set<Runtime['failure']>(['no_host', 'no_capacity'])
+
+const placedOrWaking = async (unitOfWork: UnitOfWork, runtime: Runtime, now: number): Promise<EnsuredRuntime> => ({
+  ...runtime,
+  isHostStarting: unplacedFailures.has(runtime.failure)
+    ? await wakeAnyCreatedHost(unitOfWork, runtime.workspaceId, now)
+    : false,
+})
+
 export const ensureRuntimeRunning = ({ transactor, ...placement }: Dependencies, input: Input) =>
-  transactor.run(async (unitOfWork): Promise<Runtime> => {
+  transactor.run(async (unitOfWork): Promise<EnsuredRuntime> => {
     const { runtimes, jobs } = unitOfWork
     const { workspaceId, now } = input
     const existing = await lockedRuntimeOfOpenChat(unitOfWork, input)
     const step = ensureStepOf(existing)
-    if (existing && (step === 'none' || isAwaitingHost(existing))) return existing
+    if (existing && isAwaitingHost(existing))
+      return { ...existing, isHostStarting: await wakeHostOf(unitOfWork, existing, now) }
+    if (existing && step === 'none') return { ...existing, isHostStarting: false }
     if (existing && step !== 'place') {
       const ensured = step === 'start' ? transitioned(existing, 'starting', now) : { ...existing, lastActiveAt: now }
       await runtimes.save(ensured)
       if (step === 'start') await jobs.enqueue(workspaceId, runtimeJobTypes.start, { runtimeId: existing.id })
-      return ensured
+      return { ...ensured, isHostStarting: false }
     }
-    return placeRuntime(unitOfWork, input, existing, placement)
+    return placedOrWaking(unitOfWork, await placeRuntime(unitOfWork, input, existing, placement), now)
   })
 
 export const retryRuntime = ({ transactor, ...placement }: Dependencies, input: Input) =>

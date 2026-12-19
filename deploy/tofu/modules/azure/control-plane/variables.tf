@@ -130,3 +130,13 @@ variable "upgrade" {
   })
   default = null
 }
+
+variable "created_hosts" {
+  description = "How many runtime hosts each workspace may create with Create a host, as VMs of this subscription in the resource group <name>-created-hosts; 0 turns it off. Only with the upgrade job: without it the server holds no rights over VMs"
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.created_hosts >= 0 && floor(var.created_hosts) == var.created_hosts
+    error_message = "created_hosts is a whole number, 0 or more."
+  }
+}

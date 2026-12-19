@@ -69,6 +69,7 @@ resource "google_cloud_run_v2_service" "server" {
           module.settings.server_environment,
           local.secrets_digest,
           local.upgrades ? { SPYRIA_UPGRADE_JOB = local.upgrade_job } : {},
+          local.created_host_environment,
         )
         content {
           name  = env.key

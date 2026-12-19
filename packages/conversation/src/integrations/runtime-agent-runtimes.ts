@@ -52,6 +52,7 @@ export const createRuntimeAgentRuntimes = (
         throw error
       })
       if (!runtime) return { state: 'archived' }
+      if (runtime.isHostStarting) return { state: 'host_starting' }
       if (isAwaitingHost(runtime)) return { state: 'host_offline' }
       if (['creating', 'starting', 'installing', 'stopping', 'removing'].includes(runtime.state))
         return { state: 'starting' }

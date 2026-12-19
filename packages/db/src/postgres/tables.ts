@@ -33,6 +33,8 @@ import { defineRelations } from 'drizzle-orm/relations'
 import type {
   AccessLevel,
   ConnectionSignIn,
+  MachineSize,
+  MachineState,
   MessageAttachment,
   MessageStep,
   RuntimeFailure,
@@ -797,6 +799,13 @@ export const runtimeHosts = table(
     createdAt: instant().notNull(),
     removedAt: instant(),
     deleteRuntimesOnRemoval: boolean().notNull().default(false),
+    machineId: text(),
+    machineState: text().$type<MachineState>(),
+    machineSize: text().$type<MachineSize>(),
+    machinePendingSize: text().$type<MachineSize>(),
+    idleStopMinutes: integer(),
+    machineFailure: text(),
+    machineStateChangedAt: instant(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
@@ -849,6 +858,27 @@ export const runtimes = table(
     tenantReference([table.workspaceId, table.hostId], [runtimeHosts.workspaceId, runtimeHosts.id]),
     index().on(table.workspaceId, table.hostId),
     index().on(table.workspaceId, table.state, table.lastActiveAt),
+  ],
+)
+
+export const createdHostPeriods = table(
+  'created_host_periods',
+  {
+    ...tenant,
+    id: text().notNull(),
+    hostId: text().notNull(),
+    size: text().$type<MachineSize>().notNull(),
+    startedAt: instant().notNull(),
+    stoppedAt: instant(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.id] }),
+    check('created_host_periods_size', sql`${table.size} in ('small', 'medium', 'large')`),
+    tenantReference([table.workspaceId, table.hostId], [runtimeHosts.workspaceId, runtimeHosts.id]),
+    index().on(table.workspaceId, table.startedAt),
+    uniqueIndex('created_host_periods_one_open_per_host')
+      .on(table.workspaceId, table.hostId)
+      .where(sql`${table.stoppedAt} is null`),
   ],
 )
 

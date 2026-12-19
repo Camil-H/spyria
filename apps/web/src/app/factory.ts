@@ -163,7 +163,7 @@ export const createApp = async (
   memberId: MemberId,
   defaultWorkspaceId: WorkspaceId,
   sessions: readonly WorkspaceSession[],
-  instance: { deployment: string; version: string; hostImage?: string },
+  instance: { deployment: string; version: string; hostImage?: string; createdHostLimit?: number },
 ): Promise<Application | undefined> => {
   const store = createZeroStore({
     memberId,
@@ -346,7 +346,10 @@ export const createApp = async (
         location.assign('/')
       },
     }),
-    runtimeCommands: commandsOf<RuntimeCommands>(runtimeMutators.runtime, createHttpRuntimeHostCommands(postAsMember)),
+    runtimeCommands: commandsOf<RuntimeCommands>(
+      runtimeMutators.runtime,
+      createHttpRuntimeHostCommands(postAsMember, fetchAsMember),
+    ),
     usageCommands: {
       ...createHttpAuditLogCommands(postAsMember, fetchAsMember),
       ...createHttpSpendCommands(fetchAsMember),

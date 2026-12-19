@@ -69,6 +69,15 @@ test.describe('Workspace hosts', () => {
     })
   })
 
+  test('As a member who can manage runtime hosts on an install that creates no hosts, I am offered only to add one by command', {
+    tag: ['@spec-07', '@stage-g'],
+  }, async ({ page }) => {
+    await openSettings(page, 'Runtimes')
+    await expect(hostsSectionOf(page).getByRole('button', { name: 'Add runtime host' })).toBeVisible()
+    await expect(hostsSectionOf(page).getByRole('button', { name: 'Create a host' })).toHaveCount(0)
+    await expect(hostsSectionOf(page)).not.toContainText('Machine hours this month')
+  })
+
   test('As a member who can manage runtime hosts, I add a host and get one command that replaces spyria-host and picks rootless or rooted Docker itself, and copying it reads ✓ Copied', {
     tag: ['@spec-07', '@spec-25', '@stage-g'],
   }, async ({ page, context }) => {

@@ -54,6 +54,7 @@ export type RuntimeReadiness =
   | { state: 'ready'; endpoint: AgentEndpoint; signedIn: readonly string[] }
   | { state: 'starting' }
   | { state: 'host_offline' }
+  | { state: 'host_starting' }
   | { state: 'archived' }
   | { state: 'failed'; failure: string | null }
 

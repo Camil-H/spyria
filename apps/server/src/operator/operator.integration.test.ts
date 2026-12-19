@@ -168,6 +168,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       'createdAt',
       'id',
       'isBeingRemoved',
+      'machineHours',
       'memberCount',
       'name',
       'signIn',
@@ -182,6 +183,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       signInIssuer: 'https://idp.example.com',
       claimedDomains: ['acme.com'],
       isBeingRemoved: false,
+      machineHours: 0,
     },
     {
       id: globex,
@@ -191,8 +193,26 @@ test('the operator lists every workspace with its metadata only: name, creation 
       signInIssuer: null,
       claimedDomains: [],
       isBeingRemoved: false,
+      machineHours: 0,
     },
   ])
+})
+
+test('the operator sees the hours the hosts Spyria created for each workspace have run this month', async () => {
+  await database.$client`
+    insert into runtime_hosts (workspace_id, id, name, status, running_runtimes, created_by, created_at,
+      machine_state, machine_size, machine_state_changed_at)
+    values (${acme}, 'created-host', 'Created host', 'online', 0, ${alice}, now(), 'running', 'small', now())`
+  await database.$client`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, 'closed', 'created-host', 'small', now() - interval '30 minutes', now() - interval '15 minutes'),
+      (${acme}, 'open', 'created-host', 'small', now() - interval '15 minutes', null),
+      (${acme}, 'last month', 'created-host', 'small', now() - interval '40 days', now() - interval '35 days')`
+  const { workspaces } = (await (await asOperator('GET', '/operator/workspaces')).json()) as {
+    workspaces: { id: string; machineHours: number }[]
+  }
+  expect(workspaces.find(({ id }) => id === acme)?.machineHours).toBeCloseTo(0.5, 1)
+  expect(workspaces.find(({ id }) => id === globex)?.machineHours).toBe(0)
 })
 
 test('a link is recorded when issued with its note, still creates one workspace, and lists as pending, used, revoked or expired', async () => {

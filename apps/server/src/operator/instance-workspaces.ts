@@ -17,6 +17,7 @@ export type InstanceWorkspace = {
   signInIssuer: string | null
   claimedDomains: string[]
   isBeingRemoved: boolean
+  machineHours: number
 }
 type NamedWorkspace = { workspaceId: string; confirmedName: string }
 type ArchivedWorkspace = NamedWorkspace & { archivedCounts: unknown }
@@ -38,7 +39,11 @@ export const listInstanceWorkspaces = (sql: Sql) =>
       workspace_sso.issuer as "signInIssuer",
       array(select domain from domain_claims where domain_claims.workspace_id = workspaces.workspace_id
         and domain_claims.verified_at is not null order by domain) as "claimedDomains",
-      workspaces.deleted_at is not null as "isBeingRemoved"
+      workspaces.deleted_at is not null as "isBeingRemoved",
+      (select coalesce(sum(extract(epoch from coalesce(stopped_at, now()) - greatest(started_at, month_start)) / 3600), 0)::float8
+        from created_host_periods, (select date_trunc('month', now() at time zone 'utc') at time zone 'utc' as month_start) as month
+        where created_host_periods.workspace_id = workspaces.workspace_id
+          and coalesce(stopped_at, now()) > month_start) as "machineHours"
     from workspaces left join workspace_sso using (workspace_id)
     order by workspaces.created_at, workspaces.workspace_id`
 

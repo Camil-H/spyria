@@ -73,6 +73,12 @@ export default drizzleZeroConfig(tables, {
       createdAt: true,
       removedAt: true,
       deleteRuntimesOnRemoval: true,
+      machineState: true,
+      machineSize: true,
+      machinePendingSize: true,
+      idleStopMinutes: true,
+      machineFailure: true,
+      machineStateChangedAt: true,
     },
     machineCounts: true,
     runtimes: {

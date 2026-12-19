@@ -1,4 +1,5 @@
 import type { WorkspaceId } from '@spyria/kernel'
+import type { CreatedHostSettings } from '../contracts/machine-cloud.ts'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import {
   abandonedBefore,
@@ -12,8 +13,9 @@ import {
 import { isHostStale } from '../domain/runtime-host.ts'
 import { takeHostOffline } from './mark-host-offline.ts'
 import { requestRemoval } from './remove-chat-runtime.ts'
+import { settleCreatedHosts } from './settle-created-hosts.ts'
 
-type Dependencies = { transactor: RuntimeTransactor }
+type Dependencies = { transactor: RuntimeTransactor; createdHosts?: CreatedHostSettings }
 
 const takeStaleHostsOffline = async ({ transactor }: Dependencies, workspaceId: WorkspaceId, now: number) => {
   const onlineHosts = await transactor.run(({ runtimeHosts }) => runtimeHosts.listOnline(workspaceId))
@@ -25,10 +27,11 @@ const takeStaleHostsOffline = async ({ transactor }: Dependencies, workspaceId: 
 }
 
 export const sweepRuntimes = async (
-  { transactor }: Dependencies,
+  { transactor, createdHosts }: Dependencies,
   { workspaceId, now }: { workspaceId: WorkspaceId; now: number },
 ) => {
   await takeStaleHostsOffline({ transactor }, workspaceId, now)
+  await settleCreatedHosts({ transactor, createdHosts }, { workspaceId, now })
   await transactor.run(async (unitOfWork) => {
     for (const runtime of await unitOfWork.runtimes.lockIdle(workspaceId, idleCutoffsAt(now))) {
       const step = idleStepOf(runtime, now)

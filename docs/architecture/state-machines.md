@@ -109,6 +109,24 @@ Conventions used below:
 | online | offline | connection released (`markHostOffline`), unless reconnected; the stale sweep | `takeHostOffline` writes only if online |
 | any | `removed_at` set | `removeRuntimeHost`, `removeMemberMachine` (`retireHost`) | not yet removed; may manage it |
 
+### Created hosts
+
+A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_state` (`packages/runtime/src/domain/created-host.ts`); it is null for every other host. The machine jobs (`runtime.machine_create`, `_start`, `_stop`, `_remove`) call the cloud, wait until the VM reaches the state, then write it; each write checks that the host is still in the state the job began from. On the last attempt a refused step sets `failed` with the cloud's reason.
+
+| From | To | Trigger | Guard |
+|---|---|---|---|
+| none | creating | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock |
+| creating | running | create job: VM created | still creating |
+| stopped, failed | starting | `startCreatedHost`, a prompt waking the host (`wakeHostOf`) | not removed |
+| starting | running | start job: VM running; opens a `created_host_periods` row | still starting |
+| running | stopping | the sweep (`isIdleStopDue`), `restartCreatedHost` (`canRestartNow`), workspace halt | no chat running, idle time passed |
+| stopping | stopped | stop job: VM stopped; closes the open period | still stopping |
+| running | stopped | the sweep: the cloud reports the VM stopped (`isOfflineWhileRunning`) | offline over ten minutes |
+| any | failed | the last attempt of a job | still in the job's state |
+| any | `removed_at` set | `removeRuntimeHost`, workspace release; remove job deletes the VM | may manage it |
+
+One open period per host (partial unique index `created_host_periods_one_open_per_host`); machine hours are the sum of periods within the month.
+
 ## Agent turns and prompts
 
 `chats.agent_turn_message_id` (one turn per chat) and each prompt's `picked_up_at` (`packages/conversation/src/operations/agent-turn.ts`, `prompt-agent.ts`). A prompt is *waiting* when it is a live member message after the last answered prompt.

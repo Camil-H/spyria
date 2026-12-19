@@ -7,6 +7,7 @@ export type Session = {
   deployment: string
   version: string
   hostImage?: string
+  createdHostLimit?: number
   signedInWorkspaceIds: () => ReadonlySet<WorkspaceId>
   subscribe: (listener: () => void) => () => void
   signOut: (workspaceId: WorkspaceId) => Promise<void>

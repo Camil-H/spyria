@@ -14,6 +14,12 @@ mock_provider "google" {
   mock_resource "google_service_account" {
     defaults = { email = "spyria-services@project.iam.gserviceaccount.com" }
   }
+  mock_resource "google_compute_instance_template" {
+    defaults = { id = "projects/project/global/instanceTemplates/spyria-created-host" }
+  }
+  mock_resource "google_project_iam_custom_role" {
+    defaults = { id = "projects/project/roles/spyria_created_hosts" }
+  }
 }
 
 variables {
@@ -268,6 +274,14 @@ run "without_a_state_backend_there_is_no_upgrade_job" {
     condition     = length(google_cloud_run_v2_job.upgrade) == 0 && length(google_cloud_run_v2_job_iam_member.server_starts_upgrades) == 0
     error_message = "No upgrade job without a state backend"
   }
+  assert {
+    condition     = length(google_compute_instance_template.created_host) == 0 && length(google_project_iam_custom_role.manages_created_hosts) == 0 && length(google_project_iam_member.services_manage_created_hosts) == 0 && length(google_compute_subnetwork_iam_member.services_use_the_hosts_subnetwork) == 0
+    error_message = "Without the upgrade job no workspace creates hosts, whatever created_hosts says"
+  }
+  assert {
+    condition     = !anytrue([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : contains(["SPYRIA_MACHINE_CLOUD", "SPYRIA_CREATED_HOSTS"], env.name)])
+    error_message = "Without created hosts the server is told of no machine cloud and no limit"
+  }
 }
 
 run "with_a_state_backend_the_upgrade_job_runs_the_mirrored_updater_image_and_the_server_may_start_it" {
@@ -307,4 +321,77 @@ run "the_organizations_are_one_or_several" {
     organizations = "two"
   }
   expect_failures = [var.organizations]
+}
+
+run "with_the_upgrade_job_each_workspace_may_create_a_host_from_the_deployment_instance_template" {
+  command = apply
+
+  variables {
+    upgrade = {
+      backend   = { bucket = "project-spyria-state", prefix = "spyria.example.com" }
+      variables = { hostname = "spyria.example.com" }
+    }
+  }
+
+  assert {
+    condition     = jsondecode(one([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : env.value if env.name == "SPYRIA_MACHINE_CLOUD"])) == { cloud = "gcp", project = "project", zone = "europe-west1-b", instanceTemplate = "projects/project/global/instanceTemplates/spyria-created-host" } && one([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : env.value if env.name == "SPYRIA_CREATED_HOSTS"]) == "1"
+    error_message = "The server is told the instance template and zone to create hosts in, and that each workspace may create one"
+  }
+  assert {
+    condition     = google_compute_instance_template.created_host[0].name == "spyria-created-host" && google_compute_instance_template.created_host[0].disk[0].source_image == "ubuntu-os-cloud/ubuntu-2404-lts-amd64" && google_compute_instance_template.created_host[0].disk[0].disk_size_gb == 100 && google_compute_instance_template.created_host[0].disk[0].disk_type == "pd-balanced" && google_compute_instance_template.created_host[0].disk[0].auto_delete && google_compute_instance_template.created_host[0].disk[0].disk_name == null && google_compute_instance_template.created_host[0].shielded_instance_config[0].enable_secure_boot
+    error_message = "A created host starts like the install host: Ubuntu 24.04 on a 100 GB balanced disk with secure boot, the disk named after the VM and deleted with it"
+  }
+  assert {
+    condition     = length(google_compute_instance_template.created_host[0].service_account) == 0 && google_compute_instance_template.created_host[0].network_interface[0].subnetwork == google_compute_subnetwork.hosts.id && length(google_compute_instance_template.created_host[0].network_interface[0].access_config) == 0 && google_compute_instance_template.created_host[0].tags == toset(["spyria-created-host"]) && google_compute_firewall.created_host_iap_ssh[0].target_tags == toset(["spyria-created-host"])
+    error_message = "A created host runs with no service account, in the runtime hosts' subnetwork with no public address, reachable only through Identity-Aware Proxy"
+  }
+  assert {
+    condition     = google_project_iam_member.services_manage_created_hosts[0].member == "serviceAccount:spyria-services@project.iam.gserviceaccount.com" && google_project_iam_member.services_manage_created_hosts[0].condition[0].expression == "(resource.type == 'compute.googleapis.com/Disk' && resource.name.extract('/disks/{name}').startsWith('spyria-created-')) || (resource.type == 'compute.googleapis.com/Instance' && resource.name.extract('/instances/{name}').startsWith('spyria-created-')) || (resource.type != 'compute.googleapis.com/Disk' && resource.type != 'compute.googleapis.com/Instance')"
+    error_message = "The services account manages only instances and disks named spyria-created-"
+  }
+  assert {
+    condition     = toset(google_project_iam_custom_role.manages_created_hosts[0].permissions) == toset(["compute.instances.create", "compute.instances.setMetadata", "compute.instances.setLabels", "compute.instances.setTags", "compute.instances.start", "compute.instances.stop", "compute.instances.setMachineType", "compute.instances.delete", "compute.disks.create", "compute.disks.delete", "compute.zoneOperations.get"]) && toset(google_project_iam_custom_role.lists_instances[0].permissions) == toset(["compute.instances.list"]) && toset(google_project_iam_custom_role.builds_created_hosts[0].permissions) == toset(["compute.instanceTemplates.useReadOnly", "compute.subnetworks.use"])
+    error_message = "The roles hold only the instance and disk rights created hosts need, and the right to list instances, use the template and the subnetwork"
+  }
+  assert {
+    condition     = google_compute_subnetwork_iam_member.services_use_the_hosts_subnetwork[0].subnetwork == google_compute_subnetwork.hosts.name && google_compute_subnetwork_iam_member.services_use_the_hosts_subnetwork[0].project == "project" && google_compute_instance_template_iam_member.services_use_the_template[0].name == "spyria-created-host"
+    error_message = "The services account uses the subnetwork and the template on those resources alone"
+  }
+  assert {
+    condition     = !anytrue([for role in setunion(google_project_iam_custom_role.manages_created_hosts[0].permissions, google_project_iam_custom_role.lists_instances[0].permissions, google_project_iam_custom_role.builds_created_hosts[0].permissions) : startswith(role, "iam.") || role == "compute.instances.setServiceAccount"])
+    error_message = "The server never gets to act as a service account through created hosts"
+  }
+}
+
+run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none" {
+  command = apply
+
+  variables {
+    created_hosts = 0
+    upgrade = {
+      backend   = { bucket = "project-spyria-state", prefix = "spyria.example.com" }
+      variables = { hostname = "spyria.example.com" }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_instance_template.created_host) == 0 && length(google_project_iam_member.services_manage_created_hosts) == 0 && !anytrue([for env in google_cloud_run_v2_service.server.template[0].containers[0].env : env.name == "SPYRIA_MACHINE_CLOUD"])
+    error_message = "created_hosts = 0 turns created hosts off"
+  }
+}
+
+run "created_hosts_is_a_whole_number_0_or_more" {
+  command = plan
+  variables {
+    created_hosts = -1
+  }
+  expect_failures = [var.created_hosts]
+}
+
+run "a_deployment_name_never_holds_the_created_hosts_prefix_of_another" {
+  command = plan
+  variables {
+    name = "spyria-created"
+  }
+  expect_failures = [var.name]
 }

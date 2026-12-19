@@ -285,7 +285,11 @@ const runtimeLocks = {
   waitingOnHost: `(host_id = $2 and state <> 'removed' or failure in ('no_host', 'host_out_of_date', 'no_capacity') and chat_id in (
     select chats.id from chats join runtime_hosts on runtime_hosts.workspace_id = chats.workspace_id
       and runtime_hosts.owner_id = chats.owner_user_id
-    where chats.workspace_id = $1 and chats.local_session and runtime_hosts.id = $2)) for update`,
+    where chats.workspace_id = $1 and chats.local_session and runtime_hosts.id = $2)
+    or host_id is null and failure in ('no_host', 'no_capacity') and chat_id in (
+      select chats.id from chats join runtime_hosts on runtime_hosts.workspace_id = chats.workspace_id
+      where chats.workspace_id = $1 and chats.local_session is not true and runtime_hosts.id = $2
+        and runtime_hosts.owner_id is null)) for update`,
   idle: `(state = 'running' and last_active_at < to_timestamp($2::double precision / 1000)
     or (state = 'stopped' or state = 'failed' and host_id is not null)
       and last_active_at < to_timestamp($3::double precision / 1000)) for update skip locked`,
@@ -426,6 +430,58 @@ export const updateWarmRuntime = (tx: Transaction, warm: WarmRuntimeRow) =>
 
 export const deleteWarmRuntime = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'delete from warm_runtimes where workspace_id = $1 and id = $2', [workspaceId, id])
+
+export const setRuntimeHostMachineId = (tx: Transaction, host: RuntimeHostKey, machineId: string | null) =>
+  onServer(tx, 'update runtime_hosts set machine_id = $3 where workspace_id = $1 and id = $2', [
+    host.workspaceId,
+    host.id,
+    machineId,
+  ])
+
+export const runtimeHostMachineIdOf = async (tx: Transaction, host: RuntimeHostKey) =>
+  (
+    await firstOnServer<{ machineId: string | null }>(
+      tx,
+      `select machine_id as "machineId" from runtime_hosts where workspace_id = $1 and id = $2`,
+      [host.workspaceId, host.id],
+    )
+  )?.machineId ?? undefined
+
+export const openCreatedHostPeriod = (
+  tx: Transaction,
+  period: { workspaceId: string; id: string; hostId: string; size: string; startedAt: number },
+) =>
+  onServer(
+    tx,
+    `insert into created_host_periods (workspace_id, id, host_id, size, started_at)
+      values ($1, $2, $3, $4, to_timestamp($5::double precision / 1000))
+      on conflict (workspace_id, host_id) where stopped_at is null do nothing`,
+    [period.workspaceId, period.id, period.hostId, period.size, period.startedAt],
+  )
+
+export const closeCreatedHostPeriod = (tx: Transaction, host: RuntimeHostKey, stoppedAt: number) =>
+  onServer(
+    tx,
+    `update created_host_periods set stopped_at = greatest(started_at, to_timestamp($3::double precision / 1000))
+      where workspace_id = $1 and host_id = $2 and stopped_at is null`,
+    [host.workspaceId, host.id, stoppedAt],
+  )
+
+export const createdHostHoursStatement = `
+  select workspace_id as "workspaceId", size,
+    sum(extract(epoch from least(coalesce(stopped_at, $3::timestamptz), $3::timestamptz)
+      - greatest(started_at, $2::timestamptz)) / 3600)::float8 as hours
+  from created_host_periods
+  where workspace_id = any($1::text[]) and started_at < $3::timestamptz
+    and coalesce(stopped_at, $3::timestamptz) > $2::timestamptz
+  group by workspace_id, size`
+
+export const createdHostHoursOf = (tx: Transaction, workspaceId: string, from: Date, to: Date) =>
+  onServer<{ workspaceId: string; size: string; hours: number }>(tx, createdHostHoursStatement, [
+    [workspaceId],
+    from.toISOString(),
+    to.toISOString(),
+  ])
 
 const serverOnlyRuntimeColumns = {
   llmTokenHash: 'llm_token_hash',
@@ -1064,6 +1120,7 @@ export const workspaceTablesInPurgeOrder = [
   'deleted_message_texts',
   'messages',
   'runtimes',
+  'created_host_periods',
   'warm_runtimes',
   'runtime_hosts',
   'machine_counts',
@@ -1110,6 +1167,8 @@ export const workspaceCleanupJobTypes = [
   'runtime.stop',
   'runtime.remove',
   'runtime.discard',
+  'runtime.machine_stop',
+  'runtime.machine_remove',
   'profile.gateway-sync',
   'profile.tool-server-removal',
 ] as const

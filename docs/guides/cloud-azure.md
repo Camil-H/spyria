@@ -85,7 +85,7 @@ Setup asks whether this Spyria serves **one organization** (the default of a fir
 spyria workspace-link --cloud azure
 ```
 
-Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud azure` or `spyria workspace-remove <id> --cloud azure` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud azure` once first. The runtime host VM serves the first workspace only: each other workspace needs a runtime host of its own, added with **Add runtime host** in its settings on a machine you provide.
+Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud azure` or `spyria workspace-remove <id> --cloud azure` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud azure` once first. The runtime host VM serves the first workspace only. Any workspace, the first included, can add hosts of its own with **Create a host** in **Workspace settings › Runtimes**: each is a VM of this Azure subscription in the install's region, up to `created_hosts` per workspace (1 by default, [decision 0051](../decisions/0051-hosts-created-by-the-instance.md)). It is offered only with the upgrade job, that is when setup keeps the state in Azure ([Upgrades](#upgrades)); otherwise, or past the limit, add a host with **Add runtime host** on a machine you provide.
 
 ## Upgrades
 
@@ -108,6 +108,7 @@ When a host cannot update from Spyria (it is older than the release that brought
 - **zero-cache and gateway:** apps with internal ingress.
 - **Postgres:** Flexible Server 18 in a delegated subnet, with a lock against deletion outside OpenTofu. Azure's China regions are not supported.
 - **Secrets:** Key Vault, read by a managed identity.
+- **Created hosts:** Linux VMs, with their disks, network interfaces and public addresses, in the resource group `spyria-created-hosts`, for the workspaces that create a host. They are not in the OpenTofu state and carry the tags `spyria-workspace` and `spyria-host`. The server's identity may change only that group, and may only join the deployment's subnet and network security group.
 - **Runtime host:** a Linux VM with no inbound rule. Its runtimes cannot reach the VM's metadata endpoint (`169.254.169.254`, which hands out the VM's Azure credentials), Azure's WireServer (`168.63.129.16`, which configures the VM) or private address ranges (such as `10.0.0.0/8` and `192.168.0.0/16`, where the database and the internal services are).
 - **zero-cache replica:** ephemeral storage of 4 GiB at `small` and 8 GiB at `medium` and `large`; its first sync may take up to 30 minutes.
 
@@ -127,8 +128,9 @@ spyria remove --cloud azure
 It asks you to type the hostname, then deletes every resource setup made. It takes about 30 minutes. If it stops, run it again: it picks up where it stopped.
 
 1. It unbinds the hostname's managed certificate, which Azure does not delete while it is bound.
-2. It runs `tofu destroy`, which deletes the resource group `spyria` with the database, the certificate and the Key Vault, which it purges. Azure deletes the database's backups with it, so `--keep-backups` is refused: back the database up yourself first.
-3. It deletes the deployment's state from the storage account of the resource group `spyria-state`, then the account and the group if no other deployment keeps its state there.
+2. It stops the server, then deletes the VMs Spyria created for workspaces (the resource group `spyria-created-hosts`) and waits until they are gone.
+3. It runs `tofu destroy`, which deletes the resource group `spyria` with the database, the certificate and the Key Vault, which it purges. Azure deletes the database's backups with it, so `--keep-backups` is refused: back the database up yourself first.
+4. It deletes the deployment's state from the storage account of the resource group `spyria-state`, then the account and the group if no other deployment keeps its state there.
 
 What stays:
 
@@ -152,3 +154,4 @@ What stays:
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
 | `organizations` | `one`: a single workspace, the one the setup link creates; `several` (the default of a configuration written before this variable): each organization gets its workspace from `spyria workspace-link`. Setup writes the answer. |
+| `created_hosts` | How many hosts each workspace may create with **Create a host**: 1 by default, 0 to turn it off. Only with the upgrade job; without it, no workspace creates hosts. |

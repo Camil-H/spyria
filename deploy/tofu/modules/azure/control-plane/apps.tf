@@ -121,6 +121,7 @@ resource "azurerm_container_app" "server" {
           module.settings.server_environment,
           local.secrets_digest,
           local.upgrades ? { SPYRIA_UPGRADE_JOB = local.upgrade_job } : {},
+          local.created_host_environment,
         )
         content {
           name  = env.key

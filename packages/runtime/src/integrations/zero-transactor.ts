@@ -1,5 +1,6 @@
 import type { Transaction } from '@rocicorp/zero'
 import {
+  closeCreatedHostPeriod,
   deleteWarmRuntime,
   enqueueJob,
   expireRuntimeHostClaims,
@@ -11,11 +12,15 @@ import {
   lockRuntimeHostLoads,
   lockRuntimes,
   lockWarmRuntimes,
+  lockWorkspace,
   lockWorkspaceHostLoads,
+  openCreatedHostPeriod,
   refreshMachineCounts,
   rememberAgentConversation,
   runtimeChatOfLlmTokenHash,
+  runtimeHostMachineIdOf,
   serverOnlyRuntimeValueOf,
+  setRuntimeHostMachineId,
   setRuntimeHostSecretHash,
   setRuntimesHostOnline,
   setServerOnlyRuntimeValue,
@@ -140,6 +145,26 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
       expireClaims: async (workspaceId, now) => {
         await expireRuntimeHostClaims(tx, workspaceId, now)
       },
+      listCreated: async (workspaceId) =>
+        (
+          await tx.run(
+            zql.runtimeHosts
+              .where('workspaceId', workspaceId)
+              .where('machineState', 'IS NOT', null)
+              .where('removedAt', 'IS', null)
+              .orderBy('createdAt', 'asc'),
+          )
+        ).map(hostOf),
+      machineIdOf: (host) => runtimeHostMachineIdOf(tx, host),
+      setMachineId: async (host, machineId) => {
+        await setRuntimeHostMachineId(tx, host, machineId)
+      },
+      openPeriod: async (host, period) => {
+        await openCreatedHostPeriod(tx, { workspaceId: host.workspaceId, hostId: host.id, ...period })
+      },
+      closePeriod: async (host, stoppedAt) => {
+        await closeCreatedHostPeriod(tx, host, stoppedAt)
+      },
     },
     runtimes: {
       lock: async (workspaceId, id) => {
@@ -249,6 +274,9 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
     workspaces: {
       lockMember: async (workspaceId, memberId) => {
         await lockMembership(tx, workspaceId, memberId)
+      },
+      lock: async (workspaceId) => {
+        await lockWorkspace(tx, workspaceId)
       },
       localSessionsOf: async (workspaceId) =>
         (await tx.run(zql.workspaces.where('workspaceId', workspaceId).one()))?.localSessions ?? true,

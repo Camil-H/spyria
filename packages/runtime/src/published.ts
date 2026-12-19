@@ -5,9 +5,11 @@ export {
   haltChatRuntimeOnServer,
   refillWarmPoolsOnServer,
   removeChatRuntimeOnServer,
+  removeCreatedHostsOnServer,
   removeMemberMachineOnServer,
   removeWarmRuntimesOnServer,
   stopChatRuntimeOnServer,
+  stopCreatedHostsOnServer,
 } from './entrypoints/mutators.ts'
 export { createZeroTransactor as createRuntimeTransactor } from './integrations/zero-transactor.ts'
 export {

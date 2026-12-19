@@ -1,5 +1,6 @@
 import type { MemberId, RuntimeHostId, WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
+import { isCreatedHost, machineJobTypes } from '../domain/created-host.ts'
 import { transitioned } from '../domain/runtime.ts'
 import { assertCanManage, assertNotRemoved, type RuntimeHost } from '../domain/runtime-host.ts'
 
@@ -34,5 +35,7 @@ export const removeRuntimeHost = (
       memberId,
       permissions,
     )
-    await retireHost(unitOfWork, { ...host, deleteRuntimesOnRemoval: deleteRuntimes }, now)
+    const isCreated = isCreatedHost(host)
+    await retireHost(unitOfWork, { ...host, deleteRuntimesOnRemoval: deleteRuntimes || isCreated }, now)
+    if (isCreated) await unitOfWork.jobs.enqueue(workspaceId, machineJobTypes.remove, { hostId })
   })

@@ -6,7 +6,12 @@ import { schema } from '@spyria/db/zero'
 import type { Job, Transact } from '@spyria/db/zero-queries'
 import { errorSummaryOf, log, type WorkspaceId, workspaceId } from '@spyria/kernel'
 import { type createLlmGateway, createProfileJobs } from '@spyria/profile/server'
-import { createRuntimeJobs, type RepositoryAccess, type SandboxProvider } from '@spyria/runtime/server'
+import {
+  type CreatedHostSettings,
+  createRuntimeJobs,
+  type RepositoryAccess,
+  type SandboxProvider,
+} from '@spyria/runtime/server'
 import { auditJobs, createUsageJobs } from '@spyria/usage/server'
 import { createWorkspaceJobs } from '@spyria/workspace/server'
 import type { AgentBridge } from './agent-bridge/bridge.ts'
@@ -83,6 +88,7 @@ export const startJobWorker = (
     agentBridge,
     llmGateway,
     usageLogs,
+    createdHosts,
   }: {
     pollIntervalMilliseconds?: number
     retryDelayMilliseconds?: number
@@ -100,6 +106,7 @@ export const startJobWorker = (
     agentBridge?: AgentBridge
     llmGateway?: ReturnType<typeof createLlmGateway>
     usageLogs?: Parameters<typeof createUsageJobs>[0]
+    createdHosts?: CreatedHostSettings
   } = {},
 ) => {
   const retryDelays = { retryDelayMilliseconds, cleanupRetryDelayMilliseconds, maximumCleanupRetryDelayMilliseconds }
@@ -110,6 +117,7 @@ export const startJobWorker = (
         currentImage: spyriaAgentImage,
         repositories: repositoryAccess,
         warmCheckMilliseconds,
+        createdHosts,
       })),
     ...agentBridge?.forDatabase(database).jobs,
     ...(llmGateway && createProfileJobs(llmGateway, toolListChangesOf(database).announceToolListChange)),

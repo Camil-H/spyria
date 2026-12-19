@@ -1,14 +1,19 @@
 import { defineMutator, defineMutators, type Transaction } from '@rocicorp/zero'
 import { type ChatId, type MemberId, runtimeHostId, type WorkspaceId } from '@spyria/kernel'
 import { z } from 'zod/mini'
+import { idleStopMinuteChoices, machineSizes } from '../domain/created-host.ts'
 import { NotCurrentWorkspace } from '../domain/errors.ts'
 import { contextPermissionsOf, createZeroTransactor } from '../integrations/zero-transactor.ts'
+import { editCreatedHost } from '../operations/edit-created-host.ts'
 import { haltChatRuntime } from '../operations/halt-chat-runtime.ts'
+import { removeCreatedHosts, stopCreatedHosts } from '../operations/halt-created-hosts.ts'
 import { removeChatRuntime } from '../operations/remove-chat-runtime.ts'
 import { removeMemberMachine } from '../operations/remove-member-machine.ts'
 import { removeRuntimeHost } from '../operations/remove-runtime-host.ts'
 import { refillWarmPools, removeWarmRuntimes } from '../operations/remove-warm-runtimes.ts'
+import { restartCreatedHost } from '../operations/restart-created-host.ts'
 import { setLocalSessions } from '../operations/set-local-sessions.ts'
+import { startCreatedHost } from '../operations/start-created-host.ts'
 import { stopChatRuntime } from '../operations/stop-chat-runtime.ts'
 
 const workspaceArguments = z.object({ workspaceId: z.string().check(z.minLength(1)) })
@@ -30,6 +35,33 @@ export const runtimeMutators = defineMutators({
           deleteRuntimes: args.deleteRuntimes,
           now: Date.now(),
         },
+      )
+    }),
+    editCreatedHost: defineMutator(
+      z.extend(hostArguments, {
+        size: z.enum(machineSizes),
+        idleStopMinutes: z.nullable(z.union(idleStopMinuteChoices.map((minutes) => z.literal(minutes)))),
+      }),
+      async ({ tx, ctx, args }) => {
+        if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
+        await editCreatedHost(
+          { transactor: createZeroTransactor(tx) },
+          { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx) },
+        )
+      },
+    ),
+    startCreatedHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
+      if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
+      await startCreatedHost(
+        { transactor: createZeroTransactor(tx) },
+        { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
+      )
+    }),
+    restartCreatedHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
+      if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
+      await restartCreatedHost(
+        { transactor: createZeroTransactor(tx) },
+        { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
       )
     }),
     setLocalSessions: defineMutator(z.extend(workspaceArguments, { isOn: z.boolean() }), async ({ tx, ctx, args }) => {
@@ -69,3 +101,13 @@ export const removeMemberMachineOnServer = async (tx: Transaction, workspaceId: 
   tx.location === 'server'
     ? removeMemberMachine({ transactor: createZeroTransactor(tx) }, { workspaceId, memberId, now: Date.now() })
     : undefined
+
+export const stopCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
+  if (tx.location === 'server')
+    await stopCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId, Date.now())
+}
+
+export const removeCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
+  if (tx.location === 'server')
+    await removeCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId, Date.now())
+}

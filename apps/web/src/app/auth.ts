@@ -34,7 +34,14 @@ const authJsonOf = async (path: string) => {
 
 export const loadSessions = async (): Promise<
   | { userId?: undefined; sessions: [] }
-  | { userId: MemberId; sessions: WorkspaceSession[]; deployment: string; version: string; hostImage?: string }
+  | {
+      userId: MemberId
+      sessions: WorkspaceSession[]
+      deployment: string
+      version: string
+      hostImage?: string
+      createdHostLimit?: number
+    }
 > => authJsonOf('/auth/sessions')
 
 export const loadAuthMode = async (

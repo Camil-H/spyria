@@ -118,3 +118,42 @@ export const HostTooOldToUpdate = errorKind(
   RuntimeError,
 )
 export const HostUpdateRefused = errorKind('host_update_refused', (reason: string) => reason, RuntimeError)
+export const CreatedHostsOff = errorKind(
+  'created_hosts_off',
+  () => 'This Spyria cannot create hosts: add a runtime host on a machine of your own',
+  RuntimeError,
+)
+export const CreatedHostLimitReached = errorKind(
+  'created_host_limit_reached',
+  (limit: number) =>
+    limit === 1
+      ? 'This workspace already has the host Spyria can create for it'
+      : `This workspace already has ${limit} created hosts`,
+  RuntimeError,
+)
+export const NotACreatedHost = errorKind(
+  'not_a_created_host',
+  (hostId: string) => `Runtime host ${hostId} was not created by Spyria`,
+  RuntimeError,
+)
+export const MachineTransitionRefused = errorKind(
+  'machine_transition_refused',
+  (from: string, to: string) => `A created host cannot go from ${from} to ${to}`,
+  RuntimeError,
+)
+export const RestartRefused = errorKind(
+  'restart_refused',
+  () => 'Restart a host only while it runs and no chat runs on it',
+  RuntimeError,
+)
+export const MachineRefused = errorKind('machine_refused', (reason: string) => reason, RuntimeError)
+export const MachineStillChanging = errorKind(
+  'machine_still_changing',
+  (wanted: string) => `The machine did not become ${wanted} in time`,
+  RuntimeError,
+)
+export const CreatedHostRequestInvalid = errorKind(
+  'created_host_request_invalid',
+  () => 'Give the host a name, a size and when it stops while idle',
+  RuntimeError,
+)
