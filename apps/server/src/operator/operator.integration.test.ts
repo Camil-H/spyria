@@ -387,8 +387,8 @@ test('the export of a closed workspace pages its events, files and members, with
 
 test('closing a workspace needs its exact name and ends its sessions like an Admin deletion, keeping its data and domains', async () => {
   await addWayneWithChatAndFile()
-  await claimDomain(wayne, 'wayne.com')
   await issueTestSession(database, wayne, alice)
+  await claimDomain(wayne, 'wayne.com')
   expect((await sessionsOf(wayne)).length).toBeGreaterThan(0)
 
   const misnamed = await close(wayne, 'wayne')
