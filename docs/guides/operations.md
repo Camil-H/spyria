@@ -57,12 +57,37 @@ It is refused once a workspace exists. An instance serving one organization (`SP
 Serving several, each later workspace needs a workspace link, which creates one workspace, once, within 7 days ([decision 0048](../decisions/0048-workspaces-created-by-operator-link.md)):
 
 ```sh
-spyria workspace-link                       # on this machine
-spyria workspace-link --cloud aws           # or azure, gcp, from the folder of its setup
-spyria workspace-link --revoke '<link>'     # before it is used
+spyria workspace-link --note 'Umbrella Corp'   # on this machine; the note says whom it is for
+spyria workspace-link --cloud aws              # or azure, gcp, from the folder of its setup
+spyria workspace-link --list                   # pending, used, revoked and expired links
+spyria workspace-link --revoke '<link>'        # before it is used
 ```
 
-The link is signed with `SPYRIA_TOKEN_SECRET`: changing that secret voids every unused link.
+The link is signed with `SPYRIA_TOKEN_SECRET`: changing that secret voids every unused link. Spyria records each link, with its note, when it is printed, so it must be running ([decision 0050](../decisions/0050-operator-view-and-offboarding.md)).
+
+## Workspaces on this Spyria
+
+To see who is on the instance:
+
+```sh
+spyria workspaces              # add --cloud aws, azure or gcp for a cloud install
+```
+
+It lists each workspace's id, name, creation date, member count, sign-in and claimed domains: metadata only, never what is in a workspace. Like `--list` and `workspace-remove`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
+
+To remove a client's workspace:
+
+```sh
+spyria workspace-remove <workspace id> [--archive <file>]
+```
+
+1. It asks you to type the workspace's name.
+2. It closes the workspace, as an Admin's deletion does: its members are signed out and its runtimes stop.
+3. It waits until runtimes that were still starting have been stopped too, up to six minutes after closing.
+4. It exports the workspace (its members, chats, events and files) to `spyria-workspace-<id>-<date>.ndjson.gz` in the current folder, or to `--archive`, readable by you only. It checks every file against its SHA-256 hash and every kind of record against the server's count, and the archive ends with those counts.
+5. It releases the workspace's claimed domains, so another workspace can claim them, and has the workspace erased through the same purge as [deleting a workspace](#deleting-a-workspace). The server does both only if the counts of the archive match the records it holds.
+
+The export is a series of short requests, each retried a few times on its own when the connection or the server falters, so a dropped connection costs one request, not the whole download. If the export still fails, the workspace stays closed but nothing is erased and no domain is released: run the command again to retry the export. The archive holds the client's content: hand it to them, then delete it. Each request of these commands is signed for one use.
 
 ## Account providers
 
@@ -110,7 +135,7 @@ Good to know:
 
 ## Deleting a workspace
 
-An Admin deletes a workspace from **Workspace settings**. Members lose access at once; seven days later a job erases it: it removes its runtimes through the hosts, its keys and tool servers from the gateway, then its rows.
+An Admin deletes a workspace from **Workspace settings**. Members lose access at once; seven days later a job erases it: it removes its runtimes through the hosts, its keys and tool servers from the gateway, then its rows. The operator removes a client's workspace with [`spyria workspace-remove`](#workspaces-on-this-spyria) instead, which closes it the same way and has it erased six minutes later, after exporting it.
 
 To restore it, or erase it now, during those seven days:
 

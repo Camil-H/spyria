@@ -79,8 +79,9 @@ export {
   ssoSuggestionOf,
   tenantIdOf,
 } from './domain/sso.ts'
+export { haltAfterJobLeaseMilliseconds } from './domain/workspace.ts'
 export type { WorkspaceCommands } from './entrypoints/commands.ts'
-export { createDevChatFromRequest } from './entrypoints/endpoints.ts'
+export { closeWorkspaceByOperatorIn, createDevChatFromRequest } from './entrypoints/endpoints.ts'
 export { createWorkspaceJobs } from './entrypoints/jobs.ts'
 export { workspaceMutators } from './entrypoints/mutators.ts'
 export {

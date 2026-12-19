@@ -37,6 +37,7 @@ import {
   serviceProblemsOf,
   serviceStatesOf,
 } from './health.ts'
+import type { OperatorSettings } from './operator-api.ts'
 import { latestVersion, releaseFileUrlOf, releaseNotesUrlOf } from './release.ts'
 import {
   type AssetDownload,
@@ -48,7 +49,7 @@ import {
 } from './release-assets.ts'
 import { say } from './terminal.ts'
 import { type Release, type ReleaseFiles, type UpgradeMachine, upgradeWith } from './upgrade-steps.ts'
-import { assertServesSeveralOrganizations, type WorkspaceLinkSettings, workspaceLinkKeyOf } from './workspace-link.ts'
+import { assertServesSeveralOrganizations, workspaceLinkKeyOf } from './workspace-link.ts'
 
 const backupDatabases = ['spyria', 'bifrost'] as const
 const databaseOwners: Record<(typeof backupDatabases)[number], string> = { spyria: 'spyria', bifrost: 'bifrost' }
@@ -708,9 +709,9 @@ const runOperator = (folder: string, operatorArguments: string[]) =>
 
 export const printSetupLink = (folder: string) => runOperator(folder, ['setup-link'])
 
-export const workspaceLinkSettingsIn = (folder: string): WorkspaceLinkSettings => {
+export const operatorSettingsIn = (folder: string, { forNewWorkspace = false } = {}): OperatorSettings => {
   const { SPYRIA_APP_ORIGIN = '', SPYRIA_TOKEN_SECRET = '', SPYRIA_ORGANIZATIONS } = readEnvironment(folder)
-  assertServesSeveralOrganizations(SPYRIA_ORGANIZATIONS, 'spyria setup')
+  if (forNewWorkspace) assertServesSeveralOrganizations(SPYRIA_ORGANIZATIONS, 'spyria setup')
   if (!SPYRIA_APP_ORIGIN || !SPYRIA_TOKEN_SECRET)
     throw new Error(`${environmentFileOf(folder)} has no SPYRIA_APP_ORIGIN or SPYRIA_TOKEN_SECRET: run spyria setup`)
   return { origin: SPYRIA_APP_ORIGIN, key: workspaceLinkKeyOf(SPYRIA_TOKEN_SECRET) }

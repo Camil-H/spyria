@@ -1,9 +1,11 @@
+import type { ServerTransaction } from '@rocicorp/zero'
 import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
-import { type ChatVisibility, projectId } from '@spyria/kernel'
+import { type ChatVisibility, memberId, projectId, type WorkspaceId } from '@spyria/kernel'
 import type { GitHubRepositories } from '../contracts/repositories.ts'
 import { type DevChatInput, existingBranchOf, repositoryNameOf } from '../domain/github.ts'
 import { Name } from '../domain/name.ts'
 import { createZeroTransactor } from '../integrations/zero-transactor.ts'
+import { closeWorkspaceByOperator, operatorJob } from '../operations/close-workspace-by-operator.ts'
 import { createChat } from '../operations/create-chat.ts'
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -38,3 +40,9 @@ export const createDevChatFromRequest = async (
   )
   return { chatId: id }
 }
+
+export const closeWorkspaceByOperatorIn = (tx: ServerTransaction, workspace: WorkspaceId) =>
+  closeWorkspaceByOperator(
+    { transactor: createZeroTransactor(tx, { workspaceId: workspace, userId: memberId(operatorJob) }) },
+    { now: Date.now() },
+  )

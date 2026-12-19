@@ -1,5 +1,5 @@
 import { replaceOwnBinary } from './cli-binary.ts'
-import { type Cloud, clouds, setupCloud, workspaceLinkSettingsInCloud } from './cloud.ts'
+import { type Cloud, clouds, operatorSettingsInCloud, setupCloud } from './cloud.ts'
 import { removeCloud } from './cloud-remove.ts'
 import { cloudUpgrade } from './cloud-upgrade.ts'
 import {
@@ -7,18 +7,25 @@ import {
   doctor,
   installFolderOf,
   installIn,
+  operatorSettingsIn,
   printSetupLink,
   restore,
   upgrade,
-  workspaceLinkSettingsIn,
 } from './commands.ts'
 import { runCompose } from './compose.ts'
 import { composeArgumentsOf, type Flags } from './flags.ts'
 import { cliVersion } from './release.ts'
 import { setup } from './setup.ts'
-import { say } from './terminal.ts'
+import { questionOf, say } from './terminal.ts'
 import { serveUpdater } from './updater.ts'
-import { newWorkspaceLink, revokeWorkspaceLink } from './workspace-link.ts'
+import {
+  issueWorkspaceLink,
+  listWorkspaceLinks,
+  revokeWorkspaceLink,
+  workspaceLinkCommandOf,
+  workspaceLinkLinesOf,
+} from './workspace-link.ts'
+import { listWorkspaces, removeWorkspace, workspaceLinesOf, workspaceRemovalOf } from './workspaces.ts'
 
 const upgradeOnThisMachine = async (folder: string, flags: Flags) => {
   const version = await upgrade(folder, flags)
@@ -31,6 +38,12 @@ const upgradeOnThisMachine = async (folder: string, flags: Flags) => {
 
 export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record<string, () => unknown> => {
   const folder = installFolderOf(flags)
+  const operatorSettings = async (options: { forNewWorkspace?: boolean } = {}) => {
+    const cloud = flags.values.cloud
+    if (cloud === undefined) return operatorSettingsIn(installIn(folder), options)
+    if (!clouds.includes(cloud as Cloud)) throw new Error('--cloud is aws, azure or gcp')
+    return operatorSettingsInCloud(flags, cloud as Cloud, undefined, options)
+  }
   return {
     setup: () => {
       const cloud = flags.values.cloud
@@ -57,20 +70,36 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
     },
     'setup-link': () => printSetupLink(installIn(folder)),
     'workspace-link': async () => {
-      if (flags.switches.has('revoke')) throw new Error('spyria workspace-link --revoke takes the link to revoke')
-      const revoked = flags.values.revoke
-      if (revoked !== undefined) return say.success(await revokeWorkspaceLink(revoked))
-      const cloud = flags.values.cloud
-      if (cloud !== undefined && !clouds.includes(cloud as Cloud)) throw new Error('--cloud is aws, azure or gcp')
-      const { link, expiresAt } = newWorkspaceLink(
-        cloud === undefined
-          ? workspaceLinkSettingsIn(installIn(folder))
-          : await workspaceLinkSettingsInCloud(flags, cloud as Cloud),
+      const command = workspaceLinkCommandOf(flags)
+      if (command.kind === 'revoke') return say.success(await revokeWorkspaceLink(command.link))
+      if (command.kind === 'list') {
+        for (const line of workspaceLinkLinesOf(await listWorkspaceLinks(await operatorSettings()))) console.log(line)
+        return
+      }
+      const { link, expiresAt } = await issueWorkspaceLink(
+        await operatorSettings({ forNewWorkspace: true }),
+        command.note,
       )
       console.log(link)
       say.note(
         `It creates one workspace, once, until ${expiresAt.toISOString()}. To revoke it: spyria workspace-link --revoke '<link>'`,
       )
+    },
+    workspaces: async () => {
+      for (const line of workspaceLinesOf(await listWorkspaces(await operatorSettings()))) console.log(line)
+    },
+    'workspace-remove': async () => {
+      const request = workspaceRemovalOf(flags)
+      const { name, releasedDomains, purgeAt } = await removeWorkspace(await operatorSettings(), request, {
+        confirmedName: (question) => prompt(questionOf(question)) ?? '',
+        report: say.step,
+      })
+      say.success(
+        `${name} is removed: its data is erased from this Spyria from ${purgeAt}, once its runtimes have stopped`,
+      )
+      if (releasedDomains.length > 0)
+        say.note(`Released ${releasedDomains.join(', ')}, which another workspace can now claim`)
+      say.note(`Hand ${request.archivePath} to its organization, then delete it from this machine`)
     },
     version: () => console.log(cliVersion),
     compose: () => {
