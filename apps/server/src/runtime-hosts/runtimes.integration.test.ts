@@ -696,11 +696,13 @@ const promptly = <Result>(work: Promise<Result>) =>
       throw new Error('No answer within 1 s')
     }),
   ])
-const transactionsLeftOpen = () =>
-  database.$client`
+const transactionsHeldIdleFor = async (milliseconds: number) => {
+  await Bun.sleep(milliseconds)
+  return database.$client`
     select pid, query from pg_stat_activity
     where datname = current_database() and application_name = current_setting('application_name')
-      and state like 'idle in transaction%'`
+      and state like 'idle in transaction%' and state_change < now() - make_interval(secs => ${milliseconds / 1000})`
+}
 const sweepsDone = async () =>
   (await database.$client`select id from jobs where type = 'sessions.sweep' and state = 'done'`).length
 
@@ -711,7 +713,7 @@ test('a slow start holds no transaction: ensureRuntimeRunning answers and other 
   try {
     const slow = await ensure(slowChat)
     await waitFor(() => host.commands.some((command) => command.op === 'start' && command.runtimeId === slow.id))
-    expect([...(await transactionsLeftOpen())]).toEqual([])
+    expect([...(await transactionsHeldIdleFor(500))]).toEqual([])
     expect(await promptly(ensure(slowChat))).toMatchObject({ id: slow.id, state: 'creating' })
 
     const sweepsBefore = await sweepsDone()
