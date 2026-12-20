@@ -86,6 +86,6 @@ export type JobQueue = {
     type: string,
     payload: object,
     delayMilliseconds?: number,
-    serialKey?: string,
+    serial?: { key: string; bringsQueuedForward: boolean },
   ): Promise<void>
 }

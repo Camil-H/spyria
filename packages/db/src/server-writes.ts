@@ -208,11 +208,23 @@ const traceContextOf = (delayMilliseconds: number) => {
 
 export const enqueueJob = (
   tx: Transaction,
-  job: { workspaceId: string; type: string; payload: object; delayMilliseconds: number; serialKey?: string },
+  job: {
+    workspaceId: string
+    type: string
+    payload: object
+    delayMilliseconds: number
+    serialKey?: string
+    bringsQueuedForward?: boolean
+  },
 ) =>
   onServer(
     tx,
-    `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key) values ($1, $2, $3, $4::jsonb, now() + make_interval(secs => $5::double precision / 1000), 0, 'queued', $6) on conflict do nothing`,
+    `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key) values ($1, $2, $3, $4::jsonb, now() + make_interval(secs => $5::double precision / 1000), 0, 'queued', $6) ${
+      job.bringsQueuedForward
+        ? `on conflict (workspace_id, serial_key) where serial_key is not null and state = 'queued'
+           do update set run_at = least(jobs.run_at, excluded.run_at), attempts = 0`
+        : 'on conflict do nothing'
+    }`,
     [
       job.workspaceId,
       crypto.randomUUID(),

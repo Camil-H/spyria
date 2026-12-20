@@ -440,6 +440,31 @@ test('a prompt sent while a host is wanted stopped is not placed on it and wants
   expect((await periodsOf(hostId)).filter(({ stoppedAt }) => stoppedAt === null)).toHaveLength(1)
 })
 
+test('a prompt that wakes a host brings forward a reconcile waiting to retry with fresh attempts, while the sweep’s retry leaves it waiting', async () => {
+  const hostId = await runningCreatedHost()
+  await pairHost(hostId)
+  await makeIdle(hostId)
+  await sweep()
+  const waitingToRetry = () =>
+    database.$client`
+      update jobs set attempts = 4, run_at = now() + interval '5 minutes'
+      where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
+  const queuedReconcile = async () => {
+    const [job] = await database.$client<{ attempts: number; isDue: boolean }[]>`
+      select attempts, run_at <= now() as "isDue" from jobs
+      where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
+    return job
+  }
+  await waitingToRetry()
+  await database.$client`update runtime_hosts set machine_state = 'stopping' where id = ${hostId}`
+  await database.$client`update runtime_hosts set machine_state_changed_at = ${await ago(11)} where id = ${hostId}`
+  await sweep()
+  expect(await queuedReconcile()).toEqual({ attempts: 4, isDue: false })
+  expect(await ensure(await newRuntimeChat())).toMatchObject({ isHostStarting: true })
+  expect(await queuedReconciles(hostId)).toBe(1)
+  expect(await queuedReconcile()).toEqual({ attempts: 0, isDue: true })
+})
+
 test('a chat whose runtime is on a host going down waits for the host to wake instead of starting there, and starts once it runs', async () => {
   const hostId = await runningCreatedHost()
   await pairHost(hostId)

@@ -261,8 +261,15 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
       },
     },
     jobs: {
-      enqueue: async (workspaceId, type, payload, delayMilliseconds = 0, serialKey) => {
-        await enqueueJob(tx, { workspaceId, type, payload, delayMilliseconds, serialKey })
+      enqueue: async (workspaceId, type, payload, delayMilliseconds = 0, serial) => {
+        await enqueueJob(tx, {
+          workspaceId,
+          type,
+          payload,
+          delayMilliseconds,
+          serialKey: serial?.key,
+          bringsQueuedForward: serial?.bringsQueuedForward,
+        })
       },
     },
     workspaces: {

@@ -27,8 +27,9 @@ const reconciledWhen = (
     const host = await unitOfWork.runtimeHosts.get(workspaceId, listed.id)
     const changed = isCreatedHost(host) ? await change(host, unitOfWork) : undefined
     if (!changed) return
-    if (changed !== host) await unitOfWork.runtimeHosts.save(changed)
-    await reconcileLater(unitOfWork.jobs, host)
+    const isNewIntent = changed !== host
+    if (isNewIntent) await unitOfWork.runtimeHosts.save(changed)
+    await reconcileLater(unitOfWork.jobs, host, { bringsQueuedForward: isNewIntent })
   })
 
 const stopIfIdle = (dependencies: Dependencies, input: Input, listed: CreatedHost) =>
