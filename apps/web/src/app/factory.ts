@@ -346,10 +346,13 @@ export const createApp = async (
         location.assign('/')
       },
     }),
-    runtimeCommands: commandsOf<RuntimeCommands>(
-      runtimeMutators.runtime,
-      createHttpRuntimeHostCommands(postAsMember, fetchAsMember),
-    ),
+    runtimeCommands: commandsOf<RuntimeCommands>(runtimeMutators.runtime, {
+      ...createHttpRuntimeHostCommands(postAsMember, fetchAsMember),
+      removeHost: mutateConfirmed(runtimeMutators.runtime.removeHost),
+      editCreatedHost: mutateConfirmed(runtimeMutators.runtime.editCreatedHost),
+      startCreatedHost: mutateConfirmed(runtimeMutators.runtime.startCreatedHost),
+      restartCreatedHost: mutateConfirmed(runtimeMutators.runtime.restartCreatedHost),
+    }),
     usageCommands: {
       ...createHttpAuditLogCommands(postAsMember, fetchAsMember),
       ...createHttpSpendCommands(fetchAsMember),
