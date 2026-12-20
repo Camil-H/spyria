@@ -1244,9 +1244,19 @@ export const workspaceCleanupOf = async (tx: Transaction, workspaceId: string) =
 export const requeueFailedCleanup = async (tx: Transaction, workspaceId: string, delayMilliseconds: number) => {
   await onServer(
     tx,
-    `update jobs set state = 'queued', attempts = 0, finished_at = null,
+    `with matched as (
+       select id, serial_key is not null and (
+         exists(select 1 from jobs as queued
+           where queued.workspace_id = jobs.workspace_id and queued.serial_key = jobs.serial_key and queued.state = 'queued')
+         or row_number() over (partition by serial_key order by finished_at desc nulls last, id) > 1
+       ) as is_superseded
+       from jobs where workspace_id = $1 and type = any($2::text[]) and state = 'failed'),
+     superseded as (
+       delete from jobs using matched
+       where jobs.workspace_id = $1 and jobs.id = matched.id and matched.is_superseded)
+     update jobs set state = 'queued', attempts = 0, finished_at = null,
        run_at = now() + make_interval(secs => $3::double precision / 1000)
-     where workspace_id = $1 and type = any($2::text[]) and state = 'failed'`,
+     from matched where jobs.workspace_id = $1 and jobs.id = matched.id and not matched.is_superseded`,
     [workspaceId, workspaceCleanupJobTypes, delayMilliseconds],
   )
 }

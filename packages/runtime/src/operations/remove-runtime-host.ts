@@ -1,8 +1,9 @@
 import type { MemberId, RuntimeHostId, WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
-import { isCreatedHost, machineReconcileJobType, wanting, withMachineState } from '../domain/created-host.ts'
+import { isCreatedHost, wanting, withMachineState } from '../domain/created-host.ts'
 import { transitioned } from '../domain/runtime.ts'
 import { assertCanManage, assertNotRemoved, type RuntimeHost } from '../domain/runtime-host.ts'
+import { reconcileLater } from './reconcile-later.ts'
 
 type Dependencies = { transactor: RuntimeTransactor }
 type Input = {
@@ -33,7 +34,7 @@ export const retireHost = async (
   for (const warm of await warmRuntimes.lockOnHost(host.workspaceId, host.id)) await warmRuntimes.delete(warm)
   for (const runtime of await runtimes.lockOnHost(host.workspaceId, host.id))
     if (runtime.failure !== 'lost') await runtimes.save(transitioned(runtime, 'failed', now, 'lost'))
-  if (isCreatedHost(host)) await jobs.enqueue(host.workspaceId, machineReconcileJobType, { hostId: host.id })
+  if (isCreatedHost(host)) await reconcileLater(jobs, host)
 }
 
 export const removeRuntimeHost = (

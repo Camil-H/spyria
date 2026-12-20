@@ -126,6 +126,8 @@ const reconcile = async (
     isRetry: false,
     transact: (work) => zeroDatabase.transaction(work),
   }
+  await database.$client`
+    delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
   await runtimeJobs['runtime.machine_reconcile'](job)
 }
 const queuedReconciles = async (hostId: string) =>
@@ -161,8 +163,7 @@ const mutate = (member: Member, name: string, args: Record<string, unknown>) =>
 afterEach(async () => {
   await database.$client`
     delete from jobs where type = 'runtime.machine_reconcile' and workspace_id in (${acme}, ${globex})`
-  await database.$client`
-    update created_host_periods set stopped_at = now() where workspace_id in (${acme}, ${globex}) and stopped_at is null`
+  await database.$client`delete from created_host_periods where workspace_id in (${acme}, ${globex})`
   await database.$client`
     update runtime_hosts set removed_at = now(), machine_state = 'stopped', machine_desired_state = 'absent'
     where workspace_id in (${acme}, ${globex}) and machine_state is not null and removed_at is null`
@@ -316,6 +317,8 @@ test('a running host with no chat running for its idle time is wanted stopped, i
   await sweep()
   expect(await hostRow(hostId)).toMatchObject({ machine_state: 'running', machine_desired_state: 'stopped' })
   expect(await queuedReconciles(hostId)).toBe(1)
+  await sweep()
+  expect(await queuedReconciles(hostId)).toBe(1)
   await reconcile(hostId)
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
   expect((await hostRow(hostId)).machine_state).toBe('stopped')
@@ -377,7 +380,6 @@ test('a machine that never pairs is deleted twenty minutes after it started, aga
   fakeCloud.refuse('remove', 'EC2 TerminateInstances answered 503: Unavailable')
   await reconcile(hostId, { isLastAttempt: true })
   expect(fakeCloud.states.get(hostId)).toBe('running')
-  await database.$client`delete from jobs where type = 'runtime.machine_reconcile' and payload->>'hostId' = ${hostId}`
   await sweep()
   expect(await queuedReconciles(hostId)).toBe(0)
   await database.$client`update runtime_hosts set machine_state_changed_at = ${await ago(11)} where id = ${hostId}`
@@ -561,6 +563,41 @@ test('the sweep records a created host stopped outside Spyria as wanted stopped,
   expect((await hostRow(hostId)).status).toBe('online')
 })
 
+test('a machine powered off from inside, still billed, is started when wanted running and deallocated when wanted stopped', async () => {
+  const hostId = await runningCreatedHost()
+  fakeCloud.states.set(hostId, 'poweredOff')
+  await reconcile(hostId)
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'start'])
+  expect((await hostRow(hostId)).machine_state).toBe('running')
+  fakeCloud.states.set(hostId, 'poweredOff')
+  await database.$client`
+    update runtime_hosts set status = 'offline', last_seen_at = now() - interval '1 hour',
+      machine_state_changed_at = now() - interval '1 hour' where id = ${hostId}`
+  await sweep()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+  await reconcile(hostId)
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'start', 'stop'])
+  expect((await hostRow(hostId)).machine_state).toBe('stopped')
+})
+
+test('a purge retries one failed reconcile per host and drops the older ones, so the one queued job per host holds', async () => {
+  const stark = toWorkspaceId('workspace-stark')
+  await addWorkspaceWithAdmin(database, stark, 'Stark', alice)
+  await deleteWorkspace(stark)
+  for (const [id, minutes] of [
+    ['older', 20],
+    ['newer', 10],
+  ] as const)
+    await database.$client`
+      insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key, finished_at)
+      values (${stark}, ${id}, 'runtime.machine_reconcile', '{"hostId":"gone-host"}'::jsonb, now(), 5, 'failed',
+        'created-host/gone-host', now() - make_interval(mins => ${minutes}))`
+  await workspaceJob(stark, 'workspace.purge', { stage: 'delete' })
+  const reconciles = await database.$client<{ id: string; state: string }[]>`
+    select id, state from jobs where workspace_id = ${stark} and type = 'runtime.machine_reconcile'`
+  expect([...reconciles]).toEqual([{ id: 'newer', state: 'queued' }])
+})
+
 test('deleting a workspace wants its created hosts stopped, and its purge deletes their machines', async () => {
   const wayne = toWorkspaceId('workspace-wayne')
   await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
@@ -574,7 +611,7 @@ test('deleting a workspace wants its created hosts stopped, and its purge delete
   expect((await hostRow(hostId)).machine_state).toBe('stopped')
   await workspaceJob(wayne, 'workspace.purge', { stage: 'release' })
   expect((await hostRow(hostId)).removed_at).not.toBeNull()
-  expect(await queuedReconciles(hostId)).toBeGreaterThanOrEqual(1)
+  expect(await queuedReconciles(hostId)).toBe(1)
   await reconcile(hostId, { workspace: wayne })
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop', 'remove', 'remove'])
   expect(fakeCloud.states.has(hostId)).toBe(false)

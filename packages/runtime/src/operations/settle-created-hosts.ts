@@ -8,11 +8,11 @@ import {
   isOfflineWhileRunning,
   isReconcileDue,
   isRunningUnpaired,
-  machineReconcileJobType,
   unpairedFailure,
   wanting,
   withMachineState,
 } from '../domain/created-host.ts'
+import { reconcileLater } from './reconcile-later.ts'
 
 type Dependencies = { transactor: RuntimeTransactor; createdHosts?: CreatedHostSettings }
 type Input = { workspaceId: WorkspaceId; now: number }
@@ -28,7 +28,7 @@ const reconciledWhen = (
     const changed = isCreatedHost(host) ? await change(host, unitOfWork) : undefined
     if (!changed) return
     if (changed !== host) await unitOfWork.runtimeHosts.save(changed)
-    await unitOfWork.jobs.enqueue(workspaceId, machineReconcileJobType, { hostId: host.id })
+    await reconcileLater(unitOfWork.jobs, host)
   })
 
 const stopIfIdle = (dependencies: Dependencies, input: Input, listed: CreatedHost) =>
@@ -60,10 +60,10 @@ const recordStoppedOutsideSpyria = async (dependencies: Dependencies, input: Inp
     })
     return undefined
   })
-  if (power !== 'stopped' && power !== 'missing') return
+  if (power === 'running' || power === 'changing' || power === undefined) return
   await reconciledWhen(dependencies, input, listed, async (host) => {
     if (!isOfflineWhileRunning(host, input.now)) return undefined
-    return power === 'stopped' ? wanting(host, 'stopped') : host
+    return power === 'missing' ? host : wanting(host, 'stopped')
   })
 }
 

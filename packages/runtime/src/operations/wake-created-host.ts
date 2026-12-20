@@ -1,13 +1,14 @@
 import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
 import type { UnitOfWork } from '../contracts/transactor.ts'
-import { isComingUp, isWakeable, machineReconcileJobType, wanting } from '../domain/created-host.ts'
+import { isComingUp, isWakeable, wanting } from '../domain/created-host.ts'
 import type { RuntimeHost } from '../domain/runtime-host.ts'
+import { reconcileLater } from './reconcile-later.ts'
 
 const wake = async ({ runtimeHosts, jobs }: UnitOfWork, host: RuntimeHost) => {
   if (isComingUp(host)) return true
   if (!isWakeable(host)) return false
   await runtimeHosts.save(wanting(host, 'running'))
-  await jobs.enqueue(host.workspaceId, machineReconcileJobType, { hostId: host.id })
+  await reconcileLater(jobs, host)
   return true
 }
 

@@ -41,7 +41,7 @@ const powerStates: Record<string, MachinePowerState> = {
   'PowerState/starting': 'changing',
   'PowerState/stopping': 'changing',
   'PowerState/deallocating': 'changing',
-  'PowerState/stopped': 'changing',
+  'PowerState/stopped': 'poweredOff',
 }
 const defaultPolling: AzurePolling = { intervalMilliseconds: 5000, maximumPolls: 120 }
 

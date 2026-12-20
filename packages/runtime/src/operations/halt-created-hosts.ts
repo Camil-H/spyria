@@ -1,6 +1,7 @@
 import type { WorkspaceId } from '@spyria/kernel'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
-import { isCreatedHost, machineReconcileJobType, wanting } from '../domain/created-host.ts'
+import { isCreatedHost, wanting } from '../domain/created-host.ts'
+import { reconcileLater } from './reconcile-later.ts'
 import { retireHost } from './remove-runtime-host.ts'
 
 export const stopCreatedHosts = ({ transactor }: { transactor: RuntimeTransactor }, workspaceId: WorkspaceId) =>
@@ -8,7 +9,7 @@ export const stopCreatedHosts = ({ transactor }: { transactor: RuntimeTransactor
     for (const host of (await runtimeHosts.listCreated(workspaceId)).filter(isCreatedHost))
       if (host.removedAt === null && host.machineDesiredState !== 'absent') {
         await runtimeHosts.save(wanting(host, 'stopped'))
-        await jobs.enqueue(workspaceId, machineReconcileJobType, { hostId: host.id })
+        await reconcileLater(jobs, host)
       }
   })
 

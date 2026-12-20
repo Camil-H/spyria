@@ -82,9 +82,9 @@ export const nextMachineStep = (host: CreatedHost, power: MachinePowerState): Ma
   if (power === 'changing') return { action: 'wait' }
   if (host.machineDesiredState === 'running') {
     if (power === 'missing') return { action: 'create' }
-    return power === 'stopped' ? { action: 'start' } : { action: 'settle', state: 'running' }
+    return power === 'running' ? { action: 'settle', state: 'running' } : { action: 'start' }
   }
-  if (power === 'running') return { action: 'stop' }
+  if (power === 'running' || power === 'poweredOff') return { action: 'stop' }
   return host.machineDesiredState === 'restarted' ? { action: 'restarted' } : { action: 'settle', state: 'stopped' }
 }
 

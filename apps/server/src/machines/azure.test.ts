@@ -305,7 +305,7 @@ test('the state of a VM is read from the power state of its instance view, and a
     'PowerState/starting': 'changing',
     'PowerState/stopping': 'changing',
     'PowerState/deallocating': 'changing',
-    'PowerState/stopped': 'changing',
+    'PowerState/stopped': 'poweredOff',
   }
   for (const [code, powerState] of Object.entries(expected)) {
     const { calls, cloud } = fakeArm(() => ({

@@ -81,5 +81,11 @@ export type RuntimeSecrets = {
 }
 
 export type JobQueue = {
-  enqueue(workspaceId: WorkspaceId, type: string, payload: object, delayMilliseconds?: number): Promise<void>
+  enqueue(
+    workspaceId: WorkspaceId,
+    type: string,
+    payload: object,
+    delayMilliseconds?: number,
+    serialKey?: string,
+  ): Promise<void>
 }
