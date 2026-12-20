@@ -45,6 +45,7 @@ export const rateBudgets = {
   browserDownloads: { count: 60, perMilliseconds: minute, per: 'address' },
   workspaceDownloads: { count: 30, perMilliseconds: minute, per: 'address' },
   runtimeCreation: { count: 10, perMilliseconds: minute, per: 'member' },
+  workspaceRequests: { count: 600, perMilliseconds: minute, per: 'workspace' },
 } as const satisfies Record<string, Budget>
 export type RateLimitName = keyof typeof rateBudgets
 export type RateBudgets = Record<RateLimitName, Budget>
@@ -64,44 +65,85 @@ export const limitOfMutation = (name: string, args: unknown): RateLimitName | un
     : undefined)
 
 export class RateLimited extends DomainError {
-  constructor(readonly retryAfterSeconds: number) {
-    super('rate_limited', `Too many requests: try again in ${retryAfterSeconds} seconds.`)
+  constructor(
+    readonly retryAfterSeconds: number,
+    code = 'rate_limited',
+    message = `Too many requests: try again in ${retryAfterSeconds} seconds.`,
+  ) {
+    super(code, message)
   }
 }
 
+export class WorkspaceRateLimited extends RateLimited {
+  constructor(retryAfterSeconds: number) {
+    super(
+      retryAfterSeconds,
+      'workspace_rate_limited',
+      `Your workspace is sending too many requests: try again in ${retryAfterSeconds} seconds.`,
+    )
+  }
+}
+
+type Bucket = { tokens: number; refilledAt: number; perMilliseconds: number }
+
+const limitsSharingTheWorkspaceBudget = new Set<RateLimitName>(['prompts', 'messages', 'uploads', 'runtimeCreation'])
+
+const bucketKeyOf = (
+  name: RateLimitName,
+  per: Budget['per'],
+  { address = '', workspaceId = '', userId = '' }: Requester,
+) => `${name} ${per === 'address' ? address : per === 'workspace' ? workspaceId : `${workspaceId} ${userId}`}`
+
+const secondsUntilRefilled = (bucket: Bucket, { count, perMilliseconds }: Budget) =>
+  Math.ceil(((1 - bucket.tokens) * perMilliseconds) / count / 1000)
+
+const logHit = (name: RateLimitName, per: Budget['per'], { workspaceId = '', userId = '' }: Requester) =>
+  log.warn({
+    event: 'rate_limit.hit',
+    body: 'A rate limit was hit',
+    attributes: {
+      'rate_limit.name': name,
+      ...(per !== 'address' && { 'workspace.id': workspaceId }),
+      ...(per === 'member' && { 'user.id': userId }),
+    },
+  })
+
 export const createRateLimiter = (budgets: RateBudgets, now = Date.now) => {
-  const buckets = new Map<string, { tokens: number; refilledAt: number; perMilliseconds: number }>()
+  const buckets = new Map<string, Bucket>()
   let sweptAt = Number.NEGATIVE_INFINITY
   const forgetRefilled = (at: number) => {
     sweptAt = at
     for (const [bucketKey, bucket] of buckets)
       if (at - bucket.refilledAt >= bucket.perMilliseconds) buckets.delete(bucketKey)
   }
-  const limit = (name: RateLimitName, { address = '', workspaceId = '', userId = '' }: Requester) => {
+  const refilledBucket = (name: RateLimitName, requester: Requester, at: number) => {
     const { count, perMilliseconds, per } = budgets[name]
-    const at = now()
-    if (buckets.size >= maximumBuckets && at - sweptAt >= sweepIntervalMilliseconds) forgetRefilled(at)
-    const bucketKey = `${name} ${per === 'address' ? address : per === 'workspace' ? workspaceId : `${workspaceId} ${userId}`}`
+    const bucketKey = bucketKeyOf(name, per, requester)
     const bucket = buckets.get(bucketKey) ?? { tokens: count, refilledAt: at, perMilliseconds }
     bucket.tokens = Math.min(count, bucket.tokens + ((at - bucket.refilledAt) * count) / perMilliseconds)
     bucket.refilledAt = at
     buckets.delete(bucketKey)
     if (buckets.size >= maximumBuckets) buckets.delete(buckets.keys().next().value ?? '')
     buckets.set(bucketKey, bucket)
-    if (bucket.tokens >= 1) {
-      bucket.tokens -= 1
-      return
+    return bucket
+  }
+  const limit = (name: RateLimitName, requester: Requester) => {
+    const at = now()
+    if (buckets.size >= maximumBuckets && at - sweptAt >= sweepIntervalMilliseconds) forgetRefilled(at)
+    const bucket = refilledBucket(name, requester, at)
+    if (bucket.tokens < 1) {
+      logHit(name, budgets[name].per, requester)
+      throw new RateLimited(secondsUntilRefilled(bucket, budgets[name]))
     }
-    log.warn({
-      event: 'rate_limit.hit',
-      body: 'A rate limit was hit',
-      attributes: {
-        'rate_limit.name': name,
-        ...(per !== 'address' && { 'workspace.id': workspaceId }),
-        ...(per === 'member' && { 'user.id': userId }),
-      },
-    })
-    throw new RateLimited(Math.ceil(((1 - bucket.tokens) * perMilliseconds) / count / 1000))
+    const workspaceBucket = limitsSharingTheWorkspaceBudget.has(name)
+      ? refilledBucket('workspaceRequests', requester, at)
+      : undefined
+    if (workspaceBucket && workspaceBucket.tokens < 1) {
+      logHit('workspaceRequests', 'workspace', requester)
+      throw new WorkspaceRateLimited(secondsUntilRefilled(workspaceBucket, budgets.workspaceRequests))
+    }
+    bucket.tokens -= 1
+    if (workspaceBucket) workspaceBucket.tokens -= 1
   }
   return Object.assign(limit, { bucketCount: () => buckets.size })
 }

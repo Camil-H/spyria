@@ -256,3 +256,25 @@ test('a member prompts the agent at most 30 times a minute and posts at most 120
   expect(await messageRow('message-post-over')).toBeUndefined()
   expect(await send(bobInAcme, 'chat-welcome', 'message-post-bob')).toEqual(succeeded)
 })
+
+test('once the members of a workspace together post more than its budget allows, the next message is refused in the workspace’s words and not written', async () => {
+  const frozenAt = Date.now()
+  const rateLimiter = createRateLimiter(
+    { ...rateBudgets, workspaceRequests: { ...rateBudgets.workspaceRequests, count: 2 } },
+    () => frozenAt,
+  )
+  const limitedApp = createApp({ database, ...testAuthSettings, rateLimiter })
+  const post = (member: typeof aliceInAcme, id: string) =>
+    requestMutation(limitedApp, database, member, 'conversation.sendMessage', {
+      workspaceId: acme,
+      chatId: 'chat-welcome',
+      id,
+      text: 'Hi',
+    })
+  expect(await post(aliceInAcme, 'message-shared-alice')).toEqual(succeeded)
+  expect(await post(bobInAcme, 'message-shared-bob')).toEqual(succeeded)
+  expect(await post(bobInAcme, 'message-shared-over')).toEqual(
+    failedWith('Your workspace is sending too many requests: try again in 30 seconds.'),
+  )
+  expect(await messageRow('message-shared-over')).toBeUndefined()
+})
