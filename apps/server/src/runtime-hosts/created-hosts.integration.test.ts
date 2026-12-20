@@ -138,13 +138,12 @@ const reconcile = async (
   await database.$client`
     delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
   await runtimeJobs['runtime.machine_reconcile'](passOf({ hostId }))
-  for (let next = await nextPassOf(hostId); next; next = await nextPassOf(hostId))
+  for (let next = await nextQueuedReconcileOf(hostId); next; next = await nextQueuedReconcileOf(hostId))
     await runtimeJobs['runtime.machine_reconcile'](passOf(next))
 }
-const nextPassOf = async (hostId: string) => {
+const nextQueuedReconcileOf = async (hostId: string) => {
   const [next] = await database.$client<{ payload: Record<string, unknown> }[]>`
     delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}
-      and payload->>'pass' is not null
     returning payload`
   return next?.payload
 }
@@ -340,7 +339,7 @@ test('a new intent while the machine is between checks starts its own count of c
   const hostId = await stoppedCreatedHost()
   await database.$client`
     insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key)
-    values (${acme}, ${crypto.randomUUID()}, 'runtime.machine_reconcile', ${database.$client.json({ hostId, pass: 290 })},
+    values (${acme}, ${crypto.randomUUID()}, 'runtime.machine_reconcile', ${JSON.stringify({ hostId, pass: 290 })}::jsonb,
       now() + interval '5 seconds', 2, 'queued', ${`created-host/${hostId}`})`
   expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
   const [queued] = await database.$client<{ payload: Record<string, unknown>; attempts: number; isDue: boolean }[]>`
