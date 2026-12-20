@@ -118,3 +118,13 @@ variable "upgrade" {
   })
   default = null
 }
+
+variable "created_hosts" {
+  description = "How many runtime hosts each workspace may create with Create a host, as VMs of this account in its region; at 0 no workspace creates another, and the server still manages those already created. Only with the upgrade job: without it the server holds no AWS identity"
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.created_hosts >= 0 && floor(var.created_hosts) == var.created_hosts
+    error_message = "created_hosts is a whole number, 0 or more."
+  }
+}

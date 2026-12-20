@@ -2,7 +2,7 @@ mock_provider "time" {}
 
 mock_provider "azurerm" {
   mock_data "azurerm_client_config" {
-    defaults = { tenant_id = "00000000-0000-0000-0000-000000000001", object_id = "00000000-0000-0000-0000-000000000002" }
+    defaults = { tenant_id = "00000000-0000-0000-0000-000000000001", object_id = "00000000-0000-0000-0000-000000000002", subscription_id = "00000000-0000-0000-0000-000000000000" }
   }
   mock_resource "azurerm_resource_group" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria" }
@@ -35,7 +35,14 @@ mock_provider "azurerm" {
     defaults = {
       id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.ManagedIdentity/userAssignedIdentities/spyria-apps"
       principal_id = "00000000-0000-0000-0000-000000000003"
+      client_id    = "00000000-0000-0000-0000-000000000004"
     }
+  }
+  mock_resource "azurerm_network_security_group" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.Network/networkSecurityGroups/spyria-created-hosts" }
+  }
+  mock_resource "azurerm_role_definition" {
+    defaults = { role_definition_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/00000000-0000-0000-0000-000000000010" }
   }
   mock_resource "azurerm_log_analytics_workspace" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.OperationalInsights/workspaces/spyria" }
@@ -337,6 +344,14 @@ run "without_a_state_backend_there_is_no_upgrade_job" {
     condition     = length(azurerm_container_app_job.upgrade) == 0 && length(azurerm_role_assignment.server_starts_upgrades) == 0
     error_message = "No upgrade job without a state backend"
   }
+  assert {
+    condition     = length(azurerm_resource_group.created_hosts) == 0 && length(azurerm_role_definition.created_hosts) == 0 && length(azurerm_role_assignment.server_creates_hosts) == 0 && length(azurerm_role_assignment.server_joins_created_hosts) == 0
+    error_message = "Without the upgrade job no workspace creates hosts, whatever created_hosts says"
+  }
+  assert {
+    condition     = !contains([for env in azurerm_container_app.server.template[0].container[0].env : env.name], "SPYRIA_MACHINE_CLOUD") && !contains([for env in azurerm_container_app.server.template[0].container[0].env : env.name], "SPYRIA_CREATED_HOSTS")
+    error_message = "Without created hosts the server is told of no machine cloud and no limit"
+  }
 }
 
 run "with_a_state_backend_the_upgrade_job_applies_the_same_variables_and_the_server_may_start_it" {
@@ -362,6 +377,78 @@ run "with_a_state_backend_the_upgrade_job_applies_the_same_variables_and_the_ser
     condition     = azurerm_role_assignment.server_starts_upgrades[0].scope == azurerm_container_app_job.upgrade[0].id
     error_message = "The server may start the upgrade job only"
   }
+}
+
+run "with_the_upgrade_job_each_workspace_may_create_a_host_in_the_created_hosts_resource_group" {
+  command = apply
+
+  variables {
+    secret_admin_object_ids = ["00000000-0000-0000-0000-000000000002"]
+    upgrade = {
+      backend   = { resource_group_name = "spyria-state", storage_account_name = "spyriastate", container_name = "tofu-state", key = "spyria.tfstate", subscription_id = "00000000-0000-0000-0000-000000000000" }
+      variables = { hostname = "spyria.example.com" }
+    }
+  }
+
+  override_resource {
+    target = azurerm_resource_group.created_hosts
+    values = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria-created-hosts" }
+  }
+
+  assert {
+    condition = jsondecode(one([for env in azurerm_container_app.server.template[0].container[0].env : env.value if env.name == "SPYRIA_MACHINE_CLOUD"])) == {
+      cloud                  = "azure"
+      subscription           = "00000000-0000-0000-0000-000000000000"
+      resourceGroup          = "spyria-created-hosts"
+      location               = "westeurope"
+      subnetId               = azurerm_subnet.hosts.id
+      networkSecurityGroupId = azurerm_network_security_group.created_hosts[0].id
+      clientId               = "00000000-0000-0000-0000-000000000004"
+    } && one([for env in azurerm_container_app.server.template[0].container[0].env : env.value if env.name == "SPYRIA_CREATED_HOSTS"]) == "1"
+    error_message = "The server is told the resource group, subnet and network security group of created hosts, the apps identity to call Azure with, and that each workspace may create one"
+  }
+  assert {
+    condition     = azurerm_resource_group.created_hosts[0].name == "spyria-created-hosts" && azurerm_network_security_group.created_hosts[0].resource_group_name == "spyria" && length(azurerm_network_security_group.created_hosts[0].security_rule) == 0
+    error_message = "Created hosts live in a resource group of their own, behind a network security group that lets nothing in from outside, kept out of their group so the server cannot change it"
+  }
+  assert {
+    condition     = azurerm_role_assignment.server_creates_hosts[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria-created-hosts" && azurerm_role_definition.created_hosts[0].assignable_scopes == tolist(["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria-created-hosts"]) && azurerm_role_assignment.server_creates_hosts[0].principal_id == azurerm_user_assigned_identity.apps.principal_id && azurerm_role_assignment.server_creates_hosts[0].role_definition_id == azurerm_role_definition.created_hosts[0].role_definition_resource_id
+    error_message = "The apps identity manages created hosts in their resource group only, never the subscription or the deployment's group"
+  }
+  assert {
+    condition     = alltrue([for action in azurerm_role_definition.created_hosts[0].permissions[0].actions : anytrue([for kind in ["Microsoft.Compute/virtualMachines/", "Microsoft.Compute/disks/", "Microsoft.Network/networkInterfaces/", "Microsoft.Network/publicIPAddresses/"] : startswith(action, kind)])]) && !anytrue([for action in azurerm_role_definition.created_hosts[0].permissions[0].actions : strcontains(action, "*")]) && contains(azurerm_role_definition.created_hosts[0].permissions[0].actions, "Microsoft.Compute/virtualMachines/deallocate/action") && !contains(azurerm_role_definition.created_hosts[0].permissions[0].actions, "Microsoft.Compute/virtualMachines/powerOff/action")
+    error_message = "The role allows only named actions on VMs, disks, network interfaces and public IPs, and stops a VM by deallocating it"
+  }
+  assert {
+    condition     = { for key, assignment in azurerm_role_assignment.server_joins_created_hosts : key => assignment.scope } == { subnet = azurerm_subnet.hosts.id, network_security_group = azurerm_network_security_group.created_hosts[0].id } && toset(azurerm_role_definition.created_hosts_join[0].permissions[0].actions) == toset(["Microsoft.Network/virtualNetworks/subnets/join/action", "Microsoft.Network/networkSecurityGroups/join/action"])
+    error_message = "The apps identity may only join the hosts' subnet and the created hosts' network security group, on those two resources"
+  }
+}
+
+run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none_but_still_manages_those_it_created" {
+  command = apply
+
+  variables {
+    created_hosts           = 0
+    secret_admin_object_ids = ["00000000-0000-0000-0000-000000000002"]
+    upgrade = {
+      backend   = { resource_group_name = "spyria-state", storage_account_name = "spyriastate", container_name = "tofu-state", key = "spyria.tfstate", subscription_id = "00000000-0000-0000-0000-000000000000" }
+      variables = { hostname = "spyria.example.com" }
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_resource_group.created_hosts) == 1 && length(azurerm_role_assignment.server_creates_hosts) == 1 && contains([for env in azurerm_container_app.server.template[0].container[0].env : env.name], "SPYRIA_MACHINE_CLOUD") && anytrue([for env in azurerm_container_app.server.template[0].container[0].env : env.name == "SPYRIA_CREATED_HOSTS" && env.value == "0"])
+    error_message = "created_hosts = 0 lets no workspace create a host, and keeps the rights that stop and delete the hosts already created"
+  }
+}
+
+run "created_hosts_is_a_whole_number_0_or_more" {
+  command = plan
+  variables {
+    created_hosts = -1
+  }
+  expect_failures = [var.created_hosts]
 }
 
 run "the_upgrade_job_needs_the_accounts_that_apply_from_setup" {

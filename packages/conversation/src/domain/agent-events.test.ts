@@ -537,3 +537,11 @@ test('a setup script stopped by its time limit is shown as a notice with the lim
     kind: 'notice',
   })
 })
+
+test('a prompt waiting while Spyria starts a stopped runtime host says the host is starting, and waits', () => {
+  expect(notReadyNoticeOf({ state: 'host_starting' }, false)).toBe(
+    'Starting the runtime host: this takes about a minute',
+  )
+  expect(waitingNotices).toContain(agentNotices.hostStarting)
+  expect(unavailableNotices).toContain(agentNotices.hostStarting)
+})

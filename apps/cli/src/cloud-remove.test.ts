@@ -518,3 +518,201 @@ test('run again once everything is gone, remove asks nothing and destroys nothin
   expect(cloud.ran).toEqual([])
   expect(existsSync(join(deployment.folder, 'backend.tf'))).toBe(true)
 })
+
+const awsServing = [
+  ...awsResources,
+  resource('aws_ecs_cluster.main', 'aws_ecs_cluster', { name: 'spyria' }),
+  resource('aws_ecs_service.service["server"]', 'aws_ecs_service', { name: 'server' }),
+]
+const ofCluster = '--region eu-west-1 --cluster spyria'
+const awsServerStop = [
+  `aws ecs update-service ${ofCluster} --service server --desired-count 0 --output none`,
+  `aws ecs wait services-stable ${ofCluster} --services server`,
+]
+const awsCreatedHostLookup =
+  'aws ec2 describe-instances --region eu-west-1 --filters Name=tag:spyria:created-host,Values=spyria Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped --query Reservations[].Instances[].InstanceId --output json'
+
+test('on AWS, remove stops Spyria, terminates the hosts it created, found by the tag of the deployment, and waits until they are gone before destroying', async () => {
+  const deployment = deploymentOf('aws', awsServing)
+  let lookupsUntilTerminated = 3
+  let tofuRunsAtTermination: string[] = []
+  const cloud = cloudOf({
+    read: (line) => {
+      if (line === snapshotLookup) return '[]'
+      if (line !== awsCreatedHostLookup) return undefined
+      if (lookupsUntilTerminated-- > 0) return '["i-0a1", "i-0b2"]'
+      return '[]'
+    },
+    succeeds: (line) => {
+      if (line.startsWith('aws ec2 terminate-instances')) tofuRunsAtTermination = [...deployment.tofuRuns]
+      return true
+    },
+  })
+  const clock = fakeClock()
+  await removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', {
+    runner: cloud.runner,
+    tofuIn: async () => deployment.tofu,
+    clock,
+  })
+  expect(cloud.ran.slice(0, 7)).toEqual([
+    ...awsServerStop,
+    awsCreatedHostLookup,
+    'aws ec2 terminate-instances --region eu-west-1 --instance-ids i-0a1 i-0b2 --output none',
+    awsCreatedHostLookup,
+    awsCreatedHostLookup,
+    awsCreatedHostLookup,
+  ])
+  expect(tofuRunsAtTermination).toEqual(['init -input=false'])
+  expect(clock.elapsed()).toBe(2 * 15_000)
+  expect(deployment.tofuRuns).toEqual(['init -input=false', 'destroy -input=false -auto-approve'])
+})
+
+test('on AWS, with no host created, remove stops Spyria and terminates nothing; hosts that outlast the wait stop remove before destroying, with the step to run it again', async () => {
+  const none = deploymentOf('aws', awsServing)
+  const quiet = cloudOf({
+    read: (line) => (line === awsCreatedHostLookup || line === snapshotLookup ? '[]' : undefined),
+  })
+  await removeCloud(flagsOf(none.folder, '--yes'), 'aws', { runner: quiet.runner, tofuIn: async () => none.tofu })
+  expect(quiet.ran.slice(0, 3)).toEqual([...awsServerStop, awsCreatedHostLookup])
+  expect(quiet.ran.filter((line) => line.startsWith('aws ec2 terminate-instances'))).toEqual([])
+
+  const lingering = deploymentOf('aws', awsServing)
+  const stuck = cloudOf({ read: (line) => (line === awsCreatedHostLookup ? '["i-0a1"]' : undefined) })
+  const failure = await rejectionOf(
+    removeCloud(flagsOf(lingering.folder, '--yes'), 'aws', {
+      runner: stuck.runner,
+      tofuIn: async () => lingering.tofu,
+      clock: fakeClock(),
+    }),
+  )
+  expect(String(failure)).toContain(
+    'The runtime hosts Spyria created are not all gone yet: run spyria remove --cloud aws again later; it picks up from here',
+  )
+  expect(lingering.tofuRuns).toEqual(['init -input=false'])
+})
+
+test('on Google Cloud, remove deletes the server service, then the hosts it created, found by the label of the deployment, zone by zone with their disks, before destroying', async () => {
+  const serving = [
+    ...googleResources.map((each) =>
+      each.type === 'google_cloud_run_v2_service'
+        ? { ...each, values: { name: 'spyria-server', location: 'europe-west1' } }
+        : each,
+    ),
+  ]
+  const deployment = deploymentOf('gcp', serving)
+  const lookup =
+    'gcloud compute instances list --project acme --filter=labels.spyria-created-host=spyria --format=json(name,zone)'
+  const zoneUrl = (zone: string) => `https://www.googleapis.com/compute/v1/projects/acme/zones/${zone}`
+  let deleted = false
+  const cloud = cloudOf({
+    read: (line) => {
+      if (line !== lookup) return undefined
+      if (deleted) return '[]'
+      return JSON.stringify([
+        { name: 'spyria-created-a1', zone: zoneUrl('europe-west1-b') },
+        { name: 'spyria-created-b2', zone: zoneUrl('europe-west1-c') },
+        { name: 'spyria-created-c3', zone: zoneUrl('europe-west1-b') },
+      ])
+    },
+    succeeds: (line) => {
+      if (line.startsWith('gcloud compute instances delete')) deleted = deployment.tofuRuns.length === 1
+      return true
+    },
+  })
+  await removeCloud(flagsOf(deployment.folder, '--yes'), 'gcp', {
+    runner: cloud.runner,
+    tofuIn: async () => deployment.tofu,
+    clock: fakeClock(),
+  })
+  const ofServer = 'spyria-server --region europe-west1 --project acme'
+  expect(cloud.ran.slice(0, 6)).toEqual([
+    `gcloud run services describe ${ofServer} --format=value(name)`,
+    `gcloud run services delete ${ofServer} --quiet`,
+    lookup,
+    'gcloud compute instances delete spyria-created-a1 spyria-created-c3 --zone europe-west1-b --project acme --delete-disks=all --quiet',
+    'gcloud compute instances delete spyria-created-b2 --zone europe-west1-c --project acme --delete-disks=all --quiet',
+    lookup,
+  ])
+  expect(deleted).toBe(true)
+  expect(deployment.state()).toEqual([])
+})
+
+test('on Google Cloud, a server service already deleted by an earlier run is not deleted again', async () => {
+  const deployment = deploymentOf('gcp', [
+    resource('google_cloud_run_v2_service.server', 'google_cloud_run_v2_service', {
+      name: 'spyria-server',
+      location: 'europe-west1',
+    }),
+  ])
+  const cloud = cloudOf({
+    read: (line) => (line.startsWith('gcloud compute instances list') ? '[]' : undefined),
+    succeeds: (line) => !line.startsWith('gcloud run services describe'),
+  })
+  await removeCloud(flagsOf(deployment.folder, '--yes'), 'gcp', {
+    runner: cloud.runner,
+    tofuIn: async () => deployment.tofu,
+  })
+  expect(cloud.ran.filter((line) => line.startsWith('gcloud run services delete'))).toEqual([])
+  expect(deployment.tofuRuns.at(-1)).toStartWith('destroy')
+})
+
+test('on Azure, remove unbinds the certificate, deletes the server app, then empties the resource group of created hosts, machines first, before destroying', async () => {
+  const createdHostsGroup = '/subscriptions/sub-1/resourceGroups/spyria-created-hosts'
+  const deployment = deploymentOf('azure', [
+    ...azureResources,
+    resource('azurerm_container_app.server', 'azurerm_container_app', { name: 'spyria-server', id: containerAppId }),
+    resource('azurerm_resource_group.created_hosts', 'azurerm_resource_group', {
+      name: 'spyria-created-hosts',
+      id: createdHostsGroup,
+    }),
+  ])
+  const ofCreatedHosts = '--subscription sub-1 --resource-group spyria-created-hosts'
+  const lookup = `az resource list ${ofCreatedHosts} --query [].{id: id, type: type} -o json`
+  const inGroup = (kind: string, name: string) => `${createdHostsGroup}/providers/${kind}/${name}`
+  const machines = [
+    { id: inGroup('Microsoft.Compute/disks', 'spyria-created-a1-disk'), type: 'Microsoft.Compute/disks' },
+    {
+      id: inGroup('Microsoft.Network/publicIPAddresses', 'spyria-created-a1'),
+      type: 'Microsoft.Network/publicIPAddresses',
+    },
+    {
+      id: inGroup('Microsoft.Network/networkInterfaces', 'spyria-created-a1'),
+      type: 'Microsoft.Network/networkInterfaces',
+    },
+    {
+      id: inGroup('Microsoft.Compute/virtualMachines', 'spyria-created-a1'),
+      type: 'Microsoft.Compute/virtualMachines',
+    },
+  ]
+  let left = machines
+  const cloud = cloudOf({
+    read: (line) => {
+      if (line === bindingLookup) return '["SniEnabled"]'
+      if (line === lookup) return JSON.stringify(left)
+      return undefined
+    },
+    succeeds: (line) => {
+      if (line.startsWith('az resource delete --ids'))
+        left = left.filter((machine) => !line.split(' ').includes(machine.id))
+      return true
+    },
+  })
+  await removeCloud(flagsOf(deployment.folder, '--yes'), 'azure', {
+    runner: cloud.runner,
+    tofuIn: async () => deployment.tofu,
+    clock: fakeClock(),
+  })
+  const [disk, publicIp, networkInterface, machine] = machines.map((each) => each.id)
+  expect(cloud.ran).toEqual([
+    bindingLookup,
+    `az containerapp hostname delete ${ofApp} --hostname spyria.example.com --yes -o none`,
+    `az containerapp show ${ofApp} --query id -o tsv`,
+    `az containerapp delete ${ofApp} --yes -o none`,
+    lookup,
+    `az resource delete --ids ${machine} -o none`,
+    `az resource delete --ids ${networkInterface} -o none`,
+    `az resource delete --ids ${disk} ${publicIp} -o none`,
+    lookup,
+  ])
+  expect(deployment.tofuRuns).toEqual(['init -input=false', 'destroy -input=false -auto-approve'])
+})

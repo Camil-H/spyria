@@ -107,6 +107,7 @@ test('spyria setup --cloud writes the configuration and private variables of the
       'project = "acme-prod"',
       'region = "europe-west1"',
       'organizations = "one"',
+      'created_hosts = 1',
       '',
     ].join('\n'),
   )
@@ -412,11 +413,11 @@ test('the configuration folder, where OpenTofu keeps its state with every secret
 test('setup --cloud marks the folders it makes, and writes only into a new or empty folder or one it marked for the same cloud', async () => {
   const parent = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
   try {
-    const setupIn = (target: string, cloud: 'gcp' | 'aws' = 'gcp') =>
+    const setupIn = (target: string, cloud: 'gcp' | 'aws' = 'gcp', extra: string[] = []) =>
       setupCloud(
         parseFlags([
           ...['setup', '--cloud', cloud, '--unattended', '--no-start', '--folder', target, '--version', '1.2.0'],
-          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', ...extra],
         ]),
         cloud,
         { environment: {}, release },
@@ -477,7 +478,7 @@ test('setup --cloud marks the folders it makes, and writes only into a new or em
     expect(await setupIn(empty)).toBeUndefined()
     await Bun.write(join(empty, 'backend.tf.json'), '{"terraform":{"backend":{"gcs":{"bucket":"acme-state"}}}}\n')
     await Bun.write(join(empty, 'terraform.tfstate'), '{}')
-    expect(await setupIn(empty)).toBeUndefined()
+    expect(await setupIn(empty, 'gcp', ['--created-hosts', '0'])).toBeUndefined()
   } finally {
     rmSync(parent, { recursive: true, force: true })
   }
@@ -821,6 +822,48 @@ test('cloud setup asks the organizations a first setup serves, one unless answer
     expect(await workspaceLinkRefusal()).toBe('tofu is not reached')
     await setupGcp(['--organizations', 'one'])
     expect(organizations()).toBe('one')
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
+})
+
+test('cloud setup lets each workspace create one runtime host unless --created-hosts says otherwise, keeps the number, and turns created hosts off in a folder naming its own backend, refusing more there', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupAws = (extra: string[]) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'aws', '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', ...extra],
+        ]),
+        'aws',
+        { environment: {}, release },
+      ).catch((error: Error) => error.message)
+    const variablesFile = join(cloudFolder, 'terraform.tfvars')
+    const createdHosts = () => tfVariablesFrom(readFileSync(variablesFile, 'utf8')).created_hosts
+    const ownBackendRefusal =
+      "Workspaces can create runtime hosts only when Spyria's OpenTofu state is kept in the cloud, and this folder names its own backend: pass --created-hosts 0"
+    expect(await setupAws([])).toBeUndefined()
+    expect(createdHosts()).toBe(1)
+    expect(await setupAws(['--created-hosts', '3'])).toBeUndefined()
+    expect(await setupAws([])).toBeUndefined()
+    expect(createdHosts()).toBe(3)
+    expect(await setupAws(['--created-hosts', 'two'])).toBe('--created-hosts takes a whole number, 0 or more')
+    expect(await setupAws(['--created-hosts', '-1'])).toBe('--created-hosts takes a whole number, 0 or more')
+    expect(createdHosts()).toBe(3)
+
+    writeFileSync(join(cloudFolder, 'backend.tf'), 'terraform {\n  backend "s3" {}\n}\n')
+    expect(await setupAws([])).toBe(ownBackendRefusal)
+    expect(createdHosts()).toBe(3)
+    expect(await setupAws(['--created-hosts', '0'])).toBeUndefined()
+    expect(createdHosts()).toBe(0)
+    expect(await setupAws(['--created-hosts', '1'])).toBe(ownBackendRefusal)
+    expect(await setupAws([])).toBeUndefined()
+    expect(createdHosts()).toBe(0)
+    const { created_hosts: _, ...earlier } = tfVariablesFrom(readFileSync(variablesFile, 'utf8'))
+    writeFileSync(variablesFile, tfVariablesOf(earlier))
+    expect(await setupAws([])).toBeUndefined()
+    expect(createdHosts()).toBe(0)
   } finally {
     rmSync(cloudFolder, { recursive: true, force: true })
   }

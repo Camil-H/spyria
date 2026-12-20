@@ -1,5 +1,6 @@
 import { type ChatId, runtimeId, type WorkspaceId } from '@spyria/kernel'
 import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
+import { takesNewRuntimes } from '../domain/created-host.ts'
 import { RetryRefused, RuntimeChatArchived } from '../domain/errors.ts'
 import {
   ensureStepOf,
@@ -11,6 +12,7 @@ import {
   transitioned,
 } from '../domain/runtime.ts'
 import { isClaimable, runtimeOfClaimed } from '../domain/warm-runtime.ts'
+import { wakeAnyCreatedHost, wakeHostOf } from './wake-created-host.ts'
 
 export type RuntimePlacement = { spyriaAgentImage?: string }
 type Dependencies = RuntimePlacement & { transactor: RuntimeTransactor }
@@ -77,20 +79,38 @@ const lockedRuntimeOfOpenChat = async ({ runtimes }: UnitOfWork, { workspaceId, 
   return existing
 }
 
+export type EnsuredRuntime = Runtime & { isHostStarting: boolean }
+
+const unplacedFailures = new Set<Runtime['failure']>(['no_host', 'no_capacity'])
+
+const isOnHostGoingDown = async ({ runtimeHosts }: UnitOfWork, runtime: Runtime) => {
+  const host = runtime.hostId && (await runtimeHosts.find(runtime.workspaceId, runtime.hostId))
+  return host ? !takesNewRuntimes(host) && host.machineState !== 'failed' : false
+}
+
+const placedOrWaking = async (unitOfWork: UnitOfWork, runtime: Runtime): Promise<EnsuredRuntime> => ({
+  ...runtime,
+  isHostStarting: unplacedFailures.has(runtime.failure)
+    ? await wakeAnyCreatedHost(unitOfWork, runtime.workspaceId)
+    : false,
+})
+
 export const ensureRuntimeRunning = ({ transactor, ...placement }: Dependencies, input: Input) =>
-  transactor.run(async (unitOfWork): Promise<Runtime> => {
+  transactor.run(async (unitOfWork): Promise<EnsuredRuntime> => {
     const { runtimes, jobs } = unitOfWork
     const { workspaceId, now } = input
     const existing = await lockedRuntimeOfOpenChat(unitOfWork, input)
     const step = ensureStepOf(existing)
-    if (existing && (step === 'none' || isAwaitingHost(existing))) return existing
+    if (existing && (isAwaitingHost(existing) || (step !== 'place' && (await isOnHostGoingDown(unitOfWork, existing)))))
+      return { ...existing, isHostStarting: await wakeHostOf(unitOfWork, existing) }
+    if (existing && step === 'none') return { ...existing, isHostStarting: false }
     if (existing && step !== 'place') {
       const ensured = step === 'start' ? transitioned(existing, 'starting', now) : { ...existing, lastActiveAt: now }
       await runtimes.save(ensured)
       if (step === 'start') await jobs.enqueue(workspaceId, runtimeJobTypes.start, { runtimeId: existing.id })
-      return ensured
+      return { ...ensured, isHostStarting: false }
     }
-    return placeRuntime(unitOfWork, input, existing, placement)
+    return placedOrWaking(unitOfWork, await placeRuntime(unitOfWork, input, existing, placement))
   })
 
 export const retryRuntime = ({ transactor, ...placement }: Dependencies, input: Input) =>

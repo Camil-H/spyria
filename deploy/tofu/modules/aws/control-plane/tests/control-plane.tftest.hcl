@@ -11,6 +11,18 @@ mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{}" }
   }
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_data "aws_ssm_parameter" {
+    defaults = { insecure_value = "ami-0ubuntu" }
+  }
+  mock_resource "aws_launch_template" {
+    defaults = { id = "lt-0abc", arn = "arn:aws:ec2:eu-west-1:123456789012:launch-template/lt-0abc" }
+  }
+  mock_resource "aws_iam_instance_profile" {
+    defaults = { arn = "arn:aws:iam::123456789012:instance-profile/spyria-created-host" }
+  }
   mock_resource "aws_db_instance" {
     defaults = { address = "spyria.abc.eu-west-1.rds.amazonaws.com", port = 5432 }
   }
@@ -341,6 +353,95 @@ run "without_a_state_backend_the_control_plane_has_no_upgrade_job_and_the_server
     condition     = aws_ecs_task_definition.server.task_role_arn == null
     error_message = "The server has no AWS identity without the upgrade job"
   }
+  assert {
+    condition     = length(aws_launch_template.created_host) == 0 && length(aws_iam_role_policy.server_creates_hosts) == 0 && length(aws_iam_role.created_host) == 0
+    error_message = "Without the upgrade job no workspace creates hosts, whatever created_hosts says"
+  }
+  assert {
+    condition     = !strcontains(aws_ecs_task_definition.server.container_definitions, "SPYRIA_MACHINE_CLOUD") && !strcontains(aws_ecs_task_definition.server.container_definitions, "SPYRIA_CREATED_HOSTS")
+    error_message = "Without created hosts the server is told of no machine cloud and no limit"
+  }
+}
+
+run "with_the_upgrade_job_each_workspace_may_create_a_host_from_the_deployment_launch_template" {
+  command = apply
+
+  variables {
+    upgrade = {
+      backend   = { bucket = "spyria-state", key = "spyria.example.com/terraform.tfstate", region = "eu-west-1" }
+      variables = { hostname = "spyria.example.com" }
+    }
+  }
+
+  assert {
+    condition     = jsondecode(one([for variable in one([for container in jsondecode(aws_ecs_task_definition.server.container_definitions) : container.environment if container.name == "server"]) : variable.value if variable.name == "SPYRIA_MACHINE_CLOUD"])) == { cloud = "aws", region = "eu-west-1", launchTemplateId = "lt-0abc" } && one([for variable in one([for container in jsondecode(aws_ecs_task_definition.server.container_definitions) : container.environment if container.name == "server"]) : variable.value if variable.name == "SPYRIA_CREATED_HOSTS"]) == "1"
+    error_message = "The server is told the launch template to create hosts from, and that each workspace may create one"
+  }
+  assert {
+    condition     = aws_launch_template.created_host[0].image_id == "ami-0ubuntu" && aws_launch_template.created_host[0].metadata_options[0].http_tokens == "required" && aws_launch_template.created_host[0].metadata_options[0].http_put_response_hop_limit == 1 && aws_launch_template.created_host[0].block_device_mappings[0].ebs[0].encrypted == "true" && aws_launch_template.created_host[0].block_device_mappings[0].ebs[0].volume_size == 100 && aws_launch_template.created_host[0].block_device_mappings[0].ebs[0].volume_type == "gp3"
+    error_message = "A created host starts like the install host: Ubuntu, IMDSv2 only with one hop, an encrypted 100 GB gp3 disk"
+  }
+  assert {
+    condition     = aws_launch_template.created_host[0].network_interfaces[0].subnet_id == aws_subnet.public[0].id && aws_launch_template.created_host[0].network_interfaces[0].security_groups == toset([aws_security_group.created_host[0].id]) && length(aws_security_group.created_host[0].ingress) == 0 && aws_launch_template.created_host[0].iam_instance_profile[0].arn == aws_iam_instance_profile.created_host[0].arn
+    error_message = "A created host runs in a public subnet with a security group of its own that lets nothing in, and an instance profile of its own"
+  }
+  assert {
+    condition     = aws_iam_role_policy.server_creates_hosts[0].role == aws_iam_role.server[0].id && aws_iam_role_policy_attachment.created_host_session_manager[0].policy_arn == "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+    error_message = "The server's task role gets the created hosts' rights, and created hosts are reachable through Session Manager"
+  }
+  assert {
+    condition = one([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : {
+      for condition in statement.condition : condition.variable => toset(condition.values)
+      } if contains(statement.actions, "ec2:RunInstances") && contains(statement.resources, "arn:aws:ec2:eu-west-1:123456789012:instance/*")]) == {
+      "ec2:LaunchTemplate"                 = toset([aws_launch_template.created_host[0].arn])
+      "ec2:InstanceProfile"                = toset([aws_iam_instance_profile.created_host[0].arn])
+      "ec2:InstanceType"                   = toset(["m7g.large", "m7g.xlarge", "m7g.2xlarge"])
+      "aws:RequestTag/spyria:created-host" = toset(["spyria"])
+      "aws:TagKeys"                        = toset(["spyria:created-host", "spyria:workspace", "spyria:host", "Name"])
+    }
+    error_message = "The server runs instances only from the launch template, of the three sizes, with the created hosts' profile, tagged with the deployment and no other tag key"
+  }
+  assert {
+    condition     = toset(one([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : statement.resources if contains(statement.actions, "ec2:RunInstances") && contains(statement.resources, aws_launch_template.created_host[0].arn)])) == toset([aws_launch_template.created_host[0].arn, aws_subnet.public[0].arn, aws_security_group.created_host[0].arn, "arn:aws:ec2:eu-west-1::image/ami-0ubuntu"])
+    error_message = "The server runs instances only in the deployment's subnet, with the created hosts' security group and image"
+  }
+  assert {
+    condition     = one([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : { for condition in statement.condition : condition.variable => toset(condition.values) } if contains(statement.actions, "ec2:CreateTags")]) == { "ec2:CreateAction" = toset(["RunInstances"]) } && !anytrue([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : contains(statement.actions, "ec2:DeleteTags")])
+    error_message = "The server tags instances only as it runs them, and changes no tag after"
+  }
+  assert {
+    condition     = toset(one([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : statement.resources if contains(statement.actions, "iam:PassRole")])) == toset([aws_iam_role.created_host[0].arn])
+    error_message = "The only role the server passes to a created host is the created hosts' own"
+  }
+  assert {
+    condition     = alltrue([for action in ["ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances", "ec2:ModifyInstanceAttribute"] : one([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : toset(one([for condition in statement.condition : condition.values if condition.variable == "ec2:ResourceTag/spyria:created-host"])) if contains(statement.actions, action)]) == toset(["spyria"])]) && one([for statement in data.aws_iam_policy_document.server_creates_hosts[0].statement : toset(one([for condition in statement.condition : condition.values if condition.variable == "ec2:Attribute/InstanceType"])) if contains(statement.actions, "ec2:ModifyInstanceAttribute")]) == toset(["m7g.large", "m7g.xlarge", "m7g.2xlarge"])
+    error_message = "The server starts, stops, resizes to the three sizes and terminates only instances tagged with the deployment"
+  }
+}
+
+run "with_the_upgrade_job_and_no_created_hosts_the_server_creates_none_but_still_manages_those_it_created" {
+  command = apply
+
+  variables {
+    created_hosts = 0
+    upgrade = {
+      backend   = { bucket = "spyria-state", key = "spyria.example.com/terraform.tfstate", region = "eu-west-1" }
+      variables = { hostname = "spyria.example.com" }
+    }
+  }
+
+  assert {
+    condition     = length(aws_launch_template.created_host) == 1 && length(aws_iam_role_policy.server_creates_hosts) == 1 && strcontains(aws_ecs_task_definition.server.container_definitions, "SPYRIA_MACHINE_CLOUD") && strcontains(aws_ecs_task_definition.server.container_definitions, jsonencode({ name = "SPYRIA_CREATED_HOSTS", value = "0" }))
+    error_message = "created_hosts = 0 lets no workspace create a host, and keeps the rights that stop and delete the hosts already created"
+  }
+}
+
+run "created_hosts_is_a_whole_number_0_or_more" {
+  command = plan
+  variables {
+    created_hosts = -1
+  }
+  expect_failures = [var.created_hosts]
 }
 
 run "with_a_state_backend_the_server_may_start_the_upgrade_job_which_applies_the_same_variables" {

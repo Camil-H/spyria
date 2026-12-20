@@ -1,5 +1,8 @@
+export type * from './contracts/machine-cloud.ts'
 export type { RepositoryAccess } from './contracts/repositories.ts'
 export type * from './contracts/sandbox-provider.ts'
+export { claimCodeFromBytes } from './domain/claim.ts'
+export { machineSizes } from './domain/created-host.ts'
 export {
   HostMarkedOffline,
   HostNotConnected,
@@ -7,6 +10,7 @@ export {
   HostOffline,
   HostRefused,
   HostUpdateRefused,
+  MachineRefused,
 } from './domain/errors.ts'
 export { hostScriptOf, hostScriptPath, hostUpdateCommandOf } from './domain/host-command.ts'
 export type { RuntimeHost } from './domain/runtime-host.ts'
@@ -15,6 +19,8 @@ export {
   addInstallHostIn,
   addRuntimeHostFromRequest,
   type ConnectedHost,
+  createdHostHoursFromRequest,
+  createHostFromRequest,
   createHostSessionHandlers,
   type HostSessionFrame,
   parseHostSessionFrame,
@@ -23,7 +29,11 @@ export {
 } from './entrypoints/endpoints.ts'
 export { createRuntimeJobs } from './entrypoints/jobs.ts'
 export { runtimeMutators } from './entrypoints/mutators.ts'
-export { createHttpRuntimeHostCommands, runtimeHostsPath } from './integrations/http-runtime-hosts.ts'
+export {
+  createdHostsPath,
+  createHttpRuntimeHostCommands,
+  runtimeHostsPath,
+} from './integrations/http-runtime-hosts.ts'
 export { createZeroTransactor as createRuntimeTransactor } from './integrations/zero-transactor.ts'
 export { expireSignIn } from './operations/agent-access.ts'
 export { ensureRuntimeRunning, retryRuntime } from './operations/ensure-runtime-running.ts'

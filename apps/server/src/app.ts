@@ -65,6 +65,10 @@ import {
 } from '@spyria/profile/server'
 import {
   addRuntimeHostFromRequest,
+  type CreatedHostSettings,
+  createdHostHoursFromRequest,
+  createdHostsPath,
+  createHostFromRequest,
   hostScriptOf,
   hostScriptPath,
   hostUpdateCommandOf,
@@ -293,6 +297,7 @@ export const createApp = ({
   setupToken,
   installHostToken,
   organizations = 'several',
+  createdHosts,
   rateLimits = rateBudgets,
   rateLimiter: limit = createRateLimiter(rateLimits),
   runtimeHosts = createRuntimeHostGateway({
@@ -339,6 +344,7 @@ export const createApp = ({
   setupToken?: string
   installHostToken?: string
   organizations?: Organizations
+  createdHosts?: CreatedHostSettings
 }) => {
   const rateLimited = rateLimitedBy(limit, trustedProxy)
   const mutatorNamed = (name: string) =>
@@ -620,6 +626,7 @@ export const createApp = ({
         deployment,
         version,
         hostImage,
+        createdHostLimit: createdHosts?.machineCloud ? createdHosts.createdHostLimit : 0,
         setupToken,
         database,
         authenticate,
@@ -1038,6 +1045,17 @@ export const createApp = ({
         context.get('transact')((tx) => addRuntimeHostFromRequest(tx, context.get('zeroContext'), body)),
       )
     })
+    .post(createdHostsPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('A created host request', 201, () =>
+        context.get('transact')((tx) => createHostFromRequest(tx, context.get('zeroContext'), body, createdHosts)),
+      )
+    })
+    .get(`${createdHostsPath}/hours`, (context) =>
+      endpointResponse('A machine hours request', 200, () =>
+        context.get('transact')((tx) => createdHostHoursFromRequest(tx, context.get('zeroContext'))),
+      ),
+    )
     .post(`${runtimeHostsPath}/:hostId/code`, (context) =>
       endpointResponse('A runtime host request', 200, () =>
         context.get('transact')((tx) =>

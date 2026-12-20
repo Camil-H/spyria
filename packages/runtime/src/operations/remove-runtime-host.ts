@@ -1,7 +1,9 @@
 import type { MemberId, RuntimeHostId, WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
+import { isCreatedHost, wanting, withMachineState } from '../domain/created-host.ts'
 import { transitioned } from '../domain/runtime.ts'
 import { assertCanManage, assertNotRemoved, type RuntimeHost } from '../domain/runtime-host.ts'
+import { reconcileLater } from './reconcile-later.ts'
 
 type Dependencies = { transactor: RuntimeTransactor }
 type Input = {
@@ -13,15 +15,26 @@ type Input = {
   now: number
 }
 
+const retiredOf = (host: RuntimeHost, now: number): RuntimeHost =>
+  isCreatedHost(host)
+    ? { ...withMachineState(wanting(host, 'absent'), 'stopping', now), deleteRuntimesOnRemoval: true, removedAt: now }
+    : { ...host, removedAt: now }
+
 export const retireHost = async (
-  { runtimeHosts, runtimes, warmRuntimes }: Pick<UnitOfWork, 'runtimeHosts' | 'runtimes' | 'warmRuntimes'>,
+  {
+    runtimeHosts,
+    runtimes,
+    warmRuntimes,
+    jobs,
+  }: Pick<UnitOfWork, 'runtimeHosts' | 'runtimes' | 'warmRuntimes' | 'jobs'>,
   host: RuntimeHost,
   now: number,
 ) => {
-  await runtimeHosts.save({ ...host, removedAt: now })
+  await runtimeHosts.save(retiredOf(host, now))
   for (const warm of await warmRuntimes.lockOnHost(host.workspaceId, host.id)) await warmRuntimes.delete(warm)
   for (const runtime of await runtimes.lockOnHost(host.workspaceId, host.id))
     if (runtime.failure !== 'lost') await runtimes.save(transitioned(runtime, 'failed', now, 'lost'))
+  if (isCreatedHost(host)) await reconcileLater(jobs, host)
 }
 
 export const removeRuntimeHost = (

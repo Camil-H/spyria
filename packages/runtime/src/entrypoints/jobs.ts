@@ -1,13 +1,16 @@
 import type { Job } from '@spyria/db/zero-queries'
 import { runtimeHostId, runtimeId } from '@spyria/kernel'
 import { z } from 'zod/mini'
+import type { CreatedHostSettings } from '../contracts/machine-cloud.ts'
 import type { RepositoryAccess } from '../contracts/repositories.ts'
 import type { SandboxProvider } from '../contracts/sandbox-provider.ts'
+import { machineReconcileJobType } from '../domain/created-host.ts'
 import { runtimeJobTypes } from '../domain/runtime.ts'
 import { createTransactingZeroTransactor } from '../integrations/zero-transactor.ts'
 import { bringUpRuntime } from '../operations/bring-up-runtime.ts'
 import { checkWarmRuntime } from '../operations/check-warm-runtime.ts'
 import { fillWarmPools } from '../operations/fill-warm-pools.ts'
+import { reconcileMachine } from '../operations/reconcile-machine.ts'
 import { removeRuntime } from '../operations/remove-runtime.ts'
 import { stopRuntime } from '../operations/stop-runtime.ts'
 import { sweepRuntimes } from '../operations/sweep-runtimes.ts'
@@ -17,6 +20,7 @@ const runtimePayload = z.object({ runtimeId: z.pipe(z.string().check(z.minLength
 const hostIdField = z.pipe(z.string().check(z.minLength(1)), z.transform(runtimeHostId))
 const discardPayload = z.object({ runtimeId: z.string().check(z.minLength(1)), hostId: hostIdField })
 const warmUpPayload = z.extend(runtimePayload, { hostId: hostIdField })
+const machinePayload = z.object({ hostId: hostIdField })
 
 export const createRuntimeJobs = (
   provider: SandboxProvider,
@@ -24,7 +28,13 @@ export const createRuntimeJobs = (
     currentImage,
     repositories,
     warmCheckMilliseconds,
-  }: { currentImage?: string; repositories?: RepositoryAccess; warmCheckMilliseconds?: number } = {},
+    createdHosts,
+  }: {
+    currentImage?: string
+    repositories?: RepositoryAccess
+    warmCheckMilliseconds?: number
+    createdHosts?: CreatedHostSettings
+  } = {},
 ) => {
   const dependenciesOf = (transact: Job['transact']) => ({
     transactor: createTransactingZeroTransactor(transact),
@@ -55,7 +65,15 @@ export const createRuntimeJobs = (
     [runtimeJobTypes.discard]: ({ workspaceId, payload }: Job) =>
       provider.remove({ workspaceId, ...discardPayload.parse(payload) }),
     [runtimeJobTypes.sweep]: ({ workspaceId, transact }: Job) =>
-      sweepRuntimes({ transactor: createTransactingZeroTransactor(transact) }, { workspaceId, now: Date.now() }),
+      sweepRuntimes(
+        { transactor: createTransactingZeroTransactor(transact), createdHosts },
+        { workspaceId, now: Date.now() },
+      ),
+    [machineReconcileJobType]: ({ workspaceId, payload, isLastAttempt, transact }: Job) =>
+      reconcileMachine(
+        { transactor: createTransactingZeroTransactor(transact), createdHosts },
+        { workspaceId, ...machinePayload.parse(payload), now: Date.now(), isLastAttempt },
+      ),
     [runtimeJobTypes.warm]: ({ workspaceId, transact }: Job) =>
       fillWarmPools(dependenciesOf(transact), { workspaceId, now: Date.now() }),
   }

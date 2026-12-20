@@ -92,3 +92,7 @@ export const requeueFailedCleanup = skippedOnClient
 export const purgeWorkspaceChunk = async () => 0
 export const workspacePurgeTargetsOf = async () => ({ memberIds: [], runtimeChatIds: [] })
 export const purgeWorkspaceRows = skippedOnClient
+export const openCreatedHostPeriod = skippedOnClient
+export const closeCreatedHostPeriod = skippedOnClient
+export const createdHostHoursStatement = ''
+export const createdHostHoursOf = async () => []

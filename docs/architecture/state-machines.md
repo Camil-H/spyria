@@ -109,6 +109,36 @@ Conventions used below:
 | online | offline | connection released (`markHostOffline`), unless reconnected; the stale sweep | `takeHostOffline` writes only if online |
 | any | `removed_at` set | `removeRuntimeHost`, `removeMemberMachine` (`retireHost`) | not yet removed; may manage it |
 
+### Created hosts
+
+A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)) also has `machine_desired_state`, what Spyria wants of its machine, and `machine_state`, what Spyria last saw of it (`packages/runtime/src/domain/created-host.ts`); both are null for every other host. Members, the sweep and the workspace's halt and purge write the desired state, then queue `runtime.machine_reconcile`; they also set `machine_state` only where the page must show the change at once (Start and Try again show starting, a removal stopping, a machine that never paired failed). The job asks the cloud for the host's machine by host (a tag on AWS, the name on Azure and Google Cloud, never a stored machine ID), takes one step towards the desired state (`nextMachineStep`), and repeats until they match. Every step is safe to repeat, so a lost answer or a retried job converges on the same machine, and the job's serial key (`created-host/<host id>`) keeps one job per host queued and runs them one at a time. Only a created host that runs and is wanted running takes new runtimes (`takesNewRuntimes`). A create is keyed by the host and the time it began (`createKeyOf`), so its retries return the same machine and a Try again makes a new one; it resets the host to `waiting` with a renewed claim only when the cloud has no machine for it, so a paired machine keeps its pairing. Connection `status` is otherwise the gateway's.
+
+| Desired | Machine in the cloud | Step | `machine_state` |
+|---|---|---|---|
+| running | none | create; claim renewed | creating |
+| running | stopped, or powered off and still billed (Azure `PowerState/stopped`) | resize to the pending size, start | starting |
+| running | running | open a `created_host_periods` row | running |
+| stopped | running, or powered off | stop (on Azure, deallocate) | stopping |
+| stopped | stopped or none | close the open period | stopped |
+| restarted | running, or powered off | stop | stopping |
+| restarted | stopped | desired becomes running | |
+| absent, or the host removed | any | delete | |
+| absent, or the host removed | none | close the open period | removed: stopped; not removed: failed, desired stopped |
+| any | changing | wait | |
+
+| Desired from | To | Trigger | Guard |
+|---|---|---|---|
+| none | running | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock |
+| stopped | running | a prompt waking the host (`wakeHostOf`, `wakeAnyCreatedHost`) | not removed, not failed (`isWakeable`) |
+| any | running, `machine_state` starting | `startCreatedHost` (Start, Try again) | not removed; stopped or failed; refused while a machine that never paired is being deleted |
+| running | stopped | the sweep (`isIdleStopDue`); workspace halt | no chat running, idle time passed |
+| running | stopped | the sweep: the cloud reports the machine stopped (`isOfflineWhileRunning`) | offline over ten minutes |
+| running | restarted | `restartCreatedHost` (`canRestartNow`) | running, no chat running |
+| running | absent, `machine_state` failed | the sweep (`isRunningUnpaired`) | not paired 20 minutes after it started |
+| any | absent, `removed_at` set | `removeRuntimeHost`, workspace release (`retireHost`) | may manage it |
+
+A refused step, on the job's last attempt, sets `failed` with the cloud's reason and leaves the desired state; for a removed host the job fails instead, so a workspace purge waits for it and retries it. The sweep queues the job again for any host whose state has not matched its desired state for ten minutes (`isReconcileDue`), except a failed one wanted running or stopped, which waits for Try again; a machine being deleted is retried until the cloud has deleted it. On a machine the cloud deleted outside Spyria, the next job creates another. One open period per host (partial unique index `created_host_periods_one_open_per_host`); machine hours are the sum of periods within the month.
+
 ## Agent turns and prompts
 
 `chats.agent_turn_message_id` (one turn per chat) and each prompt's `picked_up_at` (`packages/conversation/src/operations/agent-turn.ts`, `prompt-agent.ts`). A prompt is *waiting* when it is a live member message after the last answered prompt.

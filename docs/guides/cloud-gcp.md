@@ -81,7 +81,7 @@ Setup asks whether this Spyria serves **one organization** (the default of a fir
 spyria workspace-link --cloud gcp
 ```
 
-Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud gcp` or `spyria workspace-remove <id> --cloud gcp` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud gcp` once first. The runtime host VM serves the first workspace only: each other workspace needs a runtime host of its own, added with **Add runtime host** in its settings on a machine you provide.
+Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud gcp` or `spyria workspace-remove <id> --cloud gcp` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud gcp` once first. The runtime host VM serves the first workspace only. Any workspace, the first included, can add hosts of its own with **Create a host** in **Workspace settings › Runtimes**: each is a VM of this Google Cloud project in the install's region, up to `created_hosts` per workspace (1 by default, [decision 0051](../decisions/0051-hosts-created-by-the-instance.md)). It is offered only with the upgrade job, that is when setup keeps the state in Google Cloud ([Upgrades](#upgrades)); otherwise, or past the limit, add a host with **Add runtime host** on a machine you provide.
 
 ## Upgrades
 
@@ -106,6 +106,7 @@ When a host cannot update from Spyria (it is older than the release that brought
 - **zero-cache and gateway:** containers beside the server in its Cloud Run service, reached on localhost only, since Cloud Run counts any VM of the project, runtime hosts included, as internal.
 - **Postgres:** Cloud SQL Postgres 18, private address only, with deletion protection.
 - **Secrets:** Secret Manager.
+- **Created hosts:** Compute Engine VMs that Spyria starts from the deployment's instance template for the workspaces that create a host, named `spyria-created-…`. They are not in the OpenTofu state, carry the labels `spyria-created-host`, `spyria-workspace` and `spyria-host`, and run with no service account. The server may change only instances and disks whose name starts with `spyria-created-`.
 - **Runtime host:** a Compute Engine VM without a public address, reaching the internet through Cloud NAT. Its runtimes cannot reach the VM's metadata endpoint (`169.254.169.254`, which hands out the VM's Google Cloud credentials) or private address ranges (such as `10.0.0.0/8` and `192.168.0.0/16`, where the database and the internal services are).
 - **zero-cache replica:** an in-memory volume of 2, 5 and 8 GiB by size; its first sync may take up to 10 minutes, Cloud Run's maximum.
 
@@ -123,11 +124,12 @@ spyria remove --cloud gcp
 
 It asks you to type the hostname, then deletes every resource setup made. It takes one to three hours, since Google releases the network only late. It waits until the end; if it stops, run it again: it picks up where it stopped.
 
-1. It turns off the database's deletion protection. The database's backups go with it; with `--keep-backups`, Cloud SQL keeps them and takes a final one, until you delete them.
-2. It destroys everything but the network and the APIs it depends on.
-3. It deletes the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted (up to an hour).
-4. It waits until Google releases the Cloud Run addresses `serverless-ipv4-…` of the network, one to two hours after the services are deleted (up to three hours), then destroys the network.
-5. It deletes the deployment's state from the state bucket `<project>-spyria-state`, then the bucket if no other deployment keeps its state there.
+1. It stops the server, then deletes the VMs Spyria created for workspaces (`spyria-created-…`, with their disks) and waits until they are gone.
+2. It turns off the database's deletion protection. The database's backups go with it; with `--keep-backups`, Cloud SQL keeps them and takes a final one, until you delete them.
+3. It destroys everything but the network and the APIs it depends on.
+4. It deletes the network's peering with Cloud SQL, which Google keeps in use for a while after the database is deleted (up to an hour).
+5. It waits until Google releases the Cloud Run addresses `serverless-ipv4-…` of the network, one to two hours after the services are deleted (up to three hours), then destroys the network.
+6. It deletes the deployment's state from the state bucket `<project>-spyria-state`, then the bucket if no other deployment keeps its state there.
 
 What stays:
 
@@ -149,3 +151,4 @@ What stays:
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
 | `organizations` | `one`: a single workspace, the one the setup link creates; `several` (the default of a configuration written before this variable): each organization gets its workspace from `spyria workspace-link`. Setup writes the answer. |
+| `created_hosts` | How many hosts each workspace may create with **Create a host**: 1 by default. At 0 no workspace creates another, and Spyria still stops, starts and deletes those already created. Only with the upgrade job; without it, no workspace creates hosts. |

@@ -6,6 +6,10 @@ variable "name" {
     condition     = can(regex("^[a-z][a-z0-9-]{1,16}$", var.name))
     error_message = "The name takes lowercase letters, digits and dashes, from 2 to 17 characters, starting with a letter: some cloud resource names have short limits."
   }
+  validation {
+    condition     = !strcontains(var.name, "-created")
+    error_message = "The name does not contain -created: created hosts are named <name>-created-, and the rights over them would reach another deployment's resources."
+  }
 }
 
 variable "hostname" {
@@ -122,4 +126,14 @@ variable "upgrade" {
     variables = map(string)
   })
   default = null
+}
+
+variable "created_hosts" {
+  description = "How many runtime hosts each workspace may create with Create a host, as VMs of this project in the region's zone b; at 0 no workspace creates another, and the server still manages those already created. Only with the upgrade job: without it the server holds no rights on the project's VMs"
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.created_hosts >= 0 && floor(var.created_hosts) == var.created_hosts
+    error_message = "created_hosts is a whole number, 0 or more."
+  }
 }

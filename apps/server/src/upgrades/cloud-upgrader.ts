@@ -1,4 +1,14 @@
-import { type AwsCredentials, signedHeadersOf } from './aws-signature.ts'
+import { signedHeadersOf } from '../cloud/aws-signature.ts'
+import {
+  answeredBy,
+  awsCredentialsOf,
+  azureAuthorizationOf,
+  CloudIdentityMissing,
+  CloudRefused,
+  type Environment,
+  type Fetch,
+  gcpAuthorizationOf,
+} from '../cloud/identity.ts'
 import { UpgradeRefused, UpgraderUnreachable } from './errors.ts'
 import type { Upgrader, UpgradeStatus } from './upgrader.ts'
 
@@ -14,7 +24,6 @@ export type UpgradeJob =
   | { cloud: 'azure'; subscription: string; resourceGroup: string; job: string; image: string; clientId: string }
   | { cloud: 'gcp'; project: string; region: string; job: string }
 
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 type Execution = { state: UpgradeStatus['state']; startedAt: string; args: readonly string[] }
 type CloudJob = { start: (args: string[]) => Promise<void>; latest: () => Promise<Execution | undefined> }
 
@@ -24,22 +33,17 @@ const failedMessageOf: Record<UpgradeJob['cloud'], string> = {
   gcp: 'The upgrade job failed: its log is in Cloud Logging, under the upgrade job',
 }
 
-const answered = async (response: Response, what: string) => {
-  if (response.ok) return response
-  throw new UpgradeRefused(`${what} answered ${response.status}: ${(await response.text()).slice(0, 300)}`)
-}
+const asUpgradeError = <Result>(work: Promise<Result>) =>
+  work.catch((error: unknown) => {
+    if (error instanceof CloudIdentityMissing) throw new UpgraderUnreachable()
+    if (error instanceof CloudRefused) throw new UpgradeRefused(error.message)
+    throw error
+  })
+
+const answered = (response: Response, what: string) => asUpgradeError(answeredBy(response, what))
 
 const awsJobOf = (job: Extract<UpgradeJob, { cloud: 'aws' }>, fetchWith: Fetch, environment: Environment): CloudJob => {
-  const credentials = async (): Promise<AwsCredentials> => {
-    const path = environment.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
-    if (!path) throw new UpgraderUnreachable()
-    const answer = (await (await answered(await fetchWith(`http://169.254.170.2${path}`), 'The task role')).json()) as {
-      AccessKeyId: string
-      SecretAccessKey: string
-      Token?: string
-    }
-    return { accessKeyId: answer.AccessKeyId, secretAccessKey: answer.SecretAccessKey, sessionToken: answer.Token }
-  }
+  const credentials = () => asUpgradeError(awsCredentialsOf(fetchWith, environment))
   const ecs = async <Answer>(action: string, payload: object) => {
     const host = `ecs.${job.region}.amazonaws.com`
     const body = JSON.stringify(payload)
@@ -113,20 +117,7 @@ const azureJobOf = (
 ): CloudJob => {
   const jobUrl = `https://management.azure.com/subscriptions/${job.subscription}/resourceGroups/${job.resourceGroup}/providers/Microsoft.App/jobs/${job.job}`
   const apiVersion = 'api-version=2024-03-01'
-  const authorization = async () => {
-    const { IDENTITY_ENDPOINT: endpoint, IDENTITY_HEADER: header } = environment
-    if (!endpoint || !header) throw new UpgraderUnreachable()
-    const query = new URLSearchParams({
-      resource: 'https://management.azure.com/',
-      'api-version': '2019-08-01',
-      client_id: job.clientId,
-    })
-    const answer = await answered(
-      await fetchWith(`${endpoint}?${query}`, { headers: { 'x-identity-header': header } }),
-      'The managed identity',
-    )
-    return { authorization: `Bearer ${((await answer.json()) as { access_token: string }).access_token}` }
-  }
+  const authorization = () => asUpgradeError(azureAuthorizationOf(fetchWith, environment, job.clientId))
   type JobExecution = {
     properties?: { status?: string; startTime?: string; template?: { containers?: { args?: string[] }[] } }
   }
@@ -174,15 +165,7 @@ const azureJobOf = (
 
 const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch): CloudJob => {
   const jobUrl = `https://run.googleapis.com/v2/projects/${job.project}/locations/${job.region}/jobs/${job.job}`
-  const authorization = async () => {
-    const answer = await answered(
-      await fetchWith('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', {
-        headers: { 'metadata-flavor': 'Google' },
-      }),
-      'The metadata server',
-    )
-    return { authorization: `Bearer ${((await answer.json()) as { access_token: string }).access_token}` }
-  }
+  const authorization = () => asUpgradeError(gcpAuthorizationOf(fetchWith))
   type JobExecution = {
     createTime?: string
     completionTime?: string
@@ -219,8 +202,6 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
     },
   }
 }
-
-type Environment = Record<string, string | undefined>
 
 export const upgradeArgsOf = (cloud: UpgradeJob['cloud'], version: string, from: string) => [
   'cloud-upgrade',

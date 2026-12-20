@@ -6,6 +6,7 @@ import {
   type WorkspacePermission,
 } from '@spyria/kernel'
 import { HostNotFound, HostRemoved, HostRemovedWithRuntimes, PairedAsMachine, PairedAsWorkspaceHost } from './errors.ts'
+import type { MachineDesiredState, MachineSize, MachineState } from './machine.ts'
 
 export type HostSystem = {
   cpus: number
@@ -41,6 +42,13 @@ export type RuntimeHost = Readonly<{
   createdAt: number
   removedAt: number | null
   deleteRuntimesOnRemoval: boolean
+  machineState: MachineState | null
+  machineDesiredState: MachineDesiredState | null
+  machineSize: MachineSize | null
+  machinePendingSize: MachineSize | null
+  idleStopMinutes: number | null
+  machineFailure: string | null
+  machineStateChangedAt: number | null
 }>
 
 export const waitingHostOf = (
@@ -55,6 +63,13 @@ export const waitingHostOf = (
   lastSeenAt: null,
   removedAt: null,
   deleteRuntimesOnRemoval: false,
+  machineState: null,
+  machineDesiredState: null,
+  machineSize: null,
+  machinePendingSize: null,
+  idleStopMinutes: null,
+  machineFailure: null,
+  machineStateChangedAt: null,
 })
 
 const gibibyte = 1024 ** 3
@@ -82,7 +97,8 @@ export const removalRefusalOf = (host: Pick<RuntimeHost, 'deleteRuntimesOnRemova
   host.deleteRuntimesOnRemoval ? new HostRemovedWithRuntimes() : new HostRemoved()
 
 export const canRenewClaim = (host: RuntimeHost) =>
-  host.status === 'waiting' || host.status === 'expired' || (host.ownerId !== null && host.status === 'offline')
+  host.machineState === null &&
+  (host.status === 'waiting' || host.status === 'expired' || (host.ownerId !== null && host.status === 'offline'))
 
 export const assertCanManage = (host: RuntimeHost, memberId: MemberId, permissions: readonly WorkspacePermission[]) => {
   if (host.ownerId === null) requirePermissionIn(permissions, 'runtimes.manage')

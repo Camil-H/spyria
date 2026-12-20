@@ -13,7 +13,7 @@ locals {
   database_ca_mount       = { sourceVolume = "database-ca", containerPath = module.settings.database_ca_directory }
   database_ca_environment = [for name, value in module.settings.database_ca_environment : { name = name, value = value }]
   environment_of = { for service, environment in {
-    server  = merge(module.settings.server_environment, local.upgrades ? { SPYRIA_UPGRADE_JOB = local.upgrade_job } : {})
+    server  = merge(module.settings.server_environment, local.upgrades ? { SPYRIA_UPGRADE_JOB = local.upgrade_job } : {}, local.created_host_environment)
     zero    = module.settings.zero_environment
     gateway = module.settings.gateway_environment
   } : service => [for name, value in merge(environment, local.secrets_digest) : { name = name, value = value }] }

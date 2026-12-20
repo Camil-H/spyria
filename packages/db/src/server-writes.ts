@@ -208,11 +208,23 @@ const traceContextOf = (delayMilliseconds: number) => {
 
 export const enqueueJob = (
   tx: Transaction,
-  job: { workspaceId: string; type: string; payload: object; delayMilliseconds: number; serialKey?: string },
+  job: {
+    workspaceId: string
+    type: string
+    payload: object
+    delayMilliseconds: number
+    serialKey?: string
+    bringsQueuedForward?: boolean
+  },
 ) =>
   onServer(
     tx,
-    `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key) values ($1, $2, $3, $4::jsonb, now() + make_interval(secs => $5::double precision / 1000), 0, 'queued', $6) on conflict do nothing`,
+    `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key) values ($1, $2, $3, $4::jsonb, now() + make_interval(secs => $5::double precision / 1000), 0, 'queued', $6) ${
+      job.bringsQueuedForward
+        ? `on conflict (workspace_id, serial_key) where serial_key is not null and state = 'queued'
+           do update set run_at = least(jobs.run_at, excluded.run_at), attempts = 0`
+        : 'on conflict do nothing'
+    }`,
     [
       job.workspaceId,
       crypto.randomUUID(),
@@ -285,7 +297,11 @@ const runtimeLocks = {
   waitingOnHost: `(host_id = $2 and state <> 'removed' or failure in ('no_host', 'host_out_of_date', 'no_capacity') and chat_id in (
     select chats.id from chats join runtime_hosts on runtime_hosts.workspace_id = chats.workspace_id
       and runtime_hosts.owner_id = chats.owner_user_id
-    where chats.workspace_id = $1 and chats.local_session and runtime_hosts.id = $2)) for update`,
+    where chats.workspace_id = $1 and chats.local_session and runtime_hosts.id = $2)
+    or host_id is null and failure in ('no_host', 'no_capacity') and chat_id in (
+      select chats.id from chats join runtime_hosts on runtime_hosts.workspace_id = chats.workspace_id
+      where chats.workspace_id = $1 and chats.local_session is not true and runtime_hosts.id = $2
+        and runtime_hosts.owner_id is null)) for update`,
   idle: `(state = 'running' and last_active_at < to_timestamp($2::double precision / 1000)
     or (state = 'stopped' or state = 'failed' and host_id is not null)
       and last_active_at < to_timestamp($3::double precision / 1000)) for update skip locked`,
@@ -309,7 +325,8 @@ export const lockRuntimes = async (
   return rows.map((row) => row.id)
 }
 
-const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol} as online,
+const hostLoads = `select id as "hostId", status = 'online' and protocol_version >= ${minimumHostProtocol}
+    and (machine_state is null or machine_state = 'running' and machine_desired_state = 'running') as online,
     status = 'online' and protocol_version < ${minimumHostProtocol} as "outOfDate", coalesce((capacity->>'cap')::int, 0) as cap,
     (select count(*)::int from runtimes where runtimes.workspace_id = runtime_hosts.workspace_id
        and runtimes.host_id = runtime_hosts.id and runtimes.state in ('creating', 'starting', 'installing', 'running', 'stopping')
@@ -364,6 +381,8 @@ const warmRuntimeLocks = {
   all: 'true order by id for update',
   id: 'id = $2 for update',
   claimable: `repository = $2 and base_branch = $3 and setup_command = $4 and image = $5 and state = 'ready'
+    and host_id not in (select id from runtime_hosts where workspace_id = $1 and machine_state is not null
+      and (machine_state <> 'running' or machine_desired_state <> 'running'))
     order by created_at limit 1 for update skip locked`,
   host: 'host_id = $2 order by id for update',
 }
@@ -426,6 +445,42 @@ export const updateWarmRuntime = (tx: Transaction, warm: WarmRuntimeRow) =>
 
 export const deleteWarmRuntime = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'delete from warm_runtimes where workspace_id = $1 and id = $2', [workspaceId, id])
+
+export const openCreatedHostPeriod = (
+  tx: Transaction,
+  period: { workspaceId: string; id: string; hostId: string; size: string; startedAt: number },
+) =>
+  onServer(
+    tx,
+    `insert into created_host_periods (workspace_id, id, host_id, size, started_at)
+      values ($1, $2, $3, $4, to_timestamp($5::double precision / 1000))
+      on conflict (workspace_id, host_id) where stopped_at is null do nothing`,
+    [period.workspaceId, period.id, period.hostId, period.size, period.startedAt],
+  )
+
+export const closeCreatedHostPeriod = (tx: Transaction, host: RuntimeHostKey, stoppedAt: number) =>
+  onServer(
+    tx,
+    `update created_host_periods set stopped_at = greatest(started_at, to_timestamp($3::double precision / 1000))
+      where workspace_id = $1 and host_id = $2 and stopped_at is null`,
+    [host.workspaceId, host.id, stoppedAt],
+  )
+
+export const createdHostHoursStatement = `
+  select workspace_id as "workspaceId", size,
+    sum(extract(epoch from least(coalesce(stopped_at, $3::timestamptz), $3::timestamptz)
+      - greatest(started_at, $2::timestamptz)) / 3600)::float8 as hours
+  from created_host_periods
+  where workspace_id = any($1::text[]) and started_at < $3::timestamptz
+    and coalesce(stopped_at, $3::timestamptz) > $2::timestamptz
+  group by workspace_id, size`
+
+export const createdHostHoursOf = (tx: Transaction, workspaceId: string, from: Date, to: Date) =>
+  onServer<{ workspaceId: string; size: string; hours: number }>(tx, createdHostHoursStatement, [
+    [workspaceId],
+    from.toISOString(),
+    to.toISOString(),
+  ])
 
 const serverOnlyRuntimeColumns = {
   llmTokenHash: 'llm_token_hash',
@@ -1064,6 +1119,7 @@ export const workspaceTablesInPurgeOrder = [
   'deleted_message_texts',
   'messages',
   'runtimes',
+  'created_host_periods',
   'warm_runtimes',
   'runtime_hosts',
   'machine_counts',
@@ -1110,6 +1166,7 @@ export const workspaceCleanupJobTypes = [
   'runtime.stop',
   'runtime.remove',
   'runtime.discard',
+  'runtime.machine_reconcile',
   'profile.gateway-sync',
   'profile.tool-server-removal',
 ] as const
@@ -1199,9 +1256,19 @@ export const workspaceCleanupOf = async (tx: Transaction, workspaceId: string) =
 export const requeueFailedCleanup = async (tx: Transaction, workspaceId: string, delayMilliseconds: number) => {
   await onServer(
     tx,
-    `update jobs set state = 'queued', attempts = 0, finished_at = null,
+    `with matched as (
+       select id, serial_key is not null and (
+         exists(select 1 from jobs as queued
+           where queued.workspace_id = jobs.workspace_id and queued.serial_key = jobs.serial_key and queued.state = 'queued')
+         or row_number() over (partition by serial_key order by finished_at desc nulls last, id) > 1
+       ) as is_superseded
+       from jobs where workspace_id = $1 and type = any($2::text[]) and state = 'failed'),
+     superseded as (
+       delete from jobs using matched
+       where jobs.workspace_id = $1 and jobs.id = matched.id and matched.is_superseded)
+     update jobs set state = 'queued', attempts = 0, finished_at = null,
        run_at = now() + make_interval(secs => $3::double precision / 1000)
-     where workspace_id = $1 and type = any($2::text[]) and state = 'failed'`,
+     from matched where jobs.workspace_id = $1 and jobs.id = matched.id and not matched.is_superseded`,
     [workspaceId, workspaceCleanupJobTypes, delayMilliseconds],
   )
 }

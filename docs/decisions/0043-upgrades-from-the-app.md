@@ -1,5 +1,7 @@
 # 0043. Upgrades start from the app, and the server only asks
 
+Amended by [decision 0051](0051-hosts-created-by-the-instance.md): on a cloud install with the upgrade job, the server also calls the cloud itself to create, start, stop, resize and delete the runtime host VMs of workspaces, with rights bounded on each cloud.
+
 ## Context
 
 Upgrading meant a shell on every machine involved: `spyria upgrade` on the Compose machine, `spyria setup --cloud` from the operator's workstation with OpenTofu and cloud credentials, and the update command pasted on each runtime host, through SSM, IAP or run-command on the cloud VMs.

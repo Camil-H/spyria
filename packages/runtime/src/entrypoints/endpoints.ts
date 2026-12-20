@@ -1,8 +1,11 @@
 import type { Transaction } from '@rocicorp/zero'
 import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
-import { type MemberId, type RuntimeHostId, runtimeHostId, type WorkspaceId } from '@spyria/kernel'
+import { type MemberId, type RuntimeHostId, requirePermissionIn, runtimeHostId, type WorkspaceId } from '@spyria/kernel'
 import { z } from 'zod/mini'
+import type { CreatedHostSettings } from '../contracts/machine-cloud.ts'
 import type { SandboxProvider } from '../contracts/sandbox-provider.ts'
+import { idleStopMinuteChoices, machineSizes } from '../domain/created-host.ts'
+import { CreatedHostRequestInvalid } from '../domain/errors.ts'
 import type { HostDeclaration, HostSystem, RuntimeHost } from '../domain/runtime-host.ts'
 import {
   contextPermissionsOf,
@@ -12,6 +15,7 @@ import {
 import { addInstallHost } from '../operations/add-install-host.ts'
 import { addRuntimeHost } from '../operations/add-runtime-host.ts'
 import { claimRuntimeHost } from '../operations/claim-runtime-host.ts'
+import { createHost } from '../operations/create-host.ts'
 import { discardUnknownRuntimes } from '../operations/discard-unknown-runtimes.ts'
 import { markHostOffline } from '../operations/mark-host-offline.ts'
 import { reconcileHostRuntimes } from '../operations/reconcile-host-runtimes.ts'
@@ -20,6 +24,7 @@ import { recordHostHello } from '../operations/record-host-hello.ts'
 import { recordRuntimeMissing } from '../operations/record-runtime-missing.ts'
 import { renewClaimCode } from '../operations/renew-claim-code.ts'
 import { updateRuntimeHost } from '../operations/update-runtime-host.ts'
+import { createdHostHoursThisMonth } from '../queries/created-host-hours.ts'
 
 const dependenciesOf = (tx: Transaction) => ({ transactor: createZeroTransactor(tx) })
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -34,6 +39,38 @@ export const addRuntimeHostFromRequest = async (tx: Transaction, context: ZeroCo
     personal: (body as Record<string, unknown> | null)?.personal === true,
     now: Date.now(),
   })
+
+const createdHostRequest = z.object({
+  name: z.string(),
+  size: z.enum(machineSizes),
+  idleStopMinutes: z.nullable(z.union(idleStopMinuteChoices.map((minutes) => z.literal(minutes)))),
+})
+
+export const createHostFromRequest = async (
+  tx: Transaction,
+  context: ZeroContext,
+  body: unknown,
+  createdHosts: CreatedHostSettings | undefined,
+) => {
+  const request = createdHostRequest.safeParse(body)
+  if (!request.success) throw new CreatedHostRequestInvalid()
+  return createHost(
+    { transactor: createZeroTransactor(tx), createdHosts },
+    {
+      id: crypto.randomUUID(),
+      workspaceId: context.workspaceId,
+      memberId: context.userId,
+      permissions: await contextPermissionsOf(tx, context),
+      ...request.data,
+      now: Date.now(),
+    },
+  )
+}
+
+export const createdHostHoursFromRequest = async (tx: Transaction, context: ZeroContext) => {
+  requirePermissionIn(await contextPermissionsOf(tx, context), 'runtimes.manage')
+  return { hours: await createdHostHoursThisMonth(tx, context.workspaceId, Date.now()) }
+}
 
 export const addInstallHostIn = (
   tx: Transaction,

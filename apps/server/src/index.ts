@@ -16,6 +16,7 @@ import { createGitHubCheckouts, createRepositoryAccess } from './github/github.t
 import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { startJobWorker } from './job-worker.ts'
 import { createModelCallRelay } from './llm-relay.ts'
+import { createdHostSettingsOf } from './machines/created-host-settings.ts'
 import { createSmtpMailer } from './mail/mailer.ts'
 import { productionProblemsOf } from './production.ts'
 import { publicOnlyFetch } from './public-fetch.ts'
@@ -79,6 +80,7 @@ const upgraderOf = (
 }
 const upgrader = upgraderOf()
 const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
+const createdHosts = createdHostSettingsOf(process.env, { deployment, hostImage, origin: appOrigin, tokenSecret })
 const rateLimiter = createRateLimiter(rateBudgets)
 const runtimeHosts = createRuntimeHostGateway({
   spyriaAgentImage,
@@ -146,6 +148,7 @@ const app = createApp({
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
   organizations,
+  createdHosts,
 })
 setModelDirectory(llmGateway.listedModels)
 void llmGateway.refreshListedModels()
@@ -156,6 +159,7 @@ const jobWorker = startJobWorker(database, {
   agentBridge,
   llmGateway,
   usageLogs: createBifrostUsageLogs(gatewaySettings),
+  createdHosts,
 })
 const enqueueMissingSweeps = () =>
   enqueueSweeps(database).catch((error) =>

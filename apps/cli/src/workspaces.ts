@@ -14,6 +14,7 @@ export type InstanceWorkspace = {
   signInIssuer: string | null
   claimedDomains: string[]
   isBeingRemoved: boolean
+  machineHours?: number
 }
 export type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
 export type ArchiveCounts = Record<string, number>
@@ -55,16 +56,20 @@ const signInOf = ({ signIn, signInIssuer }: InstanceWorkspace) => {
   return signIn === 'oidc' && host ? `OIDC (${host})` : signInNames[signIn]
 }
 
+const machineHoursOf = ({ machineHours }: InstanceWorkspace) =>
+  typeof machineHours === 'number' ? `${Math.round(machineHours * 10) / 10} h` : '-'
+
 export const workspaceLinesOf = (workspaces: readonly InstanceWorkspace[]) => {
   if (workspaces.length === 0) return ['This Spyria has no workspace yet']
   return tableLinesOf(
-    ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Claimed domains'],
+    ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Machine hours this month', 'Claimed domains'],
     workspaces.map((workspace) => [
       workspace.id,
       workspace.isBeingRemoved ? `${workspace.name} (being deleted)` : workspace.name,
       workspace.createdAt.slice(0, 10),
       String(workspace.memberCount),
       signInOf(workspace),
+      machineHoursOf(workspace),
       workspace.claimedDomains.join(', ') || '-',
     ]),
   )

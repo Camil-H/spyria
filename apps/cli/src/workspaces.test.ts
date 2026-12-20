@@ -25,6 +25,7 @@ const umbrella: InstanceWorkspace = {
   signInIssuer: 'https://idp.umbrella.com/realms/staff',
   claimedDomains: ['umbrella.com', 'umbrella.org'],
   isBeingRemoved: false,
+  machineHours: 12.46,
 }
 const stark: InstanceWorkspace = {
   ...umbrella,
@@ -35,6 +36,7 @@ const stark: InstanceWorkspace = {
   signInIssuer: null,
   claimedDomains: [],
   isBeingRemoved: true,
+  machineHours: undefined,
 }
 const contract = Buffer.from('the signed contract of Umbrella and its scans')
 const exported: Record<string, Record<string, unknown>[]> = {
@@ -133,11 +135,11 @@ test('workspace-remove takes one workspace id, and archives it in the current fo
     )
 })
 
-test('the workspace list shows metadata only: id, name, creation day, members, sign-in and claimed domains', () => {
+test('the workspace list shows metadata only: id, name, creation day, members, sign-in, machine hours this month, nothing from a server older than them, and claimed domains', () => {
   expect(workspaceLinesOf([umbrella, stark])).toEqual([
-    'Id          Name                   Created     Members  Sign-in                  Claimed domains',
-    'w-umbrella  Umbrella               2026-12-01  12       OIDC (idp.umbrella.com)  umbrella.com, umbrella.org',
-    'w-stark     Stark (being deleted)  2026-12-01  1        Their own accounts       -',
+    'Id          Name                   Created     Members  Sign-in                  Machine hours this month  Claimed domains',
+    'w-umbrella  Umbrella               2026-12-01  12       OIDC (idp.umbrella.com)  12.5 h                    umbrella.com, umbrella.org',
+    'w-stark     Stark (being deleted)  2026-12-01  1        Their own accounts       -                         -',
   ])
   expect(workspaceLinesOf([])).toEqual(['This Spyria has no workspace yet'])
 })

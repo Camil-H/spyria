@@ -60,6 +60,11 @@ variable "size" {
   type    = string
   default = "small"
 }
+variable "created_hosts" {
+  description = "How many runtime hosts each workspace may create; 0 turns it off. Only with the upgrade job, so only with a state_backend"
+  type        = number
+  default     = 1
+}
 
 variable "state_backend" {
   description = "Where spyria setup keeps the OpenTofu state, as JSON, so the upgrade job applies the same state; empty leaves the job out"
@@ -88,6 +93,7 @@ module "control_plane" {
   mail_from               = var.mail_from
   organizations           = var.organizations
   size                    = var.size
+  created_hosts           = var.created_hosts
   upgrade = var.state_backend == "" ? null : {
     backend = jsondecode(var.state_backend)
     variables = {
@@ -102,6 +108,7 @@ module "control_plane" {
       organizations       = var.organizations
       size                = var.size
       state_backend       = var.state_backend
+      created_hosts       = tostring(var.created_hosts)
     }
   }
 }

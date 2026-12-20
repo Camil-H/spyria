@@ -33,3 +33,12 @@ export const claimRefusal = (
   if (claim.claimExpiresAt === null || isClaimExpired(claim.claimExpiresAt, now)) return new CodeExpired()
   return undefined
 }
+
+const derivedClaimCodeLength = 16
+
+export const claimCodeFromBytes = (bytes: Uint8Array) =>
+  [...bytes.subarray(0, derivedClaimCodeLength)]
+    .map((byte) => claimCodeAlphabet[byte % claimCodeAlphabet.length])
+    .join('')
+
+export const claimUrlOf = (origin: string, code: string) => `${origin}/h/${code}`

@@ -2,6 +2,8 @@
 
 Amends [decision 0048](0048-workspaces-created-by-operator-link.md): `workspace_links` records a link when it is printed, with an optional note, and the `spyria` tool reaches the server through a signed operator API, which 0048 set aside.
 
+Amended by [decision 0051](0051-hosts-created-by-the-instance.md): closing a workspace also stops the runtime host VMs it created, erasing it deletes them, and the operator's view of workspaces shows their compute hours.
+
 ## Context
 
 The operator of an instance shared by several organizations needs to know who is on it and to let a client go. Until now they could not list the workspaces of a cloud install at all. The `spyria` tool reaches the database of a one-machine install only through `docker compose exec`, and a cloud install's database not at all. They could not list the links they had printed either, since a link was recorded only once used or revoked. Letting a client go took an Admin of that workspace deleting it, a seven-day wait, and nothing for the client to take away.

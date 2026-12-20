@@ -1,5 +1,7 @@
 # 0005. Runtime hosts dial out
 
+Amended by [decision 0051](0051-hosts-created-by-the-instance.md): a cloud install also creates a runtime host for a workspace that asks, as a VM of its own cloud account.
+
 ## Context
 
 Agents need a sandbox with a shell, files and command-line tools, one per chat. Spyria should run them on any machine an organization already has, at no extra cost, including machines behind NAT, without handing anyone broad access to those machines.

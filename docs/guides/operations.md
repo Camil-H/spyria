@@ -73,7 +73,7 @@ To see who is on the instance:
 spyria workspaces              # add --cloud aws, azure or gcp for a cloud install
 ```
 
-It lists each workspace's id, name, creation date, member count, sign-in and claimed domains: metadata only, never what is in a workspace. Like `--list` and `workspace-remove`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
+It lists each workspace's id, name, creation date, member count, sign-in, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list` and `workspace-remove`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
 
 To remove a client's workspace:
 

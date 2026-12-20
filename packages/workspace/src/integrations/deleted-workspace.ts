@@ -15,7 +15,9 @@ import { releaseWorkspaceConnectionsOnServer, removeMemberProfileOnServer } from
 import {
   haltChatRuntimeOnServer,
   removeChatRuntimeOnServer,
+  removeCreatedHostsOnServer,
   removeWarmRuntimesOnServer,
+  stopCreatedHostsOnServer,
 } from '@spyria/runtime/published'
 import type { DeletedWorkspace } from '../contracts/repositories.ts'
 import type { DeletedWorkspaceTransactor } from '../contracts/transactor.ts'
@@ -30,11 +32,13 @@ const deletedWorkspaceIn = (tx: ServerTransaction, workspaceId: WorkspaceId, act
     for (const id of (await workspacePurgeTargetsOf(tx, workspaceId)).runtimeChatIds)
       await haltChatRuntimeOnServer(tx, workspaceId, chatId(id))
     await removeWarmRuntimesOnServer(tx, workspaceId)
+    await stopCreatedHostsOnServer(tx, workspaceId)
   },
   release: async () => {
     const { memberIds, runtimeChatIds } = await workspacePurgeTargetsOf(tx, workspaceId)
     for (const id of runtimeChatIds) await removeChatRuntimeOnServer(tx, workspaceId, chatId(id))
     await removeWarmRuntimesOnServer(tx, workspaceId)
+    await removeCreatedHostsOnServer(tx, workspaceId)
     for (const id of memberIds) await removeMemberProfileOnServer(tx, workspaceId, memberId(id))
     await releaseWorkspaceConnectionsOnServer(tx, workspaceId, actorId)
   },

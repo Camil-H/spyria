@@ -125,7 +125,84 @@ const finalBackupToDelete = (
   return resources.length > 0 || isSnapshotIn(textOf(variables.region), snapshot, runner) ? snapshot : undefined
 }
 
-const removeFromAws = ({ resources, finalBackup, variables, runner, tofu }: Removal) => {
+type CreatedHostCleanup<Machine> = {
+  stopServer: () => void
+  createdMachines: () => Machine[]
+  deleteMachines: (machines: Machine[]) => void
+}
+
+const createdHostWait = 30 * 60_000
+const createdHostInterval = 15_000
+
+const removeCreatedHosts = async <Machine>(
+  cloud: Cloud,
+  cleanup: CreatedHostCleanup<Machine> | undefined,
+  clock: Clock,
+) => {
+  if (!cleanup) return
+  say.step('Stopping Spyria, so it creates no runtime host while it is removed')
+  cleanup.stopServer()
+  const machines = cleanup.createdMachines()
+  if (machines.length === 0) return
+  say.step('Deleting the runtime hosts Spyria created, and waiting until they are gone')
+  cleanup.deleteMachines(machines)
+  const areGone = async () => cleanup.createdMachines().length === 0
+  if (!(await waitUntil(areGone, createdHostWait, createdHostInterval, clock)))
+    throw new Error(
+      `The runtime hosts Spyria created are not all gone yet: run spyria remove --cloud ${cloud} again later; it picks up from here`,
+    )
+}
+
+const awsCreatedHostCleanupOf = ({ resources, variables, runner }: Removal): CreatedHostCleanup<string> | undefined => {
+  const deployment = textOf(resourceOf(resources, 'aws_ecs_cluster')?.values.name)
+  if (!deployment) return undefined
+  const ofRegion = ['--region', textOf(variables.region)]
+  const ofCluster = [...ofRegion, '--cluster', deployment]
+  const runsServer = resources.some(
+    (resource) => resource.type === 'aws_ecs_service' && resource.values.name === 'server',
+  )
+  return {
+    stopServer: () => {
+      if (!runsServer) return
+      mustRun(
+        runner,
+        [
+          ...['aws', 'ecs', 'update-service', ...ofCluster],
+          ...['--service', 'server', '--desired-count', '0', '--output', 'none'],
+        ],
+        'Stopping Spyria',
+      )
+      mustRun(
+        runner,
+        ['aws', 'ecs', 'wait', 'services-stable', ...ofCluster, '--services', 'server'],
+        'Stopping Spyria',
+      )
+    },
+    createdMachines: () =>
+      JSON.parse(
+        mustRead(
+          runner,
+          [
+            ...['aws', 'ec2', 'describe-instances', ...ofRegion, '--filters'],
+            `Name=tag:spyria:created-host,Values=${deployment}`,
+            'Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped',
+            ...['--query', 'Reservations[].Instances[].InstanceId', '--output', 'json'],
+          ],
+          'Looking for the runtime hosts Spyria created',
+        ),
+      ) as string[],
+    deleteMachines: (instances) =>
+      mustRun(
+        runner,
+        ['aws', 'ec2', 'terminate-instances', ...ofRegion, '--instance-ids', ...instances, '--output', 'none'],
+        'Deleting the runtime hosts Spyria created',
+      ),
+  }
+}
+
+const removeFromAws = async (removal: Removal) => {
+  const { resources, finalBackup, variables, runner, tofu, clock } = removal
+  await removeCreatedHosts('aws', awsCreatedHostCleanupOf(removal), clock)
   const region = textOf(variables.region)
   const database = resourceOf(resources, 'aws_db_instance')
   if (database?.values.deletion_protection === true) {
@@ -199,8 +276,58 @@ const releaseGoogleNetwork = async ({ resources, variables, runner, clock }: Rem
   }
 }
 
+type GoogleMachine = { name: string; zone: string }
+
+const googleCreatedHostCleanupOf = ({
+  resources,
+  variables,
+  runner,
+}: Removal): CreatedHostCleanup<GoogleMachine> | undefined => {
+  const server = resources.find(
+    (resource) => resource.type === 'google_cloud_run_v2_service' && textOf(resource.values.name).endsWith('-server'),
+  )
+  if (!server) return undefined
+  const serverName = textOf(server.values.name)
+  const deployment = serverName.slice(0, -'-server'.length)
+  const ofProject = ['--project', textOf(variables.project)]
+  const ofServer = [serverName, '--region', textOf(server.values.location) || textOf(variables.region), ...ofProject]
+  return {
+    stopServer: () => {
+      if (runner.succeeds(['gcloud', 'run', 'services', 'describe', ...ofServer, '--format=value(name)']))
+        mustRun(runner, ['gcloud', 'run', 'services', 'delete', ...ofServer, '--quiet'], 'Stopping Spyria')
+    },
+    createdMachines: () =>
+      (
+        JSON.parse(
+          mustRead(
+            runner,
+            [
+              ...['gcloud', 'compute', 'instances', 'list', ...ofProject],
+              `--filter=labels.spyria-created-host=${deployment}`,
+              '--format=json(name,zone)',
+            ],
+            'Looking for the runtime hosts Spyria created',
+          ),
+        ) as GoogleMachine[]
+      ).map(({ name, zone }) => ({ name, zone: zone.split('/').at(-1) ?? '' })),
+    deleteMachines: (machines) => {
+      for (const zone of new Set(machines.map((machine) => machine.zone)))
+        mustRun(
+          runner,
+          [
+            ...['gcloud', 'compute', 'instances', 'delete'],
+            ...machines.filter((machine) => machine.zone === zone).map((machine) => machine.name),
+            ...['--zone', zone, ...ofProject, '--delete-disks=all', '--quiet'],
+          ],
+          'Deleting the runtime hosts Spyria created',
+        )
+    },
+  }
+}
+
 const removeFromGoogle = async (removal: Removal) => {
-  const { resources, variables, keepsBackups, runner, tofu } = removal
+  const { resources, variables, keepsBackups, runner, tofu, clock } = removal
+  await removeCreatedHosts('gcp', googleCreatedHostCleanupOf(removal), clock)
   const database = resourceOf(resources, 'google_sql_database_instance')
   if (database) {
     say.step(
@@ -247,7 +374,60 @@ const appOfId = (id: string) => {
   return { subscription, group, app }
 }
 
-const removeFromAzure = ({ resources, runner, tofu }: Removal) => {
+type AzureResource = { id: string; type: string }
+
+const createdHostsGroupSuffix = '-created-hosts'
+const azureDeletionOrder = ['microsoft.compute/virtualmachines', 'microsoft.network/networkinterfaces']
+const azureDeletionStepOf = ({ type }: AzureResource) => {
+  const step = azureDeletionOrder.indexOf(type.toLowerCase())
+  return step === -1 ? azureDeletionOrder.length : step
+}
+
+const azureCreatedHostCleanupOf = ({ resources, runner }: Removal): CreatedHostCleanup<AzureResource> | undefined => {
+  const group = resources.find(
+    (resource) =>
+      resource.type === 'azurerm_resource_group' && textOf(resource.values.name).endsWith(createdHostsGroupSuffix),
+  )
+  if (!group) return undefined
+  const groupName = textOf(group.values.name)
+  const deployment = groupName.slice(0, -createdHostsGroupSuffix.length)
+  const subscription = /\/subscriptions\/([^/]+)/i.exec(textOf(group.values.id))?.[1] ?? ''
+  const ofGroup = ['--subscription', subscription, '--resource-group', groupName]
+  const server = resources.find(
+    (resource) => resource.type === 'azurerm_container_app' && textOf(resource.values.name) === `${deployment}-server`,
+  )
+  return {
+    stopServer: () => {
+      if (!server) return
+      const app = appOfId(textOf(server.values.id))
+      const ofApp = ['--subscription', app.subscription, '--resource-group', app.group, '--name', app.app]
+      if (runner.succeeds(['az', 'containerapp', 'show', ...ofApp, '--query', 'id', '-o', 'tsv']))
+        mustRun(runner, ['az', 'containerapp', 'delete', ...ofApp, '--yes', '-o', 'none'], 'Stopping Spyria')
+    },
+    createdMachines: () =>
+      JSON.parse(
+        mustRead(
+          runner,
+          ['az', 'resource', 'list', ...ofGroup, '--query', '[].{id: id, type: type}', '-o', 'json'],
+          'Looking for the runtime hosts Spyria created',
+        ),
+      ) as AzureResource[],
+    deleteMachines: (machines) => {
+      for (let step = 0; step <= azureDeletionOrder.length; step++) {
+        const ids = machines.filter((machine) => azureDeletionStepOf(machine) === step).map((machine) => machine.id)
+        if (ids.length > 0)
+          mustRun(
+            runner,
+            ['az', 'resource', 'delete', '--ids', ...ids, '-o', 'none'],
+            'Deleting the runtime hosts Spyria created',
+          )
+      }
+    },
+  }
+}
+
+const removeFromAzure = async (removal: Removal) => {
+  const { resources, runner, tofu, clock } = removal
   const domain = resourceOf(resources, 'azurerm_container_app_custom_domain')
   if (domain) {
     const hostname = textOf(domain.values.name)
@@ -272,6 +452,7 @@ const removeFromAzure = ({ resources, runner, tofu }: Removal) => {
       )
     }
   }
+  await removeCreatedHosts('azure', azureCreatedHostCleanupOf(removal), clock)
   if (resources.length > 0) destroy(tofu, 'azure')
 }
 
@@ -461,8 +642,8 @@ export const removeCloud = async (
     )
   }
   const removal: Removal = { resources, finalBackup, variables, keepsBackups, runner, tofu, clock }
-  if (cloud === 'aws') removeFromAws(removal)
-  else if (cloud === 'azure') removeFromAzure(removal)
+  if (cloud === 'aws') await removeFromAws(removal)
+  else if (cloud === 'azure') await removeFromAzure(removal)
   else await removeFromGoogle(removal)
   removeState(folder, cloud, runner)
   say.blank()

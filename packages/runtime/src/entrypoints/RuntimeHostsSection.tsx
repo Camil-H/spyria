@@ -1,6 +1,7 @@
 import type { MachineCountsRow, RuntimeHostRow } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
+import { useSession } from '@spyria/session'
 import {
   AddButton,
   buttonClass,
@@ -22,6 +23,7 @@ import {
 import { type SubmitEvent, useState } from 'react'
 import { isClaimExpired } from '../domain/claim.ts'
 import { listRuntimeHosts, localSessionsOf, machineCountsOf } from '../queries/list-runtime-hosts.ts'
+import { CreatedHostDialog, isCreatedHostRow, MachineHours, RemoveCreatedHostDialog } from './CreatedHostDialogs.tsx'
 import { HostCommandDialog } from './HostCommandDialog.tsx'
 import { HostVersion } from './HostVersion.tsx'
 import { useRuntimeCommands } from './providers.tsx'
@@ -29,6 +31,8 @@ import { RemoveHostDialog } from './RemoveHostDialog.tsx'
 
 type OpenDialog =
   | { kind: 'add' }
+  | { kind: 'create' }
+  | { kind: 'edit'; host: RuntimeHostRow }
   | { kind: 'command'; label: string; hostId: RuntimeHostId; code: string }
   | { kind: 'remove'; host: RuntimeHostRow }
   | null
@@ -36,20 +40,44 @@ type OpenDialog =
 const gibibyte = 1024 ** 3
 const badgeClass = 'rounded-full border border-line px-2 py-0.5 text-xs text-muted'
 const riskBadgeClass = 'rounded-full border border-callout-edge bg-callout px-2 py-0.5 text-xs text-ink'
-const statusLabels = { waiting: 'Waiting for the host', online: 'Online', offline: 'Offline', expired: 'Code expired' }
-const statusTones: Record<keyof typeof statusLabels, StatusTone> = {
+const statusLabels = {
+  waiting: 'Waiting for the host',
+  online: 'Online',
+  offline: 'Offline',
+  expired: 'Code expired',
+  creating: 'Creating…',
+  starting: 'Starting…',
+  stopping: 'Stopping…',
+  stopped: 'Stopped',
+  failed: 'Could not start',
+}
+type HostStatus = keyof typeof statusLabels
+const statusTones: Record<HostStatus, StatusTone> = {
   waiting: 'off',
   online: 'ok',
   offline: 'attention',
   expired: 'attention',
+  creating: 'off',
+  starting: 'off',
+  stopping: 'off',
+  stopped: 'off',
+  failed: 'attention',
 }
 const machineUsageOf = ({ machines, claudeCode, codex }: Omit<MachineCountsRow, 'workspaceId'>) =>
   `${machines === 1 ? '1 member uses' : `${machines} members use`} their machine: ${claudeCode} signed in to Claude Code, ${codex} to Codex`
 
-export const hostStatusOf = (host: RuntimeHostRow) =>
-  host.status === 'waiting' && host.claimExpiresAt !== null && isClaimExpired(host.claimExpiresAt, Date.now())
+const createdHostStatusOf = (host: RuntimeHostRow): HostStatus | undefined => {
+  if (!host.machineState) return undefined
+  if (host.machineState !== 'running') return host.machineState
+  if (host.machineDesiredState !== 'running') return 'stopping'
+  return host.status === 'waiting' ? 'starting' : host.status
+}
+
+export const hostStatusOf = (host: RuntimeHostRow): HostStatus =>
+  createdHostStatusOf(host) ??
+  (host.status === 'waiting' && host.claimExpiresAt !== null && isClaimExpired(host.claimExpiresAt, Date.now())
     ? 'expired'
-    : host.status
+    : host.status)
 
 export const statusLabelOf = (host: RuntimeHostRow) => statusLabels[hostStatusOf(host)]
 
@@ -135,13 +163,43 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
   const hosts = useQuery(listRuntimeHosts, workspaceId)
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null)
   const closeDialog = () => setOpenDialog(null)
+  const { createdHostLimit = 0 } = useSession()
+  const createdHosts = hosts.filter(isCreatedHostRow)
+  const canCreateHost = createdHosts.length < createdHostLimit
+  const menuItemsOf = (host: RuntimeHostRow) => {
+    const hostInput = { workspaceId, hostId: host.id }
+    const remove = { label: 'Remove', onSelect: () => setOpenDialog({ kind: 'remove', host }) }
+    if (!isCreatedHostRow(host)) return [remove]
+    return [
+      { label: 'Edit', onSelect: () => setOpenDialog({ kind: 'edit', host }) },
+      ...(host.machineState === 'running' && host.machineDesiredState === 'running' && host.runningRuntimes === 0
+        ? [{ label: 'Restart now', onSelect: () => commands.restartCreatedHost(hostInput) }]
+        : []),
+      ...(host.machineState === 'stopped' || host.machineState === 'failed'
+        ? [
+            {
+              label: host.machineState === 'failed' ? 'Try again' : 'Start',
+              onSelect: () => commands.startCreatedHost(hostInput),
+            },
+          ]
+        : []),
+      remove,
+    ]
+  }
   const showCommand = (label: string, hostId: RuntimeHostId, code: string) =>
     setOpenDialog({ kind: 'command', label, hostId, code })
   return (
     <LabelledSection title="Runtime hosts">
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">The machines that run agent sessions in containers</p>
-        <AddButton label="Add runtime host" onClick={() => setOpenDialog({ kind: 'add' })} />
+        <span className="flex items-center gap-2">
+          {canCreateHost && (
+            <button type="button" className={smallButtonClass} onClick={() => setOpenDialog({ kind: 'create' })}>
+              Create a host
+            </button>
+          )}
+          <AddButton label="Add runtime host" onClick={() => setOpenDialog({ kind: 'add' })} />
+        </span>
       </div>
       {hosts.length === 0 ? (
         <p className={`${cardClass} px-4 py-6 text-center text-sm text-muted`}>No runtime host yet</p>
@@ -154,13 +212,16 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
                 <span className="flex min-w-0 flex-1 flex-col gap-1 md:w-48 md:flex-none">
                   <span className="truncate font-medium">{host.name}</span>
                   <StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge>
+                  {status === 'failed' && host.machineFailure && (
+                    <span className="text-muted">{host.machineFailure}</span>
+                  )}
                 </span>
                 <span className="min-w-0 max-md:order-last max-md:basis-full md:flex-1">
                   <HostCapacity host={host} />
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <HostVersion host={host} />
-                  {status === 'expired' && (
+                  {status === 'expired' && !isCreatedHostRow(host) && (
                     <button
                       type="button"
                       className={smallButtonClass}
@@ -171,15 +232,32 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
                       New command
                     </button>
                   )}
-                  <RowMenu
-                    label={`Actions for ${host.name}`}
-                    items={[{ label: 'Remove', onSelect: () => setOpenDialog({ kind: 'remove', host }) }]}
-                  />
+                  <RowMenu label={`Actions for ${host.name}`} items={menuItemsOf(host)} />
                 </span>
               </li>
             )
           })}
         </ul>
+      )}
+      {createdHostLimit > 0 && createdHosts.length > 0 && <MachineHours workspaceId={workspaceId} />}
+      {openDialog?.kind === 'create' && (
+        <CreatedHostDialog save={(choices) => commands.createHost({ workspaceId, ...choices })} onClose={closeDialog} />
+      )}
+      {openDialog?.kind === 'edit' && (
+        <CreatedHostDialog
+          host={openDialog.host}
+          save={({ size, idleStopMinutes }) =>
+            commands.editCreatedHost({ workspaceId, hostId: openDialog.host.id, size, idleStopMinutes })
+          }
+          onClose={closeDialog}
+        />
+      )}
+      {openDialog?.kind === 'remove' && isCreatedHostRow(openDialog.host) && (
+        <RemoveCreatedHostDialog
+          host={openDialog.host}
+          remove={() => commands.removeHost({ workspaceId, hostId: openDialog.host.id, deleteRuntimes: true })}
+          onClose={closeDialog}
+        />
       )}
       {openDialog?.kind === 'add' && (
         <AddHostDialog
@@ -198,7 +276,7 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
           onClose={closeDialog}
         />
       )}
-      {openDialog?.kind === 'remove' && (
+      {openDialog?.kind === 'remove' && !isCreatedHostRow(openDialog.host) && (
         <RemoveHostDialog
           label="Remove runtime host"
           subject={openDialog.host.name}

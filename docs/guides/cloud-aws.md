@@ -82,7 +82,7 @@ Setup asks whether this Spyria serves **one organization** (the default of a fir
 spyria workspace-link --cloud aws
 ```
 
-Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud aws` or `spyria workspace-remove <id> --cloud aws` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud aws` once first. The runtime host VM serves the first workspace only: each other workspace needs a runtime host of its own, added with **Add runtime host** in its settings on a machine you provide.
+Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp'` to say whom it is for, and `--list` instead to see the links printed. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the workspaces, or remove a client's, run `spyria workspaces --cloud aws` or `spyria workspace-remove <id> --cloud aws` ([operations](./operations.md#workspaces-on-this-spyria)). An install set up before workspace links needs `spyria setup --cloud aws` once first. The runtime host VM serves the first workspace only. Any workspace, the first included, can add hosts of its own with **Create a host** in **Workspace settings › Runtimes**: each is a VM of this AWS account in the install's region, up to `created_hosts` per workspace (1 by default, [decision 0051](../decisions/0051-hosts-created-by-the-instance.md)). It is offered only with the upgrade job, that is when setup keeps the state in AWS ([Upgrades](#upgrades)); otherwise, or past the limit, add a host with **Add runtime host** on a machine you provide.
 
 ## Upgrades
 
@@ -108,6 +108,7 @@ When a host cannot update from Spyria (it is older than the release that brought
 - **Secrets:** Secrets Manager.
 - **Runtime host:** an EC2 (Graviton) VM. Its runtimes cannot reach the VM's metadata endpoint (`169.254.169.254`, which hands out the VM's AWS credentials) or private address ranges (such as `10.0.0.0/8` and `192.168.0.0/16`, where the database and the internal services are).
 - **zero-cache replica:** 40 GiB at every size, with no limit on its first sync.
+- **Created hosts:** EC2 (Graviton) VMs that Spyria starts from the deployment's launch template, `spyria-created-host`, for the workspaces that create a host. They are not in the OpenTofu state and carry the tag `spyria:created-host = spyria`, with `spyria:workspace` and `spyria:host` naming their workspace and host. The server may start, stop, resize and delete only VMs with that tag.
 - **Tags:** every resource carries `spyria:deployment = spyria`, for cost reports and cleanup.
 
 ## Good to know
@@ -123,9 +124,10 @@ spyria remove --cloud aws
 
 It asks you to type the hostname, then deletes every resource setup made. It takes about 20 minutes. If it stops, run it again: it picks up where it stopped.
 
-1. It turns off the database's deletion protection and runs `tofu destroy`.
-2. It deletes the database's final snapshot, `spyria-final`, once RDS has finished it. With `--keep-backups`, the snapshot stays until you delete it in RDS, or until a later `spyria remove --cloud aws` without it, which asks first.
-3. It deletes the deployment's state from the state bucket `spyria-state-<account>-<region>`, then the bucket if no other deployment of the account and region keeps its state there.
+1. It stops the server, then terminates the VMs Spyria created for workspaces (tag `spyria:created-host = spyria`) and waits until they are gone.
+2. It turns off the database's deletion protection and runs `tofu destroy`.
+3. It deletes the database's final snapshot, `spyria-final`, once RDS has finished it. With `--keep-backups`, the snapshot stays until you delete it in RDS, or until a later `spyria remove --cloud aws` without it, which asks first.
+4. It deletes the deployment's state from the state bucket `spyria-state-<account>-<region>`, then the bucket if no other deployment of the account and region keeps its state there.
 
 What stays:
 
@@ -148,3 +150,4 @@ What stays:
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | Optional account provider of any other OIDC provider, all three or none. |
 | `mail_from`, `smtp_url` | Optional email sending, both or none: the from address, such as `Spyria <no-reply@example.com>`, and an `smtp://` or `smtps://` URL with its login (sensitive). Lets Spyria email a sign-in code to external guests; any SMTP service works: Resend, Amazon SES, SendGrid or your organization's own. |
 | `organizations` | `one`: a single workspace, the one the setup link creates; `several` (the default of a configuration written before this variable): each organization gets its workspace from `spyria workspace-link`. Setup writes the answer. |
+| `created_hosts` | How many hosts each workspace may create with **Create a host**: 1 by default. At 0 no workspace creates another, and Spyria still stops, starts and deletes those already created. Only with the upgrade job; without it, no workspace creates hosts. |

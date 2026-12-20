@@ -26,6 +26,7 @@ export const agentNotices = {
   stoppedWithError: 'The agent stopped with an error',
   noReply: 'The agent finished without a reply',
   hostOffline: 'The runtime host is offline',
+  hostStarting: 'Starting the runtime host: this takes about a minute',
   machineOffline: 'Your machine is offline',
   hostNeedsUpdate: 'The runtime host needs an update: an Admin can update it in Workspace settings',
   machineNeedsUpdate: 'Your machine needs an update: update it from your profile',
@@ -41,6 +42,7 @@ export const unavailableNotices = [
   agentNotices.couldNotStart,
   agentNotices.imageNotBuilt,
   agentNotices.hostOffline,
+  agentNotices.hostStarting,
   agentNotices.machineOffline,
   agentNotices.hostNeedsUpdate,
   agentNotices.machineNeedsUpdate,
@@ -324,5 +326,6 @@ export const notReadyNoticeOf = (
 ) => {
   if (isLocalSession && (state === 'host_offline' || failure === 'no_host')) return agentNotices.machineOffline
   if (isLocalSession && failure === 'host_out_of_date') return agentNotices.machineNeedsUpdate
+  if (state === 'host_starting') return agentNotices.hostStarting
   return state === 'host_offline' ? agentNotices.hostOffline : startFailureNoticeOf(failure)
 }

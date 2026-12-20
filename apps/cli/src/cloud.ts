@@ -263,6 +263,25 @@ const googleRegionOf = (region: string) => {
   return region
 }
 
+const wholeNumberOf = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined)
+
+const createdHostsOf = (asker: ReturnType<typeof askerOf>, existing: TfVariables, namesOwnBackend: boolean) => {
+  const given = asker.given('created-hosts')
+    ? asker.ask('created-hosts', 'Runtime hosts each workspace may create')
+    : ''
+  if (given !== '' && wholeNumberOf(given) === undefined)
+    throw new Error('--created-hosts takes a whole number, 0 or more')
+  const saved = existing.created_hosts === undefined ? undefined : wholeNumberOf(String(existing.created_hosts))
+  if (existing.created_hosts !== undefined && saved === undefined)
+    throw new Error('created_hosts in terraform.tfvars is not a whole number, 0 or more: fix it, then run this again')
+  const createdHosts = wholeNumberOf(given) ?? saved ?? (namesOwnBackend ? 0 : 1)
+  if (namesOwnBackend && createdHosts > 0)
+    throw new Error(
+      "Workspaces can create runtime hosts only when Spyria's OpenTofu state is kept in the cloud, and this folder names its own backend: pass --created-hosts 0",
+    )
+  return createdHosts
+}
+
 const bindsHostnameOf = (asker: ReturnType<typeof askerOf>, existing: TfVariables) =>
   asker.given('bind-hostname')
     ? asker.choose('bind-hostname', 'Bind the hostname', ['yes', 'no'], 'yes') === 'yes'
@@ -472,6 +491,7 @@ export const setupCloud = async (
       existing.organizations === undefined ? undefined : stringOf(existing.organizations),
       Object.keys(existing).length === 0,
     ),
+    created_hosts: createdHostsOf(asker, existing, hasOwnBackend(folder)),
     ...mailVariablesOf(asker, existing, isUnattended),
   }
   say.blank()

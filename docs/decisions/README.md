@@ -8,7 +8,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0002](0002-zero-for-ui-websocket-for-tokens.md) | Zero syncs UI state; agent tokens stream over a WebSocket |
 | [0003](0003-bounded-contexts.md) | Bounded contexts with inward-pointing layers |
 | [0004](0004-members-keys-through-a-gateway.md) | Members bring their own model keys, through one gateway |
-| [0005](0005-runtime-hosts-dial-out.md) | Runtime hosts dial out |
+| [0005](0005-runtime-hosts-dial-out.md) | Runtime hosts dial out (amended by 0051) |
 | [0006](0006-own-agent-process.md) | Spyria's own agent process, with Pi for API-key chats |
 | [0007](0007-subscriptions-on-the-members-machine.md) | Subscription harnesses run on the member's own machine |
 | [0008](0008-one-model-per-session.md) | One model per session, chosen at the first prompt |
@@ -46,11 +46,12 @@ Each record states one decision: the context that called for it, what was decide
 | [0040](0040-the-browser-is-the-agents-browser.md) | The streamed browser is the agent's browser, not a browser to watch videos in |
 | [0041](0041-cnsa-2-for-tls-and-hashes.md) | TLS and hashes follow CNSA 2.0 wherever Spyria chooses them |
 | [0042](0042-generic-oidc-trusts-an-unstated-confirmation.md) | A generic OIDC provider is trusted unless it says the address is not confirmed |
-| [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks |
+| [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks (amended by 0051) |
 | [0044](0044-projects-per-person.md) | Projects belong to one person, and each participant files a chat in their own |
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
 | [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
 | [0047](0047-mobile-is-the-responsive-web-app.md) | Mobile is the responsive web app, one screen at a time, with no native app in v1 |
 | [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049 and 0050) |
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
-| [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace |
+| [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051) |
+| [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks |

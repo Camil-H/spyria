@@ -1,4 +1,5 @@
 import type { ChatId, HarnessId, MemberId, RuntimeHostId, RuntimeId, WarmPool, WorkspaceId } from '@spyria/kernel'
+import type { MachineSize } from '../domain/created-host.ts'
 import type { HostLoad, IdleCutoffs, Runtime } from '../domain/runtime.ts'
 import type { RuntimeHost } from '../domain/runtime-host.ts'
 import type { ClaimScope, SetupSnapshotScope, WarmRuntime } from '../domain/warm-runtime.ts'
@@ -18,10 +19,14 @@ export type RuntimeHostRepository = {
   listMachines(workspaceId: WorkspaceId): Promise<RuntimeHost[]>
   listOnline(workspaceId: WorkspaceId): Promise<RuntimeHost[]>
   expireClaims(workspaceId: WorkspaceId, now: number): Promise<void>
+  listCreated(workspaceId: WorkspaceId): Promise<RuntimeHost[]>
+  openPeriod(host: RuntimeHost, period: { id: string; size: MachineSize; startedAt: number }): Promise<void>
+  closePeriod(host: RuntimeHost, stoppedAt: number): Promise<void>
 }
 
 export type WorkspaceSettings = {
   lockMember(workspaceId: WorkspaceId, memberId: MemberId): Promise<void>
+  lock(workspaceId: WorkspaceId): Promise<void>
   localSessionsOf(workspaceId: WorkspaceId): Promise<boolean>
   setLocalSessions(workspaceId: WorkspaceId, isOn: boolean): Promise<void>
   warmPoolsOf(workspaceId: WorkspaceId): Promise<WarmPool[]>
@@ -76,5 +81,11 @@ export type RuntimeSecrets = {
 }
 
 export type JobQueue = {
-  enqueue(workspaceId: WorkspaceId, type: string, payload: object, delayMilliseconds?: number): Promise<void>
+  enqueue(
+    workspaceId: WorkspaceId,
+    type: string,
+    payload: object,
+    delayMilliseconds?: number,
+    serial?: { key: string; bringsQueuedForward: boolean },
+  ): Promise<void>
 }
