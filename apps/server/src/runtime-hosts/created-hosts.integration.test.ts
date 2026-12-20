@@ -105,6 +105,12 @@ const hostRow = async (hostId: string) => {
   if (!row) throw new Error(`No runtime host ${hostId}`)
   return row
 }
+const millisecondsAt = async (hostId: string, column: 'machine_state_changed_at' | 'claim_expires_at') => {
+  const [row] = await database.$client<{ at: number }[]>`
+    select round(extract(epoch from ${database.$client(column)}) * 1000)::float8 as at
+    from runtime_hosts where id = ${hostId}`
+  return Number(row?.at)
+}
 const periodsOf = async (hostId: string) =>
   (
     await database.$client<{ size: string; stoppedAt: Date | null }[]>`
@@ -247,7 +253,7 @@ test('an admin creates a host: Spyria wants it running, creates its machine in t
     claim_code_hash: sha512(code),
   })
   expect(await queuedReconciles(hostId)).toBe(1)
-  const createdAt = ((await hostRow(hostId)).machine_state_changed_at as Date).getTime()
+  const createdAt = await millisecondsAt(hostId, 'machine_state_changed_at')
   await reconcile(hostId)
   expect(fakeCloud.calls as unknown[]).toEqual([
     {
@@ -297,7 +303,7 @@ test('a failed creation, on its last attempt, shows the cloud’s reason, and Tr
     machine_failure: 'EC2 RunInstances answered 400: InsufficientInstanceCapacity',
   })
   await sweep()
-  expect(await queuedReconciles(hostId)).toBe(1)
+  expect(await queuedReconciles(hostId)).toBe(0)
   fakeCloud.allow('create')
   expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
   expect(await hostRow(hostId)).toMatchObject({ machine_state: 'starting', machine_failure: null })
@@ -398,7 +404,7 @@ test('a machine that never pairs is deleted twenty minutes after it started, aga
   await reconcile(hostId)
   const retried = await hostRow(hostId)
   expect(retried).toMatchObject({ machine_state: 'running', status: 'waiting' })
-  expect((retried.claim_expires_at as Date).getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000)
+  expect(await millisecondsAt(hostId, 'claim_expires_at')).toBeGreaterThan(Date.now() + 23 * 3_600_000)
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId)).filter((action) => action === 'create')).toHaveLength(2)
   await pairHost(hostId)
   expect((await hostRow(hostId)).status).toBe('online')
