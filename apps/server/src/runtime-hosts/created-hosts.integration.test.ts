@@ -336,6 +336,21 @@ test('a machine the cloud is still changing frees the worker and is checked agai
   })
 })
 
+test('a new intent while the machine is between checks starts its own count of checks, due at once, instead of the count of the change before it', async () => {
+  const hostId = await stoppedCreatedHost()
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key)
+    values (${acme}, ${crypto.randomUUID()}, 'runtime.machine_reconcile', ${database.$client.json({ hostId, pass: 290 })},
+      now() + interval '5 seconds', 2, 'queued', ${`created-host/${hostId}`})`
+  expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
+  const [queued] = await database.$client<{ payload: Record<string, unknown>; attempts: number; isDue: boolean }[]>`
+    select payload, attempts, run_at <= now() as "isDue" from jobs
+    where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
+  expect(queued?.payload.pass).toBeUndefined()
+  expect(queued).toMatchObject({ attempts: 0, isDue: true })
+  expect(await queuedReconciles(hostId)).toBe(1)
+})
+
 test('a failed creation, on its last attempt, shows the cloud’s reason, and Try again creates the machine with a new create key', async () => {
   const hostId = await createdHostId()
   fakeCloud.refuse('create', 'EC2 RunInstances answered 400: InsufficientInstanceCapacity')

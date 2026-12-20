@@ -222,7 +222,7 @@ export const enqueueJob = (
     `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, serial_key) values ($1, $2, $3, $4::jsonb, now() + make_interval(secs => $5::double precision / 1000), 0, 'queued', $6) ${
       job.bringsQueuedForward
         ? `on conflict (workspace_id, serial_key) where serial_key is not null and state = 'queued'
-           do update set run_at = least(jobs.run_at, excluded.run_at), attempts = 0`
+           do update set run_at = least(jobs.run_at, excluded.run_at), attempts = 0, payload = excluded.payload`
         : 'on conflict do nothing'
     }`,
     [

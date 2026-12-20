@@ -25,7 +25,7 @@ Conventions used below:
 
 | From | To | Trigger | Guard |
 |---|---|---|---|
-| none | queued | `enqueueJob` and the sweep enqueuers | `on conflict do nothing` drops a duplicate serial key or sweep; a created host's reconcile (`bringsQueuedForward`) instead makes the queued one due now with attempts 0, except the sweep's retry of an unchanged intent, which is dropped |
+| none | queued | `enqueueJob` and the sweep enqueuers | `on conflict do nothing` drops a duplicate serial key or sweep; a created host's reconcile (`bringsQueuedForward`) instead makes the queued one due now with attempts 0 and its own payload, so a new intent starts its own count of passes, except the sweep's retry of an unchanged intent, which is dropped |
 | queued | running | `claimNextJob`, taking first the workspaces with the fewest jobs running, then the oldest due job, so one workspace's burst of jobs does not hold back the others | due; handled here; no running job with its serial key; workspace neither deleted nor suspended (cleanup types excepted, and for a suspended one also `runtime.create` and `runtime.start`; a workspace both suspended and deleted follows the deleted rules, so its purge runs); `for update skip locked` |
 | running, lease expired | running | `claimNextJob` (re-claim) | due; `attempts + 1`; a new lease fences out the old worker |
 | running, lease expired on the last attempt | failed | `failAbandonedJobs` | **the handler does not run**, so a last-attempt cleanup never happens (see [runtimes](#runtimes)) |
