@@ -395,6 +395,7 @@ test('the export of a closed workspace pages its events, files and members, with
     'files/attachment-scan/chunks/3',
     'files/attachment-acme/chunks/0',
     'files/attachment-scan/chunks/x',
+    'files/attachment-scan/chunks/683',
   ])
     expect((await asOperator('GET', `${archivePathOf(wayne)}/${path}`)).status).toBe(404)
   expect((await asOperator('GET', `${archivePathOf(wayne)}/records?kind=sessions&after=`)).status).toBe(400)
