@@ -196,7 +196,8 @@ export const startJobWorker = (
                  and running.state = 'running' and running.id <> jobs.id))
              and not exists(select 1 from workspaces where workspaces.workspace_id = jobs.workspace_id
                and (workspaces.deleted_at is not null and not jobs.type = any($3::text[])
-                 or workspaces.suspended_at is not null and not jobs.type = any($4::text[])))
+                 or workspaces.deleted_at is null and workspaces.suspended_at is not null
+                   and not jobs.type = any($4::text[])))
            order by run_at limit 1 for update skip locked)
          returning workspace_id, id, type, payload, attempts + 1 as attempt, claimed_at::text as lease`,
         [jobTypes, leaseMilliseconds, jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces],

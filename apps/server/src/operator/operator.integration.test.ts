@@ -664,7 +664,7 @@ test('resuming a suspended workspace needs its exact name, lets its members sign
   expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended', 'resumed'])
 })
 
-test('a workspace being removed is neither suspended nor turned back on, and a suspended one can still be removed', async () => {
+test('a workspace being removed is neither suspended nor turned back on, and a suspended one is still removed and erased', async () => {
   await addWayneWithChatAndFile()
   expect((await suspend(wayne, 'Wayne')).status).toBe(200)
   expect((await close(wayne, 'Wayne')).status).toBe(200)
@@ -676,6 +676,17 @@ test('a workspace being removed is neither suspended nor turned back on, and a s
   await haltedNow(wayne)
   expect((await asOperator('GET', `${archivePathOf(wayne)}/manifest`)).status).toBe(200)
   expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended', 'closed', 'exported'])
+  await closedTenMinutesAgo(wayne)
+  expect((await purge(wayne, 'Wayne')).status).toBe(200)
+  await waitFor(async () => (await isDeleted(wayne)) === undefined)
+  expect(Object.entries(await rowCountsOf(wayne)).filter(([, count]) => count > 0)).toEqual([])
+  expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual([
+    'suspended',
+    'closed',
+    'exported',
+    'removed',
+    'erased',
+  ])
 
   await addWorkspaceWithAdmin(database, 'workspace-oscorp', 'Oscorp', alice)
   expect((await close('workspace-oscorp', 'Oscorp')).status).toBe(200)
