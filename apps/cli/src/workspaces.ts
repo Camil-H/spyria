@@ -3,6 +3,7 @@ import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import type { Flags } from './flags.ts'
 import { type Fetcher, type OperatorSettings, requestOperator } from './operator-api.ts'
+import { type IncludedRuntimeHours, planDescriptionOf } from './plan-description.ts'
 import { tableLinesOf } from './terminal.ts'
 
 export type InstanceWorkspace = {
@@ -16,6 +17,8 @@ export type InstanceWorkspace = {
   isBeingRemoved: boolean
   isSuspended?: boolean
   machineHours?: number
+  plan?: string
+  includedRuntimeHours?: IncludedRuntimeHours | null
 }
 export type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
 export type ArchiveCounts = Record<string, number>
@@ -82,13 +85,14 @@ const machineHoursOf = ({ machineHours }: InstanceWorkspace) =>
 export const workspaceLinesOf = (workspaces: readonly InstanceWorkspace[]) => {
   if (workspaces.length === 0) return ['This Spyria has no workspace yet']
   return tableLinesOf(
-    ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Machine hours this month', 'Claimed domains'],
+    ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Plan', 'Machine hours this month', 'Claimed domains'],
     workspaces.map((workspace) => [
       workspace.id,
       nameWithStateOf(workspace),
       workspace.createdAt.slice(0, 10),
       String(workspace.memberCount),
       signInOf(workspace),
+      workspace.plan ? planDescriptionOf(workspace.plan, workspace.includedRuntimeHours) : '-',
       machineHoursOf(workspace),
       workspace.claimedDomains.join(', ') || '-',
     ]),

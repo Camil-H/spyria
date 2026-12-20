@@ -1,5 +1,6 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { setWorkspacePlanByOperatorIn, type WorkspacePlan, type WorkspacePlanName } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { workspaceHaltJobType, workspacePurgeJobType } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
@@ -27,6 +28,8 @@ export type InstanceWorkspace = {
   isBeingRemoved: boolean
   isSuspended: boolean
   machineHours: number
+  plan: WorkspacePlanName | 'grandfathered'
+  includedRuntimeHours: WorkspacePlan['includedRuntimeHours']
 }
 type NamedWorkspace = { workspaceId: string; confirmedName: string }
 type ArchivedWorkspace = NamedWorkspace & { archivedCounts: unknown; archive: ArchiveReference }
@@ -34,6 +37,7 @@ type Refusal = { status: 'not_found' } | { status: 'name_mismatch' }
 export type WorkspaceClosing = { status: 'closed' } | Refusal
 export type WorkspaceSuspending = { status: WorkspaceSuspension } | Refusal
 export type WorkspaceResuming = { status: 'resumed' | 'not_suspended' | 'being_removed' } | Refusal
+export type WorkspacePlanSetting = { status: 'set'; plan: WorkspacePlan } | { status: 'being_removed' } | Refusal
 export type WorkspacePurge =
   | { status: 'purging'; releasedDomains: string[]; purgeAt: Date }
   | Refusal
@@ -55,8 +59,10 @@ export const listInstanceWorkspaces = (sql: Sql) =>
       (select coalesce(sum(extract(epoch from coalesce(stopped_at, now()) - greatest(started_at, month_start)) / 3600), 0)::float8
         from created_host_periods, (select date_trunc('month', now() at time zone 'utc') at time zone 'utc' as month_start) as month
         where created_host_periods.workspace_id = workspaces.workspace_id
-          and coalesce(stopped_at, now()) > month_start) as "machineHours"
-    from workspaces left join workspace_sso using (workspace_id)
+          and coalesce(stopped_at, now()) > month_start) as "machineHours",
+      coalesce(workspace_plans.plan, 'grandfathered') as plan,
+      workspace_plans.included_runtime_hours as "includedRuntimeHours"
+    from workspaces left join workspace_sso using (workspace_id) left join workspace_plans using (workspace_id)
     order by workspaces.created_at, workspaces.workspace_id`
 
 export const archiveReadinessOf = async (sql: Sql, workspaceId: string): Promise<ArchiveReadiness> => {
@@ -130,6 +136,21 @@ export const resumeWorkspaceByOperator = async (
   if (resuming.status === 'resumed') await enqueueSweeps(database, named.workspaceId)
   return resuming
 }
+
+export const setWorkspacePlanByOperator = (
+  database: Database,
+  named: NamedWorkspace,
+  plan: unknown,
+): Promise<WorkspacePlanSetting> =>
+  zeroDrizzle(schema, database).transaction(async (tx) => {
+    const workspace = await lockedNameIn(tx, named.workspaceId)
+    if (!workspace) return { status: 'not_found' }
+    if (workspace.name !== named.confirmedName) return { status: 'name_mismatch' }
+    if (workspace.isDeleted) return { status: 'being_removed' }
+    const chosen = await setWorkspacePlanByOperatorIn(tx, toWorkspaceId(named.workspaceId), plan)
+    await recordOperatorActionIn(tx.dbTransaction, { action: 'plan_set', workspaceId: named.workspaceId, plan: chosen })
+    return { status: 'set', plan: chosen }
+  })
 
 export const purgeClosedWorkspace = (
   database: Database,

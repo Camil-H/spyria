@@ -33,6 +33,7 @@ import { defineRelations } from 'drizzle-orm/relations'
 import type {
   AccessLevel,
   ConnectionSignIn,
+  IncludedRuntimeHours,
   MachineDesiredState,
   MachineSize,
   MachineState,
@@ -43,6 +44,7 @@ import type {
   RuntimeState,
   ToolApproval,
   WarmRuntimeState,
+  WorkspacePlanName,
 } from '../schema.ts'
 
 const table = snakeCase.table
@@ -256,11 +258,35 @@ export const operatorLog = table(
     targetWorkspaceId: text().notNull(),
     targetWorkspaceName: text().notNull(),
     archive: jsonb().$type<{ file: string; bytes: number; sha256: string; counts: Record<string, number> }>(),
+    plan: jsonb().$type<{ plan: WorkspacePlanName; includedRuntimeHours: IncludedRuntimeHours | null }>(),
     recordedAt: instant().notNull().defaultNow(),
   },
   (table) => [
     index().on(table.recordedAt),
-    check('operator_log_action', sql`action in ('closed', 'exported', 'removed', 'erased', 'suspended', 'resumed')`),
+    check(
+      'operator_log_action',
+      sql`action in ('closed', 'exported', 'removed', 'erased', 'suspended', 'resumed', 'plan_set')`,
+    ),
+    check('operator_log_plan_set', sql`(action = 'plan_set') = (plan is not null)`),
+  ],
+)
+
+export const workspacePlans = table(
+  'workspace_plans',
+  {
+    workspaceId: text()
+      .primaryKey()
+      .references(() => workspaces.workspaceId),
+    plan: text().$type<WorkspacePlanName>().notNull(),
+    includedRuntimeHours: jsonb().$type<IncludedRuntimeHours>(),
+    changedAt: instant().notNull(),
+  },
+  (table) => [
+    check('workspace_plans_plan', sql`${table.plan} in ('starter', 'team', 'enterprise')`),
+    check(
+      'workspace_plans_included_runtime_hours',
+      sql`${table.includedRuntimeHours} is null or ${table.plan} = 'enterprise'`,
+    ),
   ],
 )
 

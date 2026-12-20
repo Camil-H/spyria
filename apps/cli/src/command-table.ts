@@ -15,6 +15,7 @@ import {
 import { runCompose } from './compose.ts'
 import { composeArgumentsOf, type Flags } from './flags.ts'
 import { listOperatorLog, operatorLogLinesOf } from './operator-log.ts'
+import { planDescriptionOf } from './plan-description.ts'
 import { cliVersion } from './release.ts'
 import { setup } from './setup.ts'
 import { questionOf, say } from './terminal.ts'
@@ -26,6 +27,7 @@ import {
   workspaceLinkCommandOf,
   workspaceLinkLinesOf,
 } from './workspace-link.ts'
+import { setWorkspacePlan, workspacePlanRequestOf } from './workspace-plan.ts'
 import { resumeWorkspace, suspendWorkspace } from './workspace-suspension.ts'
 import { listWorkspaces, removeWorkspace, workspaceIdOf, workspaceLinesOf, workspaceRemovalOf } from './workspaces.ts'
 
@@ -124,6 +126,11 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
           ? `${name} is back on: its members can sign in again, and its held work runs`
           : `${name} was not suspended`,
       )
+    },
+    'workspace-plan': async () => {
+      const request = workspacePlanRequestOf(flags)
+      const { name } = await setWorkspacePlan(await operatorSettings(), request)
+      say.success(`${name} is now on ${planDescriptionOf(request.plan, request.includedRuntimeHours)}`)
     },
     'operator-log': async () => {
       for (const line of operatorLogLinesOf(await listOperatorLog(await operatorSettings()))) console.log(line)

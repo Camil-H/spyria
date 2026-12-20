@@ -39,8 +39,8 @@ ${heading('Commands')}
   workspace-link --revoke '<link>'
                             revoke a link before it is used
   workspaces                list the workspaces: name, creation date, members, sign-in,
-                            machine hours this month and claimed domains, never what
-                            is in them
+                            plan, machine hours this month and claimed domains, never
+                            what is in them
   workspace-remove <id> [--archive <file>]
                             after you type its name, export a workspace (events, files,
                             members) to a file, then erase it and release its domains
@@ -48,12 +48,16 @@ ${heading('Commands')}
                             everyone out, stop its runtimes and created hosts, and hold
                             its queued work, erasing nothing
   workspace-resume <id>     turn a suspended workspace back on
+  workspace-plan <id> starter|team|enterprise [--runtime-hours <small>,<medium>,<large>]
+                            set the plan of a workspace; for enterprise, the runtime
+                            hours included each month per host size, or no cap
+                            without --runtime-hours
   operator-log              list what was done to workspaces: closed, exported,
-                            removed, erased, suspended or turned back on, with the
-                            archive of each removal
+                            removed, erased, suspended, turned back on or given a
+                            plan, with the archive of each removal
   --cloud aws|azure|gcp     with workspace-link, workspaces, workspace-remove,
-                            workspace-suspend, workspace-resume or operator-log, for an
-                            install on that cloud
+                            workspace-suspend, workspace-resume, workspace-plan or
+                            operator-log, for an install on that cloud
   compose <arguments>       run docker compose on the install,
                             for example spyria compose logs -f server
   version                   print the version of this tool

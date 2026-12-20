@@ -4,11 +4,11 @@ Each record states one decision: the context that called for it, what was decide
 
 | # | Decision |
 |---|---|
-| [0001](0001-postgres-source-of-truth.md) | Postgres is the source of truth, the event store and the job queue |
+| [0001](0001-postgres-source-of-truth.md) | Postgres is the source of truth, the event store and the job queue (amended by 0054) |
 | [0002](0002-zero-for-ui-websocket-for-tokens.md) | Zero syncs UI state; agent tokens stream over a WebSocket |
 | [0003](0003-bounded-contexts.md) | Bounded contexts with inward-pointing layers |
 | [0004](0004-members-keys-through-a-gateway.md) | Members bring their own model keys, through one gateway |
-| [0005](0005-runtime-hosts-dial-out.md) | Runtime hosts dial out (amended by 0051) |
+| [0005](0005-runtime-hosts-dial-out.md) | Runtime hosts dial out (amended by 0051 and 0053) |
 | [0006](0006-own-agent-process.md) | Spyria's own agent process, with Pi for API-key chats |
 | [0007](0007-subscriptions-on-the-members-machine.md) | Subscription harnesses run on the member's own machine |
 | [0008](0008-one-model-per-session.md) | One model per session, chosen at the first prompt |
@@ -27,7 +27,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0021](0021-ci-on-github-actions-through-develop.md) | CI on GitHub Actions, with `main` fed from a tested `develop` |
 | [0022](0022-no-screenshot-baselines.md) | No screenshot baselines; reviewers judge the looks |
 | [0023](0023-gateway-keys-serve-tools-without-model-keys.md) | Every member's gateway key serves tools, with or without a model key |
-| [0024](0024-typed-actors-on-events.md) | Events record a typed actor and the member it acts for |
+| [0024](0024-typed-actors-on-events.md) | Events record a typed actor and the member it acts for (amended by 0055) |
 | [0025](0025-dev-loop.md) | Quality gates: server-run steps between the agent's turns |
 | [0026](0026-published-images-one-entry-point.md) | Published, signed images per version; the server is the one entry point and forwards `/zero` |
 | [0027](0027-join-by-invited-address.md) | Who can join: by email domain or by invited address (superseded by 0029) |
@@ -51,8 +51,11 @@ Each record states one decision: the context that called for it, what was decide
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
 | [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
 | [0047](0047-mobile-is-the-responsive-web-app.md) | Mobile is the responsive web app, one screen at a time, with no native app in v1 |
-| [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049, 0050 and 0052) |
+| [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049, 0050, 0052 and 0053) |
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
 | [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051 and 0052) |
-| [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks |
+| [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks (amended by 0053) |
 | [0052](0052-workspace-suspension-and-operator-log.md) | The operator suspends a workspace, and keeps a log that outlives it |
+| [0053](0053-plans-and-billing.md) | A hosted instance sells plans per workspace, billed by the day through Stripe |
+| [0054](0054-history-retention.md) | A workspace keeps its history for a period: hidden when it ends, deleted 7 days later |
+| [0055](0055-slack-import.md) | Enterprise workspaces import a Slack export |

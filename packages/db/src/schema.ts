@@ -65,6 +65,8 @@ export type RuntimeHostCapacity = {
   signedIn?: string[]
 }
 export type MachineSize = 'small' | 'medium' | 'large'
+export type IncludedRuntimeHours = Readonly<Record<MachineSize, number>>
+export type WorkspacePlanName = 'starter' | 'team' | 'enterprise'
 export type MachineState = 'creating' | 'starting' | 'running' | 'stopping' | 'stopped' | 'failed'
 export type MachineDesiredState = 'running' | 'stopped' | 'restarted' | 'absent'
 export type RuntimeHostRow = {

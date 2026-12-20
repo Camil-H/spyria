@@ -2,6 +2,8 @@
 
 Amends [decision 0005](0005-runtime-hosts-dial-out.md) (a runtime host is a machine an organization already has, paired by an admin with a copied command), [decision 0043](0043-upgrades-from-the-app.md) (the server asks for cloud work and holds no cloud rights of its own) and [decision 0050](0050-operator-view-and-offboarding.md) (a removed workspace leaves nothing in the cloud account).
 
+Amended by [decision 0053](0053-plans-and-billing.md): with billing on, Starter uses no runtime host and Team pays for hours beyond those included per seat.
+
 ## Context
 
 A cloud install creates one runtime host VM, paired with the first workspace. Every other workspace has to bring a machine of its own and run the host command on it. On an instance serving several organizations, such as a hosted offering, that means a new organization's first AI chat fails until someone finds a server with Docker. Many small organizations come first, so an always-on VM for each one costs too much. Larger organizations come later and want machines of their own.

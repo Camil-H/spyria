@@ -1,5 +1,7 @@
 # 0024. Events record a typed actor and the member it acts for
 
+Amended by [decision 0055](0055-slack-import.md): an `imported` actor is the author of a message imported from Slack.
+
 ## Context
 
 Chat events and workspace events recorded a single `actor` text, filled with a member id. Everything else that acts in a workspace had no identity: agent events and turn notices were written with no actor, a GitHub webhook moving a pull request had none, the budget alert job had none, the operator CLI wrote the made-up id `operator`, and an agent's push was recorded as if the owner had pushed it by hand. The audit log showed all of these as "System" and could not tell an agent from a job.

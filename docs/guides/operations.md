@@ -73,7 +73,7 @@ To see who is on the instance:
 spyria workspaces              # add --cloud aws, azure or gcp for a cloud install
 ```
 
-It lists each workspace's id, name, creation date, member count, sign-in, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list`, `workspace-remove`, `workspace-suspend`, `workspace-resume` and `operator-log`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
+It lists each workspace's id, name, creation date, member count, sign-in, plan, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list`, `workspace-remove`, `workspace-suspend`, `workspace-resume`, `workspace-plan` and `operator-log`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
 
 To remove a client's workspace:
 
@@ -98,13 +98,22 @@ spyria workspace-resume <workspace id>
 
 Suspending signs out the workspace's members and lets nobody sign in to it: a member is told it is suspended and that nothing in it is erased. It stops its runtimes, which keep their files, and the runtime hosts Spyria created for it, which keep their disks, so they record no machine hours. Its queued work (prompts, sweeps, syncs) waits. Its claimed domains stay claimed. Resuming lets its members sign in again, runs the work that waited, and starts again the created hosts set to **Keep it on**; the others start when a prompt needs them, as usual. A suspended workspace can still be removed. `spyria workspaces` marks it `(suspended)` ([decision 0052](../decisions/0052-workspace-suspension-and-operator-log.md)).
 
+To set the plan of a workspace, for example for an Enterprise client ([decision 0053](../decisions/0053-plans-and-billing.md)):
+
+```sh
+spyria workspace-plan <workspace id> starter|team|enterprise
+spyria workspace-plan <workspace id> enterprise --runtime-hours 400,100,20
+```
+
+For Enterprise, `--runtime-hours` gives the hours of small, medium and large runtime hosts included each month; without it, Enterprise has no cap. A workspace that existed before billing was turned on lists as `Grandfathered`: it keeps every feature with no limit and no charge until you set its plan. Each plan set is recorded in the operator log. Plans have no effect while billing is off, the default, and the limits and checkout of each plan come in later releases.
+
 To see what was done to workspaces, for example to prove that a client was offboarded:
 
 ```sh
 spyria operator-log
 ```
 
-It lists each time a workspace was closed, exported, removed, suspended or turned back on with these commands, and each time any workspace was erased, including one an Admin deleted: the time (UTC), the workspace's id and name and, for a removal, the archive's file name, size and SHA-256. The log stays on the instance after the workspace is erased, and nothing changes or deletes its rows.
+It lists each time a workspace was closed, exported, removed, suspended, turned back on or given a plan with these commands, and each time any workspace was erased, including one an Admin deleted: the time (UTC), the workspace's id and name and, for a removal, the archive's file name, size and SHA-256, or the plan set. The log stays on the instance after the workspace is erased, and nothing changes or deletes its rows.
 
 ## Account providers
 

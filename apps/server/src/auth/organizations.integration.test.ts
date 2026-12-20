@@ -16,19 +16,21 @@ const accountIdp = await startFakeIdp()
 const umbrellaIdp = await startFakeIdp()
 accountIdp.clientSecrets['spyria-accounts'] = 'accounts-secret'
 umbrellaIdp.clientSecrets['spyria-umbrella'] = 'umbrella-secret'
-const appServing = (organizations: 'one' | 'several') =>
+const appServing = (organizations: 'one' | 'several', billing: 'off' | 'stripe' = 'off') =>
   createApp({
     database,
     ...testAuthSettings,
     authMode: 'sso',
     secretsKeyring,
     organizations,
+    billing,
     instanceSignInApps: {
       oidc: { issuer: accountIdp.issuer, clientId: 'spyria-accounts', clientSecret: 'accounts-secret' },
     },
   })
 const oneOrganization = appServing('one')
 const severalOrganizations = appServing('several')
+const billedOrganizations = appServing('several', 'stripe')
 afterAll(async () => {
   for (const idp of [accountIdp, umbrellaIdp]) await idp.server.stop(true)
   await testDatabase.drop()
@@ -148,6 +150,27 @@ test('serving several organizations, a workspace link creates another workspace,
     'This Spyria already has a workspace: ask the person who runs it for a link that creates yours',
   )
   expect(await workspaceNames()).toEqual(['Olive lab', 'Umbrella'])
+})
+
+test('with billing on, a workspace starts on Starter; one created with billing off has no plan and stays grandfathered', async () => {
+  await callbackAfter(accountIdp, await startCreation(severalOrganizations, testAuthSettings.setupToken, withAccount), {
+    sub: 'olive-account',
+    email: 'olive@gmail.com',
+  })
+  await callbackAfter(
+    umbrellaIdp,
+    await startCreation(billedOrganizations, signedLinkOf(), withUmbrellaProvider),
+    { sub: 'carol-subject', email: 'carol@umbrella.com' },
+    billedOrganizations,
+  )
+  expect([
+    ...(await database.$client<{ name: string; plan: string | null; includedRuntimeHours: unknown }[]>`
+      select workspaces.name, workspace_plans.plan, workspace_plans.included_runtime_hours as "includedRuntimeHours"
+      from workspaces left join workspace_plans using (workspace_id) order by workspaces.name`),
+  ]).toEqual([
+    { name: 'Olive lab', plan: null, includedRuntimeHours: null },
+    { name: 'Umbrella', plan: 'starter', includedRuntimeHours: null },
+  ])
 })
 
 test('the server starts serving one organization on an instance with at most one workspace, and refuses once it holds two, deleted ones included; several always starts', async () => {

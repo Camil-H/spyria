@@ -1,3 +1,4 @@
+import { type Billing, startWorkspacePlanIn } from '@spyria/billing/server'
 import { type Database, transactWithin } from '@spyria/db/postgres'
 import {
   type Actor,
@@ -74,6 +75,7 @@ export type SsoDependencies = {
   installHostToken?: string
   requiresHttpsIssuers?: boolean
   organizations?: Organizations
+  billing?: Billing
 }
 type Member = { workspaceId: string; userId: string }
 type OwnProvider = Omit<SsoProvider, 'workspaceId'>
@@ -439,7 +441,11 @@ export const createFirstWorkspace = async (
   database: Database,
   { workspaceName, workspaceLink, provider }: FirstWorkspace,
   identity: VerifiedIdentity,
-  { installHostToken, organizations }: Pick<SsoDependencies, 'installHostToken' | 'organizations'> = {},
+  {
+    installHostToken,
+    organizations,
+    billing = 'off',
+  }: Pick<SsoDependencies, 'installHostToken' | 'organizations' | 'billing'> = {},
 ) => {
   const email = confirmedEmailOf(identity)
   return database.$client.begin(async (sql) => {
@@ -453,6 +459,7 @@ export const createFirstWorkspace = async (
       throw new DomainClaimedElsewhere(domainOfEmail(email))
     const userId = provider ? await upsertUserByEmail(sql, email) : await accountUserOf(sql, identity, email)
     const workspaceId = await insertWorkspace(sql, { userId, workspaceName, identity: { ...identity, email } })
+    await transactWithin(sql)((tx) => startWorkspacePlanIn(tx, spyriaWorkspaceId(workspaceId), billing))
     if (provider) {
       await storeSsoSettings(sql, workspaceId, memberActor(memberId(userId)), provider)
       await sql`

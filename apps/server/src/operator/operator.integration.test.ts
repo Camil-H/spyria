@@ -160,7 +160,7 @@ test('a request without the operator signature, signed with another secret, sign
   expect(await database.$client`select 1 from workspace_links`).toHaveLength(0)
 })
 
-test('the operator lists every workspace with its metadata only: name, creation date, members, sign-in and verified domains', async () => {
+test('the operator lists every workspace with its metadata only: name, creation date, members, sign-in, plan and verified domains', async () => {
   await claimDomain(acme, 'acme.com')
   await claimDomain(acme, 'acme.org', { isVerified: false })
   const memberCounts = Object.fromEntries(
@@ -178,11 +178,13 @@ test('the operator lists every workspace with its metadata only: name, creation 
       'claimedDomains',
       'createdAt',
       'id',
+      'includedRuntimeHours',
       'isBeingRemoved',
       'isSuspended',
       'machineHours',
       'memberCount',
       'name',
+      'plan',
       'signIn',
       'signInIssuer',
     ])
@@ -197,6 +199,8 @@ test('the operator lists every workspace with its metadata only: name, creation 
       isBeingRemoved: false,
       isSuspended: false,
       machineHours: 0,
+      plan: 'grandfathered',
+      includedRuntimeHours: null,
     },
     {
       id: globex,
@@ -208,6 +212,8 @@ test('the operator lists every workspace with its metadata only: name, creation 
       isBeingRemoved: false,
       isSuspended: false,
       machineHours: 0,
+      plan: 'grandfathered',
+      includedRuntimeHours: null,
     },
   ])
 })
@@ -522,7 +528,7 @@ test('removing a workspace its Admin already deleted keeps its one purge job and
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
 })
 
-type LoggedAction = { action: string; workspaceId: string; workspaceName: string; archive: unknown }
+type LoggedAction = { action: string; workspaceId: string; workspaceName: string; archive: unknown; plan: unknown }
 const operatorLogOf = async (workspaceId: string) => {
   const response = await asOperator('GET', '/operator/log')
   expect(response.status).toBe(200)
@@ -563,15 +569,16 @@ test('removing a workspace needs the reference of its archive, and the operator 
   expect((await purge(wayne, 'Wayne', manifest.counts)).status).toBe(200)
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
   expect(await operatorLogOf(wayne)).toEqual([
-    { action: 'closed', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
-    { action: 'exported', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+    { action: 'closed', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
+    { action: 'exported', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
     {
       action: 'removed',
       workspaceId: wayne,
       workspaceName: 'Wayne',
       archive: { ...archiveReference, counts: manifest.counts },
+      plan: null,
     },
-    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
   ])
 })
 
@@ -590,7 +597,7 @@ test('a workspace its Admin deleted is in the operator log once it is erased', a
       and type in ('workspace.halt', 'workspace.purge')`
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
   expect(await operatorLogOf(wayne)).toEqual([
-    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
   ])
 })
 
@@ -673,6 +680,7 @@ test('resuming a suspended workspace needs its exact name, lets its members sign
 
 test('a workspace being removed is neither suspended nor turned back on, and a suspended one is still removed and erased', async () => {
   await addWayneWithChatAndFile()
+  expect((await setPlan(wayne, 'Wayne', { plan: 'team' })).status).toBe(200)
   expect((await suspend(wayne, 'Wayne')).status).toBe(200)
   expect((await close(wayne, 'Wayne')).status).toBe(200)
   expect(await isDeleted(wayne)).toBe(true)
@@ -682,12 +690,18 @@ test('a workspace being removed is neither suspended nor turned back on, and a s
   expect(await isSuspended(wayne)).toBe(true)
   await haltedNow(wayne)
   expect((await asOperator('GET', `${archivePathOf(wayne)}/manifest`)).status).toBe(200)
-  expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended', 'closed', 'exported'])
+  expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual([
+    'plan_set',
+    'suspended',
+    'closed',
+    'exported',
+  ])
   await closedTenMinutesAgo(wayne)
   expect((await purge(wayne, 'Wayne')).status).toBe(200)
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
   expect(Object.entries(await rowCountsOf(wayne)).filter(([, count]) => count > 0)).toEqual([])
   expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual([
+    'plan_set',
     'suspended',
     'closed',
     'exported',
@@ -701,4 +715,101 @@ test('a workspace being removed is neither suspended nor turned back on, and a s
   expect(refused.status).toBe(409)
   expect(await refused.json()).toEqual({ error: 'workspace_being_removed' })
   expect(await isSuspended('workspace-oscorp')).toBe(false)
+  const planRefused = await setPlan('workspace-oscorp', 'Oscorp', { plan: 'enterprise' })
+  expect(planRefused.status).toBe(409)
+  expect(await planRefused.json()).toEqual({ error: 'workspace_being_removed' })
+  expect(await planOf('workspace-oscorp')).toBeUndefined()
+})
+
+const setPlan = (workspaceId: string, name: string, plan: unknown) =>
+  asOperator('POST', `/operator/workspaces/${workspaceId}/plan`, { name, plan })
+const planOf = async (workspaceId: string) =>
+  (
+    await database.$client<{ plan: string; includedRuntimeHours: unknown }[]>`
+      select plan, included_runtime_hours as "includedRuntimeHours" from workspace_plans
+      where workspace_id = ${workspaceId}`
+  )[0]
+const listedPlanOf = async (workspaceId: string) => {
+  const { workspaces } = (await (await asOperator('GET', '/operator/workspaces')).json()) as {
+    workspaces: { id: string; plan: string; includedRuntimeHours: unknown }[]
+  }
+  const workspace = workspaces.find(({ id }) => id === workspaceId)
+  return { plan: workspace?.plan, includedRuntimeHours: workspace?.includedRuntimeHours }
+}
+const hours = { small: 400, medium: 100, large: 20 }
+
+test('a workspace that existed before billing has no plan row and lists as grandfathered', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  expect(await planOf(wayne)).toBeUndefined()
+  expect(await listedPlanOf(wayne)).toEqual({ plan: 'grandfathered', includedRuntimeHours: null })
+})
+
+test('the operator sets a plan with the exact name of the workspace, and the operator log keeps each plan set', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  const misnamed = await setPlan(wayne, 'wayne', { plan: 'team' })
+  expect(misnamed.status).toBe(400)
+  expect(await misnamed.json()).toEqual({ error: 'name_mismatch' })
+  expect((await asOperator('POST', `/operator/workspaces/${wayne}/plan`, { plan: { plan: 'team' } })).status).toBe(400)
+  expect((await setPlan('workspace-missing', 'Wayne', { plan: 'team' })).status).toBe(404)
+  expect(await planOf(wayne)).toBeUndefined()
+
+  const enterprise = await setPlan(wayne, 'Wayne', { plan: 'enterprise', includedRuntimeHours: hours })
+  expect(enterprise.status).toBe(200)
+  expect(await enterprise.json()).toEqual({
+    status: 'set',
+    plan: { plan: 'enterprise', includedRuntimeHours: hours },
+  })
+  expect(await planOf(wayne)).toEqual({ plan: 'enterprise', includedRuntimeHours: hours })
+  expect(await listedPlanOf(wayne)).toEqual({ plan: 'enterprise', includedRuntimeHours: hours })
+
+  expect((await setPlan(wayne, 'Wayne', { plan: 'enterprise' })).status).toBe(200)
+  expect(await planOf(wayne)).toEqual({ plan: 'enterprise', includedRuntimeHours: null })
+  expect((await setPlan(wayne, 'Wayne', { plan: 'starter' })).status).toBe(200)
+  expect(await planOf(wayne)).toEqual({ plan: 'starter', includedRuntimeHours: null })
+
+  expect(await operatorLogOf(wayne)).toEqual([
+    {
+      action: 'plan_set',
+      workspaceId: wayne,
+      workspaceName: 'Wayne',
+      archive: null,
+      plan: { plan: 'enterprise', includedRuntimeHours: hours },
+    },
+    {
+      action: 'plan_set',
+      workspaceId: wayne,
+      workspaceName: 'Wayne',
+      archive: null,
+      plan: { plan: 'enterprise', includedRuntimeHours: null },
+    },
+    {
+      action: 'plan_set',
+      workspaceId: wayne,
+      workspaceName: 'Wayne',
+      archive: null,
+      plan: { plan: 'starter', includedRuntimeHours: null },
+    },
+  ])
+})
+
+test('a plan that is not known, or runtime hours outside Enterprise, are refused with the reason and change nothing', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  for (const [plan, message] of [
+    [{ plan: 'free' }, 'The plan is one of starter, team, enterprise'],
+    [undefined, 'The plan is one of starter, team, enterprise'],
+    [
+      { plan: 'team', includedRuntimeHours: hours },
+      'Only Enterprise takes included runtime hours: Team has the hours of its seats',
+    ],
+    [
+      { plan: 'enterprise', includedRuntimeHours: { small: 400, medium: 100 } },
+      'The included runtime hours are a whole number from 0 to 1000000 for each of small, medium, large',
+    ],
+  ] as const) {
+    const refused = await setPlan(wayne, 'Wayne', plan)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'plan_not_valid', message })
+  }
+  expect(await planOf(wayne)).toBeUndefined()
+  expect(await operatorLogOf(wayne)).toEqual([])
 })

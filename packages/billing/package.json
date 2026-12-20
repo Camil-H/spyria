@@ -1,0 +1,16 @@
+{
+  "name": "@spyria/billing",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@rocicorp/zero": "1.9.0",
+    "@spyria/kernel": "workspace:*"
+  }
+}

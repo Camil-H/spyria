@@ -1,5 +1,7 @@
 # 0001. Postgres is the source of truth, the event store and the job queue
 
+Amended by [decision 0054](0054-history-retention.md): a third exception deletes the messages of a workspace older than its history period plus 7 days.
+
 ## Context
 
 Spyria needs a relational data model (workspaces, members, chats, roles, budgets), a durable history of what happened in each chat, and background work (starting runtimes, running agent turns, syncing usage, sweeping expired sessions). Each of these is often given its own system: a database, an event store or log, and a message broker.
