@@ -426,3 +426,18 @@ test('a failing Anthropic token count reaches the agent unchanged and records no
     expect(await failureOf(chatId)).toBeNull()
   })
 })
+
+test('a runtime token of a suspended workspace is refused for model calls before the gateway, and works again once it is resumed', async () => {
+  const host = await fakeHost('Suspended workspace host')
+  const { token } = await runtimeTurn(host, alice)
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+  const callsBefore = fakeLlmCalls.length
+  await database.$client`update workspaces set suspended_at = now() where workspace_id = ${acme}`
+  try {
+    expect(await host.modelCall({ headers, body: completion })).toMatchObject({ status: 401 })
+    expect(fakeLlmCalls.length).toBe(callsBefore)
+  } finally {
+    await database.$client`update workspaces set suspended_at = null where workspace_id = ${acme}`
+  }
+  expect(await host.modelCall({ headers, body: completion })).toMatchObject({ status: 200 })
+})

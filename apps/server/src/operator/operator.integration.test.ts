@@ -664,13 +664,18 @@ test('resuming a suspended workspace needs its exact name, lets its members sign
   expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended', 'resumed'])
 })
 
-test('a workspace being removed is not suspended, and a suspended one can still be removed', async () => {
+test('a workspace being removed is neither suspended nor turned back on, and a suspended one can still be removed', async () => {
   await addWayneWithChatAndFile()
   expect((await suspend(wayne, 'Wayne')).status).toBe(200)
   expect((await close(wayne, 'Wayne')).status).toBe(200)
   expect(await isDeleted(wayne)).toBe(true)
+  const resumeRefused = await resume(wayne, 'Wayne')
+  expect(resumeRefused.status).toBe(409)
+  expect(await resumeRefused.json()).toEqual({ error: 'workspace_being_removed' })
+  expect(await isSuspended(wayne)).toBe(true)
   await haltedNow(wayne)
   expect((await asOperator('GET', `${archivePathOf(wayne)}/manifest`)).status).toBe(200)
+  expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended', 'closed', 'exported'])
 
   await addWorkspaceWithAdmin(database, 'workspace-oscorp', 'Oscorp', alice)
   expect((await close('workspace-oscorp', 'Oscorp')).status).toBe(200)

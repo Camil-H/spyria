@@ -107,3 +107,20 @@ test('resuming a workspace sends its name and says whether it was suspended', as
     'This Spyria has no workspace w-gone: spyria workspaces lists them',
   )
 })
+
+test('a workspace being removed is not turned back on, whether the list or the server says so', async () => {
+  const listed = fakeServer({ ...umbrella, isSuspended: true, isBeingRemoved: true })
+  const message =
+    'Umbrella is being removed, so it cannot be turned back on: spyria workspace-remove finishes removing it'
+  expect(await resumeWorkspace(settings, 'w-umbrella', listed.fetcher).catch((error: Error) => error.message)).toBe(
+    message,
+  )
+  expect(listed.requests).toEqual(['GET /operator/workspaces'])
+  const closedSince = fakeServer(
+    { ...umbrella, isSuspended: true },
+    Response.json({ error: 'workspace_being_removed' }, { status: 409 }),
+  )
+  expect(
+    await resumeWorkspace(settings, 'w-umbrella', closedSince.fetcher).catch((error: Error) => error.message),
+  ).toBe(message)
+})

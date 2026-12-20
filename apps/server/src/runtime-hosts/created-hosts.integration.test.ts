@@ -721,3 +721,24 @@ test('suspending a workspace stops its created hosts and keeps them, and resumin
   expect(fakeCloud.actionsOn(toRuntimeHostId(keptOn))).toEqual(['create', 'stop', 'start'])
   expect(fakeCloud.actionsOn(toRuntimeHostId(stopsWhenIdle))).toEqual(['create', 'stop'])
 })
+
+test('resuming a suspended workspace that is being removed is refused and leaves its created hosts stopped', async () => {
+  const gotham = toWorkspaceId('workspace-gotham-suspended')
+  await addWorkspaceWithAdmin(database, gotham, 'Gotham', alice)
+  const { body } = await createHost({ workspaceId: gotham, userId: alice }, { ...hostRequest, idleStopMinutes: null })
+  const hostId = String(body?.id)
+  await reconcile(hostId, { workspace: gotham })
+  expect(await suspendWorkspaceByOperator(database, { workspaceId: gotham, confirmedName: 'Gotham' })).toEqual({
+    status: 'suspended',
+  })
+  await workspaceJob(gotham, 'workspace.halt')
+  await reconcile(hostId, { workspace: gotham })
+  await deleteWorkspace(gotham)
+  const reconcilesBefore = await queuedReconciles(hostId)
+  expect(await resumeWorkspaceByOperator(database, { workspaceId: gotham, confirmedName: 'Gotham' })).toEqual({
+    status: 'being_removed',
+  })
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+  expect(await queuedReconciles(hostId)).toBe(reconcilesBefore)
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
+})

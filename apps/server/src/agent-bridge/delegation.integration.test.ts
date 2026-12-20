@@ -171,7 +171,7 @@ test('g-6. while the subagent runs, a viewer receives its text live tagged with 
   expect(delegatedOf(finalViewer.frames)).toEqual([])
 })
 
-test('the delegation token works only while its delegation runs and only from its runtime host, and the router refuses it and answers no active turn', async () => {
+test('the delegation token works only while its delegation runs, only from its runtime host and not while its workspace is suspended, and the router refuses it and answers no active turn', async () => {
   const { host, main, subs } = await fakeAgent()
   const chat = await newRuntimeChat()
   setFakeLlmScript(delegatingScript({ subagents: { 'mistral-small-latest': heldWork } }))
@@ -184,6 +184,10 @@ test('the delegation token works only while its delegation runs and only from it
   expect((await completionWith(host, subToken)).status).toBe(200)
   expect((await toolListWith(host, subToken)).status).toBe(200)
   expect((await routerCallWith(host, subToken)).status).toBe(401)
+  await database.$client`update workspaces set suspended_at = now() where workspace_id = ${acme}`
+  expect((await completionWith(host, subToken)).status).toBe(401)
+  await database.$client`update workspaces set suspended_at = null where workspace_id = ${acme}`
+  expect((await completionWith(host, subToken)).status).toBe(200)
   await holds.release('sub')
   await answered
 

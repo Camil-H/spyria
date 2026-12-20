@@ -616,7 +616,8 @@ export const runtimeChatOfLlmTokenHash = async (tx: Transaction, workspaceId: st
     await firstOnServer<{ chatId: string }>(
       tx,
       `select chat_id as "chatId" from runtimes where workspace_id = $1 and host_id = $2 and llm_token_hash = $3
-         and exists(select 1 from workspaces where workspaces.workspace_id = $1 and workspaces.deleted_at is null)`,
+         and exists(select 1 from workspaces where workspaces.workspace_id = $1 and workspaces.deleted_at is null
+           and workspaces.suspended_at is null)`,
       [workspaceId, hostId, hash],
     )
   )?.chatId
@@ -951,7 +952,8 @@ export const runningDelegationOfTokenHash = (tx: Transaction, workspaceId: strin
        on runtimes.workspace_id = delegations.workspace_id and runtimes.chat_id = delegations.chat_id
      where delegations.workspace_id = $1 and runtimes.host_id = $2 and delegations.token_hash = $3
        and delegations.status = 'running'
-       and exists(select 1 from workspaces where workspaces.workspace_id = $1 and workspaces.deleted_at is null)`,
+       and exists(select 1 from workspaces where workspaces.workspace_id = $1 and workspaces.deleted_at is null
+         and workspaces.suspended_at is null)`,
     [workspaceId, hostId, hash],
   )
 
@@ -1245,7 +1247,8 @@ export const resumeWorkspaceRow = async (tx: Transaction, workspaceId: string) =
   (
     await onServer<{ workspaceId: string }>(
       tx,
-      `update workspaces set suspended_at = null where workspace_id = $1 and suspended_at is not null
+      `update workspaces set suspended_at = null
+       where workspace_id = $1 and suspended_at is not null and deleted_at is null
        returning workspace_id as "workspaceId"`,
       [workspaceId],
     )

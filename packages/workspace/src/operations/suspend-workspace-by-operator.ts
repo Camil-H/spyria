@@ -20,6 +20,7 @@ export const suspendWorkspaceByOperator = ({ transactor }: Dependencies) =>
 
 export const resumeWorkspaceByOperator = ({ transactor }: Dependencies) =>
   transactor.run(async ({ workspaces, workspaceEvents }) => {
+    if (await workspaces.isDeleted()) return 'being_removed' as const
     if (!(await workspaces.resume())) return 'not_suspended' as const
     await workspaceEvents.recordBySystem({ type: 'workspace.resumed', job: operatorJob, payload: {} })
     return 'resumed' as const

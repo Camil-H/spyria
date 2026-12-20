@@ -33,7 +33,7 @@ type ArchivedWorkspace = NamedWorkspace & { archivedCounts: unknown; archive: Ar
 type Refusal = { status: 'not_found' } | { status: 'name_mismatch' }
 export type WorkspaceClosing = { status: 'closed' } | Refusal
 export type WorkspaceSuspending = { status: WorkspaceSuspension } | Refusal
-export type WorkspaceResuming = { status: 'resumed' | 'not_suspended' } | Refusal
+export type WorkspaceResuming = { status: 'resumed' | 'not_suspended' | 'being_removed' } | Refusal
 export type WorkspacePurge =
   | { status: 'purging'; releasedDomains: string[]; purgeAt: Date }
   | Refusal
