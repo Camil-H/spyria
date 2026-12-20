@@ -189,7 +189,10 @@ export const startJobWorker = (
         `update jobs set state = 'running', attempts = attempts + (state = 'running')::int, claimed_at = now(),
            run_at = now() + make_interval(secs => $2::double precision / 1000)
          where (workspace_id, id) = (
-           select workspace_id, id from jobs
+           select jobs.workspace_id, jobs.id from jobs
+           left join (select workspace_id, count(*) as running from jobs
+             where state = 'running' and run_at > now() group by workspace_id) as busy
+             on busy.workspace_id = jobs.workspace_id
            where state in ('queued', 'running') and run_at <= now() and type = any($1::text[])
              and (serial_key is null or not exists(select 1 from jobs as running
                where running.workspace_id = jobs.workspace_id and running.serial_key = jobs.serial_key
@@ -198,7 +201,7 @@ export const startJobWorker = (
                and (workspaces.deleted_at is not null and not jobs.type = any($3::text[])
                  or workspaces.deleted_at is null and workspaces.suspended_at is not null
                    and not jobs.type = any($4::text[])))
-           order by run_at limit 1 for update skip locked)
+           order by coalesce(busy.running, 0), run_at limit 1 for update of jobs skip locked)
          returning workspace_id, id, type, payload, attempts + 1 as attempt, claimed_at::text as lease`,
         [jobTypes, leaseMilliseconds, jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces],
       )

@@ -229,6 +229,28 @@ test('a job waits while another job with its serial key runs, and is claimed onc
   await worker.stop()
 })
 
+test('a workspace with a job running waits behind a workspace with none, even when its own job was queued first', async () => {
+  const removed: string[] = []
+  const sandboxProvider = {
+    remove: async ({ runtimeId }: { runtimeId: string }) => {
+      removed.push(runtimeId)
+    },
+  } as unknown as SandboxProvider
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, claimed_at) values
+      (${acme}, 'job-busy-running', 'runtime.discard', '{"runtimeId": "runtime-busy", "hostId": "host-busy"}',
+        now() + interval '1 hour', 1, 'running', now()),
+      (${acme}, 'job-busy-queued', 'runtime.discard', '{"runtimeId": "runtime-acme", "hostId": "host-busy"}',
+        now() - interval '1 minute', 0, 'queued', null),
+      (${globex}, 'job-idle-queued', 'runtime.discard', '{"runtimeId": "runtime-globex", "hostId": "host-idle"}',
+        now(), 0, 'queued', null)`
+  const worker = startWorker({ sandboxProvider, concurrency: 1 })
+  await waitFor(async () => (await jobRow('job-busy-queued'))?.state === 'done', 2_000)
+  await worker.stop()
+  expect(removed).toEqual(['runtime-globex', 'runtime-acme'])
+  await database.$client`delete from jobs where id in ('job-busy-running', 'job-busy-queued', 'job-idle-queued')`
+})
+
 test('a second job queued under the serial key of a queued job is dropped, and a failing job whose key has a newer queued job ends at once, keeping its error, since the newer one redoes it', async () => {
   const discardPayload = JSON.stringify({ runtimeId: 'runtime-serial-two', hostId: 'host-serial-two' })
   const queueUnderKey = (id: string, runAt: string) =>
