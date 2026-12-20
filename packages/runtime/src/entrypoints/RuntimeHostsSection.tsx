@@ -163,6 +163,12 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
   const hosts = useQuery(listRuntimeHosts, workspaceId)
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null)
   const closeDialog = () => setOpenDialog(null)
+  const hostAction = useGuardedAction()
+  const [actedHostId, setActedHostId] = useState<RuntimeHostId | null>(null)
+  const actOn = (hostId: RuntimeHostId, action: () => Promise<unknown>) => {
+    setActedHostId(hostId)
+    return hostAction.run(action)
+  }
   const { createdHostLimit = 0 } = useSession()
   const createdHosts = hosts.filter(isCreatedHostRow)
   const canCreateHost = createdHosts.length < createdHostLimit
@@ -173,13 +179,13 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
     return [
       { label: 'Edit', onSelect: () => setOpenDialog({ kind: 'edit', host }) },
       ...(host.machineState === 'running' && host.machineDesiredState === 'running' && host.runningRuntimes === 0
-        ? [{ label: 'Restart now', onSelect: () => commands.restartCreatedHost(hostInput) }]
+        ? [{ label: 'Restart now', onSelect: () => actOn(host.id, () => commands.restartCreatedHost(hostInput)) }]
         : []),
       ...(host.machineState === 'stopped' || host.machineState === 'failed'
         ? [
             {
               label: host.machineState === 'failed' ? 'Try again' : 'Start',
-              onSelect: () => commands.startCreatedHost(hostInput),
+              onSelect: () => actOn(host.id, () => commands.startCreatedHost(hostInput)),
             },
           ]
         : []),
@@ -215,6 +221,7 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
                   {status === 'failed' && host.machineFailure && (
                     <span className="text-muted">{host.machineFailure}</span>
                   )}
+                  {host.id === actedHostId && <ErrorMessage message={hostAction.errorMessage} />}
                 </span>
                 <span className="min-w-0 max-md:order-last max-md:basis-full md:flex-1">
                   <HostCapacity host={host} />

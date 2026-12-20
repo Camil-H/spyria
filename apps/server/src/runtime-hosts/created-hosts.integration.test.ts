@@ -302,6 +302,7 @@ test('a failed creation, on its last attempt, shows the cloud’s reason, and Tr
     machine_desired_state: 'running',
     machine_failure: 'EC2 RunInstances answered 400: InsufficientInstanceCapacity',
   })
+  await database.$client`update runtime_hosts set machine_state_changed_at = ${await ago(11)} where id = ${hostId}`
   await sweep()
   expect(await queuedReconciles(hostId)).toBe(0)
   fakeCloud.allow('create')

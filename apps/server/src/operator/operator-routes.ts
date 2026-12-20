@@ -16,7 +16,14 @@ import {
   purgeClosedWorkspace,
 } from './instance-workspaces.ts'
 import { createSpentSignatures, operatorSignatureIn } from './operator-requests.ts'
-import { archiveManifestOf, archivePageOf, fileChunkOf, isArchiveKind } from './workspace-archive.ts'
+import {
+  archiveManifestOf,
+  archivePageOf,
+  fileChunkBytes,
+  fileChunkOf,
+  isArchiveKind,
+  largestPostgresValueBytes,
+} from './workspace-archive.ts'
 
 type OperatorRouteSettings = {
   tokenSecret: string
@@ -107,7 +114,9 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
     })
     .get('/workspaces/:workspaceId/archive/files/:fileId/chunks/:index', async (context) => {
       const index = Number(context.req.param('index'))
-      if (!Number.isSafeInteger(index) || index < 0) return context.json({ error: 'file_chunk_not_found' }, 404)
+      const isChunkIndex =
+        Number.isSafeInteger(index) && index >= 0 && index * fileChunkBytes < largestPostgresValueBytes
+      if (!isChunkIndex) return context.json({ error: 'file_chunk_not_found' }, 404)
       const chunk = await fileChunkOf(sql, {
         workspaceId: context.req.param('workspaceId'),
         fileId: context.req.param('fileId'),
