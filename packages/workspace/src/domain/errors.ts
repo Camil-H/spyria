@@ -297,3 +297,9 @@ export const InvalidBrowserSettings = errorKind(
     'Addresses are host names or IP addresses, at most 200 in each list and each once; sign-ins last from 1 hour to 30 days',
   WorkspaceError,
 )
+export const WorkspaceSuspended = errorKind(
+  'workspace_suspended',
+  (name: string) =>
+    `${name} is suspended: nobody can sign in to it until the people who run this Spyria turn it back on. Nothing in it is erased.`,
+  WorkspaceError,
+)

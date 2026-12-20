@@ -494,7 +494,7 @@ export const createAgentBridge = ({
     const resumeActiveTurns = async () => {
       const chats = await database.$client<{ workspaceId: string; chatId: string }[]>`
         select workspace_id as "workspaceId", id as "chatId" from chats join workspaces using (workspace_id)
-        where agent_turn_message_id is not null and workspaces.deleted_at is null`
+        where agent_turn_message_id is not null and workspaces.deleted_at is null and workspaces.suspended_at is null`
       for (const chat of chats)
         await reopen({ workspaceId: workspaceId(chat.workspaceId), chatId: chatId(chat.chatId) })
     }
@@ -540,7 +540,8 @@ export const createAgentBridge = ({
       resumeHost: async (host: AgentHost) => {
         await resumeActiveTurns()
         const [live] = await database.$client`
-          select 1 from workspaces where workspace_id = ${host.workspaceId} and deleted_at is null`
+          select 1 from workspaces where workspace_id = ${host.workspaceId} and deleted_at is null
+            and suspended_at is null`
         return live && handlers.promptWaiting(host)
       },
       resumeActiveTurns,

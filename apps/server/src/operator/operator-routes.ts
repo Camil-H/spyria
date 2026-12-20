@@ -14,7 +14,10 @@ import {
   closeWorkspaceByOperator,
   listInstanceWorkspaces,
   purgeClosedWorkspace,
+  resumeWorkspaceByOperator,
+  suspendWorkspaceByOperator,
 } from './instance-workspaces.ts'
+import { archiveReferenceOf, listOperatorLog, recordOperatorAction } from './operator-log.ts'
 import { createSpentSignatures, operatorSignatureIn } from './operator-requests.ts'
 import {
   archiveManifestOf,
@@ -55,6 +58,7 @@ const refusalOf = (context: Context<OperatorEnvironment>, status: string) => {
   if (status === 'not_closed') return context.json({ error: 'workspace_not_closed' }, 409)
   if (status === 'stopping') return context.json({ error: 'workspace_still_stopping' }, 409)
   if (status === 'archive_incomplete') return context.json({ error: 'archive_incomplete' }, 409)
+  if (status === 'being_removed') return context.json({ error: 'workspace_being_removed' }, 409)
   return context.json({ error: 'workspace_purge_started' }, 409)
 }
 
@@ -92,6 +96,34 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
       })
       return context.json(closing)
     })
+    .post('/workspaces/:workspaceId/suspend', async (context) => {
+      const named = namedWorkspaceOf(context)
+      if (!named) return context.json({ error: 'name_required' }, 400)
+      const suspension = await suspendWorkspaceByOperator(database, named)
+      if (suspension.status !== 'suspended' && suspension.status !== 'already_suspended')
+        return refusalOf(context, suspension.status)
+      if (suspension.status === 'suspended')
+        log.info({
+          event: 'operator.workspace_suspended',
+          body: 'The operator suspended a workspace',
+          attributes: { 'workspace.id': named.workspaceId },
+        })
+      return context.json(suspension)
+    })
+    .post('/workspaces/:workspaceId/resume', async (context) => {
+      const named = namedWorkspaceOf(context)
+      if (!named) return context.json({ error: 'name_required' }, 400)
+      const resuming = await resumeWorkspaceByOperator(database, named)
+      if (resuming.status !== 'resumed' && resuming.status !== 'not_suspended')
+        return refusalOf(context, resuming.status)
+      if (resuming.status === 'resumed')
+        log.info({
+          event: 'operator.workspace_resumed',
+          body: 'The operator turned a suspended workspace back on',
+          attributes: { 'workspace.id': named.workspaceId },
+        })
+      return context.json(resuming)
+    })
     .use('/workspaces/:workspaceId/archive/*', async (context, next) => {
       const readiness = await archiveReadinessOf(sql, context.req.param('workspaceId') ?? '')
       if (readiness !== 'ready') return refusalOf(context, readiness)
@@ -99,6 +131,7 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
     })
     .get('/workspaces/:workspaceId/archive/manifest', async (context) => {
       const workspaceId = context.req.param('workspaceId')
+      await recordOperatorAction(sql, { action: 'exported', workspaceId })
       log.info({
         event: 'operator.workspace_exported',
         body: 'The operator started exporting a closed workspace',
@@ -130,8 +163,10 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
     .post('/workspaces/:workspaceId/purge', async (context) => {
       const named = namedWorkspaceOf(context)
       if (!named) return context.json({ error: 'name_required' }, 400)
-      const { counts } = (context.get('operatorBody') ?? {}) as { counts?: unknown }
-      const purge = await purgeClosedWorkspace(database, { ...named, archivedCounts: counts })
+      const body = (context.get('operatorBody') ?? {}) as { counts?: unknown; archive?: unknown }
+      const archive = archiveReferenceOf(body.archive)
+      if (!archive) return context.json({ error: 'archive_reference_required' }, 400)
+      const purge = await purgeClosedWorkspace(database, { ...named, archivedCounts: body.counts, archive })
       if (purge.status !== 'purging') return refusalOf(context, purge.status)
       log.info({
         event: 'operator.workspace_purge_scheduled',
@@ -140,6 +175,7 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
       })
       return context.json(purge)
     })
+    .get('/log', async (context) => context.json({ entries: await listOperatorLog(sql) }))
     .get('/workspace-links', async (context) => context.json({ links: await listWorkspaceLinks(sql) }))
     .post('/workspace-links', async (context) => {
       const issued = issuedWorkspaceLinkOf(context.get('operatorBody'))

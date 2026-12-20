@@ -14,6 +14,7 @@ import {
 } from './commands.ts'
 import { runCompose } from './compose.ts'
 import { composeArgumentsOf, type Flags } from './flags.ts'
+import { listOperatorLog, operatorLogLinesOf } from './operator-log.ts'
 import { cliVersion } from './release.ts'
 import { setup } from './setup.ts'
 import { questionOf, say } from './terminal.ts'
@@ -25,7 +26,8 @@ import {
   workspaceLinkCommandOf,
   workspaceLinkLinesOf,
 } from './workspace-link.ts'
-import { listWorkspaces, removeWorkspace, workspaceLinesOf, workspaceRemovalOf } from './workspaces.ts'
+import { resumeWorkspace, suspendWorkspace } from './workspace-suspension.ts'
+import { listWorkspaces, removeWorkspace, workspaceIdOf, workspaceLinesOf, workspaceRemovalOf } from './workspaces.ts'
 
 const upgradeOnThisMachine = async (folder: string, flags: Flags) => {
   const version = await upgrade(folder, flags)
@@ -90,7 +92,7 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
     },
     'workspace-remove': async () => {
       const request = workspaceRemovalOf(flags)
-      const { name, releasedDomains, purgeAt } = await removeWorkspace(await operatorSettings(), request, {
+      const { name, releasedDomains, purgeAt, archive } = await removeWorkspace(await operatorSettings(), request, {
         confirmedName: (question) => prompt(questionOf(question)) ?? '',
         report: say.step,
       })
@@ -100,6 +102,31 @@ export const commandsOf = (flags: Flags, commandLine: readonly string[]): Record
       if (releasedDomains.length > 0)
         say.note(`Released ${releasedDomains.join(', ')}, which another workspace can now claim`)
       say.note(`Hand ${request.archivePath} to its organization, then delete it from this machine`)
+      say.note(
+        `The operator log records the removal with the archive's SHA-256, ${archive.sha256}: spyria operator-log`,
+      )
+    },
+    'workspace-suspend': async () => {
+      const { name, isNewlySuspended } = await suspendWorkspace(await operatorSettings(), workspaceIdOf(flags), {
+        confirmedName: (question) => prompt(questionOf(question)) ?? '',
+        report: say.step,
+      })
+      say.success(
+        isNewlySuspended
+          ? `${name} is suspended: nobody can sign in, its runtimes and created hosts stop, and nothing is erased`
+          : `${name} was already suspended`,
+      )
+    },
+    'workspace-resume': async () => {
+      const { name, wasSuspended } = await resumeWorkspace(await operatorSettings(), workspaceIdOf(flags))
+      say.success(
+        wasSuspended
+          ? `${name} is back on: its members can sign in again, and its held work runs`
+          : `${name} was not suspended`,
+      )
+    },
+    'operator-log': async () => {
+      for (const line of operatorLogLinesOf(await listOperatorLog(await operatorSettings()))) console.log(line)
     },
     version: () => console.log(cliVersion),
     compose: () => {

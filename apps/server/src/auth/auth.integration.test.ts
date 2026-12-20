@@ -600,3 +600,15 @@ test('a removed member signs in to nothing, and a new invite reactivates the sam
   ])
   expect((await workspaceEventsOf(database)).at(-1)).toMatchObject({ type: 'member.joined', actorId: bob })
 })
+
+test('a member of only a suspended workspace is told it is suspended and gets no session, and signs in again once it is resumed', async () => {
+  await database.$client`update workspaces set suspended_at = now() where workspace_id = ${acme}`
+  const refused = await signInAs('bob@example.com')
+  expect(refused.page).toContain('"status":"refused"')
+  expect(refused.page).toContain(
+    'Acme is suspended: nobody can sign in to it until the people who run this Spyria turn it back on. Nothing in it is erased.',
+  )
+  expect(refused.cookie).not.toContain('spyria_s_')
+  await database.$client`update workspaces set suspended_at = null where workspace_id = ${acme}`
+  expect((await signInAs('bob@example.com')).page).toContain('"status":"signed_in"')
+})

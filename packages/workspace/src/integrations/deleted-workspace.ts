@@ -2,6 +2,7 @@ import type { ServerTransaction } from '@rocicorp/zero'
 import {
   enqueueJob,
   isWorkspaceDeleted,
+  isWorkspaceSuspended,
   lockDuePurge,
   purgeWorkspaceChunk,
   purgeWorkspaceRows,
@@ -14,6 +15,7 @@ import { chatId, log, type MemberId, memberId, type WorkspaceId } from '@spyria/
 import { releaseWorkspaceConnectionsOnServer, removeMemberProfileOnServer } from '@spyria/profile/published'
 import {
   haltChatRuntimeOnServer,
+  pauseChatRuntimeOnServer,
   removeChatRuntimeOnServer,
   removeCreatedHostsOnServer,
   removeWarmRuntimesOnServer,
@@ -27,10 +29,17 @@ const purgeChunkRows = 5000
 
 const deletedWorkspaceIn = (tx: ServerTransaction, workspaceId: WorkspaceId, actorId: MemberId): DeletedWorkspace => ({
   isDeleted: () => isWorkspaceDeleted(tx, workspaceId),
+  isSuspended: () => isWorkspaceSuspended(tx, workspaceId),
   lockIfPurgeDue: () => lockDuePurge(tx, workspaceId),
   halt: async () => {
     for (const id of (await workspacePurgeTargetsOf(tx, workspaceId)).runtimeChatIds)
       await haltChatRuntimeOnServer(tx, workspaceId, chatId(id))
+    await removeWarmRuntimesOnServer(tx, workspaceId)
+    await stopCreatedHostsOnServer(tx, workspaceId)
+  },
+  pause: async () => {
+    for (const id of (await workspacePurgeTargetsOf(tx, workspaceId)).runtimeChatIds)
+      await pauseChatRuntimeOnServer(tx, workspaceId, chatId(id))
     await removeWarmRuntimesOnServer(tx, workspaceId)
     await stopCreatedHostsOnServer(tx, workspaceId)
   },

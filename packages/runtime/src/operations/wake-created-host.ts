@@ -1,5 +1,5 @@
 import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
-import type { UnitOfWork } from '../contracts/transactor.ts'
+import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
 import { isComingUp, isWakeable, wanting } from '../domain/created-host.ts'
 import type { RuntimeHost } from '../domain/runtime-host.ts'
 import { reconcileLater } from './reconcile-later.ts'
@@ -26,3 +26,11 @@ export const wakeAnyCreatedHost = async (unitOfWork: UnitOfWork, workspaceId: Wo
   const [stopped] = createdHosts.filter(isWakeable)
   return stopped ? wake(unitOfWork, await unitOfWork.runtimeHosts.get(workspaceId, stopped.id)) : false
 }
+
+export const wakeKeptOnCreatedHosts = ({ transactor }: { transactor: RuntimeTransactor }, workspaceId: WorkspaceId) =>
+  transactor.run(async (unitOfWork) => {
+    const keptOn = (await unitOfWork.runtimeHosts.listCreated(workspaceId)).filter(
+      (host) => isWakeable(host) && host.idleStopMinutes === null,
+    )
+    for (const host of keptOn) await wake(unitOfWork, await unitOfWork.runtimeHosts.get(workspaceId, host.id))
+  })

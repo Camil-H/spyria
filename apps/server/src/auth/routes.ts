@@ -18,6 +18,7 @@ import {
   ssoEmailOf,
   ssoSubjectOf,
   WorkspaceLinkNotValid,
+  WorkspaceSuspended,
 } from '@spyria/workspace/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -53,6 +54,7 @@ import {
   signInWithAccount,
   signInWithGuestEmailCode,
   signOutMemberEverywhere,
+  suspendedWorkspaceNameOf,
   type VerifiedIdentity,
 } from './sessions.ts'
 import { getSignedCookie, setSignedCookie } from './signed-cookies.ts'
@@ -278,6 +280,8 @@ export const createAuthRoutes = ({
     ]
     for (const session of opened) setSessionCookie(context, appOrigin, session)
     if (opened.length > 0) return popup(context, { status: 'signed_in' })
+    const suspendedName = userId && (await suspendedWorkspaceNameOf(scope.database, userId, workspaceId))
+    if (suspendedName) return refusedPopup(context, new WorkspaceSuspended(suspendedName))
     if (
       workspaceId === undefined &&
       providerWorkspaceId !== null &&

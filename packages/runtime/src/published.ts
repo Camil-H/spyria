@@ -3,6 +3,7 @@ export { RuntimeChatArchived } from './domain/errors.ts'
 export { isAwaitingHost } from './domain/runtime.ts'
 export {
   haltChatRuntimeOnServer,
+  pauseChatRuntimeOnServer,
   refillWarmPoolsOnServer,
   removeChatRuntimeOnServer,
   removeCreatedHostsOnServer,
@@ -10,6 +11,7 @@ export {
   removeWarmRuntimesOnServer,
   stopChatRuntimeOnServer,
   stopCreatedHostsOnServer,
+  wakeKeptOnCreatedHostsOnServer,
 } from './entrypoints/mutators.ts'
 export { createZeroTransactor as createRuntimeTransactor } from './integrations/zero-transactor.ts'
 export {

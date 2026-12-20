@@ -40,7 +40,7 @@ export const openSessions = (
         and removed_at is null
         and provider_opens_workspace(${providerWorkspaceId}::text, memberships.workspace_id, memberships.user_id)
         and exists(select 1 from workspaces where workspaces.workspace_id = memberships.workspace_id
-          and workspaces.deleted_at is null)
+          and workspaces.deleted_at is null and workspaces.suspended_at is null)
       for share of memberships
       returning workspace_id, id, user_id, created_at)
     select opened.workspace_id as "workspaceId", opened.user_id as "userId", opened.id as "sessionId",
@@ -55,7 +55,7 @@ export const findLiveSessions = async (database: Database, sessionIdByWorkspace:
     select sessions.workspace_id as "workspaceId", sessions.user_id as "userId", sessions.id as "sessionId",
       sessions.created_at as "createdAt"
     from sessions join memberships using (workspace_id, user_id) join workspaces using (workspace_id)
-    where memberships.removed_at is null and workspaces.deleted_at is null
+    where memberships.removed_at is null and workspaces.deleted_at is null and workspaces.suspended_at is null
       and (sessions.workspace_id, sessions.id) in (
         select * from unnest(${sessionIdByWorkspace.map(([workspaceId]) => workspaceId)}::text[],
           ${sessionIdByWorkspace.map(([, sessionId]) => sessionId)}::text[]))
@@ -64,6 +64,16 @@ export const findLiveSessions = async (database: Database, sessionIdByWorkspace:
       and not exists(select 1 from member_sign_outs where member_sign_outs.workspace_id = sessions.workspace_id
         and member_sign_outs.user_id = sessions.user_id and member_sign_outs.signed_out_at >= sessions.signed_in_at)
     order by workspaces.created_at`
+
+export const suspendedWorkspaceNameOf = async (database: Database, userId: string, workspaceId?: string) =>
+  (
+    await database.$client<{ name: string }[]>`
+      select workspaces.name from memberships join workspaces using (workspace_id)
+      where memberships.user_id = ${userId} and memberships.removed_at is null
+        and workspaces.suspended_at is not null and workspaces.deleted_at is null
+        and workspaces.workspace_id = coalesce(${workspaceId ?? null}::text, workspaces.workspace_id)
+      order by workspaces.created_at limit 1`
+  )[0]?.name
 
 export const deleteSession = (database: Database, workspaceId: string, sessionId: string) =>
   database.$client`delete from sessions where workspace_id = ${workspaceId} and id = ${sessionId}`
@@ -94,7 +104,9 @@ export const findMemberIn =
     if (!database) return undefined
     const [member] = await database.$client<{ hasLiveSession: boolean; signedInThrough: SignedInThrough }[]>`
       select removed_at is null and session.id is not null and provider_opens_workspace(
-          session.provider_workspace_id, memberships.workspace_id, memberships.user_id) as "hasLiveSession",
+          session.provider_workspace_id, memberships.workspace_id, memberships.user_id)
+        and not exists(select 1 from workspaces where workspaces.workspace_id = memberships.workspace_id
+          and workspaces.suspended_at is not null) as "hasLiveSession",
         case when session.signed_in_with_email_code then 'email code'
           when session.provider_workspace_id is null then 'account'
           when exists(select 1 from domain_claims join users on users.id = memberships.user_id
@@ -165,7 +177,7 @@ const joinInvitedWorkspaces = async (
     select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt" from invitations
     where email = ${email} and revoked_at is null and accepted_at is null and expires_at > now()
       and (${onlyWorkspaceIds}::text[] is null or workspace_id = any(${onlyWorkspaceIds}::text[]))
-      and workspace_id in (select workspace_id from workspaces where deleted_at is null)
+      and workspace_id in (select workspace_id from workspaces where deleted_at is null and suspended_at is null)
       and provider_opens_workspace(${providerWorkspaceId}::text, invitations.workspace_id, ${userId})
     for update`
   for (const invitation of invitations) {

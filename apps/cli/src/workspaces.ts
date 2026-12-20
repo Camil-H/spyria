@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import type { Flags } from './flags.ts'
 import { type Fetcher, type OperatorSettings, requestOperator } from './operator-api.ts'
 import { tableLinesOf } from './terminal.ts'
@@ -14,10 +14,12 @@ export type InstanceWorkspace = {
   signInIssuer: string | null
   claimedDomains: string[]
   isBeingRemoved: boolean
+  isSuspended?: boolean
   machineHours?: number
 }
 export type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
 export type ArchiveCounts = Record<string, number>
+export type ArchiveReference = { file: string; bytes: number; sha256: string }
 type Wait = (milliseconds: number) => Promise<unknown>
 type RemovalSteps = {
   fetcher?: Fetcher
@@ -35,14 +37,19 @@ const archiveKindNames: Record<string, string> = {
   file: 'files',
 }
 
-export const workspaceRemovalOf = ({ values, positionals }: Flags, now = new Date()): WorkspaceRemovalRequest => {
-  const [, workspaceId, ...rest] = positionals
+export const workspaceIdOf = ({ positionals }: Flags) => {
+  const [command, workspaceId, ...rest] = positionals
   if (!workspaceId || rest.length > 0)
-    throw new Error('spyria workspace-remove takes the id of one workspace, as spyria workspaces lists it')
+    throw new Error(`spyria ${command} takes the id of one workspace, as spyria workspaces lists it`)
+  return workspaceId
+}
+
+export const workspaceRemovalOf = (flags: Flags, now = new Date()): WorkspaceRemovalRequest => {
+  const workspaceId = workspaceIdOf(flags)
   const day = now.toISOString().slice(0, 10)
   return {
     workspaceId,
-    archivePath: resolve(values.archive ?? `spyria-workspace-${workspaceId}-${day}.ndjson.gz`),
+    archivePath: resolve(flags.values.archive ?? `spyria-workspace-${workspaceId}-${day}.ndjson.gz`),
   }
 }
 
@@ -51,9 +58,22 @@ export const listWorkspaces = async (settings: OperatorSettings, fetcher: Fetche
   return ((await response.json()) as { workspaces: InstanceWorkspace[] }).workspaces
 }
 
+export const workspaceOf = async (settings: OperatorSettings, workspaceId: string, fetcher: Fetcher = fetch) => {
+  const workspace = (await listWorkspaces(settings, fetcher)).find(({ id }) => id === workspaceId)
+  if (!workspace) throw new Error(`This Spyria has no workspace ${workspaceId}: spyria workspaces lists them`)
+  return workspace
+}
+
+export const workspacePathOf = (workspaceId: string) => `/operator/workspaces/${encodeURIComponent(workspaceId)}`
+
 const signInOf = ({ signIn, signInIssuer }: InstanceWorkspace) => {
   const host = signInIssuer ? URL.parse(signInIssuer)?.host : undefined
   return signIn === 'oidc' && host ? `OIDC (${host})` : signInNames[signIn]
+}
+
+const nameWithStateOf = ({ name, isBeingRemoved, isSuspended }: InstanceWorkspace) => {
+  if (isBeingRemoved) return `${name} (being deleted)`
+  return isSuspended ? `${name} (suspended)` : name
 }
 
 const machineHoursOf = ({ machineHours }: InstanceWorkspace) =>
@@ -65,7 +85,7 @@ export const workspaceLinesOf = (workspaces: readonly InstanceWorkspace[]) => {
     ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Machine hours this month', 'Claimed domains'],
     workspaces.map((workspace) => [
       workspace.id,
-      workspace.isBeingRemoved ? `${workspace.name} (being deleted)` : workspace.name,
+      nameWithStateOf(workspace),
       workspace.createdAt.slice(0, 10),
       String(workspace.memberCount),
       signInOf(workspace),
@@ -240,7 +260,7 @@ const writeArchive = async (
     await Bun.write(partialPath, archiveStreamOf(archiveRecordsOf(exporter, manifest, workspaceId)))
     const counts = await archiveCountsOf(Bun.file(partialPath).stream())
     renameSync(partialPath, archivePath)
-    return counts
+    return { counts, archive: await archiveReferenceOf(archivePath) }
   } catch (error) {
     rmSync(partialPath, { force: true })
     if (error instanceof ExportRefused) throw error
@@ -251,16 +271,26 @@ const writeArchive = async (
   }
 }
 
+const archiveReferenceOf = async (path: string): Promise<ArchiveReference> => {
+  const hash = createHash('sha256')
+  for await (const chunk of Bun.file(path).stream()) hash.update(chunk)
+  return { file: basename(path), bytes: Bun.file(path).size, sha256: hash.digest('hex') }
+}
+
 const purgeRefusals: Record<string, string> = {
   ...exportRefusals,
   archive_incomplete:
     'The server holds other records than the archive, so nothing was erased and no domain was released: run spyria workspace-remove again with another --archive',
 }
 
-const purgeWorkspace = async (exporter: Exporter, name: string, counts: ArchiveCounts) => {
+const purgeWorkspace = async (
+  exporter: Exporter,
+  name: string,
+  { counts, archive }: { counts: ArchiveCounts; archive: ArchiveReference },
+) => {
   const response = await requestOperator(
     exporter.settings,
-    { method: 'POST', path: `${exporter.workspacePath}/purge`, body: { name, counts } },
+    { method: 'POST', path: `${exporter.workspacePath}/purge`, body: { name, counts, archive } },
     exporter.fetcher,
     [409],
   )
@@ -275,8 +305,7 @@ export const removeWorkspace = async (
   request: WorkspaceRemovalRequest,
   { fetcher = fetch, wait = Bun.sleep, confirmedName, report }: RemovalSteps,
 ) => {
-  const workspace = (await listWorkspaces(settings, fetcher)).find(({ id }) => id === request.workspaceId)
-  if (!workspace) throw new Error(`This Spyria has no workspace ${request.workspaceId}: spyria workspaces lists them`)
+  const workspace = await workspaceOf(settings, request.workspaceId, fetcher)
   if (existsSync(request.archivePath))
     throw new Error(`${request.archivePath} already exists: pass --archive with another path`)
   report(
@@ -288,7 +317,7 @@ export const removeWorkspace = async (
     settings,
     fetcher,
     wait,
-    workspacePath: `/operator/workspaces/${encodeURIComponent(request.workspaceId)}`,
+    workspacePath: workspacePathOf(request.workspaceId),
   }
   await requestOperator(
     settings,
@@ -296,8 +325,8 @@ export const removeWorkspace = async (
     fetcher,
   )
   report(`Closed ${workspace.name}: its members are signed out and its runtimes stop`)
-  const counts = await writeArchive(exporter, request, report)
-  report(`Exported ${archiveSummaryOf(counts)} to ${request.archivePath}`)
-  const { releasedDomains, purgeAt } = await purgeWorkspace(exporter, workspace.name, counts)
-  return { name: workspace.name, releasedDomains, purgeAt }
+  const written = await writeArchive(exporter, request, report)
+  report(`Exported ${archiveSummaryOf(written.counts)} to ${request.archivePath}`)
+  const { releasedDomains, purgeAt } = await purgeWorkspace(exporter, workspace.name, written)
+  return { name: workspace.name, releasedDomains, purgeAt, archive: written.archive }
 }

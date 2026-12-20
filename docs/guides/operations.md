@@ -73,7 +73,7 @@ To see who is on the instance:
 spyria workspaces              # add --cloud aws, azure or gcp for a cloud install
 ```
 
-It lists each workspace's id, name, creation date, member count, sign-in, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list` and `workspace-remove`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
+It lists each workspace's id, name, creation date, member count, sign-in, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list`, `workspace-remove`, `workspace-suspend`, `workspace-resume` and `operator-log`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
 
 To remove a client's workspace:
 
@@ -85,9 +85,26 @@ spyria workspace-remove <workspace id> [--archive <file>]
 2. It closes the workspace, as an Admin's deletion does: its members are signed out and its runtimes stop.
 3. It waits until runtimes that were still starting have been stopped too, up to six minutes after closing.
 4. It exports the workspace (its members, chats, events and files) to `spyria-workspace-<id>-<date>.ndjson.gz` in the current folder, or to `--archive`, readable by you only. It checks every file against its SHA-256 hash and every kind of record against the server's count, and the archive ends with those counts.
-5. It releases the workspace's claimed domains, so another workspace can claim them, and has the workspace erased through the same purge as [deleting a workspace](#deleting-a-workspace). The server does both only if the counts of the archive match the records it holds.
+5. It releases the workspace's claimed domains, so another workspace can claim them, and has the workspace erased through the same purge as [deleting a workspace](#deleting-a-workspace). The server does both only if the counts of the archive match the records it holds. It records the removal in the [operator log](#workspaces-on-this-spyria) with the archive's file name, size and SHA-256.
 
 The export is a series of short requests, each retried a few times on its own when the connection or the server falters, so a dropped connection costs one request, not the whole download. If the export still fails, the workspace stays closed but nothing is erased and no domain is released: run the command again to retry the export. The archive holds the client's content: hand it to them, then delete it. Each request of these commands is signed for one use.
+
+To keep a client out without letting them go, for an unpaid invoice or a legal hold:
+
+```sh
+spyria workspace-suspend <workspace id>     # asks you to type its name
+spyria workspace-resume <workspace id>
+```
+
+Suspending signs out the workspace's members and lets nobody sign in to it: a member is told it is suspended and that nothing in it is erased. It stops its runtimes, which keep their files, and the runtime hosts Spyria created for it, which keep their disks, so they record no machine hours. Its queued work (prompts, sweeps, syncs) waits. Its claimed domains stay claimed. Resuming lets its members sign in again, runs the work that waited, and starts again the created hosts set to **Keep it on**; the others start when a prompt needs them, as usual. A suspended workspace can still be removed. `spyria workspaces` marks it `(suspended)` ([decision 0052](../decisions/0052-workspace-suspension-and-operator-log.md)).
+
+To see what was done to workspaces, for example to prove that a client was offboarded:
+
+```sh
+spyria operator-log
+```
+
+It lists each time a workspace was closed, exported, removed, suspended or turned back on with these commands, and each time any workspace was erased, including one an Admin deleted: the time (UTC), the workspace's id and name and, for a removal, the archive's file name, size and SHA-256. The log stays on the instance after the workspace is erased, and nothing changes or deletes its rows.
 
 ## Account providers
 

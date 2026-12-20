@@ -217,6 +217,11 @@ export const haltStepOf = (runtime: Runtime) => {
   return undefined
 }
 
+export const pauseStepOf = (runtime: Runtime) => {
+  if (runtime.state === 'starting' || runtime.state === 'installing') return 'stopped'
+  return haltStepOf(runtime)
+}
+
 export const sandboxCleanupOf = (runtime: Runtime) => {
   if (runtime.state === 'removing' || runtime.state === 'removed') return 'remove'
   if (runtime.state === 'stopping' || runtime.state === 'stopped' || runtime.state === 'failed') return 'stop'

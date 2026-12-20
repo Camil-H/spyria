@@ -20,6 +20,7 @@ import {
 import { createWorkspaceJobs } from '@spyria/workspace/server'
 import { createApp } from '../app.ts'
 import { claimCodeOfCreatedHosts } from '../machines/created-host-settings.ts'
+import { resumeWorkspaceByOperator, suspendWorkspaceByOperator } from '../operator/instance-workspaces.ts'
 import { createdHostSettingsFor, createFakeMachineCloud } from '../testing/fake-machine-cloud.ts'
 import {
   acme,
@@ -39,6 +40,7 @@ import {
   testSecretsKeyring,
   testSpyriaAgentImage,
   waitFor,
+  waitingOnLock,
 } from '../testing/testing.ts'
 import { createRuntimeHostGateway, serverWebSocket } from './gateway.ts'
 
@@ -687,4 +689,81 @@ test('a created host’s claim code is in no job payload and no log', async () =
   expect(payloads.some(({ payload }) => String(payload).includes(code))).toBe(false)
   expect(console.logged()).not.toContain(code)
   console.restore()
+})
+
+test('suspending a workspace stops its created hosts and keeps them, and resuming starts again only those kept on', async () => {
+  const workspaces = [
+    { id: toWorkspaceId('workspace-wayne-suspended'), name: 'Wayne', idleStopMinutes: null },
+    { id: toWorkspaceId('workspace-oscorp-suspended'), name: 'Oscorp', idleStopMinutes: 60 },
+  ]
+  const hostIds: string[] = []
+  for (const { id, name, idleStopMinutes } of workspaces) {
+    await addWorkspaceWithAdmin(database, id, name, alice)
+    const { body } = await createHost({ workspaceId: id, userId: alice }, { ...hostRequest, idleStopMinutes })
+    const hostId = String(body?.id)
+    hostIds.push(hostId)
+    await reconcile(hostId, { workspace: id })
+    expect(await suspendWorkspaceByOperator(database, { workspaceId: id, confirmedName: name })).toEqual({
+      status: 'suspended',
+    })
+    await workspaceJob(id, 'workspace.halt')
+    expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+    await reconcile(hostId, { workspace: id })
+    expect(await hostRow(hostId)).toMatchObject({ machine_state: 'stopped', removed_at: null })
+  }
+  for (const { id, name } of workspaces)
+    expect(await resumeWorkspaceByOperator(database, { workspaceId: id, confirmedName: name })).toEqual({
+      status: 'resumed',
+    })
+  const [keptOn = '', stopsWhenIdle = ''] = hostIds
+  expect((await hostRow(keptOn)).machine_desired_state).toBe('running')
+  expect((await hostRow(stopsWhenIdle)).machine_desired_state).toBe('stopped')
+  await reconcile(keptOn, { workspace: workspaces[0]?.id })
+  expect(fakeCloud.actionsOn(toRuntimeHostId(keptOn))).toEqual(['create', 'stop', 'start'])
+  expect(fakeCloud.actionsOn(toRuntimeHostId(stopsWhenIdle))).toEqual(['create', 'stop'])
+})
+
+test('resuming a suspended workspace that is being removed is refused and leaves its created hosts stopped', async () => {
+  const gotham = toWorkspaceId('workspace-gotham-suspended')
+  await addWorkspaceWithAdmin(database, gotham, 'Gotham', alice)
+  const { body } = await createHost({ workspaceId: gotham, userId: alice }, { ...hostRequest, idleStopMinutes: null })
+  const hostId = String(body?.id)
+  await reconcile(hostId, { workspace: gotham })
+  expect(await suspendWorkspaceByOperator(database, { workspaceId: gotham, confirmedName: 'Gotham' })).toEqual({
+    status: 'suspended',
+  })
+  await workspaceJob(gotham, 'workspace.halt')
+  await reconcile(hostId, { workspace: gotham })
+  await deleteWorkspace(gotham)
+  const reconcilesBefore = await queuedReconciles(hostId)
+  expect(await resumeWorkspaceByOperator(database, { workspaceId: gotham, confirmedName: 'Gotham' })).toEqual({
+    status: 'being_removed',
+  })
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+  expect(await queuedReconciles(hostId)).toBe(reconcilesBefore)
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
+})
+
+test('a halt that starts while the workspace is being resumed waits for the resume, then leaves the hosts it woke running', async () => {
+  const metropolis = toWorkspaceId('workspace-metropolis-suspended')
+  await addWorkspaceWithAdmin(database, metropolis, 'Metropolis', alice)
+  const { body } = await createHost(
+    { workspaceId: metropolis, userId: alice },
+    { ...hostRequest, idleStopMinutes: null },
+  )
+  const hostId = String(body?.id)
+  await reconcile(hostId, { workspace: metropolis })
+  await suspendWorkspaceByOperator(database, { workspaceId: metropolis, confirmedName: 'Metropolis' })
+  await workspaceJob(metropolis, 'workspace.halt')
+  await reconcile(hostId, { workspace: metropolis })
+  let halting: Promise<unknown> | undefined
+  await database.$client.begin(async (resuming) => {
+    await resuming`select 1 from workspaces where workspace_id = ${metropolis} for update`
+    halting = workspaceJob(metropolis, 'workspace.halt')
+    await waitFor(() => waitingOnLock(database))
+    await resuming`update workspaces set suspended_at = null where workspace_id = ${metropolis}`
+    await resuming`update runtime_hosts set machine_desired_state = 'running' where id = ${hostId}`
+  })
+  await halting
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
 })

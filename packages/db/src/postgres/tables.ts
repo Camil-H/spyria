@@ -92,6 +92,7 @@ export const workspaces = table('workspaces', {
   createdAt: instant().notNull(),
   deletedAt: instant(),
   purgeAt: instant(),
+  suspendedAt: instant(),
 })
 
 export const workspaceRoles = table(
@@ -244,6 +245,22 @@ export const workspaceLinks = table(
   () => [
     check('workspace_links_used_or_revoked', sql`used_at is null or revoked_at is null`),
     check('workspace_links_note_length', sql`char_length(note) <= 200`),
+  ],
+)
+
+export const operatorLog = table(
+  'operator_log',
+  {
+    id: text().primaryKey().default(sql`gen_random_uuid()::text`),
+    action: text().notNull(),
+    targetWorkspaceId: text().notNull(),
+    targetWorkspaceName: text().notNull(),
+    archive: jsonb().$type<{ file: string; bytes: number; sha256: string; counts: Record<string, number> }>(),
+    recordedAt: instant().notNull().defaultNow(),
+  },
+  (table) => [
+    index().on(table.recordedAt),
+    check('operator_log_action', sql`action in ('closed', 'exported', 'removed', 'erased', 'suspended', 'resumed')`),
   ],
 )
 

@@ -11,8 +11,10 @@ import {
   lockOpenInvitation,
   lockWorkspace,
   lockWorkspaceRole,
+  resumeWorkspaceRow,
   scheduleWorkspaceDeletion,
   signOutMemberEverywhere,
+  suspendWorkspaceRow,
   verifiedDomainClaimsOn,
 } from '@spyria/db/server-writes'
 import type {
@@ -51,6 +53,7 @@ import {
   removeChatRuntimeOnServer,
   removeMemberMachineOnServer,
   stopChatRuntimeOnServer,
+  wakeKeptOnCreatedHostsOnServer,
 } from '@spyria/runtime/published'
 import type { UnitOfWork, WorkspaceTransactor } from '../contracts/transactor.ts'
 import type { Chat, ChatChange } from '../domain/chat.ts'
@@ -183,6 +186,22 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           payload: { stage: 'release', actorId },
           delayMilliseconds: Math.max(purgeAt - Date.now(), 0),
         })
+      },
+      suspend: async ({ haltDelaysMilliseconds, actorId }) => {
+        if (!(await suspendWorkspaceRow(tx, context.workspaceId))) return false
+        for (const delayMilliseconds of haltDelaysMilliseconds)
+          await enqueueJob(tx, {
+            workspaceId: context.workspaceId,
+            type: workspaceJobTypes.halt,
+            payload: { actorId },
+            delayMilliseconds,
+          })
+        return true
+      },
+      resume: async () => {
+        if (!(await resumeWorkspaceRow(tx, context.workspaceId))) return false
+        await wakeKeptOnCreatedHostsOnServer(tx, context.workspaceId)
+        return true
       },
     },
     memberships: {

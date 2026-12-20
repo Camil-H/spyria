@@ -7,6 +7,7 @@ import { contextPermissionsOf, createZeroTransactor } from '../integrations/zero
 import { editCreatedHost } from '../operations/edit-created-host.ts'
 import { haltChatRuntime } from '../operations/halt-chat-runtime.ts'
 import { removeCreatedHosts, stopCreatedHosts } from '../operations/halt-created-hosts.ts'
+import { pauseChatRuntime } from '../operations/pause-chat-runtime.ts'
 import { removeChatRuntime } from '../operations/remove-chat-runtime.ts'
 import { removeMemberMachine } from '../operations/remove-member-machine.ts'
 import { removeRuntimeHost } from '../operations/remove-runtime-host.ts'
@@ -15,6 +16,7 @@ import { restartCreatedHost } from '../operations/restart-created-host.ts'
 import { setLocalSessions } from '../operations/set-local-sessions.ts'
 import { startCreatedHost } from '../operations/start-created-host.ts'
 import { stopChatRuntime } from '../operations/stop-chat-runtime.ts'
+import { wakeKeptOnCreatedHosts } from '../operations/wake-created-host.ts'
 
 const workspaceArguments = z.object({ workspaceId: z.string().check(z.minLength(1)) })
 const hostArguments = z.extend(workspaceArguments, {
@@ -84,6 +86,11 @@ export const haltChatRuntimeOnServer = async (tx: Transaction, workspaceId: Work
     await haltChatRuntime({ transactor: createZeroTransactor(tx) }, { workspaceId, chatId, now: Date.now() })
 }
 
+export const pauseChatRuntimeOnServer = async (tx: Transaction, workspaceId: WorkspaceId, chatId: ChatId) => {
+  if (tx.location === 'server')
+    await pauseChatRuntime({ transactor: createZeroTransactor(tx) }, { workspaceId, chatId, now: Date.now() })
+}
+
 export const stopChatRuntimeOnServer = async (tx: Transaction, workspaceId: WorkspaceId, chatId: ChatId) => {
   if (tx.location === 'server')
     await stopChatRuntime({ transactor: createZeroTransactor(tx) }, { workspaceId, chatId, now: Date.now() })
@@ -109,4 +116,8 @@ export const stopCreatedHostsOnServer = async (tx: Transaction, workspaceId: Wor
 export const removeCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
   if (tx.location === 'server')
     await removeCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId, Date.now())
+}
+
+export const wakeKeptOnCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
+  if (tx.location === 'server') await wakeKeptOnCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId)
 }

@@ -1,0 +1,42 @@
+import { type Fetcher, type OperatorSettings, requestOperator } from './operator-api.ts'
+import { tableLinesOf } from './terminal.ts'
+import type { ArchiveReference } from './workspaces.ts'
+
+export type OperatorLogEntry = {
+  action: 'closed' | 'exported' | 'removed' | 'erased' | 'suspended' | 'resumed'
+  workspaceId: string
+  workspaceName: string
+  archive: ArchiveReference | null
+  recordedAt: string
+}
+
+const actionNames: Record<OperatorLogEntry['action'], string> = {
+  closed: 'Closed',
+  exported: 'Exported',
+  removed: 'Removed',
+  erased: 'Erased',
+  suspended: 'Suspended',
+  resumed: 'Turned back on',
+}
+
+export const listOperatorLog = async (settings: OperatorSettings, fetcher: Fetcher = fetch) => {
+  const response = await requestOperator(settings, { method: 'GET', path: '/operator/log' }, fetcher)
+  return ((await response.json()) as { entries: OperatorLogEntry[] }).entries
+}
+
+const archiveOf = ({ archive }: OperatorLogEntry) =>
+  archive ? `${archive.file}, ${archive.bytes} bytes, SHA-256 ${archive.sha256}` : '-'
+
+export const operatorLogLinesOf = (entries: readonly OperatorLogEntry[]) => {
+  if (entries.length === 0) return ['Nothing has been done to a workspace of this Spyria yet']
+  return tableLinesOf(
+    ['When (UTC)', 'Action', 'Workspace', 'Name', 'Archive'],
+    entries.map((entry) => [
+      entry.recordedAt.slice(0, 19).replace('T', ' '),
+      actionNames[entry.action] ?? entry.action,
+      entry.workspaceId,
+      entry.workspaceName,
+      archiveOf(entry),
+    ]),
+  )
+}

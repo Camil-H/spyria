@@ -87,6 +87,9 @@ export const isSessionStartPending = async () => false
 export const scheduleWorkspaceDeletion = skippedOnClient
 export const lockDuePurge = async () => false
 export const isWorkspaceDeleted = async () => false
+export const suspendWorkspaceRow = async () => false
+export const resumeWorkspaceRow = async () => false
+export const isWorkspaceSuspended = async () => false
 export const workspaceCleanupOf = async () => ({ isPending: false, failed: [] })
 export const requeueFailedCleanup = skippedOnClient
 export const purgeWorkspaceChunk = async () => 0

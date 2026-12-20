@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseFlags } from './flags.ts'
 import { workspaceLinkKeyOf } from './workspace-link.ts'
 import {
@@ -38,6 +38,7 @@ const stark: InstanceWorkspace = {
   isBeingRemoved: true,
   machineHours: undefined,
 }
+const wayne: InstanceWorkspace = { ...umbrella, id: 'w-wayne', name: 'Wayne', claimedDomains: [], isSuspended: true }
 const contract = Buffer.from('the signed contract of Umbrella and its scans')
 const exported: Record<string, Record<string, unknown>[]> = {
   member: [{ user_id: 'u-ada', email: 'ada@umbrella.com', role: 'admin' }, { user_id: 'u-bob' }],
@@ -114,6 +115,11 @@ const recordsIn = async (path: string) =>
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line) as { kind: string } & Record<string, unknown>)
+const archiveReferenceOf = (path: string) => ({
+  file: basename(path),
+  bytes: statSync(path).size,
+  sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
+})
 const archiveOfRecords = (...records: object[]) =>
   new Blob([Bun.gzipSync(new TextEncoder().encode(records.map((record) => `${JSON.stringify(record)}\n`).join('')))])
 
@@ -135,11 +141,12 @@ test('workspace-remove takes one workspace id, and archives it in the current fo
     )
 })
 
-test('the workspace list shows metadata only: id, name, creation day, members, sign-in, machine hours this month, nothing from a server older than them, and claimed domains', () => {
-  expect(workspaceLinesOf([umbrella, stark])).toEqual([
+test('the workspace list shows metadata only: id, name with whether it is being deleted or suspended, creation day, members, sign-in, machine hours this month, nothing from a server older than them, and claimed domains', () => {
+  expect(workspaceLinesOf([umbrella, stark, wayne])).toEqual([
     'Id          Name                   Created     Members  Sign-in                  Machine hours this month  Claimed domains',
     'w-umbrella  Umbrella               2026-12-01  12       OIDC (idp.umbrella.com)  12.5 h                    umbrella.com, umbrella.org',
     'w-stark     Stark (being deleted)  2026-12-01  1        Their own accounts       -                         -',
+    'w-wayne     Wayne (suspended)      2026-12-01  12       OIDC (idp.umbrella.com)  12.5 h                    -',
   ])
   expect(workspaceLinesOf([])).toEqual(['This Spyria has no workspace yet'])
 })
@@ -166,6 +173,7 @@ test('removing a workspace asks for its name, closes it, waits for its runtimes,
     name: 'Umbrella',
     releasedDomains: ['umbrella.com', 'umbrella.org'],
     purgeAt: purgeAtOfServer,
+    archive: archiveReferenceOf(archivePath),
   })
   expect(questions).toEqual(['Type the workspace name, Umbrella, to remove it'])
   expect(requests).toEqual([
@@ -183,7 +191,7 @@ test('removing a workspace asks for its name, closes it, waits for its runtimes,
     `GET ${workspacePath}/archive/records?kind=file&after=`,
     `GET ${workspacePath}/archive/files/f-contract/chunks/0`,
     `GET ${workspacePath}/archive/files/f-contract/chunks/1`,
-    `POST ${workspacePath}/purge {"name":"Umbrella","counts":${JSON.stringify(counts)}}`,
+    `POST ${workspacePath}/purge ${JSON.stringify({ name: 'Umbrella', counts, archive: archiveReferenceOf(archivePath) })}`,
   ])
   expect(waits).toEqual([15_000, 15_000, 1_000])
   expect(reported).toEqual([
