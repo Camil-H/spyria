@@ -29,6 +29,7 @@ import {
   aliceInAcme,
   bobInAcme,
   captureConsole,
+  captureLogs,
   failedWith,
   globex,
   openSharedTestApp,
@@ -127,16 +128,25 @@ const reconcile = async (
   hostId: string,
   { isLastAttempt = false, workspace = acme }: { isLastAttempt?: boolean; workspace?: WorkspaceId } = {},
 ) => {
-  const job: Job = {
+  const passOf = (payload: Record<string, unknown>): Job => ({
     workspaceId: workspace,
-    payload: { hostId },
+    payload,
     isLastAttempt,
     isRetry: false,
     transact: (work) => zeroDatabase.transaction(work),
-  }
+  })
   await database.$client`
     delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
-  await runtimeJobs['runtime.machine_reconcile'](job)
+  await runtimeJobs['runtime.machine_reconcile'](passOf({ hostId }))
+  for (let next = await nextPassOf(hostId); next; next = await nextPassOf(hostId))
+    await runtimeJobs['runtime.machine_reconcile'](passOf(next))
+}
+const nextPassOf = async (hostId: string) => {
+  const [next] = await database.$client<{ payload: Record<string, unknown> }[]>`
+    delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}
+      and payload->>'pass' is not null
+    returning payload`
+  return next?.payload
 }
 const queuedReconciles = async (hostId: string) =>
   (
@@ -293,6 +303,37 @@ test('creating a host is refused to a member, on an install that cannot create h
   await createdHostId()
   expect(await createHost()).toMatchObject({ status: 400, body: { error: 'created_host_limit_reached' } })
   expect((await createHost(aliceInGlobex)).status).toBe(201)
+})
+
+test('a machine the cloud is still changing frees the worker and is checked again later, and is failed once it is still changing on the last check', async () => {
+  const hostId = await createdHostId()
+  fakeCloud.states.set(hostId, 'changing')
+  const pass = (payload: Record<string, unknown>) =>
+    runtimeJobs['runtime.machine_reconcile']({
+      workspaceId: acme,
+      payload,
+      isLastAttempt: false,
+      isRetry: false,
+      transact: (work) => zeroDatabase.transaction(work),
+    })
+  await database.$client`
+    delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
+  await pass({ hostId })
+  expect(await queuedJobs('runtime.machine_reconcile')).toEqual([{ payload: { hostId, pass: 1 } }])
+  expect((await hostRow(hostId)).machine_state).toBe('creating')
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual([])
+
+  await database.$client`
+    delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
+  const logs = captureLogs()
+  await pass({ hostId, pass: 299 })
+  logs.restore()
+  expect(logs.events.map(({ event }) => event)).toContain('runtime.machine_failed')
+  expect(await queuedReconciles(hostId)).toBe(0)
+  expect(await hostRow(hostId)).toMatchObject({
+    machine_state: 'failed',
+    machine_failure: 'The cloud did not finish changing the machine in time',
+  })
 })
 
 test('a failed creation, on its last attempt, shows the cloud’s reason, and Try again creates the machine with a new create key', async () => {

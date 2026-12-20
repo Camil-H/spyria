@@ -5,9 +5,12 @@ import { machineReconcileJobType } from '../domain/created-host.ts'
 export const reconcileLater = (
   jobs: JobQueue,
   host: { workspaceId: WorkspaceId; id: RuntimeHostId },
-  { bringsQueuedForward = true } = {},
+  { bringsQueuedForward = true, pass = 0, delayMilliseconds = 0 } = {},
 ) =>
-  jobs.enqueue(host.workspaceId, machineReconcileJobType, { hostId: host.id }, 0, {
-    key: `created-host/${host.id}`,
-    bringsQueuedForward,
-  })
+  jobs.enqueue(
+    host.workspaceId,
+    machineReconcileJobType,
+    pass === 0 ? { hostId: host.id } : { hostId: host.id, pass },
+    delayMilliseconds,
+    { key: `created-host/${host.id}`, bringsQueuedForward },
+  )

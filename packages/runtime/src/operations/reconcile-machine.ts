@@ -15,12 +15,13 @@ import {
   withMachineState,
 } from '../domain/created-host.ts'
 import { CreatedHostsOff, MachineRefused, MachineStillChanging } from '../domain/errors.ts'
+import { reconcileLater } from './reconcile-later.ts'
 
 type Dependencies = { transactor: RuntimeTransactor; createdHosts?: CreatedHostSettings }
-type Input = { workspaceId: WorkspaceId; hostId: RuntimeHostId; now: number; isLastAttempt: boolean }
+type Input = { workspaceId: WorkspaceId; hostId: RuntimeHostId; pass: number; now: number; isLastAttempt: boolean }
 
 const defaultPollMilliseconds = 5000
-const maximumPasses = 60
+const maximumPasses = 300
 const unansweredFailure = 'The cloud did not answer'
 
 const machineCloudOf = (createdHosts: CreatedHostSettings | undefined) => {
@@ -118,13 +119,21 @@ const stepOnce = async (dependencies: Dependencies, input: Input) => {
   return false
 }
 
-const converged = async (dependencies: Dependencies, input: Input) => {
-  const pollMilliseconds = dependencies.createdHosts?.pollMilliseconds ?? defaultPollMilliseconds
-  for (let pass = 0; pass < maximumPasses; pass += 1) {
-    if (await stepOnce(dependencies, input)) return
-    await Bun.sleep(pollMilliseconds)
-  }
-  throw new MachineStillChanging()
+const stepOrPassLater = async (dependencies: Dependencies, input: Input) => {
+  if (await stepOnce(dependencies, input)) return
+  const pass = input.pass + 1
+  if (pass >= maximumPasses) throw new MachineStillChanging()
+  await dependencies.transactor.run(({ jobs }) =>
+    reconcileLater(
+      jobs,
+      { workspaceId: input.workspaceId, id: input.hostId },
+      {
+        bringsQueuedForward: false,
+        pass,
+        delayMilliseconds: dependencies.createdHosts?.pollMilliseconds ?? defaultPollMilliseconds,
+      },
+    ),
+  )
 }
 
 const failureOf = (error: unknown) =>
@@ -140,9 +149,9 @@ const recordFailure = (transactor: RuntimeTransactor, input: Input, error: unkno
 
 export const reconcileMachine = async (dependencies: Dependencies, input: Input) => {
   try {
-    await converged(dependencies, input)
+    await stepOrPassLater(dependencies, input)
   } catch (error) {
-    if (!input.isLastAttempt) throw error
+    if (!input.isLastAttempt && !(error instanceof MachineStillChanging)) throw error
     log.error({
       event: 'runtime.machine_failed',
       body: 'A created host could not reach the state Spyria wants',
