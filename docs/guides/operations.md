@@ -105,7 +105,7 @@ spyria workspace-plan <workspace id> starter|team|enterprise
 spyria workspace-plan <workspace id> enterprise --runtime-hours 400,100,20
 ```
 
-For Enterprise, `--runtime-hours` gives the hours of small, medium and large runtime hosts included each month; without it, Enterprise has no cap. A workspace that existed before billing was turned on lists as `Grandfathered`: it keeps every feature with no limit and no charge until you set its plan. Each plan set is recorded in the operator log. Plans have no effect while billing is off, the default, and the limits and checkout of each plan come in later releases.
+For Enterprise, `--runtime-hours` gives the hours of small, medium and large runtime hosts included each month; without it, Enterprise has no cap. A workspace that existed before billing was turned on lists as `Grandfathered`: it keeps every feature with no limit and no charge until you set its plan. Each plan set is recorded in the operator log. Billing is off on every install for now: the setting that turns it on, `SPYRIA_BILLING`, is not yet carried by `spyria setup`, Compose or OpenTofu, and comes with checkout in a later release, as do the limits of each plan. Until then a plan you set is recorded and listed but changes nothing in the workspace.
 
 To see what was done to workspaces, for example to prove that a client was offboarded:
 
@@ -295,7 +295,7 @@ Every Docker object carries the deployment name `SPYRIA_DEPLOYMENT`: host contai
 - `agent:build` fills `spyria-test-harnesses` for the Docker tests. Remove it on a production-only machine if you do not run the tests.
 
 **Postgres**
-- The event store is append-only, except the workspace purge and the redaction of a deleted message's text and attachment names, both enforced by the event trigger.
+- The event store is append-only, except the workspace purge and the redaction of a deleted message's text and attachment names, both enforced by the event trigger. [Decision 0054](../decisions/0054-history-retention.md) adds a third, the deletion of messages older than a workspace's history period plus 7 days, which arrives with the history retention job.
 - The audit log, including the last text of deleted messages, is kept forever unless an Admin sets a retention in the workspace settings.
 
 ## Backups
