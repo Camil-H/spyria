@@ -596,7 +596,6 @@ test('a workspace its Admin deleted is in the operator log once it is erased', a
 
 test('suspending a workspace needs its exact name, signs everyone out and keeps them out, and holds its queued work without erasing anything', async () => {
   await addWayneWithChatAndFile()
-  await claimDomain(wayne, 'wayne.com')
   const { token } = await issueTestSession(database, wayne, alice)
   expect(await activeSessionsStatusOf(token)).toBe(200)
   const rowsBefore = await rowCountsOf(wayne)
@@ -616,7 +615,6 @@ test('suspending a workspace needs its exact name, signs everyone out and keeps 
   expect(await openSessions(database, alice, wayne)).toHaveLength(0)
   expect(await suspendedWorkspaceNameOf(database, alice, wayne)).toBe('Wayne')
   expect(await suspendedWorkspaceNameOf(database, alice, acme)).toBeUndefined()
-  expect(await claimedDomainsOf(wayne)).toEqual(['wayne.com'])
   expect(
     await database.$client`
       select 1 from jobs where workspace_id = ${wayne} and type = 'workspace.halt' and state = 'queued'
@@ -643,6 +641,15 @@ test('suspending a workspace needs its exact name, signs everyone out and keeps 
         select type from workspace_events where workspace_id = ${wayne} and type like 'workspace.%' order by created_at`
     ).map(({ type }) => type),
   ).toEqual(['workspace.suspended'])
+})
+
+test('a suspended workspace keeps its claimed domains, so no other workspace can claim them meanwhile', async () => {
+  await addWayneWithChatAndFile()
+  await claimDomain(wayne, 'wayne.com')
+  expect((await suspend(wayne, 'Wayne')).status).toBe(200)
+  expect(await claimedDomainsOf(wayne)).toEqual(['wayne.com'])
+  expect(await rejectionOf(claimDomain(globex, 'wayne.com'))).toBeInstanceOf(Error)
+  expect(await claimedDomainsOf(globex)).toEqual([])
 })
 
 test('resuming a suspended workspace needs its exact name, lets its members sign in again and runs the work it held', async () => {
