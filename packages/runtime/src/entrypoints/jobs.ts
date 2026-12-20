@@ -20,7 +20,7 @@ const runtimePayload = z.object({ runtimeId: z.pipe(z.string().check(z.minLength
 const hostIdField = z.pipe(z.string().check(z.minLength(1)), z.transform(runtimeHostId))
 const discardPayload = z.object({ runtimeId: z.string().check(z.minLength(1)), hostId: hostIdField })
 const warmUpPayload = z.extend(runtimePayload, { hostId: hostIdField })
-const machinePayload = z.object({ hostId: hostIdField })
+const machinePayload = z.object({ hostId: hostIdField, pass: z._default(z.int().check(z.nonnegative()), 0) })
 
 export const createRuntimeJobs = (
   provider: SandboxProvider,

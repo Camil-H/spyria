@@ -54,6 +54,43 @@ test('addresses, workspaces, members and limit names have separate buckets', () 
   expect(refusalOf(() => limit('emailRouting', { address: '198.51.100.2' }))).toBeUndefined()
 })
 
+test('the members of a workspace share one budget for prompts, messages, uploads and runtimes, refused in its own words, while other workspaces and reads keep theirs', () => {
+  const time = clock()
+  const limit = createRateLimiter(
+    { ...rateBudgets, workspaceRequests: { ...rateBudgets.workspaceRequests, count: 4 } },
+    time.now,
+  )
+  limit('prompts', { workspaceId: 'acme', userId: 'alice' })
+  limit('messages', { workspaceId: 'acme', userId: 'bob' })
+  limit('uploads', { workspaceId: 'acme', userId: 'carol' })
+  limit('runtimeCreation', { workspaceId: 'acme', userId: 'dave' })
+  expect(refusalOf(() => limit('messages', { workspaceId: 'acme', userId: 'erin' }))).toMatchObject({
+    code: 'workspace_rate_limited',
+    retryAfterSeconds: 15,
+    message: 'Your workspace is sending too many requests: try again in 15 seconds.',
+  })
+  expect(refusalOf(() => limit('attachmentReads', { workspaceId: 'acme', userId: 'erin' }))).toBeUndefined()
+  expect(refusalOf(() => limit('invites', { workspaceId: 'acme', userId: 'erin' }))).toBeUndefined()
+  expect(refusalOf(() => limit('messages', { workspaceId: 'globex', userId: 'erin' }))).toBeUndefined()
+  time.advance(15_000)
+  expect(refusalOf(() => limit('messages', { workspaceId: 'acme', userId: 'erin' }))).toBeUndefined()
+})
+
+test('a member refused by their own budget spends none of the workspace’s', () => {
+  const limit = createRateLimiter(
+    {
+      ...rateBudgets,
+      prompts: { ...rateBudgets.prompts, count: 1 },
+      workspaceRequests: { ...rateBudgets.workspaceRequests, count: 2 },
+    },
+    clock().now,
+  )
+  limit('prompts', { workspaceId: 'acme', userId: 'alice' })
+  for (let request = 0; request < 5; request++)
+    expect(refusalOf(() => limit('prompts', { workspaceId: 'acme', userId: 'alice' }))?.code).toBe('rate_limited')
+  expect(refusalOf(() => limit('prompts', { workspaceId: 'acme', userId: 'bob' }))).toBeUndefined()
+})
+
 test('a hit logs one rate_limit.hit line with the limit name and ids, never the address', () => {
   const events: LogEvent[] = []
   setLogOutput((_, logEvent) => events.push(logEvent))
@@ -111,7 +148,7 @@ test('a spray of addresses keeps at most 10,000 buckets, sweeps at most every 10
   const durations: number[] = []
   for (let request = 0; request < 1_000; request++) {
     const startedAt = Bun.nanoseconds()
-    limit('messages', { workspaceId: 'acme', userId: `member-${request % 50}` })
+    limit('messages', { workspaceId: `workspace-${request % 5}`, userId: `member-${request % 50}` })
     durations.push(Bun.nanoseconds() - startedAt)
     time.advance(1)
   }
