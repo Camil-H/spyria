@@ -179,6 +179,47 @@ test.describe('Workspace hosts', () => {
     await expect(hostsSectionOf(page).getByRole('listitem')).toHaveCount(1)
   })
 
+  test('As a member who can manage runtime hosts, I see why Restart now and Try again on a created host are refused, under that host', {
+    tag: ['@spec-07'],
+  }, async ({ page, workerStack }) => {
+    const sql = workerStack.database.$client
+    await sql`
+      insert into runtime_hosts (workspace_id, id, name, status, running_runtimes, created_by, created_at,
+        machine_state, machine_desired_state, machine_size, machine_state_changed_at)
+      values ('workspace-acme', 'host-created-busy', 'Cloud host', 'online', 0, 'member-alice', now(),
+        'running', 'running', 'small', now())`
+    await sql`
+      insert into chats (workspace_id, id, type, visibility, owner_kind, owner_user_id, name, archived, created_at)
+      values ('workspace-acme', 'chat-on-cloud-host', 'runtime', 'private', 'user', 'member-alice', 'On the cloud host',
+        false, now())`
+    await sql`
+      insert into runtimes (workspace_id, id, chat_id, host_id, state, image, last_active_at, created_at, state_changed_at)
+      values ('workspace-acme', 'runtime-starting', 'chat-on-cloud-host', 'host-created-busy', 'starting', 'spyria-agent',
+        now(), now(), now())`
+    await openSettings(page, 'Runtimes')
+    const row = hostRowOf(page, 'Cloud host')
+
+    await test.step('Restart now while a runtime still starts on the host shows the server’s refusal', async () => {
+      await row.getByRole('button', { name: 'Actions for Cloud host' }).click()
+      await page.getByRole('menuitem', { name: 'Restart now' }).click()
+      await expect(row.getByRole('alert')).toHaveText('Restart a host only while it runs and no chat runs on it')
+      expect((await sql`select machine_desired_state from runtime_hosts where id = 'host-created-busy'`)[0]).toEqual({
+        machine_desired_state: 'running',
+      })
+    })
+
+    await test.step('Try again while the machine that did not connect is still being deleted says to wait', async () => {
+      await sql`
+        update runtime_hosts set machine_state = 'failed', machine_desired_state = 'absent' where id = 'host-created-busy'`
+      await row.getByRole('button', { name: 'Actions for Cloud host' }).click()
+      await page.getByRole('menuitem', { name: 'Try again' }).click()
+      await expect(row.getByRole('alert')).toHaveText(
+        'The machine that did not connect is still being deleted: try again in a minute',
+      )
+      await expect(row).toContainText('Could not start')
+    })
+  })
+
   test('As a member who can manage runtime hosts, I see Docker runs as root or Rootless Docker badges with a tooltip, and limits that are not enforced', {
     tag: ['@spec-07', '@spec-25', '@stage-f'],
   }, async ({ page, hosts }) => {
