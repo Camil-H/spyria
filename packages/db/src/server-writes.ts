@@ -1173,6 +1173,7 @@ export const workspaceCleanupJobTypes = [
   'profile.tool-server-removal',
 ] as const
 export const jobTypesOfDeletedWorkspaces = [workspacePurgeJobType, ...workspaceCleanupJobTypes]
+export const jobTypesOfSuspendedWorkspaces = [...workspaceCleanupJobTypes, 'runtime.create', 'runtime.start']
 
 const chunkedTablesInPurgeOrder = [
   'thread_read_markers',
@@ -1258,7 +1259,7 @@ export const isWorkspaceSuspended = async (tx: Transaction, workspaceId: string)
   (
     await firstOnServer<{ isSuspended: boolean }>(
       tx,
-      'select suspended_at is not null as "isSuspended" from workspaces where workspace_id = $1',
+      'select suspended_at is not null as "isSuspended" from workspaces where workspace_id = $1 for share',
       [workspaceId],
     )
   )?.isSuspended ?? false

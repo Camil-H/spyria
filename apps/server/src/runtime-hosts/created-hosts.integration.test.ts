@@ -40,6 +40,7 @@ import {
   testSecretsKeyring,
   testSpyriaAgentImage,
   waitFor,
+  waitingOnLock,
 } from '../testing/testing.ts'
 import { createRuntimeHostGateway, serverWebSocket } from './gateway.ts'
 
@@ -741,4 +742,28 @@ test('resuming a suspended workspace that is being removed is refused and leaves
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
   expect(await queuedReconciles(hostId)).toBe(reconcilesBefore)
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
+})
+
+test('a halt that starts while the workspace is being resumed waits for the resume, then leaves the hosts it woke running', async () => {
+  const metropolis = toWorkspaceId('workspace-metropolis-suspended')
+  await addWorkspaceWithAdmin(database, metropolis, 'Metropolis', alice)
+  const { body } = await createHost(
+    { workspaceId: metropolis, userId: alice },
+    { ...hostRequest, idleStopMinutes: null },
+  )
+  const hostId = String(body?.id)
+  await reconcile(hostId, { workspace: metropolis })
+  await suspendWorkspaceByOperator(database, { workspaceId: metropolis, confirmedName: 'Metropolis' })
+  await workspaceJob(metropolis, 'workspace.halt')
+  await reconcile(hostId, { workspace: metropolis })
+  let halting: Promise<unknown> | undefined
+  await database.$client.begin(async (resuming) => {
+    await resuming`select 1 from workspaces where workspace_id = ${metropolis} for update`
+    halting = workspaceJob(metropolis, 'workspace.halt')
+    await waitFor(() => waitingOnLock(database))
+    await resuming`update workspaces set suspended_at = null where workspace_id = ${metropolis}`
+    await resuming`update runtime_hosts set machine_desired_state = 'running' where id = ${hostId}`
+  })
+  await halting
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
 })

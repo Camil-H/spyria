@@ -3,6 +3,7 @@ export { RuntimeChatArchived } from './domain/errors.ts'
 export { isAwaitingHost } from './domain/runtime.ts'
 export {
   haltChatRuntimeOnServer,
+  pauseChatRuntimeOnServer,
   refillWarmPoolsOnServer,
   removeChatRuntimeOnServer,
   removeCreatedHostsOnServer,

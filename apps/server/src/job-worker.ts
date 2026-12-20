@@ -1,7 +1,7 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import type { Database } from '@spyria/db/postgres'
-import { jobTypesOfDeletedWorkspaces } from '@spyria/db/server-writes'
+import { jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import type { Job, Transact } from '@spyria/db/zero-queries'
 import { errorSummaryOf, log, type WorkspaceId, workspaceId } from '@spyria/kernel'
@@ -194,12 +194,12 @@ export const startJobWorker = (
              and (serial_key is null or not exists(select 1 from jobs as running
                where running.workspace_id = jobs.workspace_id and running.serial_key = jobs.serial_key
                  and running.state = 'running' and running.id <> jobs.id))
-             and (type = any($3::text[]) or not exists(select 1 from workspaces
-               where workspaces.workspace_id = jobs.workspace_id
-                 and (workspaces.deleted_at is not null or workspaces.suspended_at is not null)))
+             and not exists(select 1 from workspaces where workspaces.workspace_id = jobs.workspace_id
+               and (workspaces.deleted_at is not null and not jobs.type = any($3::text[])
+                 or workspaces.suspended_at is not null and not jobs.type = any($4::text[])))
            order by run_at limit 1 for update skip locked)
          returning workspace_id, id, type, payload, attempts + 1 as attempt, claimed_at::text as lease`,
-        [jobTypes, leaseMilliseconds, jobTypesOfDeletedWorkspaces],
+        [jobTypes, leaseMilliseconds, jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces],
       )
     )[0]
   const failAbandonedJobs = async () => {

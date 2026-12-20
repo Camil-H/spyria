@@ -7,6 +7,7 @@ import { contextPermissionsOf, createZeroTransactor } from '../integrations/zero
 import { editCreatedHost } from '../operations/edit-created-host.ts'
 import { haltChatRuntime } from '../operations/halt-chat-runtime.ts'
 import { removeCreatedHosts, stopCreatedHosts } from '../operations/halt-created-hosts.ts'
+import { pauseChatRuntime } from '../operations/pause-chat-runtime.ts'
 import { removeChatRuntime } from '../operations/remove-chat-runtime.ts'
 import { removeMemberMachine } from '../operations/remove-member-machine.ts'
 import { removeRuntimeHost } from '../operations/remove-runtime-host.ts'
@@ -83,6 +84,11 @@ export const removeChatRuntimeOnServer = async (tx: Transaction, workspaceId: Wo
 export const haltChatRuntimeOnServer = async (tx: Transaction, workspaceId: WorkspaceId, chatId: ChatId) => {
   if (tx.location === 'server')
     await haltChatRuntime({ transactor: createZeroTransactor(tx) }, { workspaceId, chatId, now: Date.now() })
+}
+
+export const pauseChatRuntimeOnServer = async (tx: Transaction, workspaceId: WorkspaceId, chatId: ChatId) => {
+  if (tx.location === 'server')
+    await pauseChatRuntime({ transactor: createZeroTransactor(tx) }, { workspaceId, chatId, now: Date.now() })
 }
 
 export const stopChatRuntimeOnServer = async (tx: Transaction, workspaceId: WorkspaceId, chatId: ChatId) => {

@@ -11,6 +11,7 @@ import {
   installFailureOf,
   installFailureReasonOf,
   isTouchDue,
+  pauseStepOf,
   placementOf,
   type Runtime,
   type RuntimeState,
@@ -275,3 +276,20 @@ test('a bring-up overtaken by a removal removes its container, by a stop or a fa
     ['removed', 'remove'],
   ])
 })
+
+test.each([
+  ['running', 'stop'],
+  ['creating', 'remove'],
+  ['installing', 'stopped'],
+  ['starting', 'stopped'],
+  ['stopping', undefined],
+  ['stopped', undefined],
+  ['removing', undefined],
+  ['removed', undefined],
+  ['failed', undefined],
+] as const)(
+  'pausing a %s runtime of a suspended workspace: %s, keeping the files of any runtime that has run',
+  (state, step) => {
+    expect(pauseStepOf(runtime({ state }))).toBe(step)
+  },
+)

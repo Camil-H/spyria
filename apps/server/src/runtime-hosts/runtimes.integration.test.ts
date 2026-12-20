@@ -16,6 +16,7 @@ import { websocket } from 'hono/bun'
 import { createApp } from '../app.ts'
 import { secretsKeyringOf } from '../auth/secret-box.ts'
 import { maximumJobAttempts, startJobWorker } from '../job-worker.ts'
+import { resumeWorkspaceByOperator, suspendWorkspaceByOperator } from '../operator/instance-workspaces.ts'
 import {
   acme,
   alice,
@@ -937,4 +938,36 @@ test('a runtime started before the secrets key rotated keeps its key while it ru
     apiKey: currentKey,
   })
   expect((await runtimeOf(chat)).api_key_id).toBe(gateway.sandboxProvider.currentApiKeyId)
+})
+
+test('suspending a workspace stops a runtime that is still starting once it is up, keeping its files, and still runs its held start to stop it', async () => {
+  const host = await fakeHost('Suspended workspace host')
+  const [startingChat, runningChat] = [await newRuntimeChat(), await newRuntimeChat()]
+  await runningRuntime(runningChat)
+  const starting = await stoppedRuntime(startingChat)
+  await database.$client`update runtimes set state = 'starting' where chat_id = ${startingChat}`
+  const heldStartId = crypto.randomUUID()
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+    values (${acme}, ${heldStartId}, 'runtime.start', ${JSON.stringify({ runtimeId: starting.id })}::jsonb,
+      now() + interval '1 hour', 0, 'queued')`
+  const stopsOf = () => host.commands.filter(({ op }) => op === 'stop').length
+  try {
+    expect(await suspendWorkspaceByOperator(database, { workspaceId: acme, confirmedName: 'Acme' })).toEqual({
+      status: 'suspended',
+    })
+    await runtimeIn(startingChat, 'stopped')
+    await runtimeIn(runningChat, 'stopped')
+    const stopsBefore = stopsOf()
+    await database.$client`update jobs set run_at = now() where workspace_id = ${acme} and id = ${heldStartId}`
+    await waitFor(
+      async () =>
+        (await database.$client`select 1 from jobs where id = ${heldStartId} and state = 'queued'`).length === 0,
+    )
+    await waitFor(() => stopsOf() > stopsBefore)
+    expect((await runtimeOf(startingChat)).state).toBe('stopped')
+    expect(host.commands.filter(({ op }) => op === 'remove')).toEqual([])
+  } finally {
+    await resumeWorkspaceByOperator(database, { workspaceId: acme, confirmedName: 'Acme' })
+  }
 })
