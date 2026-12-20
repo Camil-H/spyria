@@ -20,6 +20,7 @@ import {
 import { createWorkspaceJobs } from '@spyria/workspace/server'
 import { createApp } from '../app.ts'
 import { claimCodeOfCreatedHosts } from '../machines/created-host-settings.ts'
+import { resumeWorkspaceByOperator, suspendWorkspaceByOperator } from '../operator/instance-workspaces.ts'
 import { createdHostSettingsFor, createFakeMachineCloud } from '../testing/fake-machine-cloud.ts'
 import {
   acme,
@@ -687,4 +688,36 @@ test('a created host’s claim code is in no job payload and no log', async () =
   expect(payloads.some(({ payload }) => String(payload).includes(code))).toBe(false)
   expect(console.logged()).not.toContain(code)
   console.restore()
+})
+
+test('suspending a workspace stops its created hosts and keeps them, and resuming starts again only those kept on', async () => {
+  const workspaces = [
+    { id: toWorkspaceId('workspace-wayne-suspended'), name: 'Wayne', idleStopMinutes: null },
+    { id: toWorkspaceId('workspace-oscorp-suspended'), name: 'Oscorp', idleStopMinutes: 60 },
+  ]
+  const hostIds: string[] = []
+  for (const { id, name, idleStopMinutes } of workspaces) {
+    await addWorkspaceWithAdmin(database, id, name, alice)
+    const { body } = await createHost({ workspaceId: id, userId: alice }, { ...hostRequest, idleStopMinutes })
+    const hostId = String(body?.id)
+    hostIds.push(hostId)
+    await reconcile(hostId, { workspace: id })
+    expect(await suspendWorkspaceByOperator(database, { workspaceId: id, confirmedName: name })).toEqual({
+      status: 'suspended',
+    })
+    await workspaceJob(id, 'workspace.halt')
+    expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+    await reconcile(hostId, { workspace: id })
+    expect(await hostRow(hostId)).toMatchObject({ machine_state: 'stopped', removed_at: null })
+  }
+  for (const { id, name } of workspaces)
+    expect(await resumeWorkspaceByOperator(database, { workspaceId: id, confirmedName: name })).toEqual({
+      status: 'resumed',
+    })
+  const [keptOn = '', stopsWhenIdle = ''] = hostIds
+  expect((await hostRow(keptOn)).machine_desired_state).toBe('running')
+  expect((await hostRow(stopsWhenIdle)).machine_desired_state).toBe('stopped')
+  await reconcile(keptOn, { workspace: workspaces[0]?.id })
+  expect(fakeCloud.actionsOn(toRuntimeHostId(keptOn))).toEqual(['create', 'stop', 'start'])
+  expect(fakeCloud.actionsOn(toRuntimeHostId(stopsWhenIdle))).toEqual(['create', 'stop'])
 })

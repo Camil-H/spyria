@@ -15,6 +15,7 @@ import { restartCreatedHost } from '../operations/restart-created-host.ts'
 import { setLocalSessions } from '../operations/set-local-sessions.ts'
 import { startCreatedHost } from '../operations/start-created-host.ts'
 import { stopChatRuntime } from '../operations/stop-chat-runtime.ts'
+import { wakeKeptOnCreatedHosts } from '../operations/wake-created-host.ts'
 
 const workspaceArguments = z.object({ workspaceId: z.string().check(z.minLength(1)) })
 const hostArguments = z.extend(workspaceArguments, {
@@ -109,4 +110,8 @@ export const stopCreatedHostsOnServer = async (tx: Transaction, workspaceId: Wor
 export const removeCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
   if (tx.location === 'server')
     await removeCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId, Date.now())
+}
+
+export const wakeKeptOnCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
+  if (tx.location === 'server') await wakeKeptOnCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId)
 }

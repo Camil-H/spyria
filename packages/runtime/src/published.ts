@@ -10,6 +10,7 @@ export {
   removeWarmRuntimesOnServer,
   stopChatRuntimeOnServer,
   stopCreatedHostsOnServer,
+  wakeKeptOnCreatedHostsOnServer,
 } from './entrypoints/mutators.ts'
 export { createZeroTransactor as createRuntimeTransactor } from './integrations/zero-transactor.ts'
 export {

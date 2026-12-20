@@ -62,6 +62,8 @@ export type WorkspaceRoleRepository = {
 export type WorkspaceRepository = {
   isDeleted(): Promise<boolean>
   scheduleDeletion(deletion: { purgeAt: number; haltDelayMilliseconds: number; actorId: MemberId }): Promise<void>
+  suspend(suspension: { haltDelaysMilliseconds: readonly number[]; actorId: MemberId }): Promise<boolean>
+  resume(): Promise<boolean>
   setDevLoop(settings: DevLoopSettings | null): Promise<void>
   setSetupCommands(commands: readonly SetupCommand[]): Promise<void>
   setBrowserSettings(settings: BrowserSettings): Promise<void>
@@ -74,8 +76,10 @@ type WorkspaceCleanup = { isPending: boolean; failed: readonly { type: string; c
 
 export type DeletedWorkspace = {
   isDeleted(): Promise<boolean>
+  isSuspended(): Promise<boolean>
   lockIfPurgeDue(): Promise<boolean>
   halt(): Promise<void>
+  pause(): Promise<void>
   release(): Promise<void>
   deleteLater(delayMilliseconds: number): Promise<void>
   cleanup(): Promise<WorkspaceCleanup>

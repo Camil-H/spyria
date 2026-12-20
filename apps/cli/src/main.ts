@@ -44,7 +44,15 @@ ${heading('Commands')}
   workspace-remove <id> [--archive <file>]
                             after you type its name, export a workspace (events, files,
                             members) to a file, then erase it and release its domains
-  --cloud aws|azure|gcp     with workspace-link, workspaces or workspace-remove, for an
+  workspace-suspend <id>    after you type its name, sign out a workspace and keep
+                            everyone out, stop its runtimes and created hosts, and hold
+                            its queued work, erasing nothing
+  workspace-resume <id>     turn a suspended workspace back on
+  operator-log              list what was done to workspaces: closed, exported,
+                            removed, erased, suspended or turned back on, with the
+                            archive of each removal
+  --cloud aws|azure|gcp     with workspace-link, workspaces, workspace-remove,
+                            workspace-suspend, workspace-resume or operator-log, for an
                             install on that cloud
   compose <arguments>       run docker compose on the install,
                             for example spyria compose logs -f server

@@ -51,7 +51,8 @@ Each record states one decision: the context that called for it, what was decide
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
 | [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
 | [0047](0047-mobile-is-the-responsive-web-app.md) | Mobile is the responsive web app, one screen at a time, with no native app in v1 |
-| [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049 and 0050) |
+| [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049, 0050 and 0052) |
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
-| [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051) |
+| [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051 and 0052) |
 | [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks |
+| [0052](0052-workspace-suspension-and-operator-log.md) | The operator suspends a workspace, and keeps a log that outlives it |

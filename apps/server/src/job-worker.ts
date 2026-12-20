@@ -195,7 +195,8 @@ export const startJobWorker = (
                where running.workspace_id = jobs.workspace_id and running.serial_key = jobs.serial_key
                  and running.state = 'running' and running.id <> jobs.id))
              and (type = any($3::text[]) or not exists(select 1 from workspaces
-               where workspaces.workspace_id = jobs.workspace_id and workspaces.deleted_at is not null))
+               where workspaces.workspace_id = jobs.workspace_id
+                 and (workspaces.deleted_at is not null or workspaces.suspended_at is not null)))
            order by run_at limit 1 for update skip locked)
          returning workspace_id, id, type, payload, attempts + 1 as attempt, claimed_at::text as lease`,
         [jobTypes, leaseMilliseconds, jobTypesOfDeletedWorkspaces],

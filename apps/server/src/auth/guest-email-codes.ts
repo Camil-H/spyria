@@ -17,7 +17,7 @@ export const guestEmailCodeHashOf = (secret: string, email: string, code: string
 export const eligibleGuestWorkspacesOf = (database: Database, email: string) =>
   database.$client<{ workspaceId: string; name: string }[]>`
     select workspaces.workspace_id as "workspaceId", workspaces.name from workspaces
-    where workspaces.deleted_at is null
+    where workspaces.deleted_at is null and workspaces.suspended_at is null
       and exists(select 1 from workspace_sso where workspace_sso.workspace_id = workspaces.workspace_id)
       and exists(select 1 from domain_claims where domain_claims.workspace_id = workspaces.workspace_id
         and domain_claims.verified_at is not null)

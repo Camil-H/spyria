@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { openSessions, suspendedWorkspaceNameOf } from '../auth/sessions.ts'
 import {
   isWorkspaceLinkUnspent,
   revokeWorkspaceLink,
@@ -85,6 +86,11 @@ const isDeleted = async (workspaceId: string) =>
     await database.$client<{ isDeleted: boolean }[]>`
       select deleted_at is not null as "isDeleted" from workspaces where workspace_id = ${workspaceId}`
   )[0]?.isDeleted
+const isSuspended = async (workspaceId: string) =>
+  (
+    await database.$client<{ isSuspended: boolean }[]>`
+      select suspended_at is not null as "isSuspended" from workspaces where workspace_id = ${workspaceId}`
+  )[0]?.isSuspended
 const rowCountsOf = async (workspaceId: string) =>
   Object.fromEntries(
     await Promise.all(
@@ -125,6 +131,9 @@ test('a request without the operator signature, signed with another secret, sign
     ['GET', `/operator/workspaces/${acme}/archive/records?kind=member&after=`, undefined],
     ['GET', `/operator/workspaces/${acme}/archive/files/attachment-acme/chunks/0`, undefined],
     ['POST', `/operator/workspaces/${acme}/purge`, { name: 'Acme' }],
+    ['POST', `/operator/workspaces/${acme}/suspend`, { name: 'Acme' }],
+    ['POST', `/operator/workspaces/${acme}/resume`, { name: 'Acme' }],
+    ['GET', '/operator/log', undefined],
     ['GET', '/operator/workspace-links', undefined],
     ['POST', '/operator/workspace-links', { id: 'link-1', expiresAt: Date.now() + weekMilliseconds }],
   ] as const
@@ -146,6 +155,8 @@ test('a request without the operator signature, signed with another secret, sign
   const oversized = await asOperator('POST', '/operator/workspace-links', { id: 'link-1', note: 'x'.repeat(70_000) })
   expect(oversized.status).toBe(413)
   expect(await isDeleted(acme)).toBe(false)
+  expect(await isSuspended(acme)).toBe(false)
+  expect(await database.$client`select 1 from operator_log`).toHaveLength(0)
   expect(await database.$client`select 1 from workspace_links`).toHaveLength(0)
 })
 
@@ -168,6 +179,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       'createdAt',
       'id',
       'isBeingRemoved',
+      'isSuspended',
       'machineHours',
       'memberCount',
       'name',
@@ -183,6 +195,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       signInIssuer: 'https://idp.example.com',
       claimedDomains: ['acme.com'],
       isBeingRemoved: false,
+      isSuspended: false,
       machineHours: 0,
     },
     {
@@ -193,6 +206,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       signInIssuer: null,
       claimedDomains: [],
       isBeingRemoved: false,
+      isSuspended: false,
       machineHours: 0,
     },
   ])
@@ -255,10 +269,12 @@ test('a link is recorded when issued with its note, still creates one workspace,
 
 const close = (workspaceId: string, name: string) =>
   asOperator('POST', `/operator/workspaces/${workspaceId}/close`, { name })
+const archiveReference = { file: 'spyria-workspace-wayne.ndjson.gz', bytes: 2048, sha256: 'a'.repeat(64) }
 const purge = async (workspaceId: string, name: string, counts?: ArchiveCounts) =>
   asOperator('POST', `/operator/workspaces/${workspaceId}/purge`, {
     name,
     counts: counts ?? (await archiveCountsOf(database.$client, workspaceId)),
+    archive: archiveReference,
   })
 const deletionOf = async (workspaceId: string) =>
   (
@@ -441,7 +457,11 @@ test('a purge whose archive counts other records than the server holds erases no
   expect((await close(wayne, 'Wayne')).status).toBe(200)
   const counts = await archiveCountsOf(database.$client, wayne)
   for (const archived of [{ ...counts, event: counts.event - 1 }, { ...counts, file_chunk: 0 }, undefined]) {
-    const refused = await asOperator('POST', `/operator/workspaces/${wayne}/purge`, { name: 'Wayne', counts: archived })
+    const refused = await asOperator('POST', `/operator/workspaces/${wayne}/purge`, {
+      name: 'Wayne',
+      counts: archived,
+      archive: archiveReference,
+    })
     expect(refused.status).toBe(409)
     expect(await refused.json()).toEqual({ error: 'archive_incomplete' })
   }
@@ -500,4 +520,162 @@ test('removing a workspace its Admin already deleted keeps its one purge job and
   await closedTenMinutesAgo(wayne)
   expect((await purge(wayne, 'Wayne', manifest.counts)).status).toBe(200)
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
+})
+
+type LoggedAction = { action: string; workspaceId: string; workspaceName: string; archive: unknown }
+const operatorLogOf = async (workspaceId: string) => {
+  const response = await asOperator('GET', '/operator/log')
+  expect(response.status).toBe(200)
+  const { entries } = (await response.json()) as { entries: (LoggedAction & { recordedAt: string })[] }
+  return entries.filter((entry) => entry.workspaceId === workspaceId).map(({ recordedAt: _, ...entry }) => entry)
+}
+const suspend = (workspaceId: string, name: string) =>
+  asOperator('POST', `/operator/workspaces/${workspaceId}/suspend`, { name })
+const resume = (workspaceId: string, name: string) =>
+  asOperator('POST', `/operator/workspaces/${workspaceId}/resume`, { name })
+const jobStateOf = async (workspaceId: string, id: string) =>
+  (
+    await database.$client<{ state: string }[]>`
+      select state from jobs where workspace_id = ${workspaceId} and id = ${id}`
+  )[0]?.state
+const activeSessionsStatusOf = async (token: string) =>
+  (await app.request('/auth/active-sessions', { headers: { authorization: `Bearer ${token}` } })).status
+
+test('removing a workspace needs the reference of its archive, and the operator log keeps the close, the export, the removal with that archive and the erase once the workspace is gone', async () => {
+  await addWayneWithChatAndFile()
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
+  await haltedNow(wayne)
+  const { manifest } = await exportOf(wayne)
+  for (const archive of [
+    undefined,
+    { ...archiveReference, sha256: 'not-a-hash' },
+    { ...archiveReference, file: '../x' },
+  ]) {
+    const refused = await asOperator('POST', `/operator/workspaces/${wayne}/purge`, {
+      name: 'Wayne',
+      counts: manifest.counts,
+      archive,
+    })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'archive_reference_required' })
+  }
+  await closedTenMinutesAgo(wayne)
+  expect((await purge(wayne, 'Wayne', manifest.counts)).status).toBe(200)
+  await waitFor(async () => (await isDeleted(wayne)) === undefined)
+  expect(await operatorLogOf(wayne)).toEqual([
+    { action: 'closed', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+    { action: 'exported', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+    {
+      action: 'removed',
+      workspaceId: wayne,
+      workspaceName: 'Wayne',
+      archive: { ...archiveReference, counts: manifest.counts },
+    },
+    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+  ])
+})
+
+test('a workspace its Admin deleted is in the operator log once it is erased', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  expect(
+    await resultOf({ workspaceId: wayne, userId: alice }, 'workspace.deleteWorkspace', {
+      workspaceId: wayne,
+      confirmation: 'DELETE',
+    }),
+  ).toEqual(succeeded)
+  expect(await operatorLogOf(wayne)).toEqual([])
+  await database.$client`update workspaces set purge_at = now() where workspace_id = ${wayne}`
+  await database.$client`
+    update jobs set run_at = now() where workspace_id = ${wayne} and state = 'queued'
+      and type in ('workspace.halt', 'workspace.purge')`
+  await waitFor(async () => (await isDeleted(wayne)) === undefined)
+  expect(await operatorLogOf(wayne)).toEqual([
+    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null },
+  ])
+})
+
+test('suspending a workspace needs its exact name, signs everyone out and keeps them out, and holds its queued work without erasing anything', async () => {
+  await addWayneWithChatAndFile()
+  await claimDomain(wayne, 'wayne.com')
+  const { token } = await issueTestSession(database, wayne, alice)
+  expect(await activeSessionsStatusOf(token)).toBe(200)
+  const rowsBefore = await rowCountsOf(wayne)
+
+  const misnamed = await suspend(wayne, 'wayne')
+  expect(misnamed.status).toBe(400)
+  expect(await misnamed.json()).toEqual({ error: 'name_mismatch' })
+  expect((await asOperator('POST', `/operator/workspaces/${wayne}/suspend`, {})).status).toBe(400)
+  expect((await suspend('workspace-missing', 'Wayne')).status).toBe(404)
+  expect(await isSuspended(wayne)).toBe(false)
+
+  expect(await (await suspend(wayne, 'Wayne')).json()).toEqual({ status: 'suspended' })
+  expect(await isSuspended(wayne)).toBe(true)
+  expect(await isDeleted(wayne)).toBe(false)
+  expect(await sessionsOf(wayne)).toHaveLength(0)
+  expect(await activeSessionsStatusOf(token)).toBe(401)
+  expect(await openSessions(database, alice, wayne)).toHaveLength(0)
+  expect(await suspendedWorkspaceNameOf(database, alice, wayne)).toBe('Wayne')
+  expect(await suspendedWorkspaceNameOf(database, alice, acme)).toBeUndefined()
+  expect(await claimedDomainsOf(wayne)).toEqual(['wayne.com'])
+  expect(
+    await database.$client`
+      select 1 from jobs where workspace_id = ${wayne} and type = 'workspace.halt' and state = 'queued'
+        and run_at > now() + interval '5 minutes'`,
+  ).toHaveLength(1)
+  const heldId = crypto.randomUUID()
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+    values (${wayne}, ${heldId}, 'audit.sweep', '{}'::jsonb, now(), 0, 'queued')`
+  await Bun.sleep(200)
+  expect(await jobStateOf(wayne, heldId)).toBe('queued')
+  expect({ ...(await rowCountsOf(wayne)), jobs: 0, sessions: 0, workspace_events: 0 }).toEqual({
+    ...rowsBefore,
+    jobs: 0,
+    sessions: 0,
+    workspace_events: 0,
+  })
+
+  expect(await (await suspend(wayne, 'Wayne')).json()).toEqual({ status: 'already_suspended' })
+  expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended'])
+  expect(
+    (
+      await database.$client<{ type: string }[]>`
+        select type from workspace_events where workspace_id = ${wayne} and type like 'workspace.%' order by created_at`
+    ).map(({ type }) => type),
+  ).toEqual(['workspace.suspended'])
+})
+
+test('resuming a suspended workspace needs its exact name, lets its members sign in again and runs the work it held', async () => {
+  await addWayneWithChatAndFile()
+  expect((await suspend(wayne, 'Wayne')).status).toBe(200)
+  const heldId = crypto.randomUUID()
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+    values (${wayne}, ${heldId}, 'audit.sweep', '{}'::jsonb, now(), 0, 'queued')`
+
+  expect((await resume(wayne, 'wayne')).status).toBe(400)
+  expect(await isSuspended(wayne)).toBe(true)
+  expect(await (await resume(wayne, 'Wayne')).json()).toEqual({ status: 'resumed' })
+  expect(await isSuspended(wayne)).toBe(false)
+  expect(await openSessions(database, alice, wayne)).toHaveLength(1)
+  expect(await suspendedWorkspaceNameOf(database, alice)).toBeUndefined()
+  await waitFor(async () => (await jobStateOf(wayne, heldId)) !== 'queued')
+  expect(await (await resume(wayne, 'Wayne')).json()).toEqual({ status: 'not_suspended' })
+  expect((await operatorLogOf(wayne)).map(({ action }) => action)).toEqual(['suspended', 'resumed'])
+})
+
+test('a workspace being removed is not suspended, and a suspended one can still be removed', async () => {
+  await addWayneWithChatAndFile()
+  expect((await suspend(wayne, 'Wayne')).status).toBe(200)
+  expect((await close(wayne, 'Wayne')).status).toBe(200)
+  expect(await isDeleted(wayne)).toBe(true)
+  await haltedNow(wayne)
+  expect((await asOperator('GET', `${archivePathOf(wayne)}/manifest`)).status).toBe(200)
+
+  await addWorkspaceWithAdmin(database, 'workspace-oscorp', 'Oscorp', alice)
+  expect((await close('workspace-oscorp', 'Oscorp')).status).toBe(200)
+  const refused = await suspend('workspace-oscorp', 'Oscorp')
+  expect(refused.status).toBe(409)
+  expect(await refused.json()).toEqual({ error: 'workspace_being_removed' })
+  expect(await isSuspended('workspace-oscorp')).toBe(false)
 })

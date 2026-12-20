@@ -16,6 +16,8 @@ const auditKindsByGroup = {
   Workspace: [
     'workspace.deleted',
     'workspace.restored',
+    'workspace.suspended',
+    'workspace.resumed',
     'ai_providers.changed',
     'dev_loop.changed',
     'setup_commands.changed',
@@ -113,6 +115,8 @@ const actionByKind: Record<string, string> = {
   'workspace_role.deleted': 'Deleted a workspace role',
   'workspace.deleted': 'Deleted the workspace',
   'workspace.restored': 'Restored the workspace',
+  'workspace.suspended': 'Suspended the workspace',
+  'workspace.resumed': 'Turned the workspace back on',
   'ai_providers.changed': 'Changed the allowed AI providers',
   'dev_loop.changed': 'Changed the quality gates',
   'spyria.upgrade_started': 'Started an upgrade of Spyria',

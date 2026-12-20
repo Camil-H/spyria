@@ -1228,6 +1228,38 @@ export const isWorkspaceDeleted = async (tx: Transaction, workspaceId: string) =
     )
   )?.isDeleted ?? false
 
+export const suspendWorkspaceRow = async (tx: Transaction, workspaceId: string) =>
+  (
+    await onServer<{ workspaceId: string }>(
+      tx,
+      `with suspended as (
+         update workspaces set suspended_at = now()
+         where workspace_id = $1 and suspended_at is null and deleted_at is null returning workspace_id),
+       ended_sessions as (delete from sessions where workspace_id in (select workspace_id from suspended))
+       select workspace_id as "workspaceId" from suspended`,
+      [workspaceId],
+    )
+  ).length > 0
+
+export const resumeWorkspaceRow = async (tx: Transaction, workspaceId: string) =>
+  (
+    await onServer<{ workspaceId: string }>(
+      tx,
+      `update workspaces set suspended_at = null where workspace_id = $1 and suspended_at is not null
+       returning workspace_id as "workspaceId"`,
+      [workspaceId],
+    )
+  ).length > 0
+
+export const isWorkspaceSuspended = async (tx: Transaction, workspaceId: string) =>
+  (
+    await firstOnServer<{ isSuspended: boolean }>(
+      tx,
+      'select suspended_at is not null as "isSuspended" from workspaces where workspace_id = $1',
+      [workspaceId],
+    )
+  )?.isSuspended ?? false
+
 export const workspacePurgeTargetsOf = async (tx: Transaction, workspaceId: string) => ({
   memberIds: (
     await onServer<{ id: string }>(tx, 'select user_id as id from memberships where workspace_id = $1', [workspaceId])
@@ -1304,6 +1336,12 @@ export const purgeWorkspaceRows = async (tx: Transaction, workspaceId: string) =
     )
   ).map(({ id }) => id)
   await purgingWorkspace(tx, workspaceId)
+  await onServer(
+    tx,
+    `insert into operator_log (action, target_workspace_id, target_workspace_name)
+     select 'erased', workspace_id, name from workspaces where workspace_id = $1`,
+    [workspaceId],
+  )
   for (const table of workspaceTablesInPurgeOrder)
     await onServer(tx, `delete from ${table} where workspace_id = $1`, [workspaceId])
   await onServer(
