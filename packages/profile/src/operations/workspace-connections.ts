@@ -3,12 +3,14 @@ import type { ToolGateway, WorkspaceConnectionRepository } from '../contracts/re
 import type { ProfileTransactor, UnitOfWork } from '../contracts/transactor.ts'
 import {
   ConnectionSetupFailed,
+  ConnectionSignInFailed,
   ConnectionSignInRefused,
   ConnectionUnreachable,
   DuplicateConnectionName,
   InvalidConnection,
   OAuthClientRequired,
   SecretRequired,
+  SignInNotFinished,
   SignInNotStarted,
 } from '../domain/errors.ts'
 import { type OAuthClient, organizationClientNeedOf, type SignInMetadata } from '../domain/tool-server-sign-in.ts'
@@ -168,8 +170,14 @@ export const finishWorkspaceConnection = async (dependencies: Dependencies, inpu
   const tools = await dependencies.gateway
     .finishMemberToolServer(connection.gatewayName, connection.setupId)
     .catch(async (error: unknown) => {
+      log.warn({
+        event: 'connection.sign_in_failed',
+        body: "The gateway refused to finish a tool server's member sign-in",
+        attributes: { 'workspace.id': workspaceId },
+        error,
+      })
       await removeWorkspaceConnection(dependencies, input)
-      throw error
+      throw error instanceof SignInNotFinished ? new ConnectionSignInFailed(connection.name, error.message) : error
     })
   if (tools.length === 0) {
     await removeWorkspaceConnection(dependencies, input)

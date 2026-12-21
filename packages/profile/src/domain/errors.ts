@@ -77,6 +77,12 @@ export const ConnectionSignInRefused = errorKind(
   ProfileError,
 )
 export const SignInNotStarted = errorKind('sign_in_not_started', (reason: string) => reason, ProfileError)
+export const ConnectionSignInFailed = errorKind(
+  'connection_sign_in_failed',
+  (name: string, reason: string) => `${name} could not finish its sign-in${reason ? `: ${reason}` : ''}`,
+  ProfileError,
+)
+export const SignInNotFinished = errorKind('sign_in_not_finished', (reason: string) => reason, ProfileError)
 export class OAuthClientRequired extends ProfileError {
   static readonly code = 'oauth_client_required'
   readonly provider: string
