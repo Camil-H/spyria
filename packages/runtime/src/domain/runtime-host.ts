@@ -7,7 +7,6 @@ import {
 } from '@spyria/kernel'
 import {
   HostNotFound,
-  HostNotOnPlan,
   HostRemoved,
   HostRemovedWithRuntimes,
   PairedAsMachine,
@@ -141,6 +140,3 @@ export type RuntimeHostLimits = Readonly<{ runtimeHosts: boolean }>
 export const requireRuntimeHostsOnPlan = (limits: RuntimeHostLimits) => {
   if (!limits.runtimeHosts) throw new RuntimeHostsNotOnPlan()
 }
-
-export const planRefusalOfPairing = (host: Pick<RuntimeHost, 'ownerId'>, limits: RuntimeHostLimits) =>
-  host.ownerId === null && !limits.runtimeHosts ? new HostNotOnPlan() : undefined

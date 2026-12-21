@@ -124,12 +124,6 @@ export const RuntimeHostsNotOnPlan = errorKind(
     "The free plan runs agents on members' own machines only, not on runtime hosts. An Admin can upgrade to Team to add one.",
   RuntimeError,
 )
-export const HostNotOnPlan = errorKind(
-  'host_not_on_plan',
-  () =>
-    "This workspace is on the free plan, which runs agents on members' own machines only: an Admin can upgrade to Team to pair this host",
-  HostRefused,
-)
 export const CreatedHostsOff = errorKind(
   'created_hosts_off',
   () => 'This Spyria cannot create hosts: add a runtime host on a machine of your own',

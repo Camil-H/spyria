@@ -1,13 +1,5 @@
 import { expect, test } from 'bun:test'
-import { memberId } from '@spyria/kernel'
-import {
-  capacityOf,
-  isHostStale,
-  planRefusalOfPairing,
-  requireRuntimeHostsOnPlan,
-  signInsOf,
-  withExpiredSignIn,
-} from './runtime-host.ts'
+import { capacityOf, isHostStale, requireRuntimeHostsOnPlan, signInsOf, withExpiredSignIn } from './runtime-host.ts'
 
 const gibibyte = 1024 ** 3
 const system = {
@@ -72,12 +64,9 @@ test('an online host is stale once unseen for three of its declared heartbeats, 
   expect(isHostStale(host(null), now)).toBe(true)
 })
 
-test("a plan without runtime hosts refuses adding or pairing a workspace host, and never a member's machine", () => {
+test('a plan without runtime hosts refuses adding a workspace host', () => {
   expect(() => requireRuntimeHostsOnPlan({ runtimeHosts: false })).toThrow(
     "The free plan runs agents on members' own machines only, not on runtime hosts. An Admin can upgrade to Team to add one.",
   )
   expect(() => requireRuntimeHostsOnPlan({ runtimeHosts: true })).not.toThrow()
-  expect(planRefusalOfPairing({ ownerId: null }, { runtimeHosts: false })?.code).toBe('host_not_on_plan')
-  expect(planRefusalOfPairing({ ownerId: memberId('alice') }, { runtimeHosts: false })).toBeUndefined()
-  expect(planRefusalOfPairing({ ownerId: null }, { runtimeHosts: true })).toBeUndefined()
 })

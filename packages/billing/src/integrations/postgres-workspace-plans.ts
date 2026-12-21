@@ -12,7 +12,7 @@ export const createPostgresWorkspacePlanTransactor = (
       save: async (plan, selfServeCreator) => {
         await saveWorkspacePlan(tx, workspaceId, plan, selfServeCreator ?? null)
       },
-      hasStarterCreatedBy: async (creator) => Boolean(await hasStarterCreatedBy(tx, creator)),
+      hasStarterCreatedBy: (creator) => hasStarterCreatedBy(tx, creator),
       lockPlanName: () => lockWorkspacePlanName(tx, workspaceId),
     }),
 })

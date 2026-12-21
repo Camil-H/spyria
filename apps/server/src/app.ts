@@ -314,7 +314,6 @@ export const createApp = ({
     secretsKeyring: secretsKeyring ?? secretsKeyringOf(randomBytes(32).toString('hex')),
     relayModelCall: llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit }),
     hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin }),
-    billing,
   }),
   agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, deployment }),
   spyriaAgentImage,

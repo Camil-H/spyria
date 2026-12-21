@@ -14,7 +14,6 @@ import {
   failedWith,
   llmGatewayAt,
   openSharedTestApp,
-  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -212,18 +211,11 @@ test("As an Admin on the free plan, adding or creating a runtime host is refused
   expect((await postAsAlice(unbilled, '/api/runtime-hosts', { name: 'Home server' })).status).toBe(201)
 })
 
-test('a workspace host added before the free plan cannot pair once the workspace is on it; a machine still pairs', async () => {
+test('a workspace host added before the free plan is one the workspace keeps: it still pairs once the workspace is on it', async () => {
   const { body: host } = await postAsAlice(unbilled, '/api/runtime-hosts', { name: 'Home server' })
-  const { body: machine } = await postAsAlice(unbilled, '/api/runtime-hosts', { personal: true })
   await putAcmeOn('starter')
-  const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
-    billing: 'stripe',
-  })
-  expect(await rejectionOf(handlers.claim(String(host?.code)))).toMatchObject({ code: 'host_not_on_plan' })
-  expect((await database.$client`select status from runtime_hosts where id = ${String(host?.id)}`)[0]?.status).toBe(
-    'waiting',
-  )
-  expect(await handlers.claim(String(machine?.code))).toMatchObject({ workspaceId: acme, hostId: machine?.id })
+  const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work))
+  expect(await handlers.claim(String(host?.code))).toMatchObject({ workspaceId: acme, hostId: host?.id })
 })
 
 const verifiedIdentity = (email: string) => ({
