@@ -287,11 +287,13 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
     },
     planLimits: {
       lock: (workspaceId) => lockPlanLimitsIn(tx, workspaceId, billing),
-      usedUpHostSizes: (workspaceId, now) => usedUpHostSizesIn(tx, workspaceId, new Date(now)),
+      usedUpHostSizes: (workspaceId, now) => usedUpHostSizesIn(tx, workspaceId, billing, new Date(now)),
     },
   }
   return transactorOver(tx, unitOfWork)
 }
 
-export const createTransactingZeroTransactor = (transact: Transact): RuntimeTransactor =>
-  transactingTransactor(transact, (tx) => createZeroTransactor(tx))
+export const createTransactingZeroTransactor = (
+  transact: Transact,
+  billing: ZeroContext['billing'] = 'off',
+): RuntimeTransactor => transactingTransactor(transact, (tx) => createZeroTransactor(tx, billing))

@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import type { Transact } from '@spyria/db/zero-queries'
+import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
 import {
   createRuntimeTransactor,
   ensureRuntimeRunning,
@@ -28,10 +28,11 @@ export const createRuntimeAgentRuntimes = (
   transact: Transact,
   provider: SandboxProvider,
   placement: RuntimePlacement = {},
+  billing: ZeroContext['billing'] = 'off',
 ): AgentRuntimes => {
   const inTransaction = <Result>(
     work: (dependencies: { transactor: ReturnType<typeof createRuntimeTransactor> }) => Promise<Result>,
-  ) => transact((tx) => work({ transactor: createRuntimeTransactor(tx) }))
+  ) => transact((tx) => work({ transactor: createRuntimeTransactor(tx, billing) }))
   const accessOf = (chat: AgentChat) => inTransaction((dependencies) => readAgentAccess(dependencies, chat))
   const endpointFrom = ({ sandbox, apiKeyId, conversationId }: NonNullable<Awaited<ReturnType<typeof accessOf>>>) => ({
     sandbox,

@@ -52,8 +52,8 @@ export const cancelSubscriptionOfDeletedWorkspaceIn = async (tx: Transaction, wo
     await cancelSubscriptionLater({ transactor: createPostgresBillingTransactor(tx, workspace) })
 }
 
-export const usedUpHostSizesIn = (tx: Transaction, workspace: WorkspaceId, now: Date) =>
-  readUsedUpHostSizes({ transactor: createPostgresBillingTransactor(tx, workspace) }, { now })
+export const usedUpHostSizesIn = (tx: Transaction, workspace: WorkspaceId, billing: Billing, now: Date) =>
+  readUsedUpHostSizes({ transactor: createPostgresBillingTransactor(tx, workspace) }, { billing, now })
 
 export const releaseSeatIn = async (tx: Transaction, workspace: WorkspaceId, billing: Billing) => {
   if (tx.location === 'server')

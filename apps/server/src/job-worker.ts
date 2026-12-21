@@ -1,6 +1,6 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
-import { type BillingProvider, createBillingJobs } from '@spyria/billing/server'
+import { type Billing, type BillingProvider, createBillingJobs } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
@@ -93,6 +93,7 @@ export const startJobWorker = (
     usageLogs,
     createdHosts,
     billingProvider,
+    billing = 'off',
   }: {
     pollIntervalMilliseconds?: number
     retryDelayMilliseconds?: number
@@ -112,6 +113,7 @@ export const startJobWorker = (
     usageLogs?: Parameters<typeof createUsageJobs>[0]
     createdHosts?: CreatedHostSettings
     billingProvider?: BillingProvider
+    billing?: Billing
   } = {},
 ) => {
   const retryDelays = { retryDelayMilliseconds, cleanupRetryDelayMilliseconds, maximumCleanupRetryDelayMilliseconds }
@@ -123,6 +125,7 @@ export const startJobWorker = (
         repositories: repositoryAccess,
         warmCheckMilliseconds,
         createdHosts,
+        billing,
       })),
     ...agentBridge?.forDatabase(database).jobs,
     ...(llmGateway && createProfileJobs(llmGateway, toolListChangesOf(database).announceToolListChange)),

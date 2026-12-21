@@ -48,7 +48,7 @@ export type BillingLedger = {
   sweepLater(): Promise<void>
   readPlan(): Promise<PlanBilling | undefined>
   createdHostSeconds(from: Date, to: Date): Promise<SizeFigures>
-  lastRuntimeReportDay(): Promise<Date | null>
+  lastRuntimeReport(): Promise<{ day: Date; reportedAt: Date } | null>
   reportedRuntimeSeconds(from: Date, before: Date): Promise<SizeFigures>
   recordRuntimeReport(report: { day: Date; size: HostSize; seconds: number }, now: Date): Promise<boolean>
   startUsageSubscriptionLater(): Promise<void>

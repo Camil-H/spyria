@@ -11,7 +11,7 @@ import {
 } from '@spyria/billing/server'
 import { schema } from '@spyria/db/zero'
 import type { Job } from '@spyria/db/zero-queries'
-import { type ChatId, chatId, defaultDeployment } from '@spyria/kernel'
+import { chatId, defaultDeployment } from '@spyria/kernel'
 import {
   createRuntimeJobs,
   createRuntimeTransactor,
@@ -63,7 +63,11 @@ const billingJobs = createBillingJobs({
   hostsOf: () => ({ stopCreated: async () => {}, removeCreated: async () => {} }),
 })
 const runBillingJob = (type: keyof typeof billingJobs) => billingJobs[type]({ workspaceId: acme, transact })
-const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, { currentImage: testSpyriaAgentImage, createdHosts })
+const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, {
+  currentImage: testSpyriaAgentImage,
+  createdHosts,
+  billing: 'stripe',
+})
 const runtimeJob = (type: keyof typeof runtimeJobs, payload: Record<string, unknown> = {}) =>
   runtimeJobs[type]({ workspaceId: acme, payload, isLastAttempt: false, isRetry: false, transact } satisfies Job)
 
@@ -152,11 +156,11 @@ const newRuntimeChat = async () => {
     insert into chat_participants (workspace_id, chat_id, user_id, role_id) values (${acme}, ${id}, ${alice}, 'owner')`
   return chatId(id)
 }
-const ensure = async (chat?: ChatId) => {
-  const chatToRun = chat ?? (await newRuntimeChat())
+const ensure = async (billing: 'off' | 'stripe' = 'stripe') => {
+  const chatToRun = await newRuntimeChat()
   return zeroDatabase.transaction((tx) =>
     ensureRuntimeRunning(
-      { transactor: createRuntimeTransactor(tx), spyriaAgentImage: testSpyriaAgentImage },
+      { transactor: createRuntimeTransactor(tx, billing), spyriaAgentImage: testSpyriaAgentImage },
       { workspaceId: acme, chatId: chatToRun, id: crypto.randomUUID(), now: Date.now() },
     ),
   )
@@ -290,15 +294,18 @@ test("the daily report sends yesterday's extra hours of each size to that size's
     insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
     values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
 
+  const sentAfter = Date.now()
   await runBillingJob(billingJobTypes.sweep)
   const customerId = fakeStripe.customers[0]?.id ?? ''
   const day = yesterdayAt(0)
-  expect(fakeStripe.runtimeReports).toEqual([
+  const sentAt = fakeStripe.runtimeReports[0]?.at.getTime() ?? 0
+  expect(sentAt).toBeGreaterThanOrEqual(sentAfter)
+  expect(sentAt).toBeLessThanOrEqual(Date.now())
+  expect(fakeStripe.runtimeReports.map(({ at: _sentAt, ...report }) => report)).toEqual([
     {
       customerId,
       size: 'small',
       seconds: 3600 - 10,
-      at: new Date(day.getTime() + 24 * 3600_000 - 1000),
       identifier: `runtime-usage-${acme}-${day.toISOString().slice(0, 10)}-small`,
     },
   ])
@@ -323,6 +330,10 @@ test("the daily report sends yesterday's extra hours of each size to that size's
   await database.$client`
     update workspace_plans set fell_to_starter_at = now() - interval '1 day' where workspace_id = ${acme}`
   await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.cancellations).toEqual([])
+  await database.$client`
+    update runtime_usage_reports set reported_at = reported_at - interval '2 hours' where workspace_id = ${acme}`
+  await runBillingJob(billingJobTypes.sweep)
   expect(fakeStripe.cancellations).toEqual([{ subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true }])
   expect(
     (await database.$client`select usage_subscription_id as id from workspace_plans where workspace_id = ${acme}`)[0]
@@ -338,4 +349,54 @@ test('a member without billing.manage cannot read or set the runtime hours, and 
     status: 400,
     body: { error: 'runtime_limit_not_valid' },
   })
+})
+
+test('when the workspace is erased, the hours it ran since the last daily report are reported, and the usage subscription is canceled an hour later, once Stripe counted them, before the Team subscription', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  const subscriptionId = await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  const today = new Date(new Date().setUTCHours(0, 0, 0, 0))
+
+  const firstRun = await runBillingJob(billingJobTypes.cancelForDeletion)
+  expect((firstRun as { retryInMilliseconds: number } | undefined)?.retryInMilliseconds).toBeGreaterThan(59 * 60_000)
+  expect(fakeStripe.runtimeReports.map(({ identifier, seconds }) => ({ identifier, seconds }))).toEqual([
+    { identifier: `runtime-usage-${acme}-${today.toISOString().slice(0, 10)}-small`, seconds: 60 },
+  ])
+  expect(fakeStripe.cancellations).toEqual([])
+
+  await database.$client`
+    update runtime_usage_reports set reported_at = reported_at - interval '2 hours' where workspace_id = ${acme}`
+  expect(await runBillingJob(billingJobTypes.cancelForDeletion)).toBeUndefined()
+  expect(fakeStripe.runtimeReports).toHaveLength(1)
+  expect(fakeStripe.cancellations).toEqual([
+    { subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true },
+    { subscriptionId, refund: false },
+  ])
+})
+
+test('with billing off, the hours of a Team plan kept from when billing was on are not enforced: a host wakes and the sweep leaves it running', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  await startTeam({ isPaid: true })
+  expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  expect(await ensure('stripe')).toMatchObject({ hostWake: 'hours_used_up' })
+
+  expect(await ensure('off')).toMatchObject({ hostWake: 'starting' })
+  await reconcile(hostId)
+  const unbilledRuntimeJobs = createRuntimeJobs(gateway.sandboxProvider, {
+    currentImage: testSpyriaAgentImage,
+    createdHosts,
+  })
+  await unbilledRuntimeJobs['runtime.sweep']({
+    workspaceId: acme,
+    payload: {},
+    isLastAttempt: false,
+    isRetry: false,
+    transact,
+  } satisfies Job)
+  expect(await hostRow(hostId)).toMatchObject({ machineState: 'running', machineDesiredState: 'running' })
 })

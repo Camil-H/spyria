@@ -298,14 +298,13 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
     startUsageSubscriptionLater: () => enqueue(billingJobTypes.usageSubscription, 0, usageSubscriptionSerialKey),
     createdHostSeconds: async (from, to) => sizeFiguresOf(await createdHostSecondsOf(tx, workspaceId, from, to)),
-    lastRuntimeReportDay: async () =>
-      dateOf(
-        (
-          await query<{ day: number | null }>(
-            `select ${epochOf('max(day)', 'day')} from runtime_usage_reports where workspace_id = $1`,
-          )
-        )[0]?.day ?? null,
-      ),
+    lastRuntimeReport: async () => {
+      const [last] = await query<{ day: number; reportedAt: number }>(
+        `select ${epochOf('day', 'day')}, ${epochOf('reported_at', 'reportedAt')} from runtime_usage_reports
+         where workspace_id = $1 order by day desc, reported_at desc limit 1`,
+      )
+      return last ? { day: new Date(last.day), reportedAt: new Date(last.reportedAt) } : null
+    },
     reportedRuntimeSeconds: async (from, before) =>
       sizeFiguresOf(
         await query<{ size: HostSize; seconds: number }>(

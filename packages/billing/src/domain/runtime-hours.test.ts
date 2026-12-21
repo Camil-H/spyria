@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   allowanceSecondsOf,
   extraSecondsOf,
+  lastFinishedDayOf,
   monthlyAllowancePriceOf,
   noSeconds,
   type RuntimeOffer,
@@ -102,15 +103,19 @@ test('an Admin sets the limit to the default, no limit, or a whole amount from 0
     )
 })
 
-test('the daily report covers the last finished day, catches up the last day of a month it missed, and never a day older than a month, which Stripe would refuse', () => {
+test('the daily report covers the last finished day, and catches up the last day of each month it missed back to a month before, the oldest Stripe still accepts', () => {
   const day = (iso: string) => new Date(`${iso}T00:00:00Z`)
-  const now = new Date('2026-12-21T00:10:00Z')
-  expect(runtimeReportDaysOf(null, now)).toEqual([day('2026-12-20')])
-  expect(runtimeReportDaysOf(day('2026-12-19'), now)).toEqual([day('2026-12-20')])
-  expect(runtimeReportDaysOf(day('2026-12-20'), now)).toEqual([])
-  expect(runtimeReportDaysOf(day('2026-11-28'), now)).toEqual([day('2026-11-30'), day('2026-12-20')])
-  expect(runtimeReportDaysOf(day('2026-11-30'), new Date('2026-12-01T23:00:00Z'))).toEqual([])
-  expect(runtimeReportDaysOf(day('2026-11-29'), new Date('2026-12-01T23:00:00Z'))).toEqual([day('2026-11-30')])
-  expect(runtimeReportDaysOf(day('2026-11-19'), now)).toEqual([day('2026-11-30'), day('2026-12-20')])
-  expect(runtimeReportDaysOf(day('2026-09-30'), now)).toEqual([day('2026-12-20')])
+  const yesterday = lastFinishedDayOf(new Date('2026-12-21T00:10:00Z'))
+  expect(yesterday).toEqual(day('2026-12-20'))
+  expect(runtimeReportDaysOf(null, yesterday)).toEqual([day('2026-12-20')])
+  expect(runtimeReportDaysOf(day('2026-12-19'), yesterday)).toEqual([day('2026-12-20')])
+  expect(runtimeReportDaysOf(day('2026-12-20'), yesterday)).toEqual([])
+  expect(runtimeReportDaysOf(day('2026-12-20'), day('2026-12-18'))).toEqual([])
+  expect(runtimeReportDaysOf(day('2026-11-28'), yesterday)).toEqual([day('2026-11-30'), day('2026-12-20')])
+  expect(runtimeReportDaysOf(day('2026-11-30'), day('2026-11-30'))).toEqual([])
+  expect(runtimeReportDaysOf(day('2026-11-29'), day('2026-11-30'))).toEqual([day('2026-11-30')])
+  expect(runtimeReportDaysOf(day('2026-11-19'), yesterday)).toEqual([day('2026-11-30'), day('2026-12-20')])
+  expect(runtimeReportDaysOf(day('2026-09-30'), yesterday)).toEqual([day('2026-11-30'), day('2026-12-20')])
+  expect(runtimeReportDaysOf(day('2026-09-30'), day('2026-11-10'))).toEqual([day('2026-10-31'), day('2026-11-10')])
+  expect(runtimeReportDaysOf(day('2026-10-15'), day('2026-12-31'))).toEqual([day('2026-12-31')])
 })

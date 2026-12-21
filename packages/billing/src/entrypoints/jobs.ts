@@ -46,9 +46,15 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
     [billingJobTypes.graceDeadline]: withProvider(({ tx, provider }, { workspaceId }) =>
       enforceGraceDeadline({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() }),
     ),
-    [billingJobTypes.cancelForDeletion]: withProvider(({ tx, provider }, { workspaceId }) =>
-      cancelDeletedWorkspaceSubscription({ transactor: transactorIn(tx, workspaceId), provider }),
-    ),
+    [billingJobTypes.cancelForDeletion]: async ({ workspaceId, transact }: BillingJob) =>
+      provider
+        ? transact((tx) =>
+            cancelDeletedWorkspaceSubscription(
+              { transactor: transactorIn(tx, workspaceId), provider },
+              { now: new Date() },
+            ),
+          )
+        : undefined,
     [billingJobTypes.usageSubscription]: withProvider(({ tx, provider }, { workspaceId }) =>
       startUsageSubscription({ transactor: transactorIn(tx, workspaceId), provider }),
     ),

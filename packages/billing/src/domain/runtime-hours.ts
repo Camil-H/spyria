@@ -36,6 +36,7 @@ const secondsPerHour = 3600
 const dayMilliseconds = 24 * 60 * 60 * 1000
 const mostLimitAmount = 100_000_000
 const mostCatchUpDays = 31
+export const meterSettleMilliseconds = 60 * 60 * 1000
 
 export const noSeconds: SizeFigures = { small: 0, medium: 0, large: 0 }
 
@@ -112,17 +113,19 @@ export const runtimeLimitFrom = (value: unknown): RuntimeLimit => {
   throw new RuntimeLimitNotValid()
 }
 
-export const runtimeReportDaysOf = (lastReportedDay: Date | null, now: Date): readonly Date[] => {
-  const lastFinishedDay = new Date(startOfUtcDay(now).getTime() - dayMilliseconds)
-  const oldestCaughtUp = new Date(lastFinishedDay.getTime() - mostCatchUpDays * dayMilliseconds)
-  if (!lastReportedDay || lastReportedDay < oldestCaughtUp) return [lastFinishedDay]
+export const lastFinishedDayOf = (now: Date) => new Date(startOfUtcDay(now).getTime() - dayMilliseconds)
+
+export const runtimeReportDaysOf = (lastReportedDay: Date | null, lastDay: Date): readonly Date[] => {
+  if (!lastReportedDay) return [lastDay]
+  const oldestCaughtUp = new Date(lastDay.getTime() - mostCatchUpDays * dayMilliseconds)
+  const reportedUntil = lastReportedDay > oldestCaughtUp ? lastReportedDay : oldestCaughtUp
   const days: Date[] = []
-  let month = monthStartOf(new Date(lastReportedDay.getTime() + dayMilliseconds))
-  while (month <= lastFinishedDay) {
+  let month = monthStartOf(new Date(reportedUntil.getTime() + dayMilliseconds))
+  while (month <= lastDay) {
     const nextMonth = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1))
     const lastDayOfMonth = new Date(nextMonth.getTime() - dayMilliseconds)
-    const day = lastDayOfMonth < lastFinishedDay ? lastDayOfMonth : lastFinishedDay
-    if (day > lastReportedDay) days.push(day)
+    const day = lastDayOfMonth < lastDay ? lastDayOfMonth : lastDay
+    if (day > reportedUntil) days.push(day)
     month = nextMonth
   }
   return days

@@ -240,7 +240,7 @@ export const createStripeBillingProvider = (
             items: hostSizes.map((size) => ({ price: meters[size].priceId })),
             metadata: { workspace_id: workspaceId, purpose: usageSubscriptionPurpose },
             default_payment_method: paidWith.default_payment_method,
-            billing_cycle_anchor_config: { day_of_month: 1 },
+            billing_cycle_anchor_config: { day_of_month: 2 },
             proration_behavior: 'none',
             automatic_tax: { enabled: true },
           },

@@ -1,17 +1,22 @@
-import { expect, messageContaining, newRuntimeChat, sendMessage, hostTest as test } from './fixtures'
+import { expect, hostsSectionOf, openSettings, test } from '../fixtures'
+import { billedViteUrl } from '../stack-ports'
 
-const usedUpNotice =
-  "This workspace used this month's runtime hours and its limit on extra hours. An Admin can raise the limit in Workspace settings › Plan and billing."
+const usedUpRefusal =
+  "This workspace used this month's hours of this host size and its limit on extra hours: an Admin can raise the limit in Workspace settings › Plan and billing"
 const hostId = 'host-runtime-hours'
 
 test.describe('Runtime hours', () => {
-  test.use({ runtimeHost: false })
+  test.use({ baseURL: billedViteUrl, runtimeHost: false, warmRuntimes: false })
 
   test.afterEach(async ({ workerStack }) => {
     const sql = workerStack.database.$client
     await sql`delete from created_host_periods where workspace_id = 'workspace-acme' and host_id = ${hostId}`
     await sql`delete from runtime_hosts where workspace_id = 'workspace-acme' and id = ${hostId}`
-    await sql`delete from workspace_plans where workspace_id = 'workspace-acme'`
+    await sql`
+      insert into workspace_plans (workspace_id, plan, changed_at) values ('workspace-acme', 'starter', now())
+      on conflict (workspace_id) do update set plan = 'starter', subscription_status = null, billing_interval = null,
+        provider_subscription_id = null, current_period_start = null, current_period_end = null, seats_paid = 0,
+        runtime_offer = null, runtime_limit = 'default', runtime_limit_amount = null`
   })
 
   test('As a member, I am told the workspace used its runtime hours and who can raise the limit, and the stopped host stays stopped', {
@@ -44,10 +49,12 @@ test.describe('Runtime hours', () => {
       values ('workspace-acme', ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '3 minutes',
         now() - interval '1 minute')`
 
-    await newRuntimeChat(page, 'Hours used up')
-    await sendMessage(page, 'Run the tests again')
-    await expect(messageContaining(page, usedUpNotice)).toHaveCount(1)
-    await expect(page.getByRole('status', { name: 'Agent is working' })).toHaveCount(0)
+    await page.goto('/')
+    await openSettings(page, 'Runtimes')
+    const row = hostsSectionOf(page).getByRole('listitem').filter({ hasText: 'Team host' })
+    await row.getByRole('button', { name: 'Actions for Team host' }).click()
+    await page.getByRole('menuitem', { name: 'Start' }).click()
+    await expect(row.getByRole('alert')).toHaveText(usedUpRefusal)
     const [host] = await sql<{ desired: string }[]>`
       select machine_desired_state as desired from runtime_hosts where workspace_id = 'workspace-acme' and id = ${hostId}`
     expect(host?.desired).toBe('stopped')
