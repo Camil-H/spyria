@@ -57,6 +57,7 @@
         "@opentelemetry/sdk-logs": "0.222.0",
         "@opentelemetry/sdk-trace-base": "2.11.0",
         "@rocicorp/zero": "1.9.0",
+        "@spyria/billing": "workspace:*",
         "@spyria/conversation": "workspace:*",
         "@spyria/db": "workspace:*",
         "@spyria/kernel": "workspace:*",
@@ -103,6 +104,13 @@
         "@vitejs/plugin-react": "^6.1.1",
         "babel-plugin-react-compiler": "^1.0.0",
         "vite": "^8.3.2",
+      },
+    },
+    "packages/billing": {
+      "name": "@spyria/billing",
+      "dependencies": {
+        "@rocicorp/zero": "1.9.0",
+        "@spyria/kernel": "workspace:*",
       },
     },
     "packages/conversation": {
@@ -791,6 +799,8 @@
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
 
     "@spyria/agent": ["@spyria/agent@workspace:apps/agent"],
+
+    "@spyria/billing": ["@spyria/billing@workspace:packages/billing"],
 
     "@spyria/cli": ["@spyria/cli@workspace:apps/cli"],
 

@@ -1,4 +1,5 @@
 import './secret-files.ts'
+import { billingOf, billingRefusalOf } from '@spyria/billing/server'
 import { createDatabase } from '@spyria/db/postgres'
 import { setModelDirectory } from '@spyria/db/server-writes'
 import { deploymentOf, log } from '@spyria/kernel'
@@ -118,6 +119,9 @@ const instanceSignInApps = {
 await assertInstanceAppsConfigured(database, instanceSignInApps)
 const organizations = organizationsOf(process.env.SPYRIA_ORGANIZATIONS)
 await assertOrganizationsServed(database, organizations)
+const billing = billingOf(process.env.SPYRIA_BILLING)
+const billingRefusal = billingRefusalOf(billing, organizations === 'several')
+if (billingRefusal) throw new Error(billingRefusal)
 const app = createApp({
   database,
   tokenSecret,
@@ -148,6 +152,7 @@ const app = createApp({
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
   organizations,
+  billing,
   createdHosts,
 })
 setModelDirectory(llmGateway.listedModels)

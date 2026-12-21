@@ -56,3 +56,39 @@ test('the operator log keeps every row as it was written', async () => {
   expect(await refusalOf(sql`delete from operator_log`)).toContain('append-only')
   expect([...(await sql`select target_workspace_name from operator_log`)]).toEqual([{ target_workspace_name: 'Acme' }])
 })
+
+test('a workspace plan is starter, team or enterprise, and only Enterprise holds included runtime hours', async () => {
+  const sql = emptyDatabase.database.$client
+  await sql`insert into users (id, email) values ('user-plans', 'plans@example.com')`
+  await sql`
+    insert into workspaces (workspace_id, name, created_by, created_at) values ('workspace-plans', 'Plans', 'user-plans', now())`
+  const refusalOf = (statement: Promise<unknown>) =>
+    statement.then(
+      () => '',
+      (error: Error) => error.message,
+    )
+  const planOf = (plan: string, hours: string | null) =>
+    sql`
+      insert into workspace_plans (workspace_id, plan, included_runtime_hours, changed_at)
+      values ('workspace-plans', ${plan}, ${hours}::jsonb, now())`
+  expect(await refusalOf(planOf('free', null))).toContain('workspace_plans_plan')
+  expect(await refusalOf(planOf('team', '{"small":1,"medium":1,"large":1}'))).toContain(
+    'workspace_plans_included_runtime_hours',
+  )
+  expect(await refusalOf(planOf('enterprise', '{"small":1,"medium":1,"large":1}'))).toBe('')
+})
+
+test('the operator log holds a plan exactly on the rows that set one', async () => {
+  const sql = emptyDatabase.database.$client
+  const logged = (action: string, plan: string | null) =>
+    sql`
+      insert into operator_log (action, target_workspace_id, target_workspace_name, plan)
+      values (${action}, 'workspace-acme', 'Acme', ${plan}::jsonb)`.then(
+      () => '',
+      (error: Error) => error.message,
+    )
+  const plan = '{"plan":"team","includedRuntimeHours":null}'
+  expect(await logged('plan_set', null)).toContain('operator_log_plan_set')
+  expect(await logged('suspended', plan)).toContain('operator_log_plan_set')
+  expect(await logged('plan_set', plan)).toBe('')
+})

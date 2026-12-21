@@ -2,7 +2,7 @@
 
 Amends [decision 0029](0029-account-sign-in-and-workspace-sso.md) (anyone signed in creates a workspace; `account_identities` the one table besides `users` without `workspace_id`) and [decision 0035](0035-domain-claims.md) (anyone signed in with an account creates workspaces freely).
 
-Amended by [decision 0049](0049-one-organization-or-several.md): an instance serving one organization holds one workspace, which no link adds to. Amended by [decision 0050](0050-operator-view-and-offboarding.md): `workspace_links` records a link when it is printed, with an optional note, and the `spyria` tool reaches the server through a signed operator API. Amended by [decision 0052](0052-workspace-suspension-and-operator-log.md): `operator_log` is a fourth table without `workspace_id`.
+Amended by [decision 0049](0049-one-organization-or-several.md): an instance serving one organization holds one workspace, which no link adds to. Amended by [decision 0050](0050-operator-view-and-offboarding.md): `workspace_links` records a link when it is printed, with an optional note, and the `spyria` tool reaches the server through a signed operator API. Amended by [decision 0052](0052-workspace-suspension-and-operator-log.md): `operator_log` is a fourth table without `workspace_id`. Amended by [decision 0053](0053-plans-and-billing.md): with billing on, anyone signed in with an account creates a Starter workspace without a link.
 
 ## Context
 

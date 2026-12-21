@@ -1,3 +1,4 @@
+import { PlanNotValid } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { log } from '@spyria/kernel'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
@@ -15,6 +16,7 @@ import {
   listInstanceWorkspaces,
   purgeClosedWorkspace,
   resumeWorkspaceByOperator,
+  setWorkspacePlanByOperator,
   suspendWorkspaceByOperator,
 } from './instance-workspaces.ts'
 import { archiveReferenceOf, listOperatorLog, recordOperatorAction } from './operator-log.ts'
@@ -123,6 +125,24 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
           attributes: { 'workspace.id': named.workspaceId },
         })
       return context.json(resuming)
+    })
+    .post('/workspaces/:workspaceId/plan', async (context) => {
+      const named = namedWorkspaceOf(context)
+      if (!named) return context.json({ error: 'name_required' }, 400)
+      const { plan } = context.get('operatorBody') as { plan?: unknown }
+      const setting = await setWorkspacePlanByOperator(database, named, plan).catch((error: unknown) => {
+        if (error instanceof PlanNotValid) return { status: 'plan_not_valid' as const, message: error.message }
+        throw error
+      })
+      if (setting.status === 'plan_not_valid')
+        return context.json({ error: setting.status, message: setting.message }, 400)
+      if (setting.status !== 'set') return refusalOf(context, setting.status)
+      log.info({
+        event: 'operator.workspace_plan_set',
+        body: 'The operator set the plan of a workspace',
+        attributes: { 'workspace.id': named.workspaceId, 'workspace.plan': setting.plan.plan },
+      })
+      return context.json(setting)
     })
     .use('/workspaces/:workspaceId/archive/*', async (context, next) => {
       const readiness = await archiveReadinessOf(sql, context.req.param('workspaceId') ?? '')

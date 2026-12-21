@@ -3,6 +3,7 @@ import { resolveTxt as dnsResolveTxt } from 'node:dns/promises'
 import { getMutator, mustGetMutator, mustGetQuery } from '@rocicorp/zero'
 import { handleMutateRequest, handleQueryRequest } from '@rocicorp/zero/server'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import type { Billing } from '@spyria/billing/server'
 import {
   type AgentChat,
   browserDownloadsPath,
@@ -297,6 +298,7 @@ export const createApp = ({
   setupToken,
   installHostToken,
   organizations = 'several',
+  billing = 'off',
   createdHosts,
   rateLimits = rateBudgets,
   rateLimiter: limit = createRateLimiter(rateLimits),
@@ -344,6 +346,7 @@ export const createApp = ({
   setupToken?: string
   installHostToken?: string
   organizations?: Organizations
+  billing?: Billing
   createdHosts?: CreatedHostSettings
 }) => {
   const rateLimited = rateLimitedBy(limit, trustedProxy)
@@ -373,6 +376,7 @@ export const createApp = ({
     instanceApps: instanceSignInApps,
     installHostToken,
     organizations,
+    billing,
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }

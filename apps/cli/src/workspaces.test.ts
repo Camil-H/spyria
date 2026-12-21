@@ -26,6 +26,8 @@ const umbrella: InstanceWorkspace = {
   claimedDomains: ['umbrella.com', 'umbrella.org'],
   isBeingRemoved: false,
   machineHours: 12.46,
+  plan: 'enterprise',
+  includedRuntimeHours: { small: 400, medium: 100, large: 20 },
 }
 const stark: InstanceWorkspace = {
   ...umbrella,
@@ -37,8 +39,17 @@ const stark: InstanceWorkspace = {
   claimedDomains: [],
   isBeingRemoved: true,
   machineHours: undefined,
+  plan: undefined,
 }
-const wayne: InstanceWorkspace = { ...umbrella, id: 'w-wayne', name: 'Wayne', claimedDomains: [], isSuspended: true }
+const wayne: InstanceWorkspace = {
+  ...umbrella,
+  id: 'w-wayne',
+  name: 'Wayne',
+  claimedDomains: [],
+  isSuspended: true,
+  plan: 'grandfathered',
+  includedRuntimeHours: null,
+}
 const contract = Buffer.from('the signed contract of Umbrella and its scans')
 const exported: Record<string, Record<string, unknown>[]> = {
   member: [{ user_id: 'u-ada', email: 'ada@umbrella.com', role: 'admin' }, { user_id: 'u-bob' }],
@@ -141,12 +152,12 @@ test('workspace-remove takes one workspace id, and archives it in the current fo
     )
 })
 
-test('the workspace list shows metadata only: id, name with whether it is being deleted or suspended, creation day, members, sign-in, machine hours this month, nothing from a server older than them, and claimed domains', () => {
+test('the workspace list shows metadata only: id, name with whether it is being deleted or suspended, creation day, members, sign-in, plan, machine hours this month, nothing from a server older than them, and claimed domains', () => {
   expect(workspaceLinesOf([umbrella, stark, wayne])).toEqual([
-    'Id          Name                   Created     Members  Sign-in                  Machine hours this month  Claimed domains',
-    'w-umbrella  Umbrella               2026-12-01  12       OIDC (idp.umbrella.com)  12.5 h                    umbrella.com, umbrella.org',
-    'w-stark     Stark (being deleted)  2026-12-01  1        Their own accounts       -                         -',
-    'w-wayne     Wayne (suspended)      2026-12-01  12       OIDC (idp.umbrella.com)  12.5 h                    -',
+    'Id          Name                   Created     Members  Sign-in                  Plan                                                                  Machine hours this month  Claimed domains',
+    'w-umbrella  Umbrella               2026-12-01  12       OIDC (idp.umbrella.com)  Enterprise, 400 small, 100 medium and 20 large runtime hours a month  12.5 h                    umbrella.com, umbrella.org',
+    'w-stark     Stark (being deleted)  2026-12-01  1        Their own accounts       -                                                                     -                         -',
+    'w-wayne     Wayne (suspended)      2026-12-01  12       OIDC (idp.umbrella.com)  Grandfathered                                                         12.5 h                    -',
   ])
   expect(workspaceLinesOf([])).toEqual(['This Spyria has no workspace yet'])
 })
