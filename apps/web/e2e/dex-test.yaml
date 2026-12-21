@@ -19,6 +19,7 @@ staticClients:
     redirectURIs:
       - http://localhost:3102/auth/callback
       - http://localhost:3103/auth/callback
+      - http://localhost:3104/auth/callback
 staticPasswords:
   - email: alice@example.com
     hash: "$2b$10$VQQ8E.Dr9ub0UjJjMVwrZ.z8mmsId1wLzJ7vu9Bnkm1mbOIqJk45y"

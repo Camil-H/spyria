@@ -279,9 +279,11 @@ export const workspacePlans = table(
       .references(() => workspaces.workspaceId),
     plan: text().$type<WorkspacePlanName>().notNull(),
     includedRuntimeHours: jsonb().$type<IncludedRuntimeHours>(),
+    selfServeCreatorId: text().references(() => users.id),
     changedAt: instant().notNull(),
   },
   (table) => [
+    index().on(table.selfServeCreatorId).where(sql`${table.selfServeCreatorId} is not null`),
     check('workspace_plans_plan', sql`${table.plan} in ('starter', 'team', 'enterprise')`),
     check(
       'workspace_plans_included_runtime_hours',

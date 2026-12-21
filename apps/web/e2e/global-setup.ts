@@ -23,6 +23,8 @@ import {
   testGatewayAdmin,
 } from '@spyria/db/testing'
 import {
+  billedServerUrl,
+  billedViteUrl,
   e2eNewerSpyriaVersion,
   e2eSpyriaVersion,
   fakeMcpUrl,
@@ -49,6 +51,8 @@ const sweptPorts = [
   new URL(ssoViteUrl).port,
   new URL(oneOrganizationServerUrl).port,
   new URL(oneOrganizationViteUrl).port,
+  new URL(billedServerUrl).port,
+  new URL(billedViteUrl).port,
   ...workerZeroCachePorts,
 ]
 const terminate = (reason: string, targets: readonly ProcessRow[]) => {
@@ -136,75 +140,102 @@ export default async function globalSetup() {
   await startTestPostgres()
   await sweepLeftovers()
   const webBuild = promisify(execFile)('bun', ['run', 'build', ...e2eBuild], { cwd: `${repositoryRoot}apps/web` })
-  const [, , stopServer, stopVite, [stopSsoServer, stopOneOrganizationServer], stopSsoVite, stopOneOrganizationVite] =
-    await Promise.all([
-      buildTemplateDatabase(templateDatabaseName),
-      startTestGateway({
-        name: 'e2e',
-        port: gatewayPort,
-        fakeLlmUrl: `http://host.docker.internal:${new URL(serverUrl).port}/fake-llm`,
-        oauthBase: `${viteUrl}/gateway-oauth`,
-      }),
+  const [
+    ,
+    ,
+    stopServer,
+    stopVite,
+    [stopSsoServer, stopOneOrganizationServer, stopBilledServer],
+    stopSsoVite,
+    stopOneOrganizationVite,
+    stopBilledVite,
+  ] = await Promise.all([
+    buildTemplateDatabase(templateDatabaseName),
+    startTestGateway({
+      name: 'e2e',
+      port: gatewayPort,
+      fakeLlmUrl: `http://host.docker.internal:${new URL(serverUrl).port}/fake-llm`,
+      oauthBase: `${viteUrl}/gateway-oauth`,
+    }),
+    startDetached(
+      ['bun', 'src/testing/test-server.ts'],
+      `${repositoryRoot}apps/server`,
+      {
+        PORT: new URL(serverUrl).port,
+        SPYRIA_APP_ORIGIN: viteUrl,
+        SPYRIA_GATEWAY_URL: gatewayUrl,
+        SPYRIA_GATEWAY_ADMIN_USER: testGatewayAdmin.user,
+        SPYRIA_GATEWAY_ADMIN_PASSWORD: testGatewayAdmin.password,
+        SPYRIA_FAKE_MCP_PORT: new URL(fakeMcpUrl).port,
+        SPYRIA_E2E_VERSION: e2eSpyriaVersion,
+        SPYRIA_E2E_NEWER_VERSION: e2eNewerSpyriaVersion,
+      },
+      `${serverUrl}/health`,
+    ),
+    webBuild.then(() =>
       startDetached(
-        ['bun', 'src/testing/test-server.ts'],
-        `${repositoryRoot}apps/server`,
-        {
-          PORT: new URL(serverUrl).port,
-          SPYRIA_APP_ORIGIN: viteUrl,
-          SPYRIA_GATEWAY_URL: gatewayUrl,
-          SPYRIA_GATEWAY_ADMIN_USER: testGatewayAdmin.user,
-          SPYRIA_GATEWAY_ADMIN_PASSWORD: testGatewayAdmin.password,
-          SPYRIA_FAKE_MCP_PORT: new URL(fakeMcpUrl).port,
-          SPYRIA_E2E_VERSION: e2eSpyriaVersion,
-          SPYRIA_E2E_NEWER_VERSION: e2eNewerSpyriaVersion,
-        },
-        `${serverUrl}/health`,
+        ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(viteUrl).port],
+        `${repositoryRoot}apps/web`,
+        { SPYRIA_SERVER_URL: serverUrl },
+        viteUrl,
       ),
-      webBuild.then(() =>
+    ),
+    startTestDex().then(() =>
+      Promise.all([
         startDetached(
-          ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(viteUrl).port],
-          `${repositoryRoot}apps/web`,
-          { SPYRIA_SERVER_URL: serverUrl },
-          viteUrl,
+          ['bun', 'src/testing/sso-test-server.ts'],
+          `${repositoryRoot}apps/server`,
+          { PORT: new URL(ssoServerUrl).port, SPYRIA_APP_ORIGIN: ssoViteUrl, SPYRIA_ORGANIZATIONS: 'several' },
+          `${ssoServerUrl}/health`,
         ),
-      ),
-      startTestDex().then(() =>
-        Promise.all([
-          startDetached(
-            ['bun', 'src/testing/sso-test-server.ts'],
-            `${repositoryRoot}apps/server`,
-            { PORT: new URL(ssoServerUrl).port, SPYRIA_APP_ORIGIN: ssoViteUrl, SPYRIA_ORGANIZATIONS: 'several' },
-            `${ssoServerUrl}/health`,
-          ),
-          startDetached(
-            ['bun', 'src/testing/sso-test-server.ts'],
-            `${repositoryRoot}apps/server`,
-            {
-              PORT: new URL(oneOrganizationServerUrl).port,
-              SPYRIA_APP_ORIGIN: oneOrganizationViteUrl,
-              SPYRIA_ORGANIZATIONS: 'one',
-            },
-            `${oneOrganizationServerUrl}/health`,
-          ),
-        ]),
-      ),
-      webBuild.then(() =>
         startDetached(
-          ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(ssoViteUrl).port],
-          `${repositoryRoot}apps/web`,
-          { SPYRIA_SERVER_URL: ssoServerUrl },
-          ssoViteUrl,
+          ['bun', 'src/testing/sso-test-server.ts'],
+          `${repositoryRoot}apps/server`,
+          {
+            PORT: new URL(oneOrganizationServerUrl).port,
+            SPYRIA_APP_ORIGIN: oneOrganizationViteUrl,
+            SPYRIA_ORGANIZATIONS: 'one',
+          },
+          `${oneOrganizationServerUrl}/health`,
         ),
-      ),
-      webBuild.then(() =>
         startDetached(
-          ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(oneOrganizationViteUrl).port],
-          `${repositoryRoot}apps/web`,
-          { SPYRIA_SERVER_URL: oneOrganizationServerUrl },
-          oneOrganizationViteUrl,
+          ['bun', 'src/testing/sso-test-server.ts'],
+          `${repositoryRoot}apps/server`,
+          {
+            PORT: new URL(billedServerUrl).port,
+            SPYRIA_APP_ORIGIN: billedViteUrl,
+            SPYRIA_ORGANIZATIONS: 'several',
+            SPYRIA_BILLING: 'stripe',
+          },
+          `${billedServerUrl}/health`,
         ),
+      ]),
+    ),
+    webBuild.then(() =>
+      startDetached(
+        ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(ssoViteUrl).port],
+        `${repositoryRoot}apps/web`,
+        { SPYRIA_SERVER_URL: ssoServerUrl },
+        ssoViteUrl,
       ),
-    ])
+    ),
+    webBuild.then(() =>
+      startDetached(
+        ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(oneOrganizationViteUrl).port],
+        `${repositoryRoot}apps/web`,
+        { SPYRIA_SERVER_URL: oneOrganizationServerUrl },
+        oneOrganizationViteUrl,
+      ),
+    ),
+    webBuild.then(() =>
+      startDetached(
+        ['bunx', 'vite', 'preview', ...e2eBuild, '--port', new URL(billedViteUrl).port],
+        `${repositoryRoot}apps/web`,
+        { SPYRIA_SERVER_URL: billedServerUrl },
+        billedViteUrl,
+      ),
+    ),
+  ])
   const toolServers = await fetch(`${serverUrl}/test/tool-servers`, { method: 'POST' })
   if (!toolServers.ok) throw new Error(`Setting up the test tool servers failed with ${toolServers.status}`)
   return async () => {
@@ -215,6 +246,8 @@ export default async function globalSetup() {
       stopSsoServer,
       stopOneOrganizationVite,
       stopOneOrganizationServer,
+      stopBilledVite,
+      stopBilledServer,
     ].flatMap((stop) => {
       try {
         stop()

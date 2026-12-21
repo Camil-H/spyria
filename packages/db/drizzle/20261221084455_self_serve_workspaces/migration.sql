@@ -1,0 +1,3 @@
+ALTER TABLE "workspace_plans" ADD COLUMN "self_serve_creator_id" text;--> statement-breakpoint
+CREATE INDEX "workspace_plans_self_serve_creator_id_index" ON "workspace_plans" ("self_serve_creator_id") WHERE "self_serve_creator_id" is not null;--> statement-breakpoint
+ALTER TABLE "workspace_plans" ADD CONSTRAINT "workspace_plans_self_serve_creator_id_users_id_fkey" FOREIGN KEY ("self_serve_creator_id") REFERENCES "users"("id");

@@ -57,23 +57,33 @@ const codeSentNotice = 'If this address was invited as a guest, a code is on its
 const labelOf = (provider: SignInProvider) =>
   provider.isWorkspaceSso ? workspaceProviderLabels[provider.kind] : accountProviderLabels[provider.kind]
 
+type CreationOrigin = 'setup' | 'link' | 'free'
+
+const creationDescriptions: Record<CreationOrigin, string> = {
+  setup: 'No workspace exists on this Spyria yet. You become its Admin.',
+  link: 'This link creates one workspace, once. You become its Admin.',
+  free: 'Your workspace starts on the free plan. You become its Admin.',
+}
+
 const FirstWorkspaceForm = ({
-  isFirst,
+  origin,
   setupToken,
   accountProviders,
   instanceApps,
   callbackOrigin,
   createFirstWorkspace,
+  backToSignIn,
 }: {
-  isFirst: boolean
+  origin: CreationOrigin
   setupToken?: string
   accountProviders: readonly AccountProvider[]
   instanceApps: readonly SsoPreset[]
   callbackOrigin: string
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
+  backToSignIn?: () => void
 }) => {
   const [isCreating, setIsCreating] = useState(false)
-  const [usesOwnProvider, setUsesOwnProvider] = useState(accountProviders.length === 0)
+  const [usesOwnProvider, setUsesOwnProvider] = useState(origin !== 'free' && accountProviders.length === 0)
   const [provider, setProvider] = useState(emptyProvider)
   const [clientSecret, setClientSecret] = useState('')
   const [usesInstanceApp, setUsesInstanceApp] = useState(true)
@@ -90,14 +100,7 @@ const FirstWorkspaceForm = ({
     setRefusal(creationRefusalOf(outcome))
   }
   return (
-    <AuthScreen
-      title="Create a workspace"
-      description={
-        isFirst
-          ? 'No workspace exists on this Spyria yet. You become its Admin.'
-          : 'This link creates one workspace, once. You become its Admin.'
-      }
-    >
+    <AuthScreen title="Create a workspace" description={creationDescriptions[origin]}>
       <form aria-label="Create a workspace" onSubmit={create} className="flex flex-col gap-3">
         <input type="hidden" name="setupToken" value={setupToken ?? ''} />
         <label className={labelClass}>
@@ -139,10 +142,17 @@ const FirstWorkspaceForm = ({
                 {accountProviderLabels[kind]}
               </button>
             ))}
-            <button type="button" className={ghostButtonClass} onClick={() => setUsesOwnProvider(true)}>
-              Use your organization's provider instead
-            </button>
+            {origin !== 'free' && (
+              <button type="button" className={ghostButtonClass} onClick={() => setUsesOwnProvider(true)}>
+                Use your organization's provider instead
+              </button>
+            )}
           </>
+        )}
+        {backToSignIn && (
+          <button type="button" className={ghostButtonClass} onClick={backToSignIn}>
+            Back to sign in
+          </button>
         )}
       </form>
       {refusal && <p className="text-sm text-muted">{refusal}</p>}
@@ -154,6 +164,7 @@ export const SignInScreen = ({
   isEmailFirst,
   isBeingSetUp = false,
   canCreateWorkspace,
+  canCreateFreeWorkspace = false,
   setupToken,
   accountProviders = [],
   instanceApps = [],
@@ -168,6 +179,7 @@ export const SignInScreen = ({
   isEmailFirst: boolean
   isBeingSetUp?: boolean
   canCreateWorkspace: boolean
+  canCreateFreeWorkspace?: boolean
   setupToken?: string
   accountProviders?: readonly AccountProvider[]
   instanceApps?: readonly SsoPreset[]
@@ -180,6 +192,7 @@ export const SignInScreen = ({
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
 }) => {
   const [isSigningIn, setIsSigningIn] = useState(false)
+  const [isCreatingFreeWorkspace, setIsCreatingFreeWorkspace] = useState(false)
   const [email, setEmail] = useState('')
   const [providers, setProviders] = useState<readonly SignInProvider[]>()
   const [refusal, setRefusal] = useState(notice)
@@ -236,12 +249,23 @@ export const SignInScreen = ({
   if (canCreateWorkspace)
     return (
       <FirstWorkspaceForm
-        isFirst={isBeingSetUp}
+        origin={isBeingSetUp ? 'setup' : 'link'}
         setupToken={setupToken}
         accountProviders={accountProviders}
         instanceApps={instanceApps}
         callbackOrigin={callbackOrigin}
         createFirstWorkspace={createFirstWorkspace}
+      />
+    )
+  if (isCreatingFreeWorkspace)
+    return (
+      <FirstWorkspaceForm
+        origin="free"
+        accountProviders={accountProviders}
+        instanceApps={instanceApps}
+        callbackOrigin={callbackOrigin}
+        createFirstWorkspace={createFirstWorkspace}
+        backToSignIn={() => setIsCreatingFreeWorkspace(false)}
       />
     )
   return (
@@ -317,6 +341,11 @@ export const SignInScreen = ({
           <button type="submit" className={`${buttonClass} mt-2`} disabled={isSigningIn}>
             {isEmailFirst ? 'Continue' : 'Sign in'}
           </button>
+          {canCreateFreeWorkspace && (
+            <button type="button" className={ghostButtonClass} onClick={() => setIsCreatingFreeWorkspace(true)}>
+              Create a free workspace
+            </button>
+          )}
         </form>
       )}
       {refusal && <p className="text-sm text-muted">{refusal}</p>}
