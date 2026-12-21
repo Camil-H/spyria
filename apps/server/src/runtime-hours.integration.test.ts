@@ -328,7 +328,8 @@ test("the daily report sends yesterday's extra hours of each size to that size's
   fakeStripe.cancel(subscriptionId)
   await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
   await database.$client`
-    update workspace_plans set fell_to_starter_at = now() - interval '1 day' where workspace_id = ${acme}`
+    update workspace_plans set fell_to_starter_at = now() - interval '1 day', changed_at = now() - interval '1 day'
+    where workspace_id = ${acme}`
   await runBillingJob(billingJobTypes.sweep)
   expect(fakeStripe.cancellations).toEqual([])
   await database.$client`
@@ -399,4 +400,42 @@ test('with billing off, the hours of a Team plan kept from when billing was on a
     transact,
   } satisfies Job)
   expect(await hostRow(hostId)).toMatchObject({ machineState: 'running', machineDesiredState: 'running' })
+})
+
+test('when an operator moves a Team workspace to another plan, the hours until the change are reported before the usage subscription is canceled', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  const hostId = await stoppedHost()
+  await database.$client`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(13)})`
+  await database.$client`
+    update workspace_plans set plan = 'enterprise', changed_at = ${yesterdayAt(11)} where workspace_id = ${acme}`
+
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([3600 - 10])
+  expect(fakeStripe.cancellations).toEqual([])
+
+  await database.$client`
+    update runtime_usage_reports set reported_at = reported_at - interval '2 hours' where workspace_id = ${acme}`
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.runtimeReports).toHaveLength(1)
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true }])
+})
+
+test('when a workspace that left Team is erased before its usage subscription closed, only the hours until it left Team are reported', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  const subscriptionId = await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
+  await database.$client`
+    update workspace_plans set changed_at = now() - interval '30 seconds' where workspace_id = ${acme}`
+
+  await runBillingJob(billingJobTypes.cancelForDeletion)
+  expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([40 - 10])
 })

@@ -3,7 +3,7 @@ import type { BillingLedger, BillingTransactor } from '../contracts/billing-ledg
 import type { BillingProvider } from '../contracts/billing-provider.ts'
 import type { Billing } from '../domain/billing.ts'
 import { NoSubscription } from '../domain/errors.ts'
-import { hasLiveSubscription, isLiveTeam, isPaidTeam, type PlanBilling } from '../domain/plan-billing.ts'
+import { isLiveTeam, isPaidTeam, type PlanBilling } from '../domain/plan-billing.ts'
 import { hostSizes } from '../domain/plans.ts'
 import {
   allowanceSecondsOf,
@@ -73,7 +73,7 @@ const reportDay = async (
   }
 }
 
-type ReportWindow = { lastDay: Date | null; until: Date; now: Date }
+type ReportWindow = { lastDay: Date; until: Date; now: Date }
 
 const reportUsageDays = async (
   dependencies: { ledger: BillingLedger; provider: BillingProvider },
@@ -83,7 +83,6 @@ const reportUsageDays = async (
   const { ledger } = dependencies
   const customerId = await ledger.customerId()
   if (!customerId || !plan.runtimeOffer) return 'nothing_to_report' as const
-  if (!lastDay) return 'reported' as const
   const account = {
     offer: plan.runtimeOffer,
     seats: await seatsWithHoursOf(ledger, plan),
@@ -109,21 +108,24 @@ const closeUsageSubscription = async (
 const hasUsageSubscription = (plan: PlanBilling | undefined): plan is PlanBilling & { usageSubscriptionId: string } =>
   Boolean(plan?.usageSubscriptionId)
 
+const teamEndOf = (ledger: BillingLedger, plan: PlanBilling) =>
+  plan.plan === 'team' ? Promise.resolve(null) : ledger.planChangedAt()
+
+const windowUntil = (endedAt: Date | null, lastDay: Date, now: Date): ReportWindow =>
+  endedAt
+    ? { lastDay: earlierOf(lastDay, startOfUtcDay(endedAt)), until: earlierOf(endedAt, now), now }
+    : { lastDay, until: now, now }
+
 export const reportRuntimeUsage = ({ transactor, provider }: Dependencies, { now }: { now: Date }) =>
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
     if (!hasUsageSubscription(plan)) return 'none' as const
-    const yesterday = lastFinishedDayOf(now)
-    if (plan.plan === 'team' && hasLiveSubscription(plan)) {
-      await reportUsageDays({ ledger, provider }, plan, { lastDay: yesterday, until: now, now })
-      return 'reported' as const
-    }
-    const endedAt = plan.fellToStarterAt
-    const lastDay = endedAt && earlierOf(yesterday, startOfUtcDay(endedAt))
-    const outcome = await reportUsageDays({ ledger, provider }, plan, { lastDay, until: endedAt ?? now, now })
+    const endedAt = await teamEndOf(ledger, plan)
+    const outcome = await reportUsageDays({ ledger, provider }, plan, windowUntil(endedAt, lastFinishedDayOf(now), now))
+    if (!endedAt) return 'reported' as const
     const lastReport = await ledger.lastRuntimeReport()
     const isEndReported =
-      outcome === 'nothing_to_report' || !endedAt || (lastReport !== null && lastReport.day >= startOfUtcDay(endedAt))
+      outcome === 'nothing_to_report' || (lastReport !== null && lastReport.day >= startOfUtcDay(endedAt))
     if (!isEndReported || settleWaitOf(lastReport, now) > 0) return 'reported' as const
     await closeUsageSubscription({ ledger, provider }, plan)
     return 'closed' as const
@@ -134,7 +136,8 @@ export const reportUsageAndCloseForErasure = async (
   plan: PlanBilling & { usageSubscriptionId: string },
   now: Date,
 ) => {
-  await reportUsageDays(dependencies, plan, { lastDay: startOfUtcDay(now), until: now, now })
+  const endedAt = await teamEndOf(dependencies.ledger, plan)
+  await reportUsageDays(dependencies, plan, windowUntil(endedAt, startOfUtcDay(now), now))
   const waitMilliseconds = settleWaitOf(await dependencies.ledger.lastRuntimeReport(), now)
   if (waitMilliseconds > 0) return { retryInMilliseconds: waitMilliseconds }
   await closeUsageSubscription(dependencies, plan)
