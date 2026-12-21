@@ -226,6 +226,43 @@ test('a workspace host added before the free plan cannot pair once the workspace
   expect(await handlers.claim(String(machine?.code))).toMatchObject({ workspaceId: acme, hostId: machine?.id })
 })
 
+test('a workspace host paired on Team is refused at its next hello once the workspace falls to the free plan; a machine still connects', async () => {
+  await putAcmeOn('team')
+  const { body: host } = await postAsAlice(unbilled, '/api/runtime-hosts', { name: 'Home server' })
+  const { body: machine } = await postAsAlice(unbilled, '/api/runtime-hosts', { personal: true })
+  const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
+    billing: 'stripe',
+  })
+  const paired = await handlers.claim(String(host?.code))
+  const pairedMachine = await handlers.claim(String(machine?.code))
+  await putAcmeOn('starter')
+  const system = {
+    cpus: 2,
+    memoryBytes: 8 * 1024 ** 3,
+    dockerVersion: '29.0.0',
+    rootless: false,
+    cgroupDriver: 'systemd',
+    limitsEnforced: true,
+  }
+  const connected: unknown[] = []
+  expect(
+    await rejectionOf(
+      handlers.hello({ token: paired.token, system, hostVersion: 'test', protocolVersion: 7 }, (connectedHost) =>
+        connected.push(connectedHost),
+      ),
+    ),
+  ).toMatchObject({ code: 'host_not_on_plan' })
+  expect(connected).toEqual([])
+  expect(
+    (
+      await handlers.hello(
+        { token: pairedMachine.token, system, personal: true, hostVersion: 'test', protocolVersion: 7 },
+        () => undefined,
+      )
+    ).host,
+  ).toMatchObject({ workspaceId: acme, hostId: machine?.id })
+})
+
 const verifiedIdentity = (email: string) => ({
   confirmedEmail: email,
   issuer: 'https://accounts.example.com',
