@@ -139,6 +139,13 @@ const InviteDialog = ({
   useEffect(() => {
     commands.readSignInPreset({ workspaceId }).then(setSignInPreset, () => setSignInPreset(null))
   }, [commands, workspaceId])
+  const [addsPaidSeat, setAddsPaidSeat] = useState(false)
+  useEffect(() => {
+    commands.readSeatNotice({ workspaceId }).then(
+      (notice) => setAddsPaidSeat(notice.addsPaidSeat),
+      () => setAddsPaidSeat(false),
+    )
+  }, [commands, workspaceId])
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const isInvited = await run(
@@ -183,6 +190,11 @@ const InviteDialog = ({
             ? 'No email is sent: they get in the next time they sign in with Microsoft. Enter their Microsoft sign-in name, which can differ from their email address.'
             : 'No email is sent: they get in the next time they sign in with this address.'}
         </p>
+        {addsPaidSeat && (
+          <p className="text-xs text-muted">
+            When they join, this adds a paid seat to the Team plan, charged from the start of that day.
+          </p>
+        )}
         <ErrorMessage message={errorMessage} />
         <button type="submit" className={buttonClass} disabled={isPending || email.trim() === ''}>
           Invite

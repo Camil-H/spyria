@@ -1,7 +1,6 @@
 import { refusalOf, type WorkspaceId } from '@spyria/kernel'
-import type { Offer, OfferName } from '../domain/offers.ts'
-import type { WorkspacePlanName } from '../domain/plans.ts'
-import type { BillingInterval, SubscriptionStatus } from '../domain/subscription.ts'
+import type { BillingView } from '../domain/billing-view.ts'
+import type { OfferName } from '../domain/offers.ts'
 
 export const billingPath = '/api/billing'
 export const billingCheckoutPath = `${billingPath}/checkout`
@@ -11,30 +10,6 @@ export const billingRenewalSeatsPath = `${billingPath}/renewal-seats`
 export const billingSeatPurchaseDismissalPath = `${billingPath}/seat-purchases/dismiss`
 export const billingSeatNoticePath = `${billingPath}/seat-notice`
 export const billingWebhookPath = `${billingPath}/webhook`
-
-export type SeatPurchaseNoticeView = Readonly<{
-  id: string
-  memberName: string | null
-  seats: number
-  purchasedAt: string
-}>
-
-export type PlanBillingView = Readonly<{
-  plan: WorkspacePlanName
-  status: SubscriptionStatus | null
-  interval: BillingInterval | null
-  seatsInUse: number
-  seatsPaid: number
-  seatsAtRenewal: number | null
-  trialEndsAt: string | null
-  currentPeriodEnd: string | null
-  graceEndsAt: string | null
-  hasBillingAccount: boolean
-  purchases: readonly SeatPurchaseNoticeView[]
-  offers: readonly Offer[]
-}>
-
-export type BillingView = Readonly<{ billing: 'off' | 'stripe'; plan: PlanBillingView | null }>
 
 type PostAsMember = (workspaceId: WorkspaceId, path: string, body?: string) => Promise<Response>
 type GetAsMember = (workspaceId: WorkspaceId, path: string) => Promise<Response>
@@ -63,5 +38,3 @@ export const createHttpBillingCommands = (postAsMember: PostAsMember, getAsMembe
       await postAsMember(workspaceId, billingSeatPurchaseDismissalPath, JSON.stringify({ purchaseId })),
     ),
 })
-
-export type BillingCommands = ReturnType<typeof createHttpBillingCommands>

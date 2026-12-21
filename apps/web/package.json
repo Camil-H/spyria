@@ -20,6 +20,7 @@
     "@spyria/runtime": "workspace:*",
     "@spyria/session": "workspace:*",
     "@spyria/ui": "workspace:*",
+    "@spyria/billing": "workspace:*",
     "@spyria/usage": "workspace:*",
     "@spyria/workspace": "workspace:*",
     "lucide-react": "1.49.0",

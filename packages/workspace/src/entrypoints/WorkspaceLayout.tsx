@@ -1,5 +1,7 @@
 import { useQuery } from '@spyria/db/react'
+import type { WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
+import type { ReactNode } from 'react'
 import { Outlet, useMatch, useParams } from 'react-router'
 import { listWorkspaces } from '../queries/list-workspaces.ts'
 import type { ChatAdornment } from './ChatRow.tsx'
@@ -12,10 +14,12 @@ export const WorkspaceLayout = ({
   chatAdornment,
   searchDialog,
   sidebarTopItem,
+  notices,
 }: {
   chatAdornment?: ChatAdornment
   searchDialog?: SearchDialog
   sidebarTopItem?: SidebarItem
+  notices?: (workspaceId: WorkspaceId) => ReactNode
 }) => {
   const { memberId, signedInWorkspaceIds } = useSession()
   const routeWorkspaceId = useParams().workspaceId
@@ -37,6 +41,7 @@ export const WorkspaceLayout = ({
         />
       </div>
       <main className={`min-w-0 flex-1 overflow-y-auto ${isChatListShown ? 'max-md:hidden' : ''}`}>
+        {notices?.(workspaceId)}
         <Outlet context={workspaceId} />
       </main>
     </div>

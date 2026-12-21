@@ -13,6 +13,7 @@ export {
   stripeSettingsRefusalOf,
 } from './domain/stripe-settings.ts'
 export type { ProviderInvoice, ProviderSubscription } from './domain/subscription.ts'
+export type { BillingCommands } from './entrypoints/commands.ts'
 export {
   type BillingSettings,
   billingEventFromRequest,

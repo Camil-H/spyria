@@ -1,3 +1,4 @@
+import { BillingCommandsProvider } from '@spyria/billing'
 import {
   ChatIndicators,
   ChatView,
@@ -20,6 +21,7 @@ import { BudgetNotice, UsageProvider } from '@spyria/usage'
 import { NoChatSelected, TransferChatForm, WorkspaceLayout, WorkspaceProvider } from '@spyria/workspace'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useOutletContext, useParams } from 'react-router'
+import { BillingNotices } from './BillingNotices.tsx'
 import type { Application } from './factory.ts'
 
 const SettingsRoute = lazy(() => import('./SettingsRoute.tsx'))
@@ -87,49 +89,59 @@ export const App = ({ app }: { app: Application }) => (
             <ProfileProvider commands={app.profileCommands}>
               <RuntimeProvider commands={app.runtimeCommands}>
                 <UsageProvider commands={app.usageCommands}>
-                  <OnboardingProvider commands={app.onboardingCommands}>
-                    <BrowserRouter>
-                      <PanelProvider commands={app.panelCommands}>
-                        <Routes>
-                          <Route
-                            path="/w/:workspaceId"
-                            element={
-                              <WorkspaceLayout
-                                chatAdornment={(chatId) => <ChatIndicators chatId={chatId} />}
-                                sidebarTopItem={(props) => <SidebarChecklistLink {...props} />}
-                                searchDialog={(props) => (
+                  <BillingCommandsProvider commands={app.billingCommands}>
+                    <OnboardingProvider commands={app.onboardingCommands}>
+                      <BrowserRouter>
+                        <PanelProvider commands={app.panelCommands}>
+                          <Routes>
+                            <Route
+                              path="/w/:workspaceId"
+                              element={
+                                <WorkspaceLayout
+                                  chatAdornment={(chatId) => <ChatIndicators chatId={chatId} />}
+                                  sidebarTopItem={(props) => <SidebarChecklistLink {...props} />}
+                                  notices={(workspaceId) => (
+                                    <Suspense>
+                                      <BillingNotices workspaceId={workspaceId} />
+                                    </Suspense>
+                                  )}
+                                  searchDialog={(props) => (
+                                    <Suspense>
+                                      <SearchDialog {...props} />
+                                    </Suspense>
+                                  )}
+                                />
+                              }
+                            >
+                              <Route index element={<NoChatSelected />} />
+                              <Route path="chats/:chatId" element={<ChatRoute commands={app.conversationCommands} />} />
+                              <Route
+                                path="settings/:card?"
+                                element={
                                   <Suspense>
-                                    <SearchDialog {...props} />
+                                    <SettingsRoute />
                                   </Suspense>
-                                )}
+                                }
                               />
-                            }
-                          >
-                            <Route index element={<NoChatSelected />} />
-                            <Route path="chats/:chatId" element={<ChatRoute commands={app.conversationCommands} />} />
+                              <Route
+                                path="profile/:card?"
+                                element={
+                                  <Suspense>
+                                    <ProfileRoute />
+                                  </Suspense>
+                                }
+                              />
+                            </Route>
                             <Route
-                              path="settings/:card?"
-                              element={
-                                <Suspense>
-                                  <SettingsRoute />
-                                </Suspense>
-                              }
+                              path="*"
+                              element={<Navigate to={`/w/${app.session.defaultWorkspaceId}`} replace />}
                             />
-                            <Route
-                              path="profile/:card?"
-                              element={
-                                <Suspense>
-                                  <ProfileRoute />
-                                </Suspense>
-                              }
-                            />
-                          </Route>
-                          <Route path="*" element={<Navigate to={`/w/${app.session.defaultWorkspaceId}`} replace />} />
-                        </Routes>
-                        <KeyboardShortcuts />
-                      </PanelProvider>
-                    </BrowserRouter>
-                  </OnboardingProvider>
+                          </Routes>
+                          <KeyboardShortcuts />
+                        </PanelProvider>
+                      </BrowserRouter>
+                    </OnboardingProvider>
+                  </BillingCommandsProvider>
                 </UsageProvider>
               </RuntimeProvider>
             </ProfileProvider>

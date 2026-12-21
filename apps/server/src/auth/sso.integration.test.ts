@@ -160,6 +160,7 @@ test('the server tells its auth mode, the account providers of this Spyria and w
     callbackOrigin,
     instanceApps: ['microsoft', 'oidc'],
     organizations: 'several',
+    billing: 'off',
     canCreateFreeWorkspace: false,
   }
   expect(await modeOf(app)).toEqual({ ...mode, isBeingSetUp: false, canCreateWorkspace: false })
@@ -178,6 +179,7 @@ test('the server tells its auth mode, the account providers of this Spyria and w
     isBeingSetUp: false,
     canCreateWorkspace: false,
     organizations: 'several',
+    billing: 'off',
     canCreateFreeWorkspace: false,
     accountProviders: [],
     callbackOrigin,
@@ -1079,6 +1081,7 @@ test('the first workspace needs the setup token: refused without it, with a wron
     callbackOrigin,
     instanceApps: ['microsoft', 'oidc'],
     organizations: 'several',
+    billing: 'off',
     canCreateFreeWorkspace: false,
   }
   expect(await modeOf()).toEqual({ ...mode, isBeingSetUp: true, canCreateWorkspace: false })
