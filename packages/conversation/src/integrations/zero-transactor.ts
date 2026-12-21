@@ -290,6 +290,12 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         await lockChat(tx, contextWorkspaceId, (await getMessage(id)).chatId)
         return getMessage(id)
       },
+      lockKept: async (id) => {
+        await lockChat(tx, contextWorkspaceId, (await getMessage(id)).chatId)
+        const message = await getMessage(id)
+        if (message.createdAt.getTime() < (await historySince())) throw new MessageNotFound(id)
+        return message
+      },
       record: async (change) => {
         const row = rowOf(change.message)
         const seq = await appendEvent(change)

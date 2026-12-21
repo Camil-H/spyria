@@ -7,9 +7,11 @@ import { historyJobType, historySinceOf, type MemberId, starterHistoryDays, work
 import {
   acme,
   alice,
+  aliceInAcme,
   asMember,
   bob,
   createFakeHosts,
+  failedWith,
   mcpCall,
   newChat,
   openSharedTestApp,
@@ -22,7 +24,7 @@ import {
 } from './testing/testing.ts'
 
 setDefaultTimeout(30_000)
-const { database, port } = await openSharedTestApp()
+const { database, port, resultOf } = await openSharedTestApp()
 const sql = database.$client
 const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port, database })
 afterEach(async () => {
@@ -144,10 +146,31 @@ test('on Starter, a message older than 90 days reaches no member, search or agen
   expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
 })
 
-test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, records the run, a rebuild gives the same messages, and the reply stays in the chat after an upgrade to Team', async () => {
+test('on Starter, a member can neither edit nor delete a message older than 90 days, and nothing is written', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 100)
+  await onPlan('starter')
+  const eventCount = async () =>
+    (await sql`select count(*)::int as count from events where chat_id = ${channel}`)[0]?.count
+  const before = await eventCount()
+
+  expect(
+    await resultOf(aliceInAcme, 'conversation.editMessage', { workspaceId: acme, messageId: old, text: 'Rewritten' }),
+  ).toEqual(failedWith(`Message ${old} was not found`))
+  expect(await resultOf(aliceInAcme, 'conversation.deleteMessage', { workspaceId: acme, messageId: old })).toEqual(
+    failedWith(`Message ${old} was not found`),
+  )
+  expect(await eventCount()).toBe(before)
+  expect([...(await sql`select body from messages where id = ${old}`)]).toEqual([{ body: old }])
+})
+
+test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, keeps the audit log’s text of its deletion, records the run, a rebuild gives the same messages, and the reply stays in the chat after an upgrade to Team', async () => {
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 98)
   await chatEvent(channel, 'message.edited', 1, { messageId: expired, body: 'Edited yesterday' })
+  await sql`
+    insert into deleted_message_texts (workspace_id, chat_id, message_id, body, deleted_by, deleted_at)
+    values (${acme}, ${channel}, ${expired}, 'The text the audit log keeps', ${alice}, ${daysAgo(50)}::timestamptz)`
   await sql`
     insert into message_attachments (workspace_id, chat_id, id, uploader_id, message_id, name, media_type, size, content, created_at)
     values (${acme}, ${channel}, 'attachment-expired', ${alice}, ${expired}, 'plan.pdf', 'application/pdf', 1, '\\x00',
@@ -173,6 +196,9 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
     { type: 'chat.renamed', update: '' },
   ])
   expect([...(await sql`select id from message_attachments where id = 'attachment-expired'`)]).toEqual([])
+  expect([...(await sql`select body from deleted_message_texts where message_id = ${expired}`)]).toEqual([
+    { body: 'The text the audit log keeps' },
+  ])
   const [run] = await workspaceEventsOfType('history.expired')
   expect({ type: run?.type, actorId: run?.actorId, messages: run?.payload.messages }).toEqual({
     type: 'history.expired',

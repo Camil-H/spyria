@@ -8,7 +8,7 @@ type Input = { messageId: MessageId; deleterId: MemberId }
 
 export const deleteMessage = ({ transactor }: Dependencies, { messageId, deleterId }: Input) =>
   transactor.run(async (unitOfWork) => {
-    const message = await unitOfWork.messages.lock(messageId)
+    const message = await unitOfWork.messages.lockKept(messageId)
     await requireChatPermission(unitOfWork.chats, message.chatId, deleterId, 'chat.post')
     const deleted = deletedMessage(message, deleterId, new Date())
     await requireQueuedIfPrompt(unitOfWork, message)

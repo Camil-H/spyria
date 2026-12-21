@@ -59,14 +59,21 @@ export const createPostgresExpiringHistoryTransactor = (
           const [cutoff] = await query<{ before: Date | null }>(`select history_deleted_before($1) as before`)
           const before = cutoff?.before ? new Date(cutoff.before) : null
           if (!before) return { before, messages: 0, attachments: 0 }
+          const expired = await query<{ id: string; chatId: string }>(
+            `select id, chat_id as "chatId" from messages where workspace_id = $1 and created_at < history_deleted_before($1)
+             order by created_at, id limit $2`,
+            [limit],
+          )
+          if (expired.length === 0) return { before, messages: 0, attachments: 0 }
+          await query('select 1 from chats where workspace_id = $1 and id = any($2::text[]) order by id for update', [
+            [...new Set(expired.map((row) => row.chatId))],
+          ])
           const ids = (
             await query<{ id: string }>(
-              `select id from messages where workspace_id = $1 and created_at < history_deleted_before($1)
-               order by created_at, id limit $2 for update`,
-              [limit],
+              'select id from messages where workspace_id = $1 and id = any($2::text[]) order by id for update',
+              [expired.map((row) => row.id)],
             )
           ).map((row) => row.id)
-          if (ids.length === 0) return { before, messages: 0, attachments: 0 }
           await query(
             `delete from events where workspace_id = $1
                and (type in ('message.posted', 'message.replied', 'agent.event') and id = any($2::text[])
@@ -78,7 +85,6 @@ export const createPostgresExpiringHistoryTransactor = (
             [ids],
           )
           for (const statement of [
-            'delete from deleted_message_texts where workspace_id = $1 and message_id = any($2::text[])',
             'delete from thread_read_markers where workspace_id = $1 and thread_root_id = any($2::text[])',
             'delete from runtime_origins where workspace_id = $1 and message_id = any($2::text[])',
           ])

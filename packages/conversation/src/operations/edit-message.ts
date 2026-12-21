@@ -9,7 +9,7 @@ type Input = { messageId: MessageId; editorId: MemberId; text: string }
 
 export const editMessage = ({ transactor }: Dependencies, { messageId, editorId, text }: Input) =>
   transactor.run(async (unitOfWork) => {
-    const message = await unitOfWork.messages.lock(messageId)
+    const message = await unitOfWork.messages.lockKept(messageId)
     await requireChatPermission(unitOfWork.chats, message.chatId, editorId, 'chat.post')
     const edited = editedMessage(
       message,

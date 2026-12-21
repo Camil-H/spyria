@@ -51,6 +51,12 @@ const crossTenantWrites = {
     database.insert(messages).values(message({ chatId: 'chat-welcome' })),
   'a message authored by a non-member of the workspace': () =>
     database.insert(messages).values(message({ authorId: 'member-bob' })),
+  'a reply to a message of another workspace': () =>
+    database.insert(messages).values(message({ replyToId: 'message-welcome-1' })),
+  'a thread reply to a message of another workspace': () =>
+    database.insert(messages).values(message({ threadRootId: 'message-welcome-1' })),
+  'a reply quoting a message of another workspace': () =>
+    database.insert(messages).values(message({ quotedMessageId: 'message-welcome-1' })),
   'a thread read marker on a message of another workspace': () =>
     database.insert(threadReadMarkers).values({
       workspaceId: 'workspace-globex',

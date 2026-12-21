@@ -696,6 +696,7 @@ export const messages = table(
     index().on(table.workspaceId, table.quotedMessageId),
     index().on(table.workspaceId, table.chatId, table.seq.asc().nullsFirst()),
     index('messages_created_at_index').on(table.workspaceId, table.createdAt),
+    index('messages_id_index').on(table.id),
     index('messages_pull_request_index')
       .on(table.workspaceId, sql`(${table.step} ->> 'repository')`, sql`(${table.step} ->> 'number')`)
       .where(sql`(${table.step} ->> 'type') = 'pull_request'`),
