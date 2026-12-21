@@ -9,7 +9,8 @@ const usedUpNotice =
   "This workspace used this month's runtime hours and its limit on extra hours. An Admin can raise the limit in Workspace settings › Plan and billing."
 const hostId = 'host-runtime-hours'
 const runtimeOffer = {
-  hoursPerSeat: { small: 0.001, medium: 40, large: 10 },
+  includedHours: { small: 0.003, medium: 40, large: 10 },
+  trialDays: 7,
   pricePerHour: { small: 3600, medium: 3600, large: 3600 },
   currency: 'usd',
 }
@@ -35,8 +36,8 @@ beforeEach(async () => {
     values (${acme}, ${hostId}, 'Team host', 'offline', 0, 'member-alice', now() - interval '1 hour',
       'stopped', 'stopped', 'small', 60, now() - interval '1 minute')`
   await sql`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '3 minutes', now() - interval '1 minute')`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '3 minutes', now() - interval '1 minute', 'team')`
 })
 
 const desiredStateOfHost = async () =>

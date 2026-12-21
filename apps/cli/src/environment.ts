@@ -106,9 +106,10 @@ export type StripeBilling = {
   runtimeSmallLookupKey: string
   runtimeMediumLookupKey: string
   runtimeLargeLookupKey: string
-  runtimeHoursPerSeatSmall: string
-  runtimeHoursPerSeatMedium: string
-  runtimeHoursPerSeatLarge: string
+  runtimeHoursSmall: string
+  runtimeHoursMedium: string
+  runtimeHoursLarge: string
+  runtimeTrialDays: string
 }
 
 export type SetupAnswers = InstallMachine & {
@@ -207,9 +208,10 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY: answers.stripeBilling?.runtimeSmallLookupKey ?? '',
     SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY: answers.stripeBilling?.runtimeMediumLookupKey ?? '',
     SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY: answers.stripeBilling?.runtimeLargeLookupKey ?? '',
-    SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL: answers.stripeBilling?.runtimeHoursPerSeatSmall ?? '',
-    SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM: answers.stripeBilling?.runtimeHoursPerSeatMedium ?? '',
-    SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE: answers.stripeBilling?.runtimeHoursPerSeatLarge ?? '',
+    SPYRIA_RUNTIME_HOURS_SMALL: answers.stripeBilling?.runtimeHoursSmall ?? '',
+    SPYRIA_RUNTIME_HOURS_MEDIUM: answers.stripeBilling?.runtimeHoursMedium ?? '',
+    SPYRIA_RUNTIME_HOURS_LARGE: answers.stripeBilling?.runtimeHoursLarge ?? '',
+    SPYRIA_RUNTIME_TRIAL_DAYS: answers.stripeBilling?.runtimeTrialDays ?? '',
     SPYRIA_SMTP_URL: answers.mail?.smtpUrl ?? '',
     SPYRIA_MAIL_FROM: answers.mail?.from ?? '',
   })

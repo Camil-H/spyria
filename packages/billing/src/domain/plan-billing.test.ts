@@ -151,7 +151,8 @@ test('an Enterprise workspace is set by the operator and never projected from a 
 
 test('a projection keeps the runtime offer, the limit an Admin set and the usage subscription, also once it falls to Starter', () => {
   const runtimeOffer = {
-    hoursPerSeat: { small: 40, medium: 10, large: 2 },
+    includedHours: { small: 40, medium: 10, large: 2 },
+    trialDays: 7,
     pricePerHour: { small: 5, medium: 20, large: 80 },
     currency: 'usd',
   }

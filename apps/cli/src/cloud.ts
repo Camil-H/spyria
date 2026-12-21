@@ -279,9 +279,10 @@ const billingVariablesOf = (
         runtimeSmallLookupKey: stringOf(existing.stripe_runtime_small_lookup_key),
         runtimeMediumLookupKey: stringOf(existing.stripe_runtime_medium_lookup_key),
         runtimeLargeLookupKey: stringOf(existing.stripe_runtime_large_lookup_key),
-        runtimeHoursPerSeatSmall: numberTextOf(existing.runtime_hours_per_seat_small),
-        runtimeHoursPerSeatMedium: numberTextOf(existing.runtime_hours_per_seat_medium),
-        runtimeHoursPerSeatLarge: numberTextOf(existing.runtime_hours_per_seat_large),
+        runtimeHoursSmall: numberTextOf(existing.runtime_hours_small),
+        runtimeHoursMedium: numberTextOf(existing.runtime_hours_medium),
+        runtimeHoursLarge: numberTextOf(existing.runtime_hours_large),
+        runtimeTrialDays: numberTextOf(existing.runtime_trial_days),
       },
     },
   )
@@ -294,9 +295,10 @@ const billingVariablesOf = (
     stripe_runtime_small_lookup_key: stripeBilling?.runtimeSmallLookupKey ?? '',
     stripe_runtime_medium_lookup_key: stripeBilling?.runtimeMediumLookupKey ?? '',
     stripe_runtime_large_lookup_key: stripeBilling?.runtimeLargeLookupKey ?? '',
-    runtime_hours_per_seat_small: stripeBilling?.runtimeHoursPerSeatSmall ?? '',
-    runtime_hours_per_seat_medium: stripeBilling?.runtimeHoursPerSeatMedium ?? '',
-    runtime_hours_per_seat_large: stripeBilling?.runtimeHoursPerSeatLarge ?? '',
+    runtime_hours_small: stripeBilling?.runtimeHoursSmall ?? '',
+    runtime_hours_medium: stripeBilling?.runtimeHoursMedium ?? '',
+    runtime_hours_large: stripeBilling?.runtimeHoursLarge ?? '',
+    runtime_trial_days: stripeBilling?.runtimeTrialDays ?? '',
   }
 }
 

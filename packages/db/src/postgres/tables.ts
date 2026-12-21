@@ -1041,6 +1041,7 @@ export const createdHostPeriods = table(
     size: text().$type<MachineSize>().notNull(),
     startedAt: instant().notNull(),
     stoppedAt: instant(),
+    plan: text().$type<WorkspacePlanName>(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),

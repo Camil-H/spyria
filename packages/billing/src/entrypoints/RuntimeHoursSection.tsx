@@ -122,9 +122,9 @@ export const RuntimeHoursSection = ({
       )}
     </div>
     <p className="text-sm text-muted">
-      Each seat includes hours of each size of host Spyria creates, shared by the workspace. Hours beyond them are
-      billed every month. Once a size's hours and the limit are used up, no host of that size starts and running ones
-      stop.
+      The Team plan includes hours of each size of host Spyria creates each month, shared by the workspace. Hours beyond
+      them are billed every month. Once a size's hours and the limit are used up, no host of that size starts and
+      running ones stop.
     </p>
   </LabelledSection>
 )

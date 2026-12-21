@@ -19,6 +19,7 @@ import {
   hostUpdateCommandOf,
 } from '@spyria/runtime/server'
 import { createApp } from './app.ts'
+import { setWorkspacePlanByOperator } from './operator/instance-workspaces.ts'
 import { createRuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import { createFakeBillingProvider } from './testing/fake-billing-provider.ts'
 import { createdHostSettingsFor, createFakeMachineCloud } from './testing/fake-machine-cloud.ts'
@@ -71,8 +72,9 @@ const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, {
 const runtimeJob = (type: keyof typeof runtimeJobs, payload: Record<string, unknown> = {}) =>
   runtimeJobs[type]({ workspaceId: acme, payload, isLastAttempt: false, isRetry: false, transact } satisfies Job)
 
-const tinyOffer = (hoursPerSeat: number): RuntimeOffer => ({
-  hoursPerSeat: { small: hoursPerSeat, medium: 100, large: 100 },
+const tinyOffer = (smallHours: number): RuntimeOffer => ({
+  includedHours: { small: smallHours, medium: 300, large: 300 },
+  trialDays: 7,
   pricePerHour: { small: 3600, medium: 3600, large: 3600 },
   currency: 'usd',
 })
@@ -144,8 +146,8 @@ const hostRow = async (hostId: string) =>
   )[0]
 const ranFor = (hostId: string, size: string, from: string, to: string) =>
   database.$client`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, now() - ${from}::interval, now() - ${to}::interval)`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, now() - ${from}::interval, now() - ${to}::interval, 'team')`
 
 const newRuntimeChat = async () => {
   const id = `chat-${crypto.randomUUID()}`
@@ -171,7 +173,7 @@ const runtimeHoursOfAcme = async () => {
 }
 
 test('As an Admin on Team, past the allowance and my limit no host of that size starts and a running one stops; raising the limit lets it start again', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })
   expect(await setLimit({ kind: 'amount', amount: 50 }, bob)).toMatchObject({ status: 403 })
   expect(await setLimit({ kind: 'amount', amount: 50 })).toMatchObject({ status: 200 })
@@ -217,7 +219,7 @@ test('As an Admin on Team, past the allowance and my limit no host of that size 
 })
 
 test('As an Admin, a size with hours left still starts while another size is used up, since a size never uses another size’s hours', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })
   expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
   const small = await stoppedHost('small')
@@ -233,12 +235,12 @@ test('As an Admin, a size with hours left still starts while another size is use
 })
 
 test('in the Team trial, each size is capped at 7 days of its included hours with no extra, whatever the limit, and nothing is billed for runtime hours', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.1))
+  fakeStripe.setRuntimeOffer(tinyOffer(0.3))
   const startedAt = new Date(Date.now() - 10 * 60_000)
   await startTeam({ isPaid: false, startedAt })
   const hostId = await stoppedHost()
   const monthDays = new Date(Date.UTC(startedAt.getUTCFullYear(), startedAt.getUTCMonth() + 1, 0)).getUTCDate()
-  const trialAllowance = Math.floor(0.1 * 3600 * 3 * (7 / monthDays))
+  const trialAllowance = Math.floor(0.3 * 3600 * (7 / monthDays))
   expect(await runtimeHoursOfAcme()).toMatchObject({ isTrial: true, usedUpSizes: [] })
   expect((await runtimeHoursOfAcme())?.sizes).toEqual(
     expect.arrayContaining([expect.objectContaining({ size: 'small', allowanceSeconds: trialAllowance })]),
@@ -278,7 +280,7 @@ const yesterdayAt = (hours: number) => {
 }
 
 test("the daily report sends yesterday's extra hours of each size to that size's meter once, and run again reports nothing twice", async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   const subscriptionId = await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
   expect(fakeStripe.usageSubscriptions).toEqual([
@@ -291,21 +293,18 @@ test("the daily report sends yesterday's extra hours of each size to that size's
   const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
   const hostId = await stoppedHost()
   await database.$client`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)}, 'team')`
 
-  const sentAfter = Date.now()
   await runBillingJob(billingJobTypes.sweep)
   const customerId = fakeStripe.customers[0]?.id ?? ''
   const day = yesterdayAt(0)
-  const sentAt = fakeStripe.runtimeReports[0]?.at.getTime() ?? 0
-  expect(sentAt).toBeGreaterThanOrEqual(sentAfter)
-  expect(sentAt).toBeLessThanOrEqual(Date.now())
-  expect(fakeStripe.runtimeReports.map(({ at: _sentAt, ...report }) => report)).toEqual([
+  expect(fakeStripe.runtimeReports).toEqual([
     {
       customerId,
       size: 'small',
       seconds: 3600 - 10,
+      at: new Date(day.getTime() + 24 * 3600_000 - 1000),
       identifier: `runtime-usage-${acme}-${day.toISOString().slice(0, 10)}-small`,
     },
   ])
@@ -327,9 +326,6 @@ test("the daily report sends yesterday's extra hours of each size to that size's
 
   fakeStripe.cancel(subscriptionId)
   await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
-  await database.$client`
-    update workspace_plans set fell_to_starter_at = now() - interval '1 day', changed_at = now() - interval '1 day'
-    where workspace_id = ${acme}`
   await runBillingJob(billingJobTypes.sweep)
   expect(fakeStripe.cancellations).toEqual([])
   await database.$client`
@@ -353,7 +349,7 @@ test('a member without billing.manage cannot read or set the runtime hours, and 
 })
 
 test('when the workspace is erased, the hours it ran since the last daily report are reported, and the usage subscription is canceled an hour later, once Stripe counted them, before the Team subscription', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   const subscriptionId = await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
   const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
@@ -379,7 +375,7 @@ test('when the workspace is erased, the hours it ran since the last daily report
 })
 
 test('with billing off, the hours of a Team plan kept from when billing was on are not enforced: a host wakes and the sweep leaves it running', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })
   expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
   const hostId = await stoppedHost()
@@ -402,31 +398,33 @@ test('with billing off, the hours of a Team plan kept from when billing was on a
   expect(await hostRow(hostId)).toMatchObject({ machineState: 'running', machineDesiredState: 'running' })
 })
 
-test('when an operator moves a Team workspace to another plan, the hours until the change are reported before the usage subscription is canceled', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+test('when an operator moves a Team workspace to another plan, the running host goes on under the new plan, whose hours are not billed, and the usage subscription stays open while the Team subscription does', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
-  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
-  const hostId = await stoppedHost()
-  await database.$client`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(13)})`
-  await database.$client`
-    update workspace_plans set plan = 'enterprise', changed_at = ${yesterdayAt(11)} where workspace_id = ${acme}`
+  const hostId = await createdHost()
+  await reconcile(hostId)
+  expect(await hostRow(hostId)).toMatchObject({ machineState: 'running' })
+  expect(
+    await setWorkspacePlanByOperator(database, { workspaceId: acme, confirmedName: 'Acme' }, { plan: 'enterprise' }),
+  ).toMatchObject({ status: 'set' })
 
+  const periods = await database.$client<{ plan: string; isOpen: boolean }[]>`
+    select plan, stopped_at is null as "isOpen" from created_host_periods
+    where workspace_id = ${acme} and host_id = ${hostId} order by started_at, stopped_at nulls last`
+  expect([...periods]).toEqual([
+    { plan: 'team', isOpen: false },
+    { plan: 'enterprise', isOpen: true },
+  ])
   await runBillingJob(billingJobTypes.sweep)
-  expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([3600 - 10])
-  expect(fakeStripe.cancellations).toEqual([])
-
   await database.$client`
     update runtime_usage_reports set reported_at = reported_at - interval '2 hours' where workspace_id = ${acme}`
   await runBillingJob(billingJobTypes.sweep)
-  expect(fakeStripe.runtimeReports).toHaveLength(1)
-  expect(fakeStripe.cancellations).toEqual([{ subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true }])
+  expect(fakeStripe.cancellations).toEqual([])
 })
 
-test('when a workspace that left Team is erased before its usage subscription closed, only the hours until it left Team are reported', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+test('when a workspace that left Team is erased, only the seconds it ran on Team are reported', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   const subscriptionId = await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
   const hostId = await stoppedHost()
@@ -434,8 +432,9 @@ test('when a workspace that left Team is erased before its usage subscription cl
   fakeStripe.cancel(subscriptionId)
   await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
   await database.$client`
-    update workspace_plans set changed_at = now() - interval '30 seconds' where workspace_id = ${acme}`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '60 seconds', now(), 'starter')`
 
   await runBillingJob(billingJobTypes.cancelForDeletion)
-  expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([40 - 10])
+  expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([70 - 10])
 })

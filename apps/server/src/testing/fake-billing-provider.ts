@@ -34,7 +34,8 @@ export const fakeOffers: readonly Offer[] = [
 ]
 
 export const fakeRuntimeOffer: RuntimeOffer = {
-  hoursPerSeat: { small: 10, medium: 4, large: 1 },
+  includedHours: { small: 30, medium: 12, large: 3 },
+  trialDays: 7,
   pricePerHour: { small: 50, medium: 200, large: 800 },
   currency: 'usd',
 }

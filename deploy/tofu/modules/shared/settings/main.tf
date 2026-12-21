@@ -42,9 +42,10 @@ variable "stripe_team_yearly_lookup_key" { type = string }
 variable "stripe_runtime_small_lookup_key" { type = string }
 variable "stripe_runtime_medium_lookup_key" { type = string }
 variable "stripe_runtime_large_lookup_key" { type = string }
-variable "runtime_hours_per_seat_small" { type = string }
-variable "runtime_hours_per_seat_medium" { type = string }
-variable "runtime_hours_per_seat_large" { type = string }
+variable "runtime_hours_small" { type = string }
+variable "runtime_hours_medium" { type = string }
+variable "runtime_hours_large" { type = string }
+variable "runtime_trial_days" { type = string }
 variable "secrets" {
   type      = map(string)
   sensitive = true
@@ -132,9 +133,10 @@ output "server_environment" {
     SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY  = var.stripe_runtime_small_lookup_key
     SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY = var.stripe_runtime_medium_lookup_key
     SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY  = var.stripe_runtime_large_lookup_key
-    SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL     = var.runtime_hours_per_seat_small
-    SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM    = var.runtime_hours_per_seat_medium
-    SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE     = var.runtime_hours_per_seat_large
+    SPYRIA_RUNTIME_HOURS_SMALL              = var.runtime_hours_small
+    SPYRIA_RUNTIME_HOURS_MEDIUM             = var.runtime_hours_medium
+    SPYRIA_RUNTIME_HOURS_LARGE              = var.runtime_hours_large
+    SPYRIA_RUNTIME_TRIAL_DAYS               = var.runtime_trial_days
     DATABASE_POOL_MAX                       = "20"
     DATABASE_IDLE_TIMEOUT_SECONDS           = "60"
     DATABASE_MAX_LIFETIME_SECONDS           = "1800"

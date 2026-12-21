@@ -109,8 +109,9 @@ export const createStripeBillingProvider = (
     secretKey,
     lookupKeys,
     runtimeLookupKeys,
-    hoursPerSeat,
-  }: Pick<StripeSettings, 'secretKey' | 'lookupKeys' | 'runtimeLookupKeys' | 'hoursPerSeat'>,
+    includedHours,
+    runtimeTrialDays,
+  }: Pick<StripeSettings, 'secretKey' | 'lookupKeys' | 'runtimeLookupKeys' | 'includedHours' | 'runtimeTrialDays'>,
   { origin = stripeApiOrigin, fetchStripe = fetch }: { origin?: string; fetchStripe?: typeof fetch } = {},
 ): BillingProvider => {
   const request = async <Body>(
@@ -187,7 +188,8 @@ export const createStripeBillingProvider = (
     const pricePerHourBySize = (size: HostSize) => pricePerHourOf(priceOf(size) as StripeMeteredPrice)
     runtime = {
       offer: {
-        hoursPerSeat,
+        includedHours,
+        trialDays: runtimeTrialDays,
         pricePerHour: {
           small: pricePerHourBySize('small'),
           medium: pricePerHourBySize('medium'),
@@ -240,7 +242,7 @@ export const createStripeBillingProvider = (
             items: hostSizes.map((size) => ({ price: meters[size].priceId })),
             metadata: { workspace_id: workspaceId, purpose: usageSubscriptionPurpose },
             default_payment_method: paidWith.default_payment_method,
-            billing_cycle_anchor_config: { day_of_month: 2 },
+            billing_cycle_anchor_config: { day_of_month: 1, hour: 0, minute: 0, second: 0 },
             proration_behavior: 'none',
             automatic_tax: { enabled: true },
           },

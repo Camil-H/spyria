@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "d9f22d5d-85ce-4a07-9b63-451fbde7f4e2",
+  "id": "80e6dc01-d967-40e8-a00c-cc822b46a09a",
   "prevIds": ["98055417-feba-41fa-856b-0c62e3bde460"],
   "ddl": [
     {
@@ -1457,6 +1457,19 @@
       "generated": null,
       "identity": null,
       "name": "stopped_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "created_host_periods"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "plan",
       "entityType": "columns",
       "schema": "public",
       "table": "created_host_periods"

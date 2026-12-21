@@ -1,5 +1,5 @@
 import type { Billing } from './billing.ts'
-import type { OfferName } from './offers.ts'
+import { type OfferName, trialDays } from './offers.ts'
 import type { HostSize } from './plans.ts'
 import type { SizeFigures } from './runtime-hours.ts'
 
@@ -8,7 +8,8 @@ export type StripeSettings = Readonly<{
   webhookSecret: string
   lookupKeys: Readonly<Record<OfferName, string>>
   runtimeLookupKeys: SizeFigures<string>
-  hoursPerSeat: SizeFigures
+  includedHours: SizeFigures
+  runtimeTrialDays: number
 }>
 
 const settingNames = {
@@ -19,9 +20,9 @@ const settingNames = {
   runtimeSmall: 'SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY',
   runtimeMedium: 'SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY',
   runtimeLarge: 'SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY',
-  hoursPerSeatSmall: 'SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL',
-  hoursPerSeatMedium: 'SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM',
-  hoursPerSeatLarge: 'SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE',
+  includedHoursSmall: 'SPYRIA_RUNTIME_HOURS_SMALL',
+  includedHoursMedium: 'SPYRIA_RUNTIME_HOURS_MEDIUM',
+  includedHoursLarge: 'SPYRIA_RUNTIME_HOURS_LARGE',
 } as const
 
 const runtimeLookupKeyNames: SizeFigures<string> = {
@@ -30,17 +31,20 @@ const runtimeLookupKeyNames: SizeFigures<string> = {
   large: settingNames.runtimeLarge,
 }
 
-const hoursPerSeatNames: SizeFigures<string> = {
-  small: settingNames.hoursPerSeatSmall,
-  medium: settingNames.hoursPerSeatMedium,
-  large: settingNames.hoursPerSeatLarge,
+const includedHoursNames: SizeFigures<string> = {
+  small: settingNames.includedHoursSmall,
+  medium: settingNames.includedHoursMedium,
+  large: settingNames.includedHoursLarge,
 }
+
+const runtimeTrialDaysName = 'SPYRIA_RUNTIME_TRIAL_DAYS'
 
 type Environment = Readonly<Record<string, string | undefined>>
 
 const settingOf = (environment: Environment, name: string) => (environment[name] ?? '').trim()
 
 const isHourCount = (value: string) => /^\d+(\.\d+)?$/.test(value)
+const isDayCount = (value: string) => value === '' || /^\d+$/.test(value)
 
 export const missingStripeSettingsOf = (billing: Billing, environment: Environment) =>
   billing === 'stripe' ? Object.values(settingNames).filter((name) => settingOf(environment, name) === '') : []
@@ -49,10 +53,12 @@ export const stripeSettingsRefusalOf = (billing: Billing, environment: Environme
   const missing = missingStripeSettingsOf(billing, environment)
   if (missing.length > 0)
     return `SPYRIA_BILLING=stripe needs ${missing.join(', ')}: set ${missing.length > 1 ? 'them' : 'it'}, or turn billing off`
-  const notHours = Object.values(hoursPerSeatNames).filter(
-    (name) => billing === 'stripe' && !isHourCount(settingOf(environment, name)),
-  )
-  return notHours.length > 0 ? `${notHours.join(', ')} must be a number of hours from 0, such as 40 or 7.5` : undefined
+  if (billing !== 'stripe') return undefined
+  const notHours = Object.values(includedHoursNames).filter((name) => !isHourCount(settingOf(environment, name)))
+  if (notHours.length > 0) return `${notHours.join(', ')} must be a number of hours from 0, such as 40 or 7.5`
+  return isDayCount(settingOf(environment, runtimeTrialDaysName))
+    ? undefined
+    : `${runtimeTrialDaysName} must be a whole number of days from 0, such as 7`
 }
 
 const bySize = <Value>(figureOf: (size: HostSize) => Value): SizeFigures<Value> => ({
@@ -69,5 +75,6 @@ export const stripeSettingsOf = (environment: Environment): StripeSettings => ({
     'team-yearly': settingOf(environment, settingNames.teamYearly),
   },
   runtimeLookupKeys: bySize((size) => settingOf(environment, runtimeLookupKeyNames[size])),
-  hoursPerSeat: bySize((size) => Number(settingOf(environment, hoursPerSeatNames[size]))),
+  includedHours: bySize((size) => Number(settingOf(environment, includedHoursNames[size]))),
+  runtimeTrialDays: Number(settingOf(environment, runtimeTrialDaysName) || trialDays),
 })

@@ -48,12 +48,13 @@ const billingChoices = ['off', 'stripe'] as const
 const stripeSecretKeyPattern = /^(sk|rk)_(live|test)_\w+$/
 const stripeWebhookSecretPattern = /^whsec_\w+$/
 const hourCountPattern = /^\d+(\.\d+)?$/
+const dayCountPattern = /^\d+$/
 
 const billingGuide =
   'Billing (optional): off gives every workspace every feature with no limit. stripe sells the Starter and Team plans to the organizations this Spyria serves, through your Stripe account.'
 
 const stripeGuideOf = (origin: string) =>
-  `In Stripe, create the monthly and yearly prices of Team and a monthly metered price for an hour of each runtime size (small, medium and large), each on a meter that sums seconds, all with a lookup key. Setup then asks how many hours of each size a Team seat includes a month. Also create a webhook endpoint at ${origin}/api/billing/webhook that sends the checkout, subscription and invoice events. Give setup the secret key of the account and the signing secret of that endpoint.`
+  `In Stripe, create the monthly and yearly prices of Team and a monthly metered price for an hour of each runtime size (small, medium and large), each on a meter that sums seconds, all with a lookup key. Setup then asks how many hours of each size a Team workspace includes each month, and how many days of them the Team trial includes. Also create a webhook endpoint at ${origin}/api/billing/webhook that sends the checkout, subscription and invoice events. Give setup the secret key of the account and the signing secret of that endpoint.`
 
 const savedSecretQuestionOf = (question: string, saved: string) =>
   saved ? `${question} (empty keeps the saved one)` : question
@@ -69,9 +70,20 @@ const stripeSecretOf = (
   return answer
 }
 
-const hoursPerSeatOf = (asker: Asker, name: string, question: string, saved: string) => {
+const includedHoursOf = (asker: Asker, name: string, question: string, saved: string) => {
   const answer = asker.require(name, question, saved)
   if (!hourCountPattern.test(answer)) throw new Error(`--${name} must be a number of hours from 0, such as 40 or 7.5`)
+  return answer
+}
+
+const trialDaysOf = (asker: Asker, saved: string) => {
+  const answer = asker.ask(
+    'runtime-trial-days',
+    'Days of those monthly hours the Team trial includes (empty for 7)',
+    saved,
+  )
+  if (answer !== '' && !dayCountPattern.test(answer))
+    throw new Error('--runtime-trial-days must be a whole number of days from 0, such as 7')
   return answer
 }
 
@@ -140,23 +152,24 @@ export const stripeBillingOf = (
       'Lookup key of the metered price of an hour of a large runtime in Stripe',
       saved.runtimeLargeLookupKey ?? '',
     ),
-    runtimeHoursPerSeatSmall: hoursPerSeatOf(
+    runtimeHoursSmall: includedHoursOf(
       asker,
-      'runtime-hours-per-seat-small',
-      'Hours of a small runtime each Team seat includes a month',
-      saved.runtimeHoursPerSeatSmall ?? '',
+      'runtime-hours-small',
+      'Hours of a small runtime a Team workspace includes each month',
+      saved.runtimeHoursSmall ?? '',
     ),
-    runtimeHoursPerSeatMedium: hoursPerSeatOf(
+    runtimeHoursMedium: includedHoursOf(
       asker,
-      'runtime-hours-per-seat-medium',
-      'Hours of a medium runtime each Team seat includes a month',
-      saved.runtimeHoursPerSeatMedium ?? '',
+      'runtime-hours-medium',
+      'Hours of a medium runtime a Team workspace includes each month',
+      saved.runtimeHoursMedium ?? '',
     ),
-    runtimeHoursPerSeatLarge: hoursPerSeatOf(
+    runtimeHoursLarge: includedHoursOf(
       asker,
-      'runtime-hours-per-seat-large',
-      'Hours of a large runtime each Team seat includes a month',
-      saved.runtimeHoursPerSeatLarge ?? '',
+      'runtime-hours-large',
+      'Hours of a large runtime a Team workspace includes each month',
+      saved.runtimeHoursLarge ?? '',
     ),
+    runtimeTrialDays: trialDaysOf(asker, saved.runtimeTrialDays ?? ''),
   }
 }

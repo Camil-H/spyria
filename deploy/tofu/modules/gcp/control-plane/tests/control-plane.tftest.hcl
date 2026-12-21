@@ -416,17 +416,18 @@ run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its
     stripe_runtime_small_lookup_key  = "spyria-runtime-small"
     stripe_runtime_medium_lookup_key = "spyria-runtime-medium"
     stripe_runtime_large_lookup_key  = "spyria-runtime-large"
-    runtime_hours_per_seat_small     = "40"
-    runtime_hours_per_seat_medium    = "20"
-    runtime_hours_per_seat_large     = "7.5"
+    runtime_hours_small              = "40"
+    runtime_hours_medium             = "20"
+    runtime_hours_large              = "7.5"
+    runtime_trial_days               = "14"
     upgrade = {
       backend   = { bucket = "project-spyria-state", prefix = "spyria.example.com" }
       variables = { hostname = "spyria.example.com", billing = "stripe" }
     }
   }
   assert {
-    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY == "spyria-runtime-small" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY == "spyria-runtime-medium" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY == "spyria-runtime-large" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL == "40" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM == "20" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE == "7.5"
-    error_message = "The server gets billing, the lookup keys of the Team and runtime prices and the hours each seat includes as settings"
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY == "spyria-runtime-small" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY == "spyria-runtime-medium" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY == "spyria-runtime-large" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_SMALL == "40" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_MEDIUM == "20" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_LARGE == "7.5" && module.settings.server_environment.SPYRIA_RUNTIME_TRIAL_DAYS == "14"
+    error_message = "The server gets billing, the lookup keys of the Team and runtime prices and the hours of each size a Team workspace includes and its trial days as settings"
   }
   assert {
     condition     = contains(keys(google_secret_manager_secret.setting), "SPYRIA_STRIPE_SECRET_KEY") && contains(keys(google_secret_manager_secret.setting), "SPYRIA_STRIPE_WEBHOOK_SECRET")
@@ -458,9 +459,9 @@ run "billing_through_stripe_needs_several_organizations" {
     stripe_runtime_small_lookup_key  = "spyria-runtime-small"
     stripe_runtime_medium_lookup_key = "spyria-runtime-medium"
     stripe_runtime_large_lookup_key  = "spyria-runtime-large"
-    runtime_hours_per_seat_small     = "40"
-    runtime_hours_per_seat_medium    = "20"
-    runtime_hours_per_seat_large     = "7.5"
+    runtime_hours_small              = "40"
+    runtime_hours_medium             = "20"
+    runtime_hours_large              = "7.5"
   }
   expect_failures = [var.billing]
 }
@@ -475,7 +476,7 @@ run "billing_through_stripe_needs_its_secret_key_webhook_secret_and_both_lookup_
   expect_failures = [var.stripe_secret_key]
 }
 
-run "billing_through_stripe_needs_the_lookup_keys_of_the_runtime_prices_and_the_hours_each_seat_includes" {
+run "billing_through_stripe_needs_the_lookup_keys_of_the_runtime_prices_and_the_hours_a_team_workspace_includes" {
   command = plan
   variables {
     organizations                   = "several"
@@ -485,17 +486,25 @@ run "billing_through_stripe_needs_the_lookup_keys_of_the_runtime_prices_and_the_
     stripe_team_monthly_lookup_key  = "spyria-team-monthly"
     stripe_team_yearly_lookup_key   = "spyria-team-yearly"
     stripe_runtime_small_lookup_key = "spyria-runtime-small"
-    runtime_hours_per_seat_small    = "40"
+    runtime_hours_small             = "40"
   }
   expect_failures = [var.stripe_secret_key]
 }
 
-run "the_hours_each_seat_includes_are_a_number_from_0" {
+run "the_hours_a_team_workspace_includes_are_a_number_from_0" {
   command = plan
   variables {
-    runtime_hours_per_seat_small  = "forty"
-    runtime_hours_per_seat_medium = "-2"
-    runtime_hours_per_seat_large  = "7,5"
+    runtime_hours_small  = "forty"
+    runtime_hours_medium = "-2"
+    runtime_hours_large  = "7,5"
   }
-  expect_failures = [var.runtime_hours_per_seat_small, var.runtime_hours_per_seat_medium, var.runtime_hours_per_seat_large]
+  expect_failures = [var.runtime_hours_small, var.runtime_hours_medium, var.runtime_hours_large]
+}
+
+run "the_trial_days_are_a_whole_number_from_0" {
+  command = plan
+  variables {
+    runtime_trial_days = "1.5"
+  }
+  expect_failures = [var.runtime_trial_days]
 }

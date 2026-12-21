@@ -891,9 +891,10 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
       stripe_runtime_small_lookup_key: 'spyria-runtime-small',
       stripe_runtime_medium_lookup_key: 'spyria-runtime-medium',
       stripe_runtime_large_lookup_key: 'spyria-runtime-large',
-      runtime_hours_per_seat_small: '40',
-      runtime_hours_per_seat_medium: '0',
-      runtime_hours_per_seat_large: '7.5',
+      runtime_hours_small: '40',
+      runtime_hours_medium: '0',
+      runtime_hours_large: '7.5',
+      runtime_trial_days: '14',
     }
     const stripeSetup = [
       ...['--billing', 'stripe'],
@@ -902,9 +903,10 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
       ...['--stripe-runtime-small-lookup-key', stripe.stripe_runtime_small_lookup_key],
       ...['--stripe-runtime-medium-lookup-key', stripe.stripe_runtime_medium_lookup_key],
       ...['--stripe-runtime-large-lookup-key', stripe.stripe_runtime_large_lookup_key],
-      ...['--runtime-hours-per-seat-small', stripe.runtime_hours_per_seat_small],
-      ...['--runtime-hours-per-seat-medium', stripe.runtime_hours_per_seat_medium],
-      ...['--runtime-hours-per-seat-large', stripe.runtime_hours_per_seat_large],
+      ...['--runtime-hours-small', stripe.runtime_hours_small],
+      ...['--runtime-hours-medium', stripe.runtime_hours_medium],
+      ...['--runtime-hours-large', stripe.runtime_hours_large],
+      ...['--runtime-trial-days', stripe.runtime_trial_days],
     ]
     const stripeSecrets = {
       SPYRIA_SETUP_STRIPE_SECRET_KEY: stripe.stripe_secret_key,
@@ -916,8 +918,11 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
     expect(await setupGcp(['--organizations', 'several'])).toBeUndefined()
     expect(variables().billing).toBeUndefined()
     expect(await setupGcp(stripeSetup)).toBe('SPYRIA_SETUP_STRIPE_SECRET_KEY is required with billing through Stripe')
-    expect(await setupGcp([...stripeSetup, '--runtime-hours-per-seat-large', '7,5'], stripeSecrets)).toBe(
-      '--runtime-hours-per-seat-large must be a number of hours from 0, such as 40 or 7.5',
+    expect(await setupGcp([...stripeSetup, '--runtime-hours-large', '7,5'], stripeSecrets)).toBe(
+      '--runtime-hours-large must be a number of hours from 0, such as 40 or 7.5',
+    )
+    expect(await setupGcp([...stripeSetup, '--runtime-trial-days', '-1'], stripeSecrets)).toBe(
+      '--runtime-trial-days must be a whole number of days from 0, such as 7',
     )
     expect(await setupGcp(stripeSetup, stripeSecrets)).toBeUndefined()
     expect(variables()).toMatchObject(stripe)

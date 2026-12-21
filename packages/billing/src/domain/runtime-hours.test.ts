@@ -3,6 +3,7 @@ import {
   allowanceSecondsOf,
   extraSecondsOf,
   lastFinishedDayOf,
+  meterStampOf,
   monthlyAllowancePriceOf,
   noSeconds,
   type RuntimeOffer,
@@ -13,7 +14,8 @@ import {
 
 const hour = 3600
 const offer: RuntimeOffer = {
-  hoursPerSeat: { small: 10, medium: 4, large: 0.5 },
+  includedHours: { small: 30, medium: 12, large: 1.5 },
+  trialDays: 7,
   pricePerHour: { small: 50, medium: 200, large: 800 },
   currency: 'usd',
 }
@@ -24,18 +26,16 @@ const monthOf = (
 ) =>
   runtimeMonthOf({
     offer,
-    seats: 3,
     usedSeconds: { ...noSeconds, ...usedSeconds },
     limit: { kind: 'default' },
     trialStart: null,
     ...overrides,
   })
 
-test("each size's monthly allowance is its hours per seat times the seats, in seconds, and never uses another size's", () => {
-  expect(allowanceSecondsOf(offer, 3, null)).toEqual({ small: 30 * hour, medium: 12 * hour, large: 1.5 * hour })
-  expect(allowanceSecondsOf(offer, 0, null)).toEqual(noSeconds)
+test("each size's monthly allowance is the plan's fixed hours of that size, in seconds, and never uses another size's", () => {
+  expect(allowanceSecondsOf(offer, null)).toEqual({ small: 30 * hour, medium: 12 * hour, large: 1.5 * hour })
   expect(
-    extraSecondsOf(allowanceSecondsOf(offer, 3, null), { small: 31 * hour, medium: 2 * hour, large: 1.5 * hour + 1 }),
+    extraSecondsOf(allowanceSecondsOf(offer, null), { small: 31 * hour, medium: 2 * hour, large: 1.5 * hour + 1 }),
   ).toEqual({ small: hour, medium: 0, large: 1 })
 })
 
@@ -50,7 +50,7 @@ test('the extra hours of each size cost its own hourly price, counted by the sec
 })
 
 test("the default limit is the price of the month's allowance of every size", () => {
-  expect(monthlyAllowancePriceOf(offer, 3)).toBe(30 * 50 + 12 * 200 + 1.5 * 800)
+  expect(monthlyAllowancePriceOf(offer)).toBe(30 * 50 + 12 * 200 + 1.5 * 800)
   expect(monthOf({}).limitAmount).toBe(5100)
   expect(monthOf({}, { limit: { kind: 'amount', amount: 700 } }).limitAmount).toBe(700)
   expect(monthOf({}, { limit: { kind: 'none' } }).limitAmount).toBeNull()
@@ -64,18 +64,20 @@ test("a size is used up only once its allowance and the month's limit are both u
   expect(monthOf({ small: 1000 * hour }, { limit: { kind: 'none' } }).usedUpSizes).toEqual([])
 })
 
-test('a limit of zero stops each size at its allowance, so a size with no hours per seat never starts', () => {
+test('a limit of zero stops each size at its allowance, so a size with no included hours never starts', () => {
   const zero = { limit: { kind: 'amount', amount: 0 } } as const
   expect(monthOf({ small: 30 * hour - 1 }, zero).usedUpSizes).toEqual([])
   expect(monthOf({ small: 30 * hour }, zero).usedUpSizes).toEqual(['small'])
-  const noLarge = { ...offer, hoursPerSeat: { ...offer.hoursPerSeat, large: 0 } }
+  const noLarge = { ...offer, includedHours: { ...offer.includedHours, large: 0 } }
   expect(monthOf({}, { ...zero, offer: noLarge }).usedUpSizes).toEqual(['large'])
 })
 
-test('the trial caps each size at 7 days of its included hours, with no extra billed whatever the limit', () => {
+test('the trial caps each size at its trial days of included hours, 7 by default, with no extra billed whatever the limit', () => {
   const trialStart = new Date('2026-11-10T08:00:00Z')
   const trialAllowance = Math.floor(30 * hour * (7 / 30))
-  expect(allowanceSecondsOf(offer, 3, trialStart).small).toBe(trialAllowance)
+  expect(allowanceSecondsOf(offer, trialStart).small).toBe(trialAllowance)
+  expect(allowanceSecondsOf({ ...offer, trialDays: 14 }, trialStart).small).toBe(Math.floor(30 * hour * (14 / 30)))
+  expect(allowanceSecondsOf({ ...offer, trialDays: 0 }, trialStart)).toEqual(noSeconds)
   const inTrial = { trialStart, limit: { kind: 'none' } } as const
   expect(monthOf({ small: trialAllowance - 1 }, inTrial)).toMatchObject({ isTrial: true, usedUpSizes: [] })
   const used = monthOf({ small: trialAllowance + hour }, inTrial)
@@ -118,4 +120,13 @@ test('the daily report covers the last finished day, and catches up the last day
   expect(runtimeReportDaysOf(day('2026-09-30'), yesterday)).toEqual([day('2026-11-30'), day('2026-12-20')])
   expect(runtimeReportDaysOf(day('2026-09-30'), day('2026-11-10'))).toEqual([day('2026-10-31'), day('2026-11-10')])
   expect(runtimeReportDaysOf(day('2026-10-15'), day('2026-12-31'))).toEqual([day('2026-12-31')])
+})
+
+test("a day's report is stamped at its last second while Stripe still counts it on that day's period, and when it is sent once that grace has passed", () => {
+  const day = new Date('2026-11-30T00:00:00Z')
+  const lastSecond = new Date('2026-11-30T23:59:59Z')
+  expect(meterStampOf(day, new Date('2026-12-01T09:00:00Z'))).toEqual(lastSecond)
+  expect(meterStampOf(day, new Date('2026-12-03T22:59:00Z'))).toEqual(lastSecond)
+  expect(meterStampOf(day, new Date('2026-12-03T23:00:00Z'))).toEqual(new Date('2026-12-03T23:00:00Z'))
+  expect(meterStampOf(day, new Date('2026-11-30T15:00:00Z'))).toEqual(new Date('2026-11-30T15:00:00Z'))
 })

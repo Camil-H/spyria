@@ -61,9 +61,10 @@ module "settings" {
   stripe_runtime_small_lookup_key  = var.stripe_runtime_small_lookup_key
   stripe_runtime_medium_lookup_key = var.stripe_runtime_medium_lookup_key
   stripe_runtime_large_lookup_key  = var.stripe_runtime_large_lookup_key
-  runtime_hours_per_seat_small     = var.runtime_hours_per_seat_small
-  runtime_hours_per_seat_medium    = var.runtime_hours_per_seat_medium
-  runtime_hours_per_seat_large     = var.runtime_hours_per_seat_large
+  runtime_hours_small              = var.runtime_hours_small
+  runtime_hours_medium             = var.runtime_hours_medium
+  runtime_hours_large              = var.runtime_hours_large
+  runtime_trial_days               = var.runtime_trial_days
   secrets                          = module.secrets.values
   database = {
     host              = local.database_dns_name

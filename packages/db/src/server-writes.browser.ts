@@ -102,4 +102,6 @@ export const openCreatedHostPeriod = skippedOnClient
 export const closeCreatedHostPeriod = skippedOnClient
 export const createdHostHoursStatement = ''
 export const createdHostHoursOf = async () => []
-export const createdHostSecondsOf = async () => []
+export const teamHostSecondsOf = async () => []
+export const lastTeamHostSecondOf = async () => null
+export const restampOpenHostPeriods = async () => {}

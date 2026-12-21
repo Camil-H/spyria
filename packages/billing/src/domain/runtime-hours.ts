@@ -1,12 +1,12 @@
 import { RuntimeLimitNotValid } from './errors.ts'
-import { trialDays } from './offers.ts'
 import { type HostSize, hostSizes } from './plans.ts'
 import { startOfUtcDay } from './seats.ts'
 
 export type SizeFigures<Value = number> = Readonly<Record<HostSize, Value>>
 
 export type RuntimeOffer = Readonly<{
-  hoursPerSeat: SizeFigures
+  includedHours: SizeFigures
+  trialDays: number
   pricePerHour: SizeFigures
   currency: string
 }>
@@ -45,14 +45,14 @@ export const monthStartOf = (instant: Date) => new Date(Date.UTC(instant.getUTCF
 const daysInMonthOf = (instant: Date) =>
   new Date(Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth() + 1, 0)).getUTCDate()
 
-export const allowanceSecondsOf = (offer: RuntimeOffer, seats: number, trialStart: Date | null): SizeFigures => {
-  const share = trialStart ? trialDays / daysInMonthOf(trialStart) : 1
-  const allowanceOf = (size: HostSize) => Math.floor(offer.hoursPerSeat[size] * secondsPerHour * seats * share)
+export const allowanceSecondsOf = (offer: RuntimeOffer, trialStart: Date | null): SizeFigures => {
+  const share = trialStart ? offer.trialDays / daysInMonthOf(trialStart) : 1
+  const allowanceOf = (size: HostSize) => Math.floor(offer.includedHours[size] * secondsPerHour * share)
   return { small: allowanceOf('small'), medium: allowanceOf('medium'), large: allowanceOf('large') }
 }
 
-export const monthlyAllowancePriceOf = (offer: RuntimeOffer, seats: number) => {
-  const allowance = allowanceSecondsOf(offer, seats, null)
+export const monthlyAllowancePriceOf = (offer: RuntimeOffer) => {
+  const allowance = allowanceSecondsOf(offer, null)
   return Math.round(
     hostSizes.reduce((total, size) => total + (allowance[size] / secondsPerHour) * offer.pricePerHour[size], 0),
   )
@@ -66,19 +66,17 @@ export const extraSecondsOf = (allowance: SizeFigures, used: SizeFigures): SizeF
 
 export const runtimeMonthOf = ({
   offer,
-  seats,
   usedSeconds,
   limit,
   trialStart,
 }: {
   offer: RuntimeOffer
-  seats: number
   usedSeconds: SizeFigures
   limit: RuntimeLimit
   trialStart: Date | null
 }): RuntimeMonth => {
   const isTrial = trialStart !== null
-  const allowance = allowanceSecondsOf(offer, seats, trialStart)
+  const allowance = allowanceSecondsOf(offer, trialStart)
   const extra = isTrial ? noSeconds : extraSecondsOf(allowance, usedSeconds)
   const sizes = hostSizes.map((size) => ({
     size,
@@ -88,7 +86,7 @@ export const runtimeMonthOf = ({
     extraCost: (extra[size] / secondsPerHour) * offer.pricePerHour[size],
   }))
   const extraCost = sizes.reduce((total, size) => total + size.extraCost, 0)
-  const defaultLimit = monthlyAllowancePriceOf(offer, seats)
+  const defaultLimit = monthlyAllowancePriceOf(offer)
   const limitAmount = isTrial ? 0 : limit.kind === 'none' ? null : limit.kind === 'amount' ? limit.amount : defaultLimit
   const isLimitReached = limitAmount !== null && extraCost >= limitAmount
   return {
@@ -132,3 +130,11 @@ export const runtimeReportDaysOf = (lastReportedDay: Date | null, lastDay: Date)
 }
 
 export const endOfUtcDay = (day: Date) => new Date(startOfUtcDay(day).getTime() + dayMilliseconds)
+
+const meterGraceMilliseconds = 71 * 60 * 60 * 1000
+
+export const meterStampOf = (day: Date, now: Date) => {
+  const dayEnd = endOfUtcDay(day)
+  const lastSecond = new Date(dayEnd.getTime() - 1000)
+  return lastSecond <= now && now.getTime() - dayEnd.getTime() < meterGraceMilliseconds ? lastSecond : now
+}

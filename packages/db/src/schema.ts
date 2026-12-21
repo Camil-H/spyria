@@ -67,7 +67,8 @@ export type RuntimeHostCapacity = {
 export type MachineSize = 'small' | 'medium' | 'large'
 export type IncludedRuntimeHours = Readonly<Record<MachineSize, number>>
 export type RuntimeOffer = Readonly<{
-  hoursPerSeat: Readonly<Record<MachineSize, number>>
+  includedHours: Readonly<Record<MachineSize, number>>
+  trialDays: number
   pricePerHour: Readonly<Record<MachineSize, number>>
   currency: string
 }>
