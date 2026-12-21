@@ -395,3 +395,70 @@ run "a_deployment_name_never_holds_the_created_hosts_prefix_of_another" {
   }
   expect_failures = [var.name]
 }
+
+run "billing_is_off_unless_the_setup_turned_it_on" {
+  command = plan
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "off" && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_STRIPE_SECRET_KEY") && !contains(keys(google_secret_manager_secret.setting), "SPYRIA_STRIPE_WEBHOOK_SECRET")
+    error_message = "Without billing, every workspace has every feature and no limit, and no Stripe secret is stored"
+  }
+}
+
+run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its_keys_as_secrets_the_upgrade_job_reads_too" {
+  command = apply
+  variables {
+    organizations                  = "several"
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_webhook_secret          = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+    upgrade = {
+      backend   = { bucket = "project-spyria-state", prefix = "spyria.example.com" }
+      variables = { hostname = "spyria.example.com", billing = "stripe" }
+    }
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly"
+    error_message = "The server gets billing and the lookup keys of the Team prices as settings"
+  }
+  assert {
+    condition     = contains(keys(google_secret_manager_secret.setting), "SPYRIA_STRIPE_SECRET_KEY") && contains(keys(google_secret_manager_secret.setting), "SPYRIA_STRIPE_WEBHOOK_SECRET")
+    error_message = "The Stripe secret key and webhook signing secret live in Secret Manager"
+  }
+  assert {
+    condition     = length(setsubtract(["TF_VAR_stripe_secret_key", "TF_VAR_stripe_webhook_secret"], [for env in google_cloud_run_v2_job.upgrade[0].template[0].template[0].containers[0].env : env.name if length(env.value_source) > 0])) == 0 && contains([for env in google_cloud_run_v2_job.upgrade[0].template[0].template[0].containers[0].env : env.name if env.value == "stripe"], "TF_VAR_billing")
+    error_message = "The upgrade job applies billing again, with the Stripe secrets from Secret Manager"
+  }
+}
+
+run "billing_is_off_or_stripe" {
+  command = plan
+  variables {
+    billing = "paypal"
+  }
+  expect_failures = [var.billing]
+}
+
+run "billing_through_stripe_needs_several_organizations" {
+  command = plan
+  variables {
+    organizations                  = "one"
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_webhook_secret          = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+  }
+  expect_failures = [var.billing]
+}
+
+run "billing_through_stripe_needs_its_secret_key_webhook_secret_and_both_lookup_keys" {
+  command = plan
+  variables {
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+  }
+  expect_failures = [var.stripe_secret_key]
+}

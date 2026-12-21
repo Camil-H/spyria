@@ -28,7 +28,7 @@ export {
   updateRuntimeHostFromRequest,
 } from './entrypoints/endpoints.ts'
 export { createRuntimeJobs } from './entrypoints/jobs.ts'
-export { runtimeMutators } from './entrypoints/mutators.ts'
+export { removeCreatedHostsOnServer, runtimeMutators, stopCreatedHostsOnServer } from './entrypoints/mutators.ts'
 export {
   createdHostsPath,
   createHttpRuntimeHostCommands,

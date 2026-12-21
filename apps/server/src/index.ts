@@ -13,6 +13,7 @@ import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, secretsKeyringFrom } from './auth/secret-box.ts'
 import { enqueueSweeps } from './auth/sessions.ts'
 import { assertInstanceAppsConfigured, assertOrganizationsServed, hasNoWorkspace } from './auth/sso.ts'
+import { billingAdaptersOf } from './billing-settings.ts'
 import { createGitHubCheckouts, createRepositoryAccess } from './github/github.ts'
 import { createGitHubApi, githubDotCom } from './github/github-api.ts'
 import { startJobWorker } from './job-worker.ts'
@@ -124,6 +125,7 @@ const organizations = organizationsOf(process.env.SPYRIA_ORGANIZATIONS)
 await assertOrganizationsServed(database, organizations)
 const billingRefusal = billingRefusalOf(billing, organizations === 'several')
 if (billingRefusal) throw new Error(billingRefusal)
+const { billingProvider, billingEvents } = await billingAdaptersOf(billing, process.env)
 const app = createApp({
   database,
   tokenSecret,
@@ -155,6 +157,8 @@ const app = createApp({
   installHostToken,
   organizations,
   billing,
+  billingProvider,
+  billingEvents,
   createdHosts,
 })
 setModelDirectory(llmGateway.listedModels)
@@ -167,6 +171,7 @@ const jobWorker = startJobWorker(database, {
   llmGateway,
   usageLogs: createBifrostUsageLogs(gatewaySettings),
   createdHosts,
+  billingProvider,
 })
 const enqueueMissingSweeps = () =>
   enqueueSweeps(database).catch((error) =>

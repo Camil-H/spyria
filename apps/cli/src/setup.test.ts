@@ -717,7 +717,9 @@ test('an interactive direct setup with every account app asks for no workspace p
   }
   try {
     expect(readEnvironment(install)).toMatchObject({ SPYRIA_HTTPS: 'direct', SPYRIA_OIDC_CLIENT_ID: 'spyria' })
-    expect(questions.filter((question) => /Cloudflare API token|sign-in provider/i.test(question))).toEqual([])
+    expect(
+      questions.filter((question) => /Cloudflare API token|sign-in provider|billing|stripe/i.test(question)),
+    ).toEqual([])
   } finally {
     rmSync(install, { recursive: true, force: true })
   }
@@ -769,6 +771,71 @@ test('an install set up before setup asked about organizations keeps serving sev
       '--organizations must be one or several',
     )
     expect(readEnvironment(install).SPYRIA_ORGANIZATIONS).toBe('one')
+  } finally {
+    rmSync(install, { recursive: true, force: true })
+  }
+})
+
+test('billing through Stripe takes its lookup keys as flags and its keys from the environment, keeps them when set up again, refuses what the server would, and --billing off removes them', async () => {
+  const install = mkdtempSync(join(tmpdir(), 'spyria-setup-'))
+  const stripeSettings = {
+    SPYRIA_BILLING: 'stripe',
+    SPYRIA_STRIPE_SECRET_KEY: 'sk_test_stripe',
+    SPYRIA_STRIPE_WEBHOOK_SECRET: 'whsec_stripe',
+    SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY: 'spyria-team-monthly',
+    SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY: 'spyria-team-yearly',
+  }
+  const stripeSecrets = {
+    SPYRIA_SETUP_STRIPE_SECRET_KEY: stripeSettings.SPYRIA_STRIPE_SECRET_KEY,
+    SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET: stripeSettings.SPYRIA_STRIPE_WEBHOOK_SECRET,
+  }
+  const withLookupKeys = [
+    ...['--stripe-team-monthly-lookup-key', stripeSettings.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY],
+    ...['--stripe-team-yearly-lookup-key', stripeSettings.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY],
+  ]
+  const refusalOf = (extra: string[], processEnvironment: Record<string, string> = {}) =>
+    directSetupIn(install, extra, { processEnvironment }).catch((error: Error) => error.message)
+  try {
+    await directSetupIn(install, ['--hostname', 'spyria.example.com', '--https', 'direct'])
+    expect(readEnvironment(install).SPYRIA_BILLING).toBeUndefined()
+    expect(await refusalOf(['--billing', 'stripe', ...withLookupKeys], stripeSecrets)).toBe(
+      'Billing through Stripe sells a plan to each organization, so it needs a Spyria serving several: pass --organizations several, or --billing off',
+    )
+    const stripeSetup = ['--organizations', 'several', '--billing', 'stripe']
+    expect(await refusalOf([...stripeSetup, ...withLookupKeys])).toBe(
+      'SPYRIA_SETUP_STRIPE_SECRET_KEY is required with billing through Stripe',
+    )
+    expect(
+      await refusalOf([...stripeSetup, ...withLookupKeys], {
+        ...stripeSecrets,
+        SPYRIA_SETUP_STRIPE_SECRET_KEY: 'pk_test_stripe',
+      }),
+    ).toBe('SPYRIA_SETUP_STRIPE_SECRET_KEY is not a Stripe secret key, which starts with sk_ or rk_')
+    expect(
+      await refusalOf([...stripeSetup, ...withLookupKeys], {
+        ...stripeSecrets,
+        SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET: 'sk_test_stripe',
+      }),
+    ).toBe(
+      'SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET is not the signing secret of a Stripe webhook endpoint, which starts with whsec_',
+    )
+    expect(await refusalOf([...stripeSetup, withLookupKeys[0] ?? '', withLookupKeys[1] ?? ''], stripeSecrets)).toBe(
+      '--stripe-team-yearly-lookup-key is required',
+    )
+    expect(readEnvironment(install).SPYRIA_BILLING).toBeUndefined()
+    expect(await refusalOf(['--stripe-secret-key', 'sk_test_stripe'])).toBe(
+      '--stripe-secret-key would leave a secret in your shell history and process list: set SPYRIA_SETUP_STRIPE_SECRET_KEY instead',
+    )
+    await directSetupIn(install, [...stripeSetup, ...withLookupKeys], { processEnvironment: stripeSecrets })
+    expect(readEnvironment(install)).toMatchObject(stripeSettings)
+    await directSetupIn(install, [])
+    expect(readEnvironment(install)).toMatchObject(stripeSettings)
+    expect(await refusalOf(['--organizations', 'one'])).toBe(
+      'Billing through Stripe sells a plan to each organization, so it needs a Spyria serving several: pass --organizations several, or --billing off',
+    )
+    await directSetupIn(install, ['--billing', 'off'])
+    for (const name of Object.keys(stripeSettings)) expect(readEnvironment(install)[name]).toBeUndefined()
+    expect(readEnvironment(install).SPYRIA_ORGANIZATIONS).toBe('several')
   } finally {
     rmSync(install, { recursive: true, force: true })
   }

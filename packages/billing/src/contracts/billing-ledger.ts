@@ -1,0 +1,46 @@
+import type { MemberId, Transactor, WorkspacePermission } from '@spyria/kernel'
+import type { PlanBilling } from '../domain/plan-billing.ts'
+import type { ProviderInvoice } from '../domain/subscription.ts'
+
+export type { PlanBilling }
+
+export type SeatPurchase = Readonly<{
+  id: string
+  memberId: MemberId | null
+  purchasedBy: MemberId
+  seats: number
+  seatsAfter: number
+  purchasedAt: Date
+  proratedFrom: Date
+}>
+
+export type SeatPurchaseNotice = SeatPurchase & Readonly<{ memberName: string | null }>
+
+export type BillingLedger = {
+  permissions(memberId: MemberId): Promise<readonly WorkspacePermission[]>
+  lockPlan(): Promise<PlanBilling | undefined>
+  savePlan(plan: PlanBilling): Promise<void>
+  customerId(): Promise<string | null>
+  saveCustomer(customerId: string): Promise<void>
+  hasTrialClaim(address: string): Promise<boolean>
+  claimTrial(address: string, now: Date): Promise<void>
+  memberContact(memberId: MemberId): Promise<{ name: string; email: string }>
+  workspace(): Promise<{ id: string; name: string }>
+  countSeatsInUse(): Promise<number>
+  countPendingInvites(): Promise<number>
+  recordPurchase(purchase: SeatPurchase): Promise<void>
+  unsentPurchases(): Promise<readonly SeatPurchase[]>
+  markPurchaseSent(id: string, now: Date): Promise<void>
+  purchaseNotices(): Promise<readonly SeatPurchaseNotice[]>
+  dismissPurchase(id: string, now: Date): Promise<void>
+  recordEvent(event: { id: string; type: string }, now: Date): Promise<'recorded' | 'duplicate' | 'unknown_workspace'>
+  saveInvoice(invoice: ProviderInvoice, now: Date): Promise<void>
+  endExternalGuestAccess(now: Date): Promise<void>
+  sendSeatsLater(): Promise<void>
+  checkGraceAt(deadline: Date): Promise<void>
+  stopHostsLater(): Promise<void>
+  removeKeptHostsAt(deadline: Date): Promise<void>
+  sweepLater(): Promise<void>
+}
+
+export type BillingTransactor = Transactor<BillingLedger>

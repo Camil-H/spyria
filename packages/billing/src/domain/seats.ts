@@ -1,0 +1,46 @@
+import { SeatCountNotValid } from './errors.ts'
+
+const dayMilliseconds = 24 * 60 * 60 * 1000
+const mostSeatsBoughtAtOnce = 1000
+
+export type SeatCount = Readonly<{ seatsInUse: number; seatsPaid: number }>
+export type SeatTaking = Readonly<{ kind: 'free' }> | Readonly<{ kind: 'purchase'; seats: number; seatsAfter: number }>
+
+export const startOfUtcDay = (instant: Date) =>
+  new Date(Math.floor(instant.getTime() / dayMilliseconds) * dayMilliseconds)
+
+export const prorationDateOf = (purchasedAt: Date, currentPeriodStart: Date) =>
+  new Date(Math.max(startOfUtcDay(purchasedAt).getTime(), currentPeriodStart.getTime()))
+
+export const freeSeatsOf = ({ seatsInUse, seatsPaid }: SeatCount) => Math.max(seatsPaid - seatsInUse, 0)
+
+export const seatTakingOf = ({ seatsInUse, seatsPaid }: SeatCount): SeatTaking =>
+  seatsInUse <= seatsPaid
+    ? { kind: 'free' }
+    : { kind: 'purchase', seats: seatsInUse - seatsPaid, seatsAfter: seatsInUse }
+
+export const addsPaidSeat = ({ seatsInUse, seatsPaid }: SeatCount, pendingInvites: number) =>
+  seatsInUse + pendingInvites >= seatsPaid
+
+export const seatsToBuyFrom = (value: unknown) => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > mostSeatsBoughtAtOnce)
+    throw new SeatCountNotValid(`Buy from 1 to ${mostSeatsBoughtAtOnce} seats at a time`)
+  return value
+}
+
+export const seatsAtRenewalFrom = (value: unknown, { seatsInUse, seatsPaid }: SeatCount) => {
+  const fewest = Math.max(seatsInUse, 1)
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < fewest ||
+    value > Math.max(seatsPaid, fewest)
+  )
+    throw new SeatCountNotValid(
+      `Keep from ${fewest} seats, the ones in use, to ${Math.max(seatsPaid, fewest)}, the seats paid for this period`,
+    )
+  return value
+}
+
+export const renewalSeatsOf = ({ seatsInUse }: SeatCount, keptAtRenewal: number | null) =>
+  Math.max(seatsInUse, keptAtRenewal ?? 0, 1)

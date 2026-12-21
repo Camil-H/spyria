@@ -1,10 +1,11 @@
 import type { ServerTransaction } from '@rocicorp/zero'
-import { type Billing, lockPlanLimitsIn } from '@spyria/billing/server'
+import { type Billing, lockPlanLimitsIn, takeSeatIn } from '@spyria/billing/server'
 import { type Database, transactWithin } from '@spyria/db/postgres'
 import { deleteAbandonedAttachments } from '@spyria/db/server-writes'
 import {
   externalGuestRoleId,
   type SignedInThrough,
+  memberId as toMemberId,
   workspaceId as toWorkspaceId,
   type WorkspaceId,
 } from '@spyria/kernel'
@@ -164,7 +165,7 @@ export const endSessionsNoLongerTrusted = (sql: Sql, workspaceId: string, domain
 export const endSessionsOpenedThrough = (sql: Sql, workspaceId: string) =>
   sql`delete from sessions where workspace_id = ${workspaceId} or provider_workspace_id = ${workspaceId}`
 
-type InvitedJoin = { workspaceId: string; workspaceName: string; role: string }
+type InvitedJoin = { workspaceId: string; workspaceName: string; role: string; invitedBy: string }
 
 const countActiveInsiders = async (sql: Sql, workspaceId: string) =>
   (
@@ -199,7 +200,7 @@ const joinInvitedWorkspaces = async (
   },
 ) => {
   const invitations = await sql<(InvitedJoin & { id: string; accessExpiresAt: Date | null })[]>`
-    select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt",
+    select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt", invited_by as "invitedBy",
       (select name from workspaces where workspaces.workspace_id = invitations.workspace_id) as "workspaceName"
     from invitations
     where email = ${email} and revoked_at is null and accepted_at is null and expires_at > now()
@@ -224,11 +225,17 @@ const joinInvitedWorkspaces = async (
         where memberships.removed_at is not null
       returning user_id`
     await sql`update invitations set accepted_at = now() where workspace_id = ${invitation.workspaceId} and id = ${invitation.id}`
-    if (joined.length > 0)
-      await sql`
-        insert into workspace_events (workspace_id, id, type, actor_kind, actor_id, payload, created_at)
-        values (${invitation.workspaceId}, ${crypto.randomUUID()}, 'member.joined', 'member', ${userId},
-          ${JSON.stringify({ memberId: userId, role: invitation.role, invitationId: invitation.id })}::jsonb, now())`
+    if (joined.length === 0) continue
+    await transactWithin(sql)((tx) =>
+      takeSeatIn(tx, toWorkspaceId(invitation.workspaceId), billing, {
+        memberId: toMemberId(userId),
+        purchasedBy: toMemberId(invitation.invitedBy),
+      }),
+    )
+    await sql`
+      insert into workspace_events (workspace_id, id, type, actor_kind, actor_id, payload, created_at)
+      values (${invitation.workspaceId}, ${crypto.randomUUID()}, 'member.joined', 'member', ${userId},
+        ${JSON.stringify({ memberId: userId, role: invitation.role, invitationId: invitation.id })}::jsonb, now())`
   }
   return firstRefusal
 }

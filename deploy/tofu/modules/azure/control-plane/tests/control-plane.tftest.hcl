@@ -482,3 +482,71 @@ run "the_organizations_are_one_or_several" {
   }
   expect_failures = [var.organizations]
 }
+
+run "billing_is_off_unless_the_setup_turned_it_on" {
+  command = plan
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "off" && !contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_STRIPE_SECRET_KEY") && !contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_STRIPE_WEBHOOK_SECRET")
+    error_message = "Without billing, every workspace has every feature and no limit, and no Stripe secret is stored"
+  }
+}
+
+run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its_keys_as_secrets_the_upgrade_job_reads_too" {
+  command = apply
+  variables {
+    secret_admin_object_ids        = ["00000000-0000-0000-0000-000000000002"]
+    organizations                  = "several"
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_webhook_secret          = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+    upgrade = {
+      backend   = { resource_group_name = "spyria-state", storage_account_name = "spyriastate", container_name = "tofu-state", key = "spyria.tfstate", subscription_id = "00000000-0000-0000-0000-000000000000" }
+      variables = { hostname = "spyria.example.com", billing = "stripe" }
+    }
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly"
+    error_message = "The server gets billing and the lookup keys of the Team prices as settings"
+  }
+  assert {
+    condition     = contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_STRIPE_SECRET_KEY") && contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_STRIPE_WEBHOOK_SECRET")
+    error_message = "The Stripe secret key and webhook signing secret live in Key Vault"
+  }
+  assert {
+    condition     = length(setsubtract(["TF_VAR_stripe_secret_key", "TF_VAR_stripe_webhook_secret"], [for env in azurerm_container_app_job.upgrade[0].template[0].container[0].env : env.name if env.secret_name != null])) == 0 && contains([for env in azurerm_container_app_job.upgrade[0].template[0].container[0].env : env.name if env.value == "stripe"], "TF_VAR_billing")
+    error_message = "The upgrade job applies billing again, with the Stripe secrets from Key Vault"
+  }
+}
+
+run "billing_is_off_or_stripe" {
+  command = plan
+  variables {
+    billing = "paypal"
+  }
+  expect_failures = [var.billing]
+}
+
+run "billing_through_stripe_needs_several_organizations" {
+  command = plan
+  variables {
+    organizations                  = "one"
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_webhook_secret          = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+  }
+  expect_failures = [var.billing]
+}
+
+run "billing_through_stripe_needs_its_secret_key_webhook_secret_and_both_lookup_keys" {
+  command = plan
+  variables {
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+  }
+  expect_failures = [var.stripe_secret_key]
+}

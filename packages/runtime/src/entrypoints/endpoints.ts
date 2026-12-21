@@ -170,7 +170,7 @@ export const createHostSessionHandlers = (
     beforeOnline: (host: ConnectedHost, awaitsUpdate: boolean) => void,
   ) => {
     const outcome = await transact((tx) =>
-      recordHostHello(dependenciesOf(tx), {
+      recordHostHello(dependenciesOf(tx, billing), {
         ...hello,
         now: Date.now(),
         beforeOnline,

@@ -1,5 +1,6 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { type BillingProvider, createBillingJobs } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
@@ -10,7 +11,9 @@ import {
   type CreatedHostSettings,
   createRuntimeJobs,
   type RepositoryAccess,
+  removeCreatedHostsOnServer,
   type SandboxProvider,
+  stopCreatedHostsOnServer,
 } from '@spyria/runtime/server'
 import { auditJobs, createUsageJobs } from '@spyria/usage/server'
 import { createWorkspaceJobs } from '@spyria/workspace/server'
@@ -89,6 +92,7 @@ export const startJobWorker = (
     llmGateway,
     usageLogs,
     createdHosts,
+    billingProvider,
   }: {
     pollIntervalMilliseconds?: number
     retryDelayMilliseconds?: number
@@ -107,6 +111,7 @@ export const startJobWorker = (
     llmGateway?: ReturnType<typeof createLlmGateway>
     usageLogs?: Parameters<typeof createUsageJobs>[0]
     createdHosts?: CreatedHostSettings
+    billingProvider?: BillingProvider
   } = {},
 ) => {
   const retryDelays = { retryDelayMilliseconds, cleanupRetryDelayMilliseconds, maximumCleanupRetryDelayMilliseconds }
@@ -124,6 +129,13 @@ export const startJobWorker = (
     ...(usageLogs && createUsageJobs(usageLogs)),
     ...auditJobs,
     ...createWorkspaceJobs({ cleanupPollMilliseconds, failedCleanupRetryMilliseconds }),
+    ...createBillingJobs({
+      provider: billingProvider,
+      hostsOf: (tx, workspace) => ({
+        stopCreated: () => stopCreatedHostsOnServer(tx, workspace),
+        removeCreated: () => removeCreatedHostsOnServer(tx, workspace),
+      }),
+    }),
   }
   const zeroDatabase = zeroDrizzle(schema, database)
   const transact: Transact = (work) => zeroDatabase.transaction(work)

@@ -1,2 +1,2 @@
 export type { PlanLimits } from './domain/limits.ts'
-export { lockPlanLimitsIn } from './entrypoints/endpoints.ts'
+export { lockPlanLimitsIn, releaseSeatIn, takeSeatIn } from './entrypoints/endpoints.ts'

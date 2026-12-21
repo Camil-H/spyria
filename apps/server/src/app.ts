@@ -3,7 +3,27 @@ import { resolveTxt as dnsResolveTxt } from 'node:dns/promises'
 import { getMutator, mustGetMutator, mustGetQuery } from '@rocicorp/zero'
 import { handleMutateRequest, handleQueryRequest } from '@rocicorp/zero/server'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
-import type { Billing } from '@spyria/billing/server'
+import {
+  type Billing,
+  type BillingEventVerifier,
+  type BillingProvider,
+  billingCheckoutPath,
+  billingEventFromRequest,
+  billingFromRequest,
+  billingPath,
+  billingPortalFromRequest,
+  billingPortalPath,
+  billingRenewalSeatsPath,
+  billingSeatNoticePath,
+  billingSeatPurchaseDismissalPath,
+  billingSeatsPath,
+  billingWebhookPath,
+  checkoutFromRequest,
+  seatNoticeFromRequest,
+  seatPurchaseDismissalFromRequest,
+  seatPurchaseFromRequest,
+  seatsAtRenewalFromRequest,
+} from '@spyria/billing/server'
 import {
   type AgentChat,
   browserDownloadsPath,
@@ -232,6 +252,14 @@ const browserDownloadFormBytes = 16 * 1024
 
 const statusByErrorCode: Record<string, number> = {
   missing_workspace_permission: 403,
+  webhook_signature_not_valid: 401,
+  billing_not_on: 409,
+  checkout_not_offered: 409,
+  subscription_already_live: 409,
+  no_subscription: 409,
+  no_billing_account: 409,
+  billing_provider_failed: 502,
+  offers_missing: 502,
   missing_chat_permission: 403,
   repository_not_allowed: 403,
   github_refused: 422,
@@ -305,6 +333,8 @@ export const createApp = ({
   installHostToken,
   organizations = 'several',
   billing = 'off',
+  billingProvider,
+  billingEvents,
   createdHosts,
   rateLimits = rateBudgets,
   rateLimiter: limit = createRateLimiter(rateLimits),
@@ -354,6 +384,8 @@ export const createApp = ({
   installHostToken?: string
   organizations?: Organizations
   billing?: Billing
+  billingProvider?: BillingProvider
+  billingEvents?: BillingEventVerifier
   createdHosts?: CreatedHostSettings
 }) => {
   const rateLimited = rateLimitedBy(limit, trustedProxy)
@@ -387,6 +419,12 @@ export const createApp = ({
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }
+  const billingSettings = {
+    billing,
+    provider: billingProvider,
+    verifier: billingEvents,
+    returnUrlOf: (workspace: string) => `${appOrigin}/w/${encodeURIComponent(workspace)}/settings/billing`,
+  }
   const githubCallbackUrl = `${appOrigin}${githubCallbackPath}`
   const githubConnectionPage = (isConnected: boolean, state: string) =>
     `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p>${signInCallbackScriptOf(githubConnectionChannel, { state, connected: isConnected })}`
@@ -624,6 +662,24 @@ export const createApp = ({
           }),
       )
       return context.json({ outcome }, outcome === 'refused' ? 401 : outcome === 'ignored' ? 202 : 200)
+    })
+    .post(billingWebhookPath, rateLimited('billingWebhooks'), async (context) => {
+      const testDatabaseName = testDatabaseByName && context.req.query('db')
+      const webhookDatabase = (testDatabaseName && databaseOf(testDatabaseName)) || database
+      const webhookZero = zeroDrizzle(schema, webhookDatabase)
+      return endpointResponse('A billing event', 200, async () => {
+        const received = await billingEventFromRequest((work) => webhookZero.transaction(work), billingSettings, {
+          body: await context.req.text(),
+          signature: context.req.header('stripe-signature'),
+        })
+        if (received.outcome === 'unknown_workspace')
+          log.warn({
+            event: 'billing.event_unknown_workspace',
+            body: 'A billing event names no workspace of this instance',
+            attributes: { 'billing.event.id': received.event.id, 'billing.event.type': received.event.type },
+          })
+        return { outcome: received.outcome }
+      })
     })
     .route(
       '/auth',
@@ -891,6 +947,48 @@ export const createApp = ({
       return endpointResponse('Saving a budget', 200, () =>
         budgetsFromRequest(context.get('transact'), context.get('zeroContext'), body),
       )
+    })
+    .get(billingPath, (context) =>
+      endpointResponse('Reading the plan and billing', 200, () =>
+        billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings),
+      ),
+    )
+    .get(billingSeatNoticePath, (context) =>
+      endpointResponse('Reading whether an invite adds a paid seat', 200, () =>
+        seatNoticeFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings),
+      ),
+    )
+    .post(billingCheckoutPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Starting a checkout', 200, () =>
+        checkoutFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings, body),
+      )
+    })
+    .post(billingPortalPath, (context) =>
+      endpointResponse('Opening the billing portal', 200, () =>
+        billingPortalFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings),
+      ),
+    )
+    .post(billingSeatsPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Buying seats', 200, async () => {
+        await seatPurchaseFromRequest(context.get('transact'), context.get('zeroContext'), body)
+        return billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings)
+      })
+    })
+    .post(billingRenewalSeatsPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Choosing the seats kept at renewal', 200, async () => {
+        await seatsAtRenewalFromRequest(context.get('transact'), context.get('zeroContext'), body)
+        return billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings)
+      })
+    })
+    .post(billingSeatPurchaseDismissalPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Dismissing a seat purchase notice', 200, async () => {
+        await seatPurchaseDismissalFromRequest(context.get('transact'), context.get('zeroContext'), body)
+        return billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings)
+      })
     })
     .get(ownBudgetPath, (context) =>
       endpointResponse('Reading own budget', 200, () =>

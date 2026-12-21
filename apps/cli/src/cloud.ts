@@ -17,7 +17,15 @@ import {
   releaseAssetsOf,
   type SignatureCheck,
 } from './release-assets.ts'
-import { mailFromQuestion, mailGuide, organizationsOf, removal, smtpUrlOf } from './setup-steps.ts'
+import {
+  mailFromQuestion,
+  mailGuide,
+  type Organizations,
+  organizationsOf,
+  removal,
+  smtpUrlOf,
+  stripeBillingOf,
+} from './setup-steps.ts'
 import { say } from './terminal.ts'
 import {
   bundledLockfileOf,
@@ -251,6 +259,34 @@ const mailVariablesOf = (asker: ReturnType<typeof askerOf>, existing: TfVariable
   return { mail_from: mailFrom, smtp_url: mailFrom ? smtpUrlOf(asker, stringOf(existing.smtp_url)) : '' }
 }
 
+const billingVariablesOf = (
+  asker: ReturnType<typeof askerOf>,
+  existing: TfVariables,
+  { hostname, organizations, isUnattended }: { hostname: string; organizations: Organizations; isUnattended: boolean },
+) => {
+  const stripeBilling = stripeBillingOf(
+    { ...asker, isUnattended },
+    {
+      origin: `https://${hostname}`,
+      organizations,
+      savedBilling: existing.billing === undefined ? undefined : stringOf(existing.billing),
+      saved: {
+        secretKey: stringOf(existing.stripe_secret_key),
+        webhookSecret: stringOf(existing.stripe_webhook_secret),
+        teamMonthlyLookupKey: stringOf(existing.stripe_team_monthly_lookup_key),
+        teamYearlyLookupKey: stringOf(existing.stripe_team_yearly_lookup_key),
+      },
+    },
+  )
+  return {
+    billing: stripeBilling ? 'stripe' : '',
+    stripe_secret_key: stripeBilling?.secretKey ?? '',
+    stripe_webhook_secret: stripeBilling?.webhookSecret ?? '',
+    stripe_team_monthly_lookup_key: stripeBilling?.teamMonthlyLookupKey ?? '',
+    stripe_team_yearly_lookup_key: stripeBilling?.teamYearlyLookupKey ?? '',
+  }
+}
+
 const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
@@ -478,19 +514,24 @@ export const setupCloud = async (
   if (Object.keys(existing).length > 0) say.note(`Setting up ${folder} again: its answers are the defaults.`)
   const version =
     flags.values.version || was('spyria_version') || (cliVersion === 'dev' ? await latestVersion() : cliVersion)
+  const hostname = asker
+    .require('hostname', 'Hostname of Spyria, for example spyria.example.com', was('hostname'))
+    .toLowerCase()
+  const size = asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size')))
+  const cloudVariables = cloudVariablesOf(cloud, asker, existing, runner)
+  const organizations = organizationsOf(
+    { ...asker, isUnattended },
+    existing.organizations === undefined ? undefined : stringOf(existing.organizations),
+    Object.keys(existing).length === 0,
+  )
   let variables: TfVariables = {
     ...existing,
-    hostname: asker
-      .require('hostname', 'Hostname of Spyria, for example spyria.example.com', was('hostname'))
-      .toLowerCase(),
+    hostname,
     spyria_version: version,
-    size: asker.choose('size', 'Size', sizes, choiceOf(sizes, was('size'))),
-    ...cloudVariablesOf(cloud, asker, existing, runner),
-    organizations: organizationsOf(
-      { ...asker, isUnattended },
-      existing.organizations === undefined ? undefined : stringOf(existing.organizations),
-      Object.keys(existing).length === 0,
-    ),
+    size,
+    ...cloudVariables,
+    organizations,
+    ...billingVariablesOf(asker, existing, { hostname, organizations, isUnattended }),
     created_hosts: createdHostsOf(asker, existing, hasOwnBackend(folder)),
     ...mailVariablesOf(asker, existing, isUnattended),
   }

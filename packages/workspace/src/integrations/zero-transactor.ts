@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import { lockPlanLimitsIn } from '@spyria/billing/published'
+import { lockPlanLimitsIn, releaseSeatIn, takeSeatIn } from '@spyria/billing/published'
 import {
   appendChatEvent,
   appendWorkspaceEvent,
@@ -316,6 +316,10 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
     },
     planLimits: {
       lock: () => lockPlanLimitsIn(tx, context.workspaceId, context.billing ?? 'off'),
+      takeSeat: async (seat) => {
+        await takeSeatIn(tx, context.workspaceId, context.billing ?? 'off', seat)
+      },
+      releaseSeat: () => releaseSeatIn(tx, context.workspaceId, context.billing ?? 'off'),
     },
     projects: {
       get: async (id) => {

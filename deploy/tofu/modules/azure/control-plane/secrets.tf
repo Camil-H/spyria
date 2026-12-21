@@ -9,6 +9,8 @@ locals {
     SPYRIA_MICROSOFT_CLIENT_SECRET = var.microsoft_client_secret
     SPYRIA_OIDC_CLIENT_SECRET      = var.oidc_client_secret
     SPYRIA_SMTP_URL                = var.smtp_url
+    SPYRIA_STRIPE_SECRET_KEY       = var.stripe_secret_key
+    SPYRIA_STRIPE_WEBHOOK_SECRET   = var.stripe_webhook_secret
   }
   unset_secrets   = [for name, value in local.optional_secrets : name if nonsensitive(value == "")]
   secret_names    = setsubtract(nonsensitive(keys(local.secret_values)), local.unset_secrets)

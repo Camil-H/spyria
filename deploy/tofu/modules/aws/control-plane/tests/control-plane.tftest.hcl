@@ -490,3 +490,70 @@ run "the_organizations_are_one_or_several" {
   }
   expect_failures = [var.organizations]
 }
+
+run "billing_is_off_unless_the_setup_turned_it_on" {
+  command = plan
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "off"
+    error_message = "Without billing, every workspace has every feature and no limit"
+  }
+}
+
+run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its_keys_as_secrets_the_upgrade_job_reads_too" {
+  command = apply
+  variables {
+    organizations                  = "several"
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_webhook_secret          = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+    upgrade = {
+      backend   = { bucket = "spyria-state", key = "spyria.example.com/terraform.tfstate", region = "eu-west-1" }
+      variables = { hostname = "spyria.example.com", billing = "stripe" }
+    }
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly"
+    error_message = "The server gets billing and the lookup keys of the Team prices as settings"
+  }
+  assert {
+    condition     = length(setsubtract(["SPYRIA_STRIPE_SECRET_KEY", "SPYRIA_STRIPE_WEBHOOK_SECRET"], [for secret in one([for container in jsondecode(aws_ecs_task_definition.server.container_definitions) : container.secrets if container.name == "server"]) : secret.name])) == 0 && !strcontains(aws_ecs_task_definition.server.container_definitions, "stripe-secret") && !strcontains(aws_ecs_task_definition.server.container_definitions, "stripe-signing")
+    error_message = "The server gets the Stripe secret key and webhook signing secret from Secrets Manager, never in its task definition"
+  }
+  assert {
+    condition     = length(setsubtract(["TF_VAR_stripe_secret_key", "TF_VAR_stripe_webhook_secret"], [for secret in jsondecode(aws_ecs_task_definition.upgrade[0].container_definitions)[0].secrets : secret.name])) == 0 && contains(jsondecode(aws_ecs_task_definition.upgrade[0].container_definitions)[0].environment, { name = "TF_VAR_billing", value = "stripe" })
+    error_message = "The upgrade job applies billing again, with the Stripe secrets from Secrets Manager"
+  }
+}
+
+run "billing_is_off_or_stripe" {
+  command = plan
+  variables {
+    billing = "paypal"
+  }
+  expect_failures = [var.billing]
+}
+
+run "billing_through_stripe_needs_several_organizations" {
+  command = plan
+  variables {
+    organizations                  = "one"
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_webhook_secret          = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+  }
+  expect_failures = [var.billing]
+}
+
+run "billing_through_stripe_needs_its_secret_key_webhook_secret_and_both_lookup_keys" {
+  command = plan
+  variables {
+    billing                        = "stripe"
+    stripe_secret_key              = "sk_test_stripe-secret"
+    stripe_team_monthly_lookup_key = "spyria-team-monthly"
+  }
+  expect_failures = [var.stripe_secret_key]
+}

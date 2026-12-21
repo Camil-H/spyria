@@ -1,0 +1,477 @@
+import { beforeEach, expect, test } from 'bun:test'
+import type { ServerTransaction } from '@rocicorp/zero'
+import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import {
+  billingCheckoutPath,
+  billingJobTypes,
+  billingPath,
+  billingPortalPath,
+  billingRenewalSeatsPath,
+  billingSeatNoticePath,
+  billingSeatsPath,
+  createBillingJobs,
+} from '@spyria/billing/server'
+import { schema } from '@spyria/db/zero'
+import { externalGuestRoleId } from '@spyria/kernel'
+import { createApp } from './app.ts'
+import { signInWithAccount } from './auth/sessions.ts'
+import { createFakeBillingProvider } from './testing/fake-billing-provider.ts'
+import {
+  acme,
+  alice,
+  aliceInAcme,
+  bob,
+  failedWith,
+  llmGatewayAt,
+  openSharedTestApp,
+  requestMutation,
+  sessionTokenOf,
+  succeeded,
+  testAuthSettings,
+} from './testing/testing.ts'
+
+const { database } = await openSharedTestApp()
+const fakeStripe = createFakeBillingProvider()
+const hostCalls: string[] = []
+const billingJobs = createBillingJobs({
+  provider: fakeStripe.provider,
+  hostsOf: () => ({
+    stopCreated: async () => {
+      hostCalls.push('stop')
+    },
+    removeCreated: async () => {
+      hostCalls.push('remove')
+    },
+  }),
+})
+const transact = <Result>(work: (tx: ServerTransaction) => Promise<Result>) =>
+  zeroDrizzle(schema, database).transaction(work)
+const runBillingJob = (type: keyof typeof billingJobs) => billingJobs[type]({ workspaceId: acme, transact })
+
+const appWith = (billing: 'off' | 'stripe') =>
+  createApp({
+    database,
+    ...testAuthSettings,
+    billing,
+    billingProvider: fakeStripe.provider,
+    billingEvents: fakeStripe.verifier,
+    llmGateway: llmGatewayAt('http://127.0.0.1:9'),
+  })
+const billed = appWith('stripe')
+const unbilled = appWith('off')
+type App = typeof billed
+
+beforeEach(async () => {
+  await openSharedTestApp()
+  fakeStripe.reset()
+  hostCalls.splice(0)
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, 'starter', now())
+    on conflict (workspace_id) do update set plan = excluded.plan`
+})
+
+const requestAs = async (userId: string, method: 'GET' | 'POST', path: string, body?: object, app: App = billed) => {
+  const response = await app.request(path, {
+    method,
+    headers: {
+      authorization: `Bearer ${await sessionTokenOf(database, acme, userId)}`,
+      'content-type': 'application/json',
+    },
+    ...(body && { body: JSON.stringify(body) }),
+  })
+  return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> | null }
+}
+
+const planOfAcme = async () =>
+  (
+    await database.$client<
+      {
+        plan: string
+        status: string | null
+        subscriptionId: string | null
+        seatsPaid: number
+        seatsAtRenewal: number | null
+        graceEndsAt: Date | null
+        fellToStarterAt: Date | null
+      }[]
+    >`
+      select plan, subscription_status as status, provider_subscription_id as "subscriptionId", seats_paid as "seatsPaid",
+        seats_at_renewal as "seatsAtRenewal", grace_ends_at as "graceEndsAt", fell_to_starter_at as "fellToStarterAt"
+      from workspace_plans where workspace_id = ${acme}`
+  )[0]
+
+const startCheckout = async (offer = 'team-monthly') => {
+  const { status, body } = await requestAs(alice, 'POST', billingCheckoutPath, { offer })
+  expect(status).toBe(200)
+  return String(body?.url)
+}
+
+const startTeam = async ({ isPaid = false } = {}) => {
+  await startCheckout()
+  const subscriptionId = fakeStripe.completeCheckout()
+  if (isPaid) fakeStripe.pay(subscriptionId)
+  expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  return subscriptionId
+}
+
+const addMembers = async (names: readonly string[], role = 'member') => {
+  for (const name of names)
+    await database.$client`
+      with added as (insert into users (id, email) values (${`user-${name}`}, ${`${name}@example.com`}) returning id)
+      insert into memberships (workspace_id, user_id, role, display_name) select ${acme}, id, ${role}, ${name} from added`
+}
+
+const verifiedIdentity = (email: string) => ({
+  confirmedEmail: email,
+  issuer: 'https://accounts.example.com',
+  subject: `subject-of-${email}`,
+  canBindByEmail: true,
+})
+
+const inviteDirectly = (email: string, role = 'member') =>
+  database.$client`
+    insert into invitations (workspace_id, id, email, role, invited_by, created_at, expires_at)
+    values (${acme}, ${crypto.randomUUID()}, ${email}, ${role}, ${alice}, now(), now() + interval '7 days')`
+
+const rowsOf = async <Row>(rows: Promise<readonly Row[]>) => [...(await rows)]
+
+const seatPurchasesOfAcme = () =>
+  rowsOf(database.$client<{ memberId: string | null; seats: number; seatsAfter: number; sentAt: Date | null }[]>`
+    select member_id as "memberId", seats, seats_after as "seatsAfter", sent_at as "sentAt"
+    from seat_purchases where workspace_id = ${acme} order by purchased_at, seats_after`)
+
+const queuedJobsOf = async (type: string) =>
+  (
+    await database.$client<{ count: number }[]>`
+      select count(*)::int as count from jobs where workspace_id = ${acme} and type = ${type} and state = 'queued'`
+  )[0]?.count ?? 0
+
+test('a billing event with a forged signature is refused and records nothing', async () => {
+  await startCheckout()
+  const subscriptionId = fakeStripe.completeCheckout()
+  const forged = await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId, {
+    secret: 'whsec_forged',
+  })
+  expect(forged.status).toBe(401)
+  expect(forged.body.error).toBe('webhook_signature_not_valid')
+  const stale = await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId, {
+    at: new Date(Date.now() - 10 * 60_000),
+  })
+  expect(stale.status).toBe(401)
+  expect(await database.$client`select 1 from billing_events where workspace_id = ${acme}`).toHaveLength(0)
+  expect((await planOfAcme())?.plan).toBe('starter')
+})
+
+test('As an Admin, I start the Team trial: the workspace becomes Team when Stripe confirms the checkout, not when the browser returns', async () => {
+  const url = await startCheckout()
+  expect(url).toContain('/test/fake-stripe/checkout/')
+  expect(fakeStripe.checkouts).toEqual([
+    expect.objectContaining({
+      workspaceId: acme,
+      seats: 3,
+      trialDays: 7,
+      trialAddress: 'alice@example.com',
+      returnUrl: `${testAuthSettings.appOrigin}/w/${acme}/settings/billing`,
+    }),
+  ])
+  expect(fakeStripe.customers).toHaveLength(1)
+  const subscriptionId = fakeStripe.completeCheckout()
+  expect((await planOfAcme())?.plan).toBe('starter')
+  await requestAs(alice, 'GET', billingPath)
+  expect((await planOfAcme())?.plan).toBe('starter')
+  expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  expect(await planOfAcme()).toMatchObject({ plan: 'team', status: 'trialing', subscriptionId, seatsPaid: 3 })
+  expect(await rowsOf(database.$client`select address from trial_claims where workspace_id = ${acme}`)).toEqual([
+    { address: 'alice@example.com' },
+  ])
+})
+
+test('the provider customer is made once, and a checkout is refused while a live subscription exists', async () => {
+  await startCheckout()
+  await startCheckout('team-yearly')
+  expect(fakeStripe.customers).toHaveLength(1)
+  expect(new Set(fakeStripe.checkouts.map((checkout) => checkout.customerId)).size).toBe(1)
+  const subscriptionId = fakeStripe.completeCheckout(fakeStripe.checkouts[0]?.id)
+  await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)
+  expect(await requestAs(alice, 'POST', billingCheckoutPath, { offer: 'team-monthly' })).toEqual({
+    status: 409,
+    body: {
+      error: 'subscription_already_live',
+      message: 'This workspace already has a Team subscription. Manage it from the billing portal.',
+    },
+  })
+  expect((await requestAs(alice, 'POST', billingCheckoutPath, { offer: 'team-weekly' })).status).toBe(400)
+})
+
+test('a replayed event does nothing, even after the subscription changed', async () => {
+  await startCheckout()
+  const subscriptionId = fakeStripe.completeCheckout()
+  const first = await fakeStripe.deliver(billed, 'customer.subscription.created', subscriptionId, {
+    eventId: 'evt_once',
+  })
+  expect(first.body.outcome).toBe('applied')
+  fakeStripe.failPayment(subscriptionId)
+  const replay = await fakeStripe.deliver(billed, 'customer.subscription.created', subscriptionId, {
+    eventId: 'evt_once',
+  })
+  expect(replay).toMatchObject({ status: 200, body: { outcome: 'duplicate' } })
+  expect(await planOfAcme()).toMatchObject({ plan: 'team', status: 'trialing', graceEndsAt: null })
+  expect(await rowsOf(database.$client`select type from billing_events where workspace_id = ${acme}`)).toEqual([
+    { type: 'customer.subscription.created' },
+  ])
+})
+
+test('an event arriving out of order leaves the current state, read back from Stripe', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  const late = await fakeStripe.signedEvent('customer.subscription.updated', subscriptionId)
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
+  expect((await planOfAcme())?.plan).toBe('starter')
+  const response = await billed.request('/api/billing/webhook', {
+    method: 'POST',
+    headers: { 'stripe-signature': late.signature },
+    body: late.body,
+  })
+  expect(response.status).toBe(200)
+  expect(await planOfAcme()).toMatchObject({ plan: 'starter', status: 'canceled' })
+})
+
+test('a second trial is refused, by workspace and by address', async () => {
+  const subscriptionId = await startTeam()
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
+  await startCheckout()
+  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: null, trialAddress: null })
+  await database.$client`delete from trial_claims where workspace_id = ${acme}`
+  await database.$client`
+    insert into trial_claims (workspace_id, address, claimed_at) values ('globex', 'alice@example.com', now())`
+  await startCheckout()
+  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: null, trialAddress: null })
+  await database.$client`delete from trial_claims`
+  await startCheckout()
+  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: 7, trialAddress: 'alice@example.com' })
+})
+
+test('a duplicate subscription is canceled and refunded, and the first one stays', async () => {
+  await startCheckout()
+  await startCheckout()
+  const [first, second] = fakeStripe.checkouts
+  const kept = fakeStripe.completeCheckout(first?.id)
+  const duplicate = fakeStripe.completeCheckout(second?.id)
+  await fakeStripe.deliver(billed, 'checkout.session.completed', kept)
+  expect((await fakeStripe.deliver(billed, 'checkout.session.completed', duplicate)).body.outcome).toBe(
+    'duplicate_canceled',
+  )
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId: duplicate, refund: true }])
+  expect(await planOfAcme()).toMatchObject({ plan: 'team', subscriptionId: kept })
+  expect((await fakeStripe.deliver(billed, 'customer.subscription.deleted', duplicate)).body.outcome).toBe('ignored')
+  expect(await planOfAcme()).toMatchObject({ plan: 'team', subscriptionId: kept })
+})
+
+test('two people joining at once with one free seat buy exactly one seat', async () => {
+  await startTeam({ isPaid: true })
+  await database.$client`update workspace_plans set seats_paid = 4 where workspace_id = ${acme}`
+  await inviteDirectly('dana@example.com')
+  await inviteDirectly('eve@example.com')
+  await Promise.all([
+    signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe'),
+    signInWithAccount(database, verifiedIdentity('eve@example.com'), 'stripe'),
+  ])
+  expect(await seatPurchasesOfAcme()).toEqual([{ memberId: expect.any(String), seats: 1, seatsAfter: 5, sentAt: null }])
+  expect((await planOfAcme())?.seatsPaid).toBe(5)
+  expect(await queuedJobsOf(billingJobTypes.sendSeats)).toBe(1)
+})
+
+test('a seat purchase is sent with its idempotency key and dated 00:00 UTC that day, and sent twice charges once', async () => {
+  await startTeam({ isPaid: true })
+  await inviteDirectly('dana@example.com')
+  await signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe')
+  await runBillingJob(billingJobTypes.sendSeats)
+  const startOfToday = new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000)
+  expect(fakeStripe.seatCharges).toEqual([expect.objectContaining({ seats: 1, seatsAfter: 4, isDeclined: false })])
+  const proratedFrom = fakeStripe.seatCharges[0]?.proratedFrom.getTime() ?? 0
+  expect(proratedFrom).toBeGreaterThanOrEqual(Math.min(startOfToday.getTime(), Date.now()))
+  expect(proratedFrom).toBeLessThanOrEqual(Date.now())
+  expect((await seatPurchasesOfAcme())[0]?.sentAt).not.toBeNull()
+  await database.$client`update seat_purchases set sent_at = null where workspace_id = ${acme}`
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges).toHaveLength(1)
+})
+
+test('a failed seat charge still admits the member, and the failed payment starts the 72-hour grace', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  fakeStripe.declineCharges(true)
+  await inviteDirectly('dana@example.com')
+  await signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe')
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges).toEqual([expect.objectContaining({ isDeclined: true })])
+  const before = Date.now()
+  await fakeStripe.deliver(billed, 'invoice.payment_failed', subscriptionId)
+  const plan = await planOfAcme()
+  expect(plan?.status).toBe('past_due')
+  const graceEndsAt = plan?.graceEndsAt?.getTime() ?? 0
+  expect(graceEndsAt).toBeGreaterThanOrEqual(before + 72 * 3_600_000 - 1000)
+  expect(graceEndsAt).toBeLessThanOrEqual(Date.now() + 72 * 3_600_000 + 1000)
+  expect(await queuedJobsOf(billingJobTypes.graceDeadline)).toBe(1)
+  expect(
+    await database.$client`
+      select 1 from memberships m join users u on u.id = m.user_id
+      where m.workspace_id = ${acme} and u.email = 'dana@example.com' and m.removed_at is null`,
+  ).toHaveLength(1)
+})
+
+test('the grace deadline cancels the subscription and falls to Starter: guests are refused and created hosts stop', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  await addMembers(['gwen'], externalGuestRoleId)
+  fakeStripe.failPayment(subscriptionId)
+  await fakeStripe.deliver(billed, 'invoice.payment_failed', subscriptionId)
+  expect(await runBillingJob(billingJobTypes.graceDeadline)).toBeUndefined()
+  expect(fakeStripe.cancellations).toEqual([])
+  await database.$client`update workspace_plans set grace_ends_at = now() - interval '1 second' where workspace_id = ${acme}`
+  await runBillingJob(billingJobTypes.graceDeadline)
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId, refund: false }])
+  expect(await planOfAcme()).toMatchObject({ plan: 'starter', status: 'canceled', seatsPaid: 0, graceEndsAt: null })
+  expect((await planOfAcme())?.fellToStarterAt).not.toBeNull()
+  expect(
+    await database.$client`
+      select 1 from memberships where workspace_id = ${acme} and user_id = 'user-gwen' and access_expires_at <= now()`,
+  ).toHaveLength(1)
+  expect(
+    await rowsOf(database.$client`
+      select actor_id from workspace_events
+      where workspace_id = ${acme} and type = 'member.access_changed' and payload->>'memberId' = 'user-gwen'`),
+  ).toEqual([{ actor_id: 'billing' }])
+  await runBillingJob(billingJobTypes.stopHosts)
+  expect(hostCalls).toEqual(['stop'])
+  await runBillingJob(billingJobTypes.removeKeptHosts)
+  expect(hostCalls).toEqual(['stop'])
+  await database.$client`
+    update workspace_plans set fell_to_starter_at = now() - interval '30 days' where workspace_id = ${acme}`
+  await runBillingJob(billingJobTypes.removeKeptHosts)
+  expect(hostCalls).toEqual(['stop', 'remove'])
+})
+
+test('a payment before the grace deadline clears it and keeps Team', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  fakeStripe.failPayment(subscriptionId)
+  await fakeStripe.deliver(billed, 'invoice.payment_failed', subscriptionId)
+  expect((await planOfAcme())?.graceEndsAt).not.toBeNull()
+  fakeStripe.pay(subscriptionId)
+  await fakeStripe.deliver(billed, 'invoice.paid', subscriptionId)
+  expect(await planOfAcme()).toMatchObject({ plan: 'team', status: 'active', graceEndsAt: null })
+  await runBillingJob(billingJobTypes.graceDeadline)
+  expect(fakeStripe.cancellations).toEqual([])
+  expect((await planOfAcme())?.plan).toBe('team')
+})
+
+test('a cancellation falls to Starter with the members over the limit kept and nothing more added', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  await addMembers(['dana', 'eve', 'finn'])
+  expect(
+    await requestMutation(billed, database, aliceInAcme, 'workspace.createWorkspaceRole', {
+      workspaceId: acme,
+      id: 'reviewers',
+      name: 'Reviewers',
+      permissions: ['costs.view'],
+    }),
+  ).toEqual(succeeded)
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
+  expect((await planOfAcme())?.plan).toBe('starter')
+  expect(
+    await database.$client`select 1 from memberships where workspace_id = ${acme} and removed_at is null`,
+  ).toHaveLength(6)
+  expect(
+    await database.$client`select 1 from workspace_roles where workspace_id = ${acme} and id = 'reviewers'`,
+  ).toHaveLength(1)
+  expect(
+    await requestMutation(billed, database, aliceInAcme, 'workspace.inviteMember', {
+      workspaceId: acme,
+      id: crypto.randomUUID(),
+      email: 'gus@example.com',
+      role: 'member',
+    }),
+  ).toEqual(
+    failedWith(
+      'This workspace has the 5 members of the free plan, pending invites included. An Admin can upgrade to Team to invite more.',
+    ),
+  )
+  expect(
+    await requestMutation(billed, database, aliceInAcme, 'workspace.createWorkspaceRole', {
+      workspaceId: acme,
+      id: 'auditors',
+      name: 'Auditors',
+      permissions: ['audit.view'],
+    }),
+  ).toEqual(
+    failedWith('The free plan has the built-in roles only. An Admin can upgrade to Team to create custom roles.'),
+  )
+})
+
+test('As an Admin, I buy seats in advance and choose how many free seats to keep at renewal', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 2 })).status).toBe(200)
+  expect(await seatPurchasesOfAcme()).toEqual([{ memberId: null, seats: 2, seatsAfter: 5, sentAt: null }])
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges).toEqual([expect.objectContaining({ subscriptionId, seats: 2, seatsAfter: 5 })])
+  expect(fakeStripe.renewals.at(-1)).toEqual({ subscriptionId, seats: 3 })
+  expect((await requestAs(alice, 'POST', billingRenewalSeatsPath, { seats: 4 })).status).toBe(200)
+  expect((await planOfAcme())?.seatsAtRenewal).toBe(4)
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.renewals.at(-1)).toEqual({ subscriptionId, seats: 4 })
+  expect(await requestAs(alice, 'POST', billingRenewalSeatsPath, { seats: 2 })).toEqual({
+    status: 400,
+    body: {
+      error: 'seat_count_not_valid',
+      message: 'Keep from 3 seats, the ones in use, to 5, the seats paid for this period',
+    },
+  })
+  expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 0 })).status).toBe(400)
+})
+
+test('the inviter is told when an invite adds a paid seat', async () => {
+  await startTeam({ isPaid: true })
+  expect((await requestAs(alice, 'GET', billingSeatNoticePath)).body).toEqual({ addsPaidSeat: true })
+  await database.$client`update workspace_plans set seats_paid = 5 where workspace_id = ${acme}`
+  expect((await requestAs(alice, 'GET', billingSeatNoticePath)).body).toEqual({ addsPaidSeat: false })
+  await inviteDirectly('dana@example.com')
+  await inviteDirectly('eve@example.com')
+  expect((await requestAs(alice, 'GET', billingSeatNoticePath)).body).toEqual({ addsPaidSeat: true })
+  expect((await requestAs(alice, 'GET', billingSeatNoticePath, undefined, unbilled)).body).toEqual({
+    addsPaidSeat: false,
+  })
+})
+
+test('the plan and billing are read and changed only with billing.manage', async () => {
+  await startTeam({ isPaid: true })
+  const refusal = {
+    status: 403,
+    body: {
+      error: 'missing_workspace_permission',
+      message: 'Your workspace role does not allow this: Manage the plan and billing',
+    },
+  }
+  expect(await requestAs(bob, 'GET', billingPath)).toEqual(refusal)
+  expect(await requestAs(bob, 'POST', billingCheckoutPath, { offer: 'team-monthly' })).toEqual(refusal)
+  expect(await requestAs(bob, 'POST', billingPortalPath)).toEqual(refusal)
+  expect(await requestAs(bob, 'POST', billingSeatsPath, { seats: 1 })).toEqual(refusal)
+  expect(await requestAs(bob, 'POST', billingRenewalSeatsPath, { seats: 3 })).toEqual(refusal)
+  expect(fakeStripe.seatCharges).toEqual([])
+  const { status, body } = await requestAs(alice, 'GET', billingPath)
+  expect(status).toBe(200)
+  expect(body).toMatchObject({
+    billing: 'stripe',
+    plan: { plan: 'team', status: 'active', seatsInUse: 3, seatsPaid: 3 },
+  })
+  expect((await requestAs(alice, 'POST', billingPortalPath)).body?.url).toContain('/test/fake-stripe/portal')
+})
+
+test('with billing off, the webhook route acknowledges an event and changes nothing', async () => {
+  await startCheckout()
+  const subscriptionId = fakeStripe.completeCheckout()
+  expect((await fakeStripe.deliver(unbilled, 'checkout.session.completed', subscriptionId)).body.outcome).toBe(
+    'ignored',
+  )
+  expect((await planOfAcme())?.plan).toBe('starter')
+  expect((await requestAs(alice, 'GET', billingPath, undefined, unbilled)).body).toEqual({ billing: 'off', plan: null })
+})

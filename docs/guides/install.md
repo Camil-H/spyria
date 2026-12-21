@@ -118,6 +118,16 @@ spyria workspace-link
 ```
 
 The link creates one workspace, once, within 7 days. That person names it and signs in with an account of this Spyria, or with their organization's provider, which their workspace then enforces; they can claim their organization's domain later in **Workspace settings › Single sign-on**. To revoke a link before it is used, run `spyria workspace-link --revoke '<link>'`. To list the links or the workspaces, or remove a client's workspace, see [operations](./operations.md#workspaces-on-this-spyria). The runtime host of this machine serves the first workspace only: pair a separate machine for each other workspace with **Add runtime host** in its settings.
+
+### Billing
+
+Serving several organizations, setup also asks whether this Spyria bills them (`--billing`). With `off`, the default, every workspace has every feature and no limit, as on a self-hosted install. With `stripe`, it sells the Starter and Team plans through your Stripe account ([decision 0053](../decisions/0053-plans-and-billing.md)). Before you answer `stripe`, in the Stripe dashboard:
+
+1. Create the monthly and yearly prices of Team, each with a lookup key.
+2. Add a webhook endpoint at `https://<hostname>/api/billing/webhook` that sends the checkout, subscription and invoice events.
+
+Setup then takes the two lookup keys as flags, and the secret key of the account and the signing secret of the endpoint from `SPYRIA_SETUP_STRIPE_SECRET_KEY` and `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET`, or asks for them. `spyria setup --billing off` turns billing off and removes the Stripe settings from `.env`.
+
 ## Upgrades
 
 Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. Or, on the machine:
@@ -193,6 +203,9 @@ What stays:
 | `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_CLIENT_SECRET` | Optional account provider of any other OIDC provider, all three or none. |
 | `SPYRIA_SMTP_URL`, `SPYRIA_MAIL_FROM` | Optional email sending, both or none. |
 | `SPYRIA_ORGANIZATIONS` | `one` (the default of a first setup): this Spyria holds a single workspace, the one its setup link creates. `several`, or unset: each organization gets its workspace from `spyria workspace-link` ([decision 0049](../decisions/0049-one-organization-or-several.md)). |
+| `SPYRIA_BILLING` | `off`, or unset: every workspace has every feature and no limit. `stripe`: this Spyria sells the Starter and Team plans to each organization through your Stripe account ([billing](#billing), [decision 0053](../decisions/0053-plans-and-billing.md)). It needs `SPYRIA_ORGANIZATIONS=several` and the four Stripe settings below: the server refuses to start without them, naming the missing one. `--billing` sets it, and setup keeps it. |
+| `SPYRIA_STRIPE_SECRET_KEY`, `SPYRIA_STRIPE_WEBHOOK_SECRET` | With `stripe`: the secret key of the Stripe account (`sk_`, or a restricted key `rk_`) and the signing secret (`whsec_`) of its webhook endpoint at `https://<hostname>/api/billing/webhook`. Setup reads them from `SPYRIA_SETUP_STRIPE_SECRET_KEY` and `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET`. |
+| `SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY`, `SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY` | With `stripe`: the lookup keys of the monthly and yearly Team prices in Stripe (`--stripe-team-monthly-lookup-key`, `--stripe-team-yearly-lookup-key`). |
 | `SPYRIA_RELEASE_CHECK` | `off` stops the server asking GitHub for the newest release. |
 | `SPYRIA_ACME_EMAIL` | Direct only: optional contact address for Let's Encrypt. |
 | `SPYRIA_DOCKER_GROUP` | Group of the Docker socket for the host and the updater: `0` on macOS, `stat -c %g /var/run/docker.sock` on Linux. Setup sets it. |

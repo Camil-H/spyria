@@ -81,6 +81,50 @@ variable "organizations" {
   }
 }
 
+variable "billing" {
+  description = "off: every workspace has every feature and no limit; stripe: Spyria sells the Starter and Team plans to each organization through Stripe, which needs organizations = several"
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "stripe"], var.billing)
+    error_message = "billing is off or stripe."
+  }
+  validation {
+    condition     = var.billing != "stripe" || var.organizations == "several"
+    error_message = "billing = stripe sells a plan to each organization, so it needs organizations = several: the server refuses to start otherwise."
+  }
+}
+
+variable "stripe_team_monthly_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly Team price in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_team_yearly_lookup_key" {
+  description = "With billing = stripe, the lookup key of the yearly Team price in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_webhook_secret" {
+  description = "With billing = stripe, the signing secret (whsec_) of the Stripe webhook endpoint at https://<hostname>/api/billing/webhook"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "stripe_secret_key" {
+  description = "With billing = stripe, the secret key (sk_ or rk_) of the Stripe account"
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = var.billing != "stripe" || (nonsensitive(var.stripe_secret_key != "") && nonsensitive(var.stripe_webhook_secret != "") && var.stripe_team_monthly_lookup_key != "" && var.stripe_team_yearly_lookup_key != "")
+    error_message = "billing = stripe needs stripe_secret_key, stripe_webhook_secret, stripe_team_monthly_lookup_key and stripe_team_yearly_lookup_key: the server refuses to start otherwise."
+  }
+}
+
 variable "mail_from" {
   description = "From address of Spyria's emails, for example Spyria <no-reply@example.com>; with smtp_url, Spyria emails external guests a sign-in code"
   type        = string

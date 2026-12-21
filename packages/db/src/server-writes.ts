@@ -1194,6 +1194,11 @@ export const workspaceTablesInPurgeOrder = [
   'usage_sync_marks',
   'workspace_events',
   'workspace_onboarding',
+  'seat_purchases',
+  'billing_invoices',
+  'billing_events',
+  'billing_customers',
+  'trial_claims',
   'workspace_plans',
   'workspaces',
 ] as const
