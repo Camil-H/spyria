@@ -19,7 +19,7 @@ const accountIdp = await startFakeIdp()
 const umbrellaIdp = await startFakeIdp()
 accountIdp.clientSecrets['spyria-accounts'] = 'accounts-secret'
 umbrellaIdp.clientSecrets['spyria-umbrella'] = 'umbrella-secret'
-const appServing = (organizations: 'one' | 'several', billing: 'off' | 'stripe' = 'off') =>
+const appServing = (organizations: 'one' | 'several', billing: 'off' | 'stripe' = 'off', installHostToken?: string) =>
   createApp({
     database,
     ...testAuthSettings,
@@ -27,13 +27,14 @@ const appServing = (organizations: 'one' | 'several', billing: 'off' | 'stripe' 
     secretsKeyring,
     organizations,
     billing,
+    installHostToken,
     instanceSignInApps: {
       oidc: { issuer: accountIdp.issuer, clientId: 'spyria-accounts', clientSecret: 'accounts-secret' },
     },
   })
 const oneOrganization = appServing('one')
 const severalOrganizations = appServing('several')
-const billedOrganizations = appServing('several', 'stripe')
+const billedOrganizations = appServing('several', 'stripe', 'ABCDEFGHJKMNPQRS')
 afterAll(async () => {
   for (const idp of [accountIdp, umbrellaIdp]) await idp.server.stop(true)
   await testDatabase.drop()
@@ -265,10 +266,21 @@ test("a free workspace needs an account of the instance and billing on; it is ne
     'This Spyria is being set up: open the setup link to create its first workspace',
   )
   expect(await modeWith(billedOrganizations)).toMatchObject({ canCreateFreeWorkspace: false })
-  await callbackAfter(accountIdp, await startCreation(oneOrganization, testAuthSettings.setupToken, withAccount), {
-    sub: 'olive-account',
-    email: 'olive@gmail.com',
-  })
+  await callbackAfter(
+    accountIdp,
+    await startCreation(billedOrganizations, testAuthSettings.setupToken, withAccount),
+    { sub: 'olive-account', email: 'olive@gmail.com' },
+    billedOrganizations,
+  )
+  expect((await freeCreationBy('dana-account', 'dana@gmail.com', 'Dana lab')).page).toContain('"status":"signed_in"')
+  expect([
+    ...(await database.$client<{ name: string; hosts: number }[]>`
+      select workspaces.name, count(runtime_hosts.id)::int as hosts
+      from workspaces left join runtime_hosts using (workspace_id) group by workspaces.name order by workspaces.name`),
+  ]).toEqual([
+    { name: 'Dana lab', hosts: 0 },
+    { name: 'Olive lab', hosts: 1 },
+  ])
   expect(await (await startCreation(billedOrganizations, '', withUmbrellaProvider)).text()).toContain(
     "A free workspace is created with an account of this Spyria. Once it exists, an Admin can make your organization's provider its way in, in Workspace settings.",
   )
@@ -277,7 +289,7 @@ test("a free workspace needs an account of the instance and billing on; it is ne
   expect(await withoutBilling.text()).toContain(
     'This link is not valid, has expired or was already used: ask the person who runs this Spyria for a new one',
   )
-  expect(await workspaceNames()).toEqual(['Olive lab'])
+  expect(await workspaceNames()).toEqual(['Dana lab', 'Olive lab'])
 })
 
 test('the server starts serving one organization on an instance with at most one workspace, and refuses once it holds two, deleted ones included; several always starts', async () => {
