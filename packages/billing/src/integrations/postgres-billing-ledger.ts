@@ -52,7 +52,7 @@ const purchaseColumns = `
 
 const recordEventStatement = `
   insert into billing_events (workspace_id, provider_event_id, type, received_at)
-  select workspace_id, $2, $3, $4::timestamptz from workspaces where workspace_id = $1 and deleted_at is null
+  select workspace_id, $2, $3, $4::timestamptz from workspaces where workspace_id = $1
   on conflict (provider_event_id) do nothing
   returning provider_event_id`
 
@@ -242,9 +242,12 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         now.toISOString(),
       ])
     },
+    isBeingErased: async () =>
+      (await query('select 1 from workspaces where workspace_id = $1 and deleted_at is not null and purge_at <= now()'))
+        .length > 0,
     recordEvent: async ({ id, type }, now) => {
       if ((await query(recordEventStatement, [id, type, now.toISOString()])).length > 0) return 'recorded'
-      return (await query('select 1 from workspaces where workspace_id = $1 and deleted_at is null')).length > 0
+      return (await query('select 1 from workspaces where workspace_id = $1')).length > 0
         ? 'duplicate'
         : 'unknown_workspace'
     },

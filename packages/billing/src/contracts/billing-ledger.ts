@@ -41,6 +41,7 @@ export type BillingLedger = {
   checkGraceAt(deadline: Date): Promise<void>
   stopHostsLater(): Promise<void>
   cancelSubscriptionLater(): Promise<void>
+  isBeingErased(): Promise<boolean>
   removeKeptHostsAt(deadline: Date): Promise<void>
   sweepLater(): Promise<void>
 }

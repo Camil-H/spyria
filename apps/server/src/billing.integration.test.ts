@@ -733,3 +733,62 @@ test('restoring the access of an external guest on the free plan is refused with
   ).toHaveLength(1)
   expect(await seatPurchasesOfAcme()).toEqual([])
 })
+
+test('members who join while a paid checkout is open buy their seats when the subscription arrives', async () => {
+  await database.$client`update users set team_trial_claimed_at = now() where id = ${alice}`
+  await startCheckout()
+  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ seats: 3, trialDays: null })
+  await addMembers(['dana', 'eve'])
+  const subscriptionId = fakeStripe.completeCheckout()
+  expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  expect(await seatPurchasesOfAcme()).toEqual([{ memberId: null, seats: 2, seatsAfter: 5, sentAt: null }])
+  expect((await planOfAcme())?.seatsPaid).toBe(5)
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges).toEqual([expect.objectContaining({ subscriptionId, seats: 2, seatsAfter: 5 })])
+})
+
+test('members who join while a trial checkout is open buy nothing, and the seats Stripe charges at the end of the trial follow them', async () => {
+  await startCheckout()
+  await addMembers(['dana', 'eve'])
+  const subscriptionId = fakeStripe.completeCheckout()
+  await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)
+  expect(await seatPurchasesOfAcme()).toEqual([])
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges).toEqual([])
+  expect(renewalSeatsOfAcme(subscriptionId)).toBe(5)
+})
+
+test('a checkout completed while the workspace waits to be deleted is recorded, so the erasure cancels it', async () => {
+  await startCheckout()
+  await database.$client`
+    update workspaces set deleted_at = now(), purge_at = now() + interval '7 days' where workspace_id = ${acme}`
+  const subscriptionId = fakeStripe.completeCheckout()
+  expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  expect(await planOfAcme()).toMatchObject({ plan: 'team', subscriptionId })
+  expect(await queuedJobsOf(billingJobTypes.cancelForDeletion)).toBe(0)
+  const worker = startJobWorker(database, {
+    pollIntervalMilliseconds: 5,
+    cleanupPollMilliseconds: 20,
+    llmGateway,
+    billingProvider: fakeStripe.provider,
+  })
+  try {
+    await purgeWorkspaceNow(database, acme)
+    await waitFor(
+      async () => (await database.$client`select 1 from workspaces where workspace_id = ${acme}`).length === 0,
+    )
+  } finally {
+    await worker.stop()
+  }
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId, refund: false }])
+})
+
+test('a subscription arriving once the erasure of its workspace has begun is canceled without refund', async () => {
+  await startCheckout()
+  await database.$client`update workspaces set deleted_at = now(), purge_at = now() where workspace_id = ${acme}`
+  const subscriptionId = fakeStripe.completeCheckout()
+  await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)
+  expect(await queuedJobsOf(billingJobTypes.cancelForDeletion)).toBe(1)
+  await runBillingJob(billingJobTypes.cancelForDeletion)
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId, refund: false }])
+})
