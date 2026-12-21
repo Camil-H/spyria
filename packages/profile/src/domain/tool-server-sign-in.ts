@@ -4,6 +4,7 @@ export type OAuthClient = { clientId: string; clientSecret: string }
 export type OrganizationClientNeed = { provider: string; scopes: string[] }
 
 export const toolConsentCallbackPath = '/gateway-oauth/api/oauth/callback'
+export const signInClientName = 'Spyria'
 
 const textsOf = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
@@ -34,15 +35,36 @@ export const providerNameOf = (address: string) => {
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
-export const organizationClientNeedOf = ({
-  resource,
-  authorizationServer,
-}: SignInMetadata): OrganizationClientNeed | undefined => {
-  if (typeof authorizationServer.registration_endpoint === 'string') return undefined
-  const issuer = authorizationServer.issuer
+export const registrationEndpointOf = ({ authorizationServer }: SignInMetadata) =>
+  typeof authorizationServer.registration_endpoint === 'string' ? authorizationServer.registration_endpoint : undefined
+
+export const signInScopesOf = ({ resource, authorizationServer }: SignInMetadata) => {
   const resourceScopes = textsOf(resource.scopes_supported)
+  return resourceScopes.length > 0 ? resourceScopes : textsOf(authorizationServer.scopes_supported)
+}
+
+export const organizationClientNeedOf = (metadata: SignInMetadata): OrganizationClientNeed | undefined => {
+  if (registrationEndpointOf(metadata) !== undefined) return undefined
+  const issuer = metadata.authorizationServer.issuer
   return {
-    provider: providerNameOf(typeof issuer === 'string' ? issuer : (authorizationServerAddressOf(resource) ?? '')),
-    scopes: resourceScopes.length > 0 ? resourceScopes : textsOf(authorizationServer.scopes_supported),
+    provider: providerNameOf(
+      typeof issuer === 'string' ? issuer : (authorizationServerAddressOf(metadata.resource) ?? ''),
+    ),
+    scopes: signInScopesOf(metadata),
   }
+}
+
+export const signInClientRegistrationOf = (redirectUri: string, scopes: string[]) => ({
+  client_name: signInClientName,
+  redirect_uris: [redirectUri],
+  grant_types: ['authorization_code', 'refresh_token'],
+  response_types: ['code'],
+  token_endpoint_auth_method: 'none',
+  ...(scopes.length > 0 && { scope: scopes.join(' ') }),
+})
+
+export const registeredClientOf = (answer: unknown): OAuthClient | undefined => {
+  const { client_id: clientId, client_secret: clientSecret } = (answer ?? {}) as Record<string, unknown>
+  if (typeof clientId !== 'string' || clientId === '') return undefined
+  return { clientId, clientSecret: typeof clientSecret === 'string' ? clientSecret : '' }
 }

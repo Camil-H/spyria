@@ -3,7 +3,12 @@ import { createBoundedCache, type ListedModel, withRetries } from '@spyria/kerne
 import type { LlmGateway, ToolGateway, ToolServer } from '../contracts/repositories.ts'
 import { SignInNotStarted, UnsupportedProvider } from '../domain/errors.ts'
 import type { ConnectionTool } from '../domain/workspace-connection.ts'
-import { readSignInMetadata, type ToolServerFetch, unconfiguredToolServerFetch } from './tool-server-metadata.ts'
+import {
+  readSignInMetadata,
+  registerSignInClient,
+  type ToolServerFetch,
+  unconfiguredToolServerFetch,
+} from './tool-server-metadata.ts'
 
 export type LlmGatewaySettings = {
   url: string
@@ -13,6 +18,7 @@ export type LlmGatewaySettings = {
   toolServerListMilliseconds?: number
   virtualKeyMilliseconds?: number
   toolServerFetch?: ToolServerFetch
+  oauthBase?: string
 }
 type McpClient = {
   config: { client_id: string; name: string; auth_type: string; headers?: Record<string, unknown> }
@@ -127,6 +133,7 @@ export const createLlmGateway = ({
   toolServerListMilliseconds = 10_000,
   virtualKeyMilliseconds = 60_000,
   toolServerFetch = unconfiguredToolServerFetch,
+  oauthBase,
 }: LlmGatewaySettings): BifrostGateway => {
   const authorization = `Basic ${btoa(`${adminUser}:${adminPassword}`)}`
   const virtualKeyValues = createBoundedCache<string, { value: string; readAt: number }>(maximumCachedVirtualKeys)
@@ -335,6 +342,15 @@ export const createLlmGateway = ({
       return listedServerTools(name)
     },
     signInMetadataOf: (endpoint) => readSignInMetadata(toolServerFetch, endpoint, timeoutMilliseconds),
+    registerSignInClient: async (metadata) =>
+      oauthBase
+        ? registerSignInClient(
+            toolServerFetch,
+            metadata,
+            `${oauthBase.replace(/\/+$/, '')}/api/oauth/callback`,
+            timeoutMilliseconds,
+          )
+        : undefined,
     startMemberToolServer: async ({ name, url: endpoint, oauthClient }) => {
       const { body } = await request('POST', '/api/mcp/client', {
         name,

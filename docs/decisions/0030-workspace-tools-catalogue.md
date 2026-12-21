@@ -17,5 +17,5 @@ Tool servers (MCP) reached members two ways. An operator set up a server once fo
 ## Consequences
 
 - One place decides which tools a workspace uses, and tools of one workspace never show in another.
-- A server members sign in to must let the gateway register itself (OAuth dynamic client registration), since the catalogue takes no OAuth client of its own; a server that needs a pre-registered OAuth app, such as GitHub's MCP server, cannot be added until it does.
+- A server members sign in to must let Spyria register itself (OAuth dynamic client registration), since the catalogue takes no OAuth client of its own; a server that needs a pre-registered OAuth app, such as GitHub's MCP server, cannot be added until it does. Spyria registers under its own name, so the provider's consent screen says Spyria, and hands that client to the gateway; when the provider refuses Spyria's registration, the gateway registers itself under its own name instead.
 - Moving a member sign-in server to another address means removing it and adding it again, and members connect again.

@@ -166,6 +166,7 @@ export default async function globalSetup() {
         SPYRIA_GATEWAY_URL: gatewayUrl,
         SPYRIA_GATEWAY_ADMIN_USER: testGatewayAdmin.user,
         SPYRIA_GATEWAY_ADMIN_PASSWORD: testGatewayAdmin.password,
+        SPYRIA_GATEWAY_OAUTH_BASE: `${viteUrl}/gateway-oauth`,
         SPYRIA_FAKE_MCP_PORT: new URL(fakeMcpUrl).port,
         SPYRIA_E2E_VERSION: e2eSpyriaVersion,
         SPYRIA_E2E_NEWER_VERSION: e2eNewerSpyriaVersion,

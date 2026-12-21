@@ -20,6 +20,7 @@ import {
   everyStoredText,
   type FakeHost,
   globex,
+  integrationOAuthBase,
   lee,
   llmGatewayAt,
   mcpCall,
@@ -255,8 +256,12 @@ test('a server that lists no tools is refused and left out of the gateway', asyn
   )
 })
 test('an admin adds a server each member signs in to: their own sign-in lists its tools, then a member connects their own account and their agent calls it as them', async () => {
+  const registrationsBefore = fakeMcp.registrations.length
   const added = await asMember(alice, 'POST', connectionsPath, { name: 'Docs', url: memberMcpUrl, signIn: 'member' })
   expect(added.status).toBe(201)
+  expect(fakeMcp.registrations.slice(registrationsBefore)).toEqual([
+    { clientName: 'Spyria', redirectUris: [`${integrationOAuthBase}/api/oauth/callback`] },
+  ])
   const { connectionId } = JSON.parse(added.body)
   const pending = await connectionRow(connectionId)
   expect(pending).toMatchObject({ name: 'Docs', signIn: 'member', tools: [], isReviewed: false })

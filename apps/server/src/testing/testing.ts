@@ -225,6 +225,7 @@ export const queryWith = (app: RequestingApp, token: string) =>
 const integrationGatewayPort = 4880
 const integrationAppPort = 4882
 const integrationFakeMcpPort = 4883
+export const integrationOAuthBase = `http://localhost:${integrationAppPort}/gateway-oauth`
 export const sharedMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/shared/mcp`
 export const memberMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/mcp`
 export const unregisteredMcpUrl = `http://host.docker.internal:${integrationFakeMcpPort}/unregistered/mcp`
@@ -234,6 +235,7 @@ export const llmGatewayAt = (url: string) =>
     adminUser: testGatewayAdmin.user,
     adminPassword: testGatewayAdmin.password,
     toolServerFetch: fetchFromHost,
+    oauthBase: integrationOAuthBase,
   })
 
 const startSharedTestApp = async () => {
@@ -289,7 +291,7 @@ const startSharedTestApp = async () => {
       name: 'integration',
       port: integrationGatewayPort,
       fakeLlmUrl: `http://host.docker.internal:${server.port}/fake-llm`,
-      oauthBase: `http://localhost:${server.port}/gateway-oauth`,
+      oauthBase: integrationOAuthBase,
     }),
   ])
   if (zeroCache.status === 'rejected' || gateway.status === 'rejected') {

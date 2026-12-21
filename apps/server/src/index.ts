@@ -57,18 +57,19 @@ const authMode = authModes.find((mode) => mode === (process.env.SPYRIA_AUTH_MODE
 if (!authMode) throw new Error('SPYRIA_AUTH_MODE must be dex or sso')
 const deployment = deploymentOf(process.env.SPYRIA_DEPLOYMENT)
 const database = createDatabase()
+const appOrigin = requiredEnvironment('SPYRIA_APP_ORIGIN')
 const gatewaySettings = {
   url: requiredEnvironment('SPYRIA_GATEWAY_URL'),
   adminUser: requiredEnvironment('SPYRIA_GATEWAY_ADMIN_USER'),
   adminPassword: requiredEnvironment('SPYRIA_GATEWAY_ADMIN_PASSWORD'),
   toolServerFetch: publicOnlyFetch,
+  oauthBase: process.env.SPYRIA_GATEWAY_OAUTH_BASE || `${appOrigin}/gateway-oauth`,
 }
 const llmGateway = createLlmGateway(gatewaySettings)
 const tokenSecret = requiredEnvironment('SPYRIA_TOKEN_SECRET')
 const secretsKeyring = secretsKeyringFrom(process.env)
 const secretBox = createSecretBox(secretsKeyring)
 const spyriaAgentImage = await readSpyriaAgentImage()
-const appOrigin = requiredEnvironment('SPYRIA_APP_ORIGIN')
 const version = process.env.SPYRIA_VERSION || undefined
 const images = process.env.SPYRIA_IMAGES || undefined
 const hostImage = version && images ? `${images}/spyria-host:${version}` : undefined

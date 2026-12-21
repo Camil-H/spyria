@@ -3,7 +3,10 @@ import {
   metadataAddressesOf,
   organizationClientNeedOf,
   providerNameOf,
+  registeredClientOf,
+  registrationEndpointOf,
   resourceMetadataAddressOf,
+  signInClientRegistrationOf,
 } from './tool-server-sign-in.ts'
 
 const resource = {
@@ -82,4 +85,33 @@ test('metadata is looked for at the path-aware address first, then the root', ()
   expect(metadataAddressesOf('https://accounts.google.com', 'openid-configuration')).toEqual([
     'https://accounts.google.com/.well-known/openid-configuration',
   ])
+})
+
+test('Spyria registers under its own name, for the address the gateway sends members back to and the scopes the server offers', () => {
+  const stripe = {
+    resource: { resource: 'https://mcp.stripe.com', scopes_supported: ['mcp'] },
+    authorizationServer: {
+      issuer: 'https://access.stripe.com/mcp',
+      registration_endpoint: 'https://access.stripe.com/mcp/oauth2/register',
+    },
+  }
+  expect(registrationEndpointOf(stripe)).toBe('https://access.stripe.com/mcp/oauth2/register')
+  expect(registrationEndpointOf({ resource, authorizationServer: google })).toBeUndefined()
+  expect(signInClientRegistrationOf('https://spyria.example/gateway-oauth/api/oauth/callback', ['mcp'])).toEqual({
+    client_name: 'Spyria',
+    redirect_uris: ['https://spyria.example/gateway-oauth/api/oauth/callback'],
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: 'none',
+    scope: 'mcp',
+  })
+  expect(signInClientRegistrationOf('https://spyria.example/callback', [])).not.toHaveProperty('scope')
+})
+
+test('a registration answer gives a client only with a client id, and a public client has an empty secret', () => {
+  expect(registeredClientOf({ client_id: 'c1', client_secret: 's1' })).toEqual({ clientId: 'c1', clientSecret: 's1' })
+  expect(registeredClientOf({ client_id: 'c1' })).toEqual({ clientId: 'c1', clientSecret: '' })
+  expect(registeredClientOf({ client_id: '' })).toBeUndefined()
+  expect(registeredClientOf({ error: 'invalid_client_metadata' })).toBeUndefined()
+  expect(registeredClientOf(null)).toBeUndefined()
 })

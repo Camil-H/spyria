@@ -111,6 +111,7 @@ export type ToolGateway = {
   toolServers(): Promise<ToolServer[]>
   addToolServer(server: { name: string; url: string; secretHeader?: SecretHeader | null }): Promise<ConnectionTool[]>
   signInMetadataOf(url: string): Promise<SignInMetadata | undefined>
+  registerSignInClient(metadata: SignInMetadata): Promise<(OAuthClient & { scopes: string[] }) | undefined>
   startMemberToolServer(server: {
     name: string
     url: string
