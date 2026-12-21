@@ -242,7 +242,7 @@ test('a refused consent shows the failure page and creates no connection', async
   expect(started.status).toBe(200)
   const page = await app.request('/gateway-oauth/api/oauth/callback?code=forged&state=forged')
   expect(page.status).toBe(200)
-  expect(await page.text()).toContain('"connected":false')
+  expect(await page.text()).toContain('{"state":"forged","connected":false}')
   expect(await asMember(alice, 'POST', connectionPath('refresh'))).toEqual({ status: 204, body: '' })
   await toolConnectionSyncsSettled()
   expect(await connectionRows()).toEqual([])

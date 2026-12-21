@@ -2,6 +2,7 @@ import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
 import type { AccessLevel, MemberId, WorkspaceId } from '@spyria/kernel'
 import type { LlmGateway, ToolGateway } from '../contracts/repositories.ts'
 import { Secret } from '../domain/secret.ts'
+import { signInCallbackScriptOf } from '../domain/sign-in-window.ts'
 import { toolConsentCallbackPath } from '../domain/tool-server-sign-in.ts'
 import type { ConnectionSignIn } from '../domain/workspace-connection.ts'
 import { toolConsentChannel } from '../integrations/http-tool-connections.ts'
@@ -167,5 +168,5 @@ export const toolConsentPageFromRequest = async (
   const connected = isFromConsentBrowser && (await gateway.finishToolConsent(callbackQuery).catch(() => false))
   return `<!doctype html><meta charset="utf-8"><title>Spyria</title>
 <p>${connected ? 'Connected' : 'The connection failed'}. You can close this window.</p>
-<script>new BroadcastChannel('${toolConsentChannel}').postMessage(${JSON.stringify({ connected })});close()</script>`
+${signInCallbackScriptOf(toolConsentChannel, { state: new URLSearchParams(callbackQuery).get('state'), connected })}`
 }

@@ -8,6 +8,7 @@ import { getGitHubApprovals, getToolConnections } from '../queries/get-tool-conn
 import { ConnectionRow } from './ConnectionRow.tsx'
 import { GitHubConnectionRow } from './GitHubConnectionRow.tsx'
 import { useProfileCommands } from './providers.tsx'
+import { SignInWindowNotice, useSignInWindowWatch } from './SignInWindowNotice.tsx'
 import { ToolApprovals } from './ToolApprovals.tsx'
 import { toolCountsOf } from './ToolList.tsx'
 
@@ -17,6 +18,7 @@ const toneOf = (status: string | undefined) =>
 export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: WorkspaceId; memberId: MemberId }) => {
   const commands = useProfileCommands()
   const { errorMessage, run } = useGuardedAction()
+  const { isWindowOutOfSight, watching } = useSignInWindowWatch()
   const connections = useQuery(getToolConnections, workspaceId, memberId)
   const github = useQuery(getGitHubApprovals, workspaceId, memberId)
   const [disconnectedTool, setDisconnectedTool] = useState<string>()
@@ -27,7 +29,7 @@ export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: Wor
   }, [commands, workspaceId])
   const connect = (tool: string) => () => {
     setDisconnectedTool(undefined)
-    return run(() => commands.connectTool({ workspaceId, tool }))
+    return run(() => watching((watch) => commands.connectTool({ workspaceId, tool, ...watch })))
   }
   const disconnect = (tool: string) => async () => {
     if (await run(() => commands.disconnectTool({ workspaceId, tool }))) setDisconnectedTool(tool)
@@ -89,6 +91,7 @@ export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: Wor
           remove it in your {disconnectedTool} settings to revoke it there too.
         </p>
       )}
+      <SignInWindowNotice isWindowOutOfSight={isWindowOutOfSight} />
       <ErrorMessage message={errorMessage} />
       {approvalsServer && (
         <ToolApprovals
