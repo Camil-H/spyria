@@ -147,10 +147,15 @@ export const createHostSessionHandlers = (
   {
     hostUpdateCommandOf,
     minimumHostProtocol,
-  }: { hostUpdateCommandOf?: (host: RuntimeHost) => string; minimumHostProtocol?: number } = {},
+    billing,
+  }: {
+    hostUpdateCommandOf?: (host: RuntimeHost) => string
+    minimumHostProtocol?: number
+    billing?: ZeroContext['billing']
+  } = {},
 ) => ({
   claim: async (code: string) => {
-    const outcome = await transact((tx) => claimRuntimeHost(dependenciesOf(tx), { code, now: Date.now() }))
+    const outcome = await transact((tx) => claimRuntimeHost(dependenciesOf(tx, billing), { code, now: Date.now() }))
     if ('refusal' in outcome) throw outcome.refusal
     return outcome
   },

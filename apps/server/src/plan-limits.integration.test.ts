@@ -14,6 +14,7 @@ import {
   failedWith,
   llmGatewayAt,
   openSharedTestApp,
+  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -171,30 +172,30 @@ test('As an Admin on the free plan, creating a custom workspace or chat role is 
   expect(await createRoles('team')).toEqual([succeeded, succeeded])
 })
 
-test('As an Admin on the free plan, a sixth tool server in the catalogue is refused before the gateway is called', async () => {
-  const catalogued =
-    (
-      await database.$client<{ count: number }[]>`
-      select count(*)::int as count from workspace_connections where workspace_id = ${acme}`
-    )[0]?.count ?? 0
-  for (const index of [1, 2, 3, 4, 5].slice(catalogued))
-    await database.$client`
+test('As an Admin on the free plan, a fifth tool server in the catalogue is not refused by the plan, and a sixth is refused before the gateway is called', async () => {
+  const catalogue = (index: number) =>
+    database.$client`
       insert into workspace_connections (workspace_id, id, name, gateway_name, url, sign_in, tools, is_reviewed)
       values (${acme}, ${`connection-${index}`}, ${`Server ${index}`}, ${`server${index}`}, 'http://fake-mcp/mcp',
         'shared', '[]', true)`
-  const addSixth = (app: App) =>
-    postAsAlice(app, workspaceConnectionsPath, { name: 'Sixth', url: 'http://fake-mcp/mcp', signIn: 'shared' })
+  await database.$client`delete from workspace_connections where workspace_id = ${acme}`
+  for (const index of [1, 2, 3, 4]) await catalogue(index)
+  const addOne = (app: App) =>
+    postAsAlice(app, workspaceConnectionsPath, { name: 'One more', url: 'http://fake-mcp/mcp', signIn: 'shared' })
   await putAcmeOn('starter')
-  expect(await addSixth(billed)).toEqual({
+  expect((await addOne(billed)).body?.error).not.toBe('tool_server_limit_reached')
+  await database.$client`delete from workspace_connections where workspace_id = ${acme} and name = 'One more'`
+  await catalogue(5)
+  expect(await addOne(billed)).toEqual({
     status: 403,
     body: {
       error: 'tool_server_limit_reached',
       message: 'This workspace has the 5 tool servers of the free plan. An Admin can upgrade to Team to add more.',
     },
   })
-  expect((await addSixth(unbilled)).body?.error).not.toBe('tool_server_limit_reached')
+  expect((await addOne(unbilled)).body?.error).not.toBe('tool_server_limit_reached')
   await putAcmeOn('team')
-  expect((await addSixth(billed)).body?.error).not.toBe('tool_server_limit_reached')
+  expect((await addOne(billed)).body?.error).not.toBe('tool_server_limit_reached')
 })
 
 test("As an Admin on the free plan, adding or creating a runtime host is refused, and a member's own machine is not", async () => {
@@ -211,11 +212,18 @@ test("As an Admin on the free plan, adding or creating a runtime host is refused
   expect((await postAsAlice(unbilled, '/api/runtime-hosts', { name: 'Home server' })).status).toBe(201)
 })
 
-test('a workspace host added before the free plan is one the workspace keeps: it still pairs once the workspace is on it', async () => {
+test('a workspace host added before the free plan cannot pair once the workspace is on it; a machine still pairs', async () => {
   const { body: host } = await postAsAlice(unbilled, '/api/runtime-hosts', { name: 'Home server' })
+  const { body: machine } = await postAsAlice(unbilled, '/api/runtime-hosts', { personal: true })
   await putAcmeOn('starter')
-  const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work))
-  expect(await handlers.claim(String(host?.code))).toMatchObject({ workspaceId: acme, hostId: host?.id })
+  const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
+    billing: 'stripe',
+  })
+  expect(await rejectionOf(handlers.claim(String(host?.code)))).toMatchObject({ code: 'host_not_on_plan' })
+  expect((await database.$client`select status from runtime_hosts where id = ${String(host?.id)}`)[0]?.status).toBe(
+    'waiting',
+  )
+  expect(await handlers.claim(String(machine?.code))).toMatchObject({ workspaceId: acme, hostId: machine?.id })
 })
 
 const verifiedIdentity = (email: string) => ({

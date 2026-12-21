@@ -478,9 +478,11 @@ export const createFirstWorkspace = async (
       throw new DomainClaimedElsewhere(domainOfEmail(email))
     const userId = provider ? await upsertUserByEmail(sql, email) : await accountUserOf(sql, identity, email)
     const workspaceId = await insertWorkspace(sql, { userId, workspaceName, identity: { ...identity, email } })
+    const origin = workspaceLink ? 'workspace-link' : isSelfServe ? 'self-serve' : 'setup-link'
     await transactWithin(sql)((tx) =>
       startWorkspacePlanIn(tx, spyriaWorkspaceId(workspaceId), {
         billing,
+        origin,
         selfServeCreator: isSelfServe ? memberId(userId) : undefined,
       }),
     )
@@ -490,7 +492,7 @@ export const createFirstWorkspace = async (
         insert into identities (workspace_id, issuer, subject, user_id)
         values (${workspaceId}, ${provider.issuer}, ${identity.subject}, ${userId})`
     }
-    if (installHostToken && !workspaceLink && !isSelfServe)
+    if (installHostToken && origin === 'setup-link')
       await transactWithin(sql)((tx) =>
         addInstallHostIn(tx, {
           workspaceId: spyriaWorkspaceId(workspaceId),

@@ -86,6 +86,7 @@ const rateLimiter = createRateLimiter(rateBudgets)
 const billing = billingOf(process.env.SPYRIA_BILLING)
 const runtimeHosts = createRuntimeHostGateway({
   spyriaAgentImage,
+  billing,
   awaitsFirstWorkspace: async (claimCode) =>
     isSameSecret(installHostToken, claimCode) && (await hasNoWorkspace(database.$client)),
   secretsKeyring,

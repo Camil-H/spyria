@@ -1261,6 +1261,31 @@ test('workspaces signing in through the same app of a provider offer one button,
   expect(workspaceIdsOf(forOneWorkspace)).toEqual(['piper'])
 })
 
+test('As someone whose domain a workspace claims without inviting me, and invited to a free workspace with its 5 members on the same sign-in app, my sign-in is refused with the free plan named, and my invite stays pending', async () => {
+  const billedApp = createApp({ database, ...ssoSettings, billing: 'stripe' })
+  const otherMembers = ['member-w1', 'member-w2', 'member-w3', 'member-w4']
+  for (const memberId of otherMembers)
+    await database.$client`insert into users (id, email) values (${memberId}, ${`${memberId}@example.com`})`
+  await addWorkspace('piper', alice, otherMembers)
+  await shareHooliSignIn('piper')
+  await database.$client`insert into workspace_plans (workspace_id, plan, changed_at) values ('piper', 'starter', now())`
+  await invite('piper', 'wes@wes.test')
+  await database.$client`
+    insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
+    values ('hooli', 'wes.test', 'claim-token', now(), now())`
+
+  const refused = await signInThrough(
+    hooliIdp,
+    'email=wes%40wes.test&provider=workspace-0',
+    { sub: 'wes-hooli', email: 'wes@wes.test' },
+    billedApp,
+  )
+  expect(refused.status).toBe(403)
+  expect(refused.page).toContain('has the 5 members of the free plan, so you cannot join it yet.')
+  expect(workspaceIdsOf(refused)).toEqual([])
+  expect(await isInvitationPending('piper', 'wes@wes.test')).toBe(true)
+})
+
 test("an Admin whose account is at this Spyria's OIDC provider enforces it through the app of this Spyria, without a client id or secret; members then sign in through it, and its sessions open only this workspace", async () => {
   await bindAliceAccount()
   expect(JSON.parse((await readSso('stark')).body)).toEqual({
