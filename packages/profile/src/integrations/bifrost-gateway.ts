@@ -1,7 +1,7 @@
 import type { GatewayKey } from '@spyria/kernel'
 import { createBoundedCache, type ListedModel, withRetries } from '@spyria/kernel'
 import type { LlmGateway, ToolGateway, ToolServer } from '../contracts/repositories.ts'
-import { SignInNotStarted, UnsupportedProvider } from '../domain/errors.ts'
+import { SignInNotFinished, SignInNotStarted, UnsupportedProvider } from '../domain/errors.ts'
 import type { ConnectionTool } from '../domain/workspace-connection.ts'
 import {
   readSignInMetadata,
@@ -369,7 +369,9 @@ export const createLlmGateway = ({
       return { setupId: String(body.oauth_config_id), authorizeUrl: String(body.authorize_url) }
     },
     finishMemberToolServer: async (name, setupId) => {
-      await request('POST', `/api/mcp/client/${setupId}/complete-oauth`)
+      await request('POST', `/api/mcp/client/${setupId}/complete-oauth`).catch((error: unknown) => {
+        throw error instanceof GatewayRefusal ? new SignInNotFinished(error.reason) : error
+      })
       toolServerList = undefined
       const listed = await listedServerTools(name)
       if (listed.length > 0) return listed

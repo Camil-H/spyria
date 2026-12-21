@@ -132,6 +132,11 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 - Cause: the gateway could not start the server's sign-in; the message ends with the gateway's reason, also in the server log, event `connection.sign_in_refused`. Usually the address is wrong, the server publishes no sign-in metadata, or the client ID and secret of your organization's app are wrong.
 - Fix: check the address. For a provider that lets no app register itself (Google's Gmail, Drive and Calendar servers), Spyria asks for your organization's app instead: see [Servers that need your organization's app](../features/agents.md#servers-that-need-your-organizations-app).
 
+### Adding a tool server says it "could not finish its sign-in"
+
+- Cause: you signed in at the provider, then the gateway could not finish. It either could not exchange the sign-in for a token, or could not connect to the server with it. The message ends with the gateway's reason, also in the server log, event `connection.sign_in_failed`. Spyria removes the server, so nothing is left half added.
+- Fix: act on the reason. `unsupported protocol version` means the server uses a newer version of the MCP protocol than the gateway knows: it needs a Spyria release with a newer gateway.
+
 ## After a key changed
 
 ### SSO client secrets or GitHub App keys stop working

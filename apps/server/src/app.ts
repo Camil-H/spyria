@@ -236,6 +236,7 @@ const statusByErrorCode: Record<string, number> = {
   repository_not_allowed: 403,
   github_refused: 422,
   connection_sign_in_refused: 422,
+  connection_sign_in_failed: 422,
   oauth_client_required: 422,
   github_unreachable: 502,
   local_sessions_off: 403,

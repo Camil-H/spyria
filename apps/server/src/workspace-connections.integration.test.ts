@@ -6,7 +6,12 @@ import { createZeroStore } from '@spyria/db/zero-store'
 import { createProfileJobs, createToolCallAccess } from '@spyria/profile/server'
 import { createApp } from './app.ts'
 import { startJobWorker } from './job-worker.ts'
-import { organizationClient, sharedSecretHeader, sharedToolServer } from './testing/fake-mcp.ts'
+import {
+  organizationClient,
+  sharedSecretHeader,
+  sharedToolServer,
+  unavailableServerReason,
+} from './testing/fake-mcp.ts'
 import {
   acme,
   addLlmKey,
@@ -376,11 +381,37 @@ test('a server each member signs in to is refused with a shared secret, keeps it
   const added = await asMember(alice, 'POST', connectionsPath, { name: 'Wiki', url: memberMcpUrl, signIn: 'member' })
   const { connectionId } = JSON.parse(added.body)
   const gatewayName = (await connectionRow(connectionId))?.gatewayName ?? ''
-  expect((await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)).status).toBeGreaterThanOrEqual(
-    400,
-  )
+  const finished = await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)
+  expect(finished.status).toBe(422)
+  expect(JSON.parse(finished.body).error).toBe('connection_sign_in_failed')
   expect(await connectionRow(connectionId)).toBeUndefined()
   expect(await gatewayClientNames()).not.toContain(gatewayName)
+})
+
+test('a server that fails once the admin has signed in is refused with its own reason, and removed from the catalogue and the gateway', async () => {
+  const user = `admin-${crypto.randomUUID()}`
+  fakeMcp.unavailableUsers.add(user)
+  try {
+    const added = await asMember(alice, 'POST', connectionsPath, {
+      name: 'Payments',
+      url: memberMcpUrl,
+      signIn: 'member',
+    })
+    expect(added.status).toBe(201)
+    const { connectionId } = JSON.parse(added.body)
+    const gatewayName = (await connectionRow(connectionId))?.gatewayName ?? ''
+    await consentThroughSpyria(added, `fake_mcp_user=${user}`)
+    const finished = await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)
+    expect(finished.status).toBe(422)
+    const { error, message } = JSON.parse(finished.body)
+    expect(error).toBe('connection_sign_in_failed')
+    expect(message).toStartWith('Payments could not finish its sign-in: ')
+    expect(message).toContain(unavailableServerReason)
+    expect(await connectionRow(connectionId)).toBeUndefined()
+    expect(await gatewayClientNames()).not.toContain(gatewayName)
+  } finally {
+    fakeMcp.unavailableUsers.delete(user)
+  }
 })
 
 test('a member whose role is given Read is refused update on their own prompts, their key holds exactly lookup, and the key kept after the last LLM key is removed keeps that access', async () => {

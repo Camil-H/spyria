@@ -31,6 +31,7 @@ export const organizationClient = {
   clientId: 'fake-organization-client',
   clientSecret: 'fake-organization-client-secret',
 }
+export const unavailableServerReason = 'The server is down for maintenance'
 export const fetchFromHost = (address: string, init: RequestInit) =>
   fetch(address.replace('//host.docker.internal:', '//localhost:'), init)
 
@@ -43,6 +44,7 @@ export const createFakeMcp = () => {
   const records: { tool: string; user: string }[] = []
   const registrations: { clientName: string; redirectUris: string[] }[] = []
   const refusedClientNames = new Set<string>()
+  const unavailableUsers = new Set<string>()
   const issue = (grant: Grant) => {
     const [access, refresh] = [randomToken('at'), randomToken('rt')]
     tokens.set(access, grant).set(refresh, grant)
@@ -66,6 +68,12 @@ export const createFakeMcp = () => {
     const message = await request.json()
     if (message.id === undefined) return new Response(null, { status: 202 })
     if (message.method === 'tools/call') records.push({ tool: message.params.name, user })
+    if (message.method === 'initialize' && unavailableUsers.has(user))
+      return Response.json({
+        jsonrpc: '2.0',
+        id: message.id,
+        error: { code: -32603, message: unavailableServerReason },
+      })
     const result =
       message.method === 'initialize'
         ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } }
@@ -161,6 +169,7 @@ export const createFakeMcp = () => {
     records,
     registrations,
     refusedClientNames,
+    unavailableUsers,
     secrets: () => [...tokens.keys(), ...[...clients.values()].map((client) => client.secret).filter(Boolean)],
   }
 }
