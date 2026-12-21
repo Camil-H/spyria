@@ -1,7 +1,5 @@
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
-import { resetDatabase } from '@spyria/db/postgres'
-import { createTestDatabase, databaseDropTimeoutMilliseconds } from '@spyria/db/testing'
 import { schema } from '@spyria/db/zero'
 import { externalGuestRoleId } from '@spyria/kernel'
 import { workspaceConnectionsPath } from '@spyria/profile/server'
@@ -15,6 +13,7 @@ import {
   aliceInAcme,
   failedWith,
   llmGatewayAt,
+  openSharedTestApp,
   rejectionOf,
   requestMutation,
   sessionTokenOf,
@@ -24,10 +23,10 @@ import {
   waitingOnLock,
 } from './testing/testing.ts'
 
-const testDatabase = await createTestDatabase()
-const { database } = testDatabase
-afterAll(() => testDatabase.drop(), databaseDropTimeoutMilliseconds)
-beforeEach(() => resetDatabase(database))
+const { database } = await openSharedTestApp()
+beforeEach(async () => {
+  await openSharedTestApp()
+})
 
 const appBilling = (billing: 'off' | 'stripe') =>
   createApp({
@@ -174,7 +173,12 @@ test('As an Admin on the free plan, creating a custom workspace or chat role is 
 })
 
 test('As an Admin on the free plan, a sixth tool server in the catalogue is refused before the gateway is called', async () => {
-  for (const index of [1, 2, 3, 4, 5])
+  const catalogued =
+    (
+      await database.$client<{ count: number }[]>`
+      select count(*)::int as count from workspace_connections where workspace_id = ${acme}`
+    )[0]?.count ?? 0
+  for (const index of [1, 2, 3, 4, 5].slice(catalogued))
     await database.$client`
       insert into workspace_connections (workspace_id, id, name, gateway_name, url, sign_in, tools, is_reviewed)
       values (${acme}, ${`connection-${index}`}, ${`Server ${index}`}, ${`server${index}`}, 'http://fake-mcp/mcp',
