@@ -119,9 +119,11 @@ const messagesOf = (ctx: ZeroContext, chatId: string) =>
     readableBy(ctx.userId),
   )
 const rootMessagesOf = (ctx: ZeroContext, chatId: string) =>
-  messagesOf(ctx, chatId).where(({ or, and, cmp, exists, not }) =>
-    or(
-      and(cmp('threadRootId', 'IS', null), or(cmp('replyToId', 'IS', null), cmp('kind', 'member'))),
+  messagesOf(ctx, chatId).where(({ or, and, cmp, exists, not }) => {
+    const isRoot = and(cmp('threadRootId', 'IS', null), or(cmp('replyToId', 'IS', null), cmp('kind', 'member')))
+    if (ctx.historySince === undefined) return isRoot
+    return or(
+      isRoot,
       and(cmp('threadRootId', 'IS NOT', null), not(exists('threadRoot', keptBy(ctx)))),
       and(
         cmp('threadRootId', 'IS', null),
@@ -129,8 +131,8 @@ const rootMessagesOf = (ctx: ZeroContext, chatId: string) =>
         cmp('kind', '!=', 'member'),
         not(exists('replyTo', keptBy(ctx))),
       ),
-    ),
-  )
+    )
+  })
 const time = z.int().check(z.nonnegative())
 const repliesBy = (authorId: MemberId) => (reply: Query<'messages', Schema>) => reply.where('authorId', authorId)
 const repliesOfOthers = (userId: MemberId) => (reply: Query<'messages', Schema>) =>

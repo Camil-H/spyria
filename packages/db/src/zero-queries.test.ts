@@ -106,3 +106,20 @@ test('every synced query, and every subquery in it, that reads messages keeps to
   })
   expect(unkept).toEqual([])
 })
+
+const conditionsOf = (condition: AstCondition | undefined): AstCondition[] =>
+  condition ? [condition, ...(condition.conditions ?? []).flatMap(conditionsOf)] : []
+
+test('every synced query the client runs, which knows no history period, has no not(exists()), which Zero refuses on the client', () => {
+  const refusedOnClient = Object.entries(queries).flatMap(([name, query]) => {
+    if (typeof query === 'string') return []
+    const built = query.fn({ ctx: probeContext, args: sampleArgumentsByQuery[name] } as never) as unknown as {
+      ast: AstNode
+    }
+    return nodesOf(built.ast)
+      .flatMap(({ where }) => conditionsOf(where))
+      .filter(({ op }) => op === 'NOT EXISTS')
+      .map(() => name)
+  })
+  expect(refusedOnClient).toEqual([])
+})
