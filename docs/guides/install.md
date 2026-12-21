@@ -125,6 +125,9 @@ Serving several organizations, setup also asks whether this Spyria bills them (`
 
 1. Create the monthly and yearly prices of Team, each with a lookup key.
 2. Add a webhook endpoint at `https://<hostname>/api/billing/webhook` that sends the checkout, subscription and invoice events.
+3. Under **Revenue recovery › Retries**, set the subscription status after the last retry to **leave it past due**. Spyria cancels a subscription itself 72 hours after a failed payment, so Stripe must never cancel it first.
+4. In the **customer portal** settings, let customers update their card, billing address and tax id, see their invoices and cancel; under subscription updates, offer both Team prices, schedule a change to a shorter interval at the end of the period, and leave quantity changes off, since seats follow the members.
+5. Turn on **Stripe Tax** with your origin address.
 
 Setup then takes the two lookup keys as flags, and the secret key of the account and the signing secret of the endpoint from `SPYRIA_SETUP_STRIPE_SECRET_KEY` and `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET`, or asks for them. `spyria setup --billing off` turns billing off and removes the Stripe settings from `.env`.
 
