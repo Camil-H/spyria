@@ -22,6 +22,7 @@ import { ChatFrozen } from '../domain/errors.ts'
 import { chatHistoryNoticeOf } from '../domain/history.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
+import { getHistoryPeriodDays } from '../queries/get-history-period.ts'
 import { getMentionableNames } from '../queries/get-mentionable-names.ts'
 import { getOldestUnreadThreadReply } from '../queries/has-unread.ts'
 import { ChatNotAvailable } from './ChatNotAvailable.tsx'
@@ -47,7 +48,6 @@ import {
 } from './providers.tsx'
 import { RunsOnChip, SessionChip } from './SessionChip.tsx'
 import { type FindRequest, findRequestKey, useFindInChat } from './useFindInChat.ts'
-import { useHistorySetting } from './useHistorySetting.ts'
 import { useLiveMessages, withLiveMessages } from './useLiveMessages.ts'
 
 const DevLoopCard = lazy(() => import('./DevLoopCard.tsx'))
@@ -112,12 +112,8 @@ export const ChatView = ({
     memberId,
     spyriaRuntime?.chatId === chatId ? spyriaRuntime.isAvailable : undefined,
   )
-  const { setting: historySetting } = useHistorySetting(workspaceId)
-  const chatMessages = useChatMessages(
-    workspaceId,
-    chatId,
-    historySinceOf(historySetting?.periodDays ?? null, Date.now()),
-  )
+  const historyPeriodDays = useQuery(getHistoryPeriodDays, workspaceId)
+  const chatMessages = useChatMessages(workspaceId, chatId, historySinceOf(historyPeriodDays, Date.now()))
   const isWorkspaceLoaded = useIsWorkspaceLoaded(workspaceId)
   const findState = useFindState(chatId)
   const [messagesElement, setMessagesElement] = useState<HTMLElement | null>(null)
@@ -309,7 +305,7 @@ export const ChatView = ({
                   <MentionNamesContext value={mentionNames}>
                     <ChatNameContext value={conversation.title}>
                       <div ref={setMessagesElement} className="flex min-h-0 flex-1 flex-col">
-                        <HistoryPeriodContext value={historySetting?.periodDays ?? null}>
+                        <HistoryPeriodContext value={historyPeriodDays}>
                           <MessageList
                             conversation={conversation}
                             items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
@@ -322,16 +318,12 @@ export const ChatView = ({
                             }
                             forkAction={conversation.isOwner ? undefined : forkAction}
                             findTargetId={findTargetId}
-                            historyNotice={
-                              historySetting
-                                ? chatHistoryNoticeOf({
-                                    periodDays: historySetting.periodDays,
-                                    chatCreatedAt: conversation.createdAt,
-                                    hasMessages: conversation.items.length > 0,
-                                    now: Date.now(),
-                                  })
-                                : null
-                            }
+                            historyNotice={chatHistoryNoticeOf({
+                              periodDays: historyPeriodDays,
+                              chatCreatedAt: conversation.createdAt,
+                              hasMessages: conversation.items.length > 0,
+                              now: Date.now(),
+                            })}
                           />
                         </HistoryPeriodContext>
                       </div>

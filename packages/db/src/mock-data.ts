@@ -170,6 +170,7 @@ export const createMockSnapshot = (): Snapshot => {
         setupCommands: [],
         browser: defaultBrowserSettings,
         repositoryRestrictions: {},
+        historyPeriodDays: null,
       },
       {
         id: globex,
@@ -180,6 +181,7 @@ export const createMockSnapshot = (): Snapshot => {
         setupCommands: [],
         browser: defaultBrowserSettings,
         repositoryRestrictions: {},
+        historyPeriodDays: null,
       },
     ],
     memberships: [

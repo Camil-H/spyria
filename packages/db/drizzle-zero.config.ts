@@ -5,6 +5,7 @@ export default drizzleZeroConfig(tables, {
   tables: {
     users: { id: true, email: true },
     workspaces: true,
+    workspacePlans: { workspaceId: true, plan: true },
     workspaceRoles: true,
     workspaceRolePermissions: true,
     memberships: true,

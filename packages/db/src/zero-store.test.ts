@@ -320,3 +320,14 @@ test('closing a workspace forgets its chat windows and keeps those of the other 
   expect(chatWindows.statusOf('acme/research', acme, [], 'unknown')).toEqual({ isComplete: false, rows: [] })
   expect(chatWindows.statusOf('globex/research', globex, [], 'unknown').isLastComplete).toBe(true)
 })
+
+test('a workspace’s history period follows its synced plan and chosen period, and changes as soon as the plan does', () => {
+  const build = createSnapshotBuilder(alice)
+  const chosen = { workspaces: [{ ...workspaceRows.workspaces[0], historyDays: 365 }] }
+  const periodOn = (plans: object[]) =>
+    snapshotFrom(build, { ...chosen, workspacePlans: plans }).workspaces[0]?.historyPeriodDays
+  expect(periodOn([])).toBe(365)
+  expect(periodOn([zeroRowOf({ workspaceId: 'workspace-acme', plan: 'starter' })])).toBe(90)
+  expect(periodOn([zeroRowOf({ workspaceId: 'workspace-acme', plan: 'team' })])).toBeNull()
+  expect(periodOn([zeroRowOf({ workspaceId: 'workspace-globex', plan: 'starter' })])).toBe(365)
+})

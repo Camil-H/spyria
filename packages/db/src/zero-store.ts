@@ -4,6 +4,7 @@ import {
   browserSettingsFrom,
   devLoopSettingsFrom,
   domainErrorOf,
+  historyPeriodDaysOn,
   type MemberId,
   repositoryRestrictionsFrom,
   setupCommandsFrom,
@@ -180,11 +181,12 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
   const workspacesOf = memoizedOnSources((workspaces: ZeroRows['workspaces']) =>
     uniqueBy(workspaces, (workspace) => workspace.workspaceId),
   )
-  const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces']) =>
+  const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces'], plans: ZeroRows['workspacePlans']) =>
     workspaces.map(
       ({
         workspaceId,
         name,
+        historyDays,
         localSessions,
         aiProviderAllowList,
         devLoop,
@@ -200,6 +202,10 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
         setupCommands: setupCommandsFrom(setupCommands),
         browser: browserSettingsFrom(browser),
         repositoryRestrictions: repositoryRestrictionsFrom(repositoryRestrictions),
+        historyPeriodDays: historyPeriodDaysOn(
+          plans.find((plan) => plan.workspaceId === workspaceId)?.plan ?? null,
+          historyDays ?? null,
+        ),
       }),
     ),
   )
@@ -401,7 +407,7 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
     }
     const workspaces = workspacesOf(rowsOf('workspaces'))
     const snapshot: Unbranded<Snapshot> = {
-      workspaces: workspaceRowsOf(workspaces),
+      workspaces: workspaceRowsOf(workspaces, rowsOf('workspacePlans')),
       memberships: membershipsOf(workspaces, rowsOf('memberships'), rowsOf('users')),
       workspaceRoles: workspaceRolesOf(rowsOf('workspaceRoles'), rowsOf('workspaceRolePermissions')),
       invitations: invitationsOf(rowsOf('invitations')),

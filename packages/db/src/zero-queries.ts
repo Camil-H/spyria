@@ -191,6 +191,7 @@ export const queries = defineQueries({
       ? memberOf.where('workspaceId', ctx.workspaceId)
       : memberOf
   }),
+  workspacePlans: defineQuery(({ ctx }) => zql.workspacePlans.where('workspaceId', ctx.workspaceId)),
   memberships: defineQuery(({ ctx }) => visibleTo(ctx.userId)(zql.memberships.where('workspaceId', ctx.workspaceId))),
   workspaceRoles: defineQuery(({ ctx }) => zql.workspaceRoles.where('workspaceId', ctx.workspaceId)),
   workspaceRolePermissions: defineQuery(({ ctx }) =>

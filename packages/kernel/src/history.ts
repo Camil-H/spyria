@@ -18,3 +18,6 @@ export const historyPeriodLabelOf = (days: number) => {
 
 export const historySinceOf = (periodDays: number | null, now: number) =>
   periodDays === null ? null : Math.floor((now - periodDays * dayMilliseconds) / dayMilliseconds) * dayMilliseconds
+
+export const historyPeriodDaysOn = (plan: string | null, chosenDays: number | null) =>
+  plan === 'starter' ? starterHistoryDays : plan === 'team' ? null : chosenDays

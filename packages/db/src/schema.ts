@@ -33,6 +33,7 @@ type WorkspaceRow = {
   setupCommands: readonly SetupCommand[]
   browser: BrowserSettings
   repositoryRestrictions: RepositoryRestrictions
+  historyPeriodDays: number | null
 }
 type MembershipRow = {
   memberId: MemberId
