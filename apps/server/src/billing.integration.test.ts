@@ -12,7 +12,7 @@ import {
   createBillingJobs,
 } from '@spyria/billing/server'
 import { transactWithin } from '@spyria/db/postgres'
-import { purgeWorkspaceRows } from '@spyria/db/server-writes'
+import { purgeWorkspaceChunk, purgeWorkspaceRows } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import { externalGuestRoleId } from '@spyria/kernel'
 import { createApp } from './app.ts'
@@ -86,23 +86,25 @@ const requestAs = async (userId: string, method: 'GET' | 'POST', path: string, b
   return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> | null }
 }
 
-const planOfAcme = async () =>
-  (
-    await database.$client<
-      {
-        plan: string
-        status: string | null
-        subscriptionId: string | null
-        seatsPaid: number
-        seatsAtRenewal: number | null
-        graceEndsAt: Date | null
-        fellToStarterAt: Date | null
-      }[]
-    >`
+const dateOrNull = (value: Date | string | null) => (value === null ? null : new Date(value))
+
+const planOfAcme = async () => {
+  const [row] = await database.$client<
+    {
+      plan: string
+      status: string | null
+      subscriptionId: string | null
+      seatsPaid: number
+      seatsAtRenewal: number | null
+      graceEndsAt: Date | string | null
+      fellToStarterAt: Date | string | null
+    }[]
+  >`
       select plan, subscription_status as status, provider_subscription_id as "subscriptionId", seats_paid as "seatsPaid",
         seats_at_renewal as "seatsAtRenewal", grace_ends_at as "graceEndsAt", fell_to_starter_at as "fellToStarterAt"
       from workspace_plans where workspace_id = ${acme}`
-  )[0]
+  return row && { ...row, graceEndsAt: dateOrNull(row.graceEndsAt), fellToStarterAt: dateOrNull(row.fellToStarterAt) }
+}
 
 const startCheckout = async (offer = 'team-monthly') => {
   const { status, body } = await requestAs(alice, 'POST', billingCheckoutPath, { offer })
@@ -530,11 +532,22 @@ test('the billing sweep is scheduled for every workspace with the other recurrin
   expect(await queuedJobsOf(billingJobTypes.sweep)).toBe(1)
 })
 
+const eraseAcme = async () => {
+  await database.$client`update workspaces set deleted_at = now(), purge_at = now() where workspace_id = ${acme}`
+  await database.$client.begin((sql) =>
+    transactWithin(sql)(async (tx) => {
+      let deleted = await purgeWorkspaceChunk(tx, acme, 1000)
+      while (deleted > 0) deleted = await purgeWorkspaceChunk(tx, acme, 1000)
+      await purgeWorkspaceRows(tx, acme)
+    }),
+  )
+}
+
 const queuedRunAtOf = async (type: string) =>
   (
-    await database.$client<{ runAt: Date }[]>`
+    await database.$client<{ runAt: Date | string }[]>`
       select run_at as "runAt" from jobs where workspace_id = ${acme} and type = ${type} and state = 'queued'`
-  ).map(({ runAt }) => runAt.getTime())
+  ).map(({ runAt }) => new Date(runAt).getTime())
 
 test('the grace deadline job is due no earlier than the deadline, and run early it waits for the deadline instead of ending', async () => {
   const subscriptionId = await startTeam({ isPaid: true })
@@ -613,7 +626,7 @@ test('an Admin whose only workspace is erased keeps their account and its trial 
     await database.$client`select 1 from account_identities where user_id in ('user-nora', 'user-otto')`,
   ).toHaveLength(0)
 
-  await database.$client.begin((sql) => transactWithin(sql)((tx) => purgeWorkspaceRows(tx, acme)))
+  await eraseAcme()
 
   expect(
     await rowsOf(

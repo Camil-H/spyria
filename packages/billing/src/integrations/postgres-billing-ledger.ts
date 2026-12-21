@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import { enqueueJob } from '@spyria/db/server-writes'
+import { enqueueJob, lockWorkspacePlanName } from '@spyria/db/server-writes'
 import { externalGuestRoleId, memberId, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import type { BillingLedger, BillingTransactor, PlanBilling, SeatPurchase } from '../contracts/billing-ledger.ts'
 import {
@@ -21,13 +21,13 @@ const permissionsStatement = `
   where member.workspace_id = $1 and member.user_id = $2 and member.removed_at is null
     and (member.access_expires_at is null or member.access_expires_at > now())`
 
-const lockPlanStatement = `
+const planStatement = `
   select plan, subscription_status as status, billing_interval as interval,
     provider_subscription_id as "subscriptionId", seats_paid as "seatsPaid", seats_at_renewal as "seatsAtRenewal",
     ${epochOf('trial_ends_at', 'trialEndsAt')}, ${epochOf('current_period_start', 'currentPeriodStart')},
     ${epochOf('current_period_end', 'currentPeriodEnd')}, ${epochOf('grace_ends_at', 'graceEndsAt')},
     ${epochOf('fell_to_starter_at', 'fellToStarterAt')}
-  from workspace_plans where workspace_id = $1 for update`
+  from workspace_plans where workspace_id = $1`
 
 const savePlanStatement = `
   update workspace_plans set plan = $2, subscription_status = $3, billing_interval = $4,
@@ -122,7 +122,8 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         ({ permission }) => permission,
       ),
     lockPlan: async () => {
-      const [row] = await query<PlanRow>(lockPlanStatement)
+      await lockWorkspacePlanName(tx, workspaceId)
+      const [row] = await query<PlanRow>(planStatement)
       return (
         row && {
           ...row,

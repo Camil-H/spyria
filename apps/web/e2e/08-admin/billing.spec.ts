@@ -29,6 +29,7 @@ const startTeamTrial = async (page: Page) => {
   await expect(mainOf(page).getByText('Free', { exact: true })).toBeVisible()
   await mainOf(page).getByRole('button', { name: 'Upgrade to Team' }).click()
   await expect(page).toHaveURL(/\/settings\/billing\?checkout=done$/)
+  await expect(mainOf(page).getByRole('button', { name: 'Upgrade to Team' })).toHaveCount(0)
   await expect(mainOf(page).getByText('Team, billed monthly', { exact: true })).toBeVisible()
 }
 

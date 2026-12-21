@@ -69,3 +69,6 @@ ALTER TABLE "workspace_plans" ADD CONSTRAINT "workspace_plans_seats" CHECK ("sea
 INSERT INTO "workspace_role_permissions" ("workspace_id", "role_id", "permission")
 SELECT "workspace_id", 'admin', 'billing.manage' FROM "workspace_roles" WHERE "id" = 'admin'
 ON CONFLICT DO NOTHING;
+--> statement-breakpoint
+ALTER PUBLICATION "spyria_zero" DROP TABLE "users";--> statement-breakpoint
+ALTER PUBLICATION "spyria_zero" ADD TABLE "users" ("id", "email");
