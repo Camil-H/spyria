@@ -1,6 +1,7 @@
 import type { Transactor } from '@spyria/kernel'
 import type {
   JobQueue,
+  PlanLimits,
   RuntimeHostRepository,
   RuntimeRepository,
   RuntimeSecrets,
@@ -15,6 +16,7 @@ export type UnitOfWork = {
   secrets: RuntimeSecrets
   jobs: JobQueue
   workspaces: WorkspaceSettings
+  planLimits: PlanLimits
 }
 
 export type RuntimeTransactor = Transactor<UnitOfWork>

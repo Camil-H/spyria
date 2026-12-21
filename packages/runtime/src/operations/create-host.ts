@@ -11,7 +11,7 @@ import { hashSecret, installHostClaimLifetimeMilliseconds } from '../domain/clai
 import { assertBelowLimit, type MachineSize, machineFieldsOf } from '../domain/created-host.ts'
 import { CreatedHostsOff } from '../domain/errors.ts'
 import { HostName } from '../domain/host-name.ts'
-import { waitingHostOf } from '../domain/runtime-host.ts'
+import { requireRuntimeHostsOnPlan, waitingHostOf } from '../domain/runtime-host.ts'
 import { reconcileLater } from './reconcile-later.ts'
 
 type Dependencies = { transactor: RuntimeTransactor; createdHosts?: CreatedHostSettings }
@@ -45,8 +45,9 @@ export const createHost = async (
     ...machineFieldsOf({ size, idleStopMinutes }, now),
   }
   const claimCodeHash = await hashSecret(await createdHosts.claimCodeOf({ workspaceId, hostId: host.id }))
-  await transactor.run(async ({ runtimeHosts, workspaces, jobs }) => {
+  await transactor.run(async ({ runtimeHosts, workspaces, jobs, planLimits }) => {
     await workspaces.lock(workspaceId)
+    requireRuntimeHostsOnPlan(await planLimits.lock(workspaceId))
     assertBelowLimit(await runtimeHosts.listCreated(workspaceId), createdHosts.createdHostLimit)
     await runtimeHosts.add(host)
     await runtimeHosts.setSecretHash(host, 'claimCode', claimCodeHash)

@@ -4,6 +4,7 @@ import { domainOfEmail, requireInvitable } from '../domain/domain-claim.ts'
 import { AlreadyMember, InviteAlreadyPending } from '../domain/errors.ts'
 import { accessEndOf, Email, isPending, newInvitation } from '../domain/invitation.ts'
 import { isActive } from '../domain/member.ts'
+import { requireRoomToInvite } from '../domain/plan-limits.ts'
 import { requireGrantableRole } from '../domain/role.ts'
 
 type Dependencies = { transactor: WorkspaceTransactor }
@@ -22,7 +23,7 @@ export const inviteMember = (
   { transactor }: Dependencies,
   { email: text, role, accessDays = null, actorId, now, externalGuestsCanSignIn, ...input }: Input,
 ) =>
-  transactor.run(async ({ memberships, workspaceRoles, invitations, workspaceEvents, domainClaims }) => {
+  transactor.run(async ({ memberships, workspaceRoles, invitations, workspaceEvents, domainClaims, planLimits }) => {
     const actorPermissions = await requireWorkspacePermission(memberships, actorId, 'members.invite')
     requireGrantableRole(actorPermissions, await workspaceRoles.lock(role), role)
     const email = Email(text)
@@ -36,6 +37,11 @@ export const inviteMember = (
     const accessExpiresAt = accessEndOf(role, accessDays, now)
     const open = await invitations.lockOpen(email)
     if (open && isPending(open, now)) throw new InviteAlreadyPending(email)
+    await requireRoomToInvite(
+      await planLimits.lock(),
+      role,
+      async () => (await memberships.countActiveInsiders()) + (await invitations.countPendingInsiders(now)),
+    )
     if (open) await invitations.save({ ...open, revokedAt: now })
     await invitations.add(newInvitation({ ...input, email, role, invitedBy: actorId, accessExpiresAt }, now))
     await workspaceEvents.record({

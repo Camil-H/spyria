@@ -15,6 +15,7 @@ import type { Chat, ChatChange } from '../domain/chat.ts'
 import type { DomainClaimsOf } from '../domain/domain-claim.ts'
 import type { Invitation } from '../domain/invitation.ts'
 import type { Member } from '../domain/member.ts'
+import type { WorkspaceLimits } from '../domain/plan-limits.ts'
 import type { Project } from '../domain/project.ts'
 import type { RoleHolders, StoredChatRole, StoredWorkspaceRole, WorkspaceRoleHolders } from '../domain/role.ts'
 
@@ -95,14 +96,20 @@ export type MembershipRepository = {
   findByEmail(email: string): Promise<Member | undefined>
   permissions(memberId: MemberId): Promise<readonly WorkspacePermission[]>
   activeAdminIds(): Promise<MemberId[]>
+  countActiveInsiders(): Promise<number>
   save(member: Member): Promise<void>
 }
 
 export type InvitationRepository = {
   lock(invitationId: string): Promise<Invitation | undefined>
   lockOpen(email: string): Promise<Invitation | undefined>
+  countPendingInsiders(now: number): Promise<number>
   add(invitation: Invitation): Promise<void>
   save(invitation: Invitation): Promise<void>
+}
+
+export type PlanLimits = {
+  lock(): Promise<WorkspaceLimits>
 }
 
 export type DomainClaimRepository = {

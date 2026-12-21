@@ -12,7 +12,7 @@ import {
   type ToolServerAccess,
   type WorkspaceId,
 } from '@spyria/kernel'
-import { InvalidConnection } from './errors.ts'
+import { InvalidConnection, ToolServerLimitReached } from './errors.ts'
 import type { OAuthClient } from './tool-server-sign-in.ts'
 
 export type { ConnectionTool, ToolHolder, ToolServerAccess }
@@ -163,3 +163,9 @@ export const githubConnectionIn = (workspaceId: WorkspaceId): WorkspaceConnectio
   tools: githubTools.map(({ name, readOnly, destructive }) => ({ name, readOnly, destructive })),
   isReviewed: true,
 })
+
+export type ToolServerLimits = Readonly<{ toolServers: number | null }>
+
+export const requireRoomForToolServer = ({ toolServers }: ToolServerLimits, catalogueSize: number) => {
+  if (toolServers !== null && catalogueSize >= toolServers) throw new ToolServerLimitReached(toolServers)
+}

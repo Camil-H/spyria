@@ -52,7 +52,10 @@ test('included runtime hours need a whole number from 0 for each size, and no ot
     expect(refusalOf({ plan: 'enterprise', includedRuntimeHours })).toEqual({ code: 'plan_not_valid', message })
 })
 
-test('a workspace created with billing on starts on Starter, and with billing off on no plan', () => {
-  expect(startingPlanOf('stripe')).toEqual({ plan: 'starter', includedRuntimeHours: null })
-  expect(startingPlanOf('off')).toBeUndefined()
+test("with billing on, a workspace from a workspace link or self-serve starts on Starter and the operator's own, from the setup link, on Enterprise with no cap; with billing off, on no plan", () => {
+  expect(startingPlanOf('stripe', 'workspace-link')).toEqual({ plan: 'starter', includedRuntimeHours: null })
+  expect(startingPlanOf('stripe', 'self-serve')).toEqual({ plan: 'starter', includedRuntimeHours: null })
+  expect(startingPlanOf('stripe', 'setup-link')).toEqual({ plan: 'enterprise', includedRuntimeHours: null })
+  for (const origin of ['setup-link', 'workspace-link', 'self-serve'] as const)
+    expect(startingPlanOf('off', origin)).toBeUndefined()
 })

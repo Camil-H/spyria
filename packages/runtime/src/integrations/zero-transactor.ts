@@ -1,4 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
+import { lockPlanLimitsIn } from '@spyria/billing/published'
 import {
   closeCreatedHostPeriod,
   deleteWarmRuntime,
@@ -81,7 +82,7 @@ const warmRuntimeOf = (row: WarmRuntimeRow): WarmRuntime => ({
   hostId: runtimeHostId(row.hostId),
 })
 
-export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
+export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['billing'] = 'off'): RuntimeTransactor => {
   const setupCommandsOf = async (workspaceId: string) =>
     setupCommandsFrom((await tx.run(zql.workspaces.where('workspaceId', workspaceId).one()))?.setupCommands)
   const chatOf = (workspaceId: string, id: string) =>
@@ -284,9 +285,12 @@ export const createZeroTransactor = (tx: Transaction): RuntimeTransactor => {
       setLocalSessions: (workspaceId, isOn) => tx.mutate.workspaces.update({ workspaceId, localSessions: isOn }),
       warmPoolsOf: async (workspaceId) => warmPoolsOf(await setupCommandsOf(workspaceId)),
     },
+    planLimits: {
+      lock: (workspaceId) => lockPlanLimitsIn(tx, workspaceId, billing),
+    },
   }
   return transactorOver(tx, unitOfWork)
 }
 
 export const createTransactingZeroTransactor = (transact: Transact): RuntimeTransactor =>
-  transactingTransactor(transact, createZeroTransactor)
+  transactingTransactor(transact, (tx) => createZeroTransactor(tx))

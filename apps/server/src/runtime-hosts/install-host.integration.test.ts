@@ -143,3 +143,46 @@ test('without an install host token the first workspace comes with no host', asy
     await other.drop()
   }
 })
+
+test("with billing on, the first workspace, the operator's own from the setup link, starts on Enterprise and its install host pairs with it", async () => {
+  const billed = await createTestDatabase()
+  const billedApp = createApp({
+    database: billed.database,
+    ...testAuthSettings,
+    authMode: 'sso',
+    installHostToken,
+    billing: 'stripe',
+  })
+  const billedServer = Bun.serve({ port: 0, fetch: billedApp.fetch, websocket: serverWebSocket })
+  try {
+    await billed.database.$client`truncate workspaces, users cascade`
+    await createFirstWorkspace(
+      billed.database,
+      {
+        workspaceName: Name('Billed'),
+        provider: {
+          preset: 'oidc',
+          issuer: 'https://idp.billed.test',
+          clientId: 'spyria',
+          usesInstanceApp: false,
+          encryptedClientSecret: 'sealed',
+        },
+      },
+      {
+        confirmedEmail: 'owner@billed.test',
+        issuer: 'https://idp.billed.test',
+        subject: 'owner-subject',
+        canBindByEmail: true,
+      },
+      { installHostToken, billing: 'stripe' },
+    )
+    expect([...(await billed.database.$client`select plan from workspace_plans`)]).toEqual([{ plan: 'enterprise' }])
+    expect((await claimWith(installHostToken, billedServer.port)).token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect([...(await billed.database.$client`select name, owner_id, status from runtime_hosts`)]).toEqual([
+      { name: 'This machine', owner_id: null, status: 'offline' },
+    ])
+  } finally {
+    await billedServer.stop(true)
+    await billed.drop()
+  }
+})

@@ -1,4 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
+import { lockPlanLimitsIn } from '@spyria/billing/published'
 import {
   appendChatEvent,
   appendWorkspaceEvent,
@@ -36,6 +37,7 @@ import {
   type ChatPermission,
   type ChatRole,
   chatId,
+  externalGuestRoleId,
   ForeignWorkspace,
   memberActor,
   memberId,
@@ -230,6 +232,9 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
         const admins = await tx.run(membershipsInContext.where('role', adminRoleId).where('removedAt', 'IS', null))
         return admins.map((row) => memberId(row.userId))
       },
+      countActiveInsiders: async () =>
+        (await tx.run(membershipsInContext.where('removedAt', 'IS', null).where('role', '!=', externalGuestRoleId)))
+          .length,
       save: ({ id, role, removedAt, accessExpiresAt }) =>
         tx.mutate.memberships.update({
           workspaceId: context.workspaceId,
@@ -256,6 +261,16 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
         )
         return row && toInvitation(row)
       },
+      countPendingInsiders: async (now) =>
+        (
+          await tx.run(
+            invitationsInContext
+              .where('revokedAt', 'IS', null)
+              .where('acceptedAt', 'IS', null)
+              .where('expiresAt', '>', now)
+              .where('role', '!=', externalGuestRoleId),
+          )
+        ).length,
       add: (invitation) => tx.mutate.invitations.insert(inContextWorkspace(invitation)),
       save: (invitation) => tx.mutate.invitations.update(inContextWorkspace(invitation)),
     },
@@ -298,6 +313,9 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           enforcesSso: await enforcesSsoOn(tx, context.workspaceId),
         }
       },
+    },
+    planLimits: {
+      lock: () => lockPlanLimitsIn(tx, context.workspaceId, context.billing ?? 'off'),
     },
     projects: {
       get: async (id) => {

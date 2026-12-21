@@ -24,6 +24,7 @@ import {
   markedToolsOf,
   relistedToolsOf,
   requireListedTools,
+  requireRoomForToolServer,
   type SecretHeader,
   type ToolMarking,
 } from '../domain/workspace-connection.ts'
@@ -54,6 +55,15 @@ const requireFreeName = async (
   name: string,
 ) => {
   if (await workspaceConnections.findByName(workspaceId, name)) throw new DuplicateConnectionName(name)
+}
+
+const requireRoomInCatalogue = async (
+  { workspaceConnections, planLimits }: UnitOfWork,
+  workspaceId: WorkspaceId,
+  name: string,
+) => {
+  await requireFreeName(workspaceConnections, workspaceId, name)
+  requireRoomForToolServer(await planLimits.lock(), (await workspaceConnections.list(workspaceId)).length)
 }
 
 const registeredTools = async (
@@ -105,9 +115,7 @@ export const addWorkspaceConnection = async (dependencies: Dependencies, input: 
   const { workspaceId } = input
   const { name, url, signIn, secretHeader, oauthClient } = connectionInputOf(input)
   const { gateway } = dependencies
-  await asConnectionManager(dependencies, ({ workspaceConnections }) =>
-    requireFreeName(workspaceConnections, workspaceId, name),
-  )
+  await asConnectionManager(dependencies, (unitOfWork) => requireRoomInCatalogue(unitOfWork, workspaceId, name))
   const gatewayName = gatewayNameOf(name)
   const setup =
     signIn === connectionSignIns.member
@@ -127,8 +135,9 @@ export const addWorkspaceConnection = async (dependencies: Dependencies, input: 
     isReviewed: false,
   }
   try {
-    await asConnectionManager(dependencies, async ({ workspaceConnections, workspaceEvents }) => {
-      await requireFreeName(workspaceConnections, workspaceId, name)
+    await asConnectionManager(dependencies, async (unitOfWork) => {
+      const { workspaceConnections, workspaceEvents } = unitOfWork
+      await requireRoomInCatalogue(unitOfWork, workspaceId, name)
       await workspaceConnections.add(connection)
       await workspaceEvents.record({
         workspaceId,

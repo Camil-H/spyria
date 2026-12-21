@@ -5,7 +5,15 @@ import {
   type WorkspaceId,
   type WorkspacePermission,
 } from '@spyria/kernel'
-import { HostNotFound, HostRemoved, HostRemovedWithRuntimes, PairedAsMachine, PairedAsWorkspaceHost } from './errors.ts'
+import {
+  HostNotFound,
+  HostNotOnPlan,
+  HostRemoved,
+  HostRemovedWithRuntimes,
+  PairedAsMachine,
+  PairedAsWorkspaceHost,
+  RuntimeHostsNotOnPlan,
+} from './errors.ts'
 import type { MachineDesiredState, MachineSize, MachineState } from './machine.ts'
 
 export type HostSystem = {
@@ -127,3 +135,12 @@ export const withExpiredSignIn = (capacity: HostCapacity, tool: string): HostCap
   signedIn: capacity.signedIn?.filter((signedInTool) => signedInTool !== tool),
   expiredSignIns: { ...capacity.expiredSignIns, [tool]: capacity.credentialsChangedAt?.[tool] ?? 0 },
 })
+
+export type RuntimeHostLimits = Readonly<{ runtimeHosts: boolean }>
+
+export const requireRuntimeHostsOnPlan = (limits: RuntimeHostLimits) => {
+  if (!limits.runtimeHosts) throw new RuntimeHostsNotOnPlan()
+}
+
+export const planRefusalOfPairing = (host: Pick<RuntimeHost, 'ownerId'>, limits: RuntimeHostLimits) =>
+  host.ownerId === null && !limits.runtimeHosts ? new HostNotOnPlan() : undefined

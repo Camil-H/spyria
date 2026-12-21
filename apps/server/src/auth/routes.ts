@@ -109,6 +109,7 @@ type LoginContext = {
   pendingSso?: PendingSso
 }
 type SignInProvider = { id: string; kind: SsoPreset; isWorkspaceSso: boolean }
+type SameAppSignIn = { opened: readonly SessionClaims[]; joinRefusal?: Error }
 
 const sessionCookiePrefix = 'spyria_s_'
 const loginCookie = 'spyria_login'
@@ -183,8 +184,8 @@ export const createAuthRoutes = ({
   rateLimited,
   mailer,
 }: AuthRouteSettings) => {
-  const { organizations = 'several' } = sso
-  const offersFreeWorkspaces = isSelfServeOpen({ billing: sso.billing, organizations })
+  const { organizations = 'several', billing = 'off' } = sso
+  const offersFreeWorkspaces = isSelfServeOpen({ billing, organizations })
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
   const workspaceLinkIn = (given: unknown) =>
@@ -272,17 +273,26 @@ export const createAuthRoutes = ({
       email,
       workspaceId,
       providerWorkspaceId,
-    }: { userId?: string; email: string; workspaceId?: string; providerWorkspaceId: string | null },
-    openedThroughSameApp: readonly SessionClaims[] = [],
+      joinRefusal,
+    }: {
+      userId?: string
+      email: string
+      workspaceId?: string
+      providerWorkspaceId: string | null
+      joinRefusal?: Error
+    },
+    throughSameApp: SameAppSignIn = { opened: [] },
   ) => {
     const opened = [
       ...(userId === undefined
         ? []
         : await openSessions(scope.database, userId, workspaceId, providerWorkspaceId, userAgentOf(context))),
-      ...openedThroughSameApp,
+      ...throughSameApp.opened,
     ]
     for (const session of opened) setSessionCookie(context, appOrigin, session)
     if (opened.length > 0) return popup(context, { status: 'signed_in' })
+    const planRefusal = joinRefusal ?? throughSameApp.joinRefusal
+    if (planRefusal) return refusedPopup(context, planRefusal)
     const suspendedName = userId && (await suspendedWorkspaceNameOf(scope.database, userId, workspaceId))
     if (suspendedName) return refusedPopup(context, new WorkspaceSuspended(suspendedName))
     if (
@@ -325,16 +335,19 @@ export const createAuthRoutes = ({
     provider: SsoProvider,
     identity: VerifiedIdentity,
     email: string,
-  ) => {
+  ): Promise<SameAppSignIn> => {
     const sameApp = (await workspaceProvidersForEmail(scopedDatabase, email)).filter(
       (other) => other.workspaceId !== provider.workspaceId && isSameSignInApp(other, provider),
     )
     const opened: SessionClaims[] = []
+    let joinRefusal: Error | undefined
     for (const other of sameApp) {
-      const signedIn = await signInThroughWorkspace(scopedDatabase, workspaceSignInOf(other), identity).catch(
+      const signedIn = await signInThroughWorkspace(scopedDatabase, workspaceSignInOf(other), identity, billing).catch(
         domainErrorOnly,
       )
-      if (signedIn instanceof Error || !signedIn.userId) continue
+      if (signedIn instanceof Error) continue
+      joinRefusal ??= signedIn.joinRefusal
+      if (!signedIn.userId) continue
       opened.push(
         ...(await openSessions(
           scopedDatabase,
@@ -345,7 +358,7 @@ export const createAuthRoutes = ({
         )),
       )
     }
-    return opened
+    return { opened, joinRefusal }
   }
   const sessionIdByWorkspaceOf = (context: Context) =>
     Object.entries(getCookie(context)).flatMap(([name, sessionId]) =>
@@ -475,13 +488,13 @@ export const createAuthRoutes = ({
     const workspaceIds = (await eligibleGuestWorkspacesOf(scopedDatabase, email))
       .map(({ workspaceId }) => workspaceId)
       .filter((workspaceId) => codeWorkspaceIds.includes(workspaceId))
-    const userId =
-      workspaceIds.length > 0 ? await signInWithGuestEmailCode(scopedDatabase, email, workspaceIds) : undefined
-    if (!userId) return []
+    const signedIn =
+      workspaceIds.length > 0 ? await signInWithGuestEmailCode(scopedDatabase, email, workspaceIds, billing) : undefined
+    if (!signedIn) return { opened: [] }
     const opened = []
     for (const workspaceId of workspaceIds)
-      opened.push(...(await openSessions(scopedDatabase, userId, workspaceId, null, userAgentOf(context))))
-    return opened
+      opened.push(...(await openSessions(scopedDatabase, signedIn.userId, workspaceId, null, userAgentOf(context))))
+    return { opened, joinRefusal: signedIn.joinRefusal }
   }
 
   return new Hono()
@@ -620,12 +633,12 @@ export const createAuthRoutes = ({
               providerWorkspaceId: confirmed.workspaceId,
             }))
           : provider
-            ? signInThroughWorkspace(scope.database, workspaceSignInOf(provider), identity).then((user) => ({
+            ? signInThroughWorkspace(scope.database, workspaceSignInOf(provider), identity, billing).then((user) => ({
                 ...user,
                 workspaceId,
                 providerWorkspaceId: provider.workspaceId,
               }))
-            : signInWithAccount(scope.database, identity).then((user) => ({
+            : signInWithAccount(scope.database, identity, billing).then((user) => ({
                 ...user,
                 workspaceId,
                 providerWorkspaceId: null,
@@ -638,11 +651,11 @@ export const createAuthRoutes = ({
             (await guestRefusalOf(scope.database, normalizedEmail(identity.confirmedEmail)))) ||
             signedIn,
         )
-      const openedThroughSameApp =
+      const throughSameApp =
         provider && workspaceId === undefined
           ? await sessionsThroughSameApp(context, scope.database, provider, identity, signedIn.email)
-          : []
-      return completeSignIn(context, scope, signedIn, openedThroughSameApp)
+          : { opened: [] }
+      return completeSignIn(context, scope, signedIn, throughSameApp)
     })
     .post(
       '/email-code',
@@ -668,7 +681,9 @@ export const createAuthRoutes = ({
         const body = await context.req.json().catch(() => null)
         const code = typeof body?.code === 'string' ? body.code.replace(/\s/g, '') : ''
         const { database: scopedDatabase } = scopeOf(context)
-        const opened = await signInWithEmailCode(context, scopedDatabase, email, code)
+        const { opened, joinRefusal } = await signInWithEmailCode(context, scopedDatabase, email, code)
+        if (opened.length === 0 && joinRefusal)
+          return context.json({ status: 'refused', message: joinRefusal.message }, 403)
         if (opened.length === 0) {
           log.warn({
             event: 'auth.email_code_refused',

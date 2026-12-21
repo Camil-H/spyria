@@ -239,6 +239,11 @@ const statusByErrorCode: Record<string, number> = {
   oauth_client_required: 422,
   github_unreachable: 502,
   local_sessions_off: 403,
+  member_limit_reached: 403,
+  external_guests_not_on_plan: 403,
+  custom_roles_not_on_plan: 403,
+  tool_server_limit_reached: 403,
+  runtime_hosts_not_on_plan: 403,
   host_not_found: 404,
   not_workspace_admin: 403,
   upgrade_refused: 409,
@@ -310,6 +315,7 @@ export const createApp = ({
     secretsKeyring: secretsKeyring ?? secretsKeyringOf(randomBytes(32).toString('hex')),
     relayModelCall: llmGateway && createModelCallRelay({ llmGateway, agentBridge: () => agentBridge, limit }),
     hostUpdateCommandOf: hostUpdateCommandOf({ deployment, origin: appOrigin }),
+    billing,
   }),
   agentBridge = createAgentBridge({ sandboxProvider: runtimeHosts.sandboxProvider, deployment }),
   spyriaAgentImage,
@@ -646,7 +652,7 @@ export const createApp = ({
       if (authentication.status !== 200)
         return context.json({ error: errorByStatus[authentication.status] }, authentication.status)
       const requestDatabase = databaseOf(authentication.databaseName) ?? database
-      context.set('zeroContext', authentication.context)
+      context.set('zeroContext', { ...authentication.context, billing })
       context.set('database', requestDatabase)
       context.set('databaseName', authentication.databaseName)
       const zeroDatabase = zeroDrizzle(schema, requestDatabase)

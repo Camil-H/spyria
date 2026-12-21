@@ -12,6 +12,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@spyria/billing": "workspace:*",
     "@spyria/db": "workspace:*",
     "@spyria/kernel": "workspace:*",
     "@spyria/profile": "workspace:*",

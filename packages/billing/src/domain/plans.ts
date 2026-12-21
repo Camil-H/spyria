@@ -43,5 +43,9 @@ export const workspacePlanFrom = (value: unknown): WorkspacePlan => {
   return { plan: name, includedRuntimeHours: includedRuntimeHoursOf(includedRuntimeHours) }
 }
 
-export const startingPlanOf = (billing: Billing): WorkspacePlan | undefined =>
-  billing === 'stripe' ? { plan: 'starter', includedRuntimeHours: null } : undefined
+export type WorkspaceOrigin = 'setup-link' | 'workspace-link' | 'self-serve'
+
+export const startingPlanOf = (billing: Billing, origin: WorkspaceOrigin): WorkspacePlan | undefined => {
+  if (billing !== 'stripe') return undefined
+  return { plan: origin === 'setup-link' ? 'enterprise' : 'starter', includedRuntimeHours: null }
+}
