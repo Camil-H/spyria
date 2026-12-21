@@ -15,7 +15,10 @@ export const takeSeat = ({ transactor }: Dependencies, { billing, memberId, purc
         if (plan?.plan !== 'team' || !hasLiveSubscription(plan) || !plan.currentPeriodStart || !plan.subscriptionId)
           return { kind: 'free' } as const
         const taking = seatTakingOf({ seatsInUse: await ledger.countSeatsInUse(), seatsPaid: plan.seatsPaid })
-        if (taking.kind === 'free') return taking
+        if (taking.kind === 'free') {
+          await ledger.sendSeatsLater()
+          return taking
+        }
         await ledger.recordPurchase({
           id: crypto.randomUUID(),
           subscriptionId: plan.subscriptionId,

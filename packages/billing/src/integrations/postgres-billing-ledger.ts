@@ -264,6 +264,7 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     sendSeatsLater: () => enqueue(billingJobTypes.sendSeats, 0, sendSeatsSerialKey),
     checkGraceAt: (deadline) => enqueueAt(billingJobTypes.graceDeadline, deadline, graceDeadlineSerialKey),
     stopHostsLater: () => enqueue(billingJobTypes.stopHosts, 0),
+    cancelSubscriptionLater: () => enqueue(billingJobTypes.cancelForDeletion, 0),
     removeKeptHostsAt: (deadline) => enqueueAt(billingJobTypes.removeKeptHosts, deadline, keptHostsSerialKey),
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
   }

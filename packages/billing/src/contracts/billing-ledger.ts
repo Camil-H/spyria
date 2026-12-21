@@ -40,6 +40,7 @@ export type BillingLedger = {
   sendSeatsLater(): Promise<void>
   checkGraceAt(deadline: Date): Promise<void>
   stopHostsLater(): Promise<void>
+  cancelSubscriptionLater(): Promise<void>
   removeKeptHostsAt(deadline: Date): Promise<void>
   sweepLater(): Promise<void>
 }

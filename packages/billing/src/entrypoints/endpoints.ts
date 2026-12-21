@@ -8,6 +8,7 @@ import type { WorkspaceOrigin } from '../domain/plans.ts'
 import { createPostgresBillingTransactor } from '../integrations/postgres-billing-ledger.ts'
 import { createPostgresWorkspacePlanTransactor } from '../integrations/postgres-workspace-plans.ts'
 import { buySeats, dismissSeatPurchase, setSeatsAtRenewal } from '../operations/buy-seats.ts'
+import { cancelSubscriptionLater } from '../operations/cancel-deleted-workspace-subscription.ts'
 import { lockPlanLimits } from '../operations/lock-plan-limits.ts'
 import { readBilling, readSeatNotice } from '../operations/read-billing.ts'
 import { receiveBillingEvent } from '../operations/receive-billing-event.ts'
@@ -44,6 +45,11 @@ export const takeSeatIn = async (
   tx.location === 'server'
     ? takeSeat({ transactor: createPostgresBillingTransactor(tx, workspace) }, { billing, ...seat, now: new Date() })
     : ({ kind: 'free' } as const)
+
+export const cancelSubscriptionOfDeletedWorkspaceIn = async (tx: Transaction, workspace: WorkspaceId) => {
+  if (tx.location === 'server')
+    await cancelSubscriptionLater({ transactor: createPostgresBillingTransactor(tx, workspace) })
+}
 
 export const releaseSeatIn = async (tx: Transaction, workspace: WorkspaceId, billing: Billing) => {
   if (tx.location === 'server')

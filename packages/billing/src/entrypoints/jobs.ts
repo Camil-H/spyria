@@ -5,6 +5,7 @@ import type { BillingProvider } from '../contracts/billing-provider.ts'
 import type { WorkspaceHosts } from '../contracts/workspace-hosts.ts'
 import { billingJobTypes } from '../domain/jobs.ts'
 import { createPostgresBillingTransactor } from '../integrations/postgres-billing-ledger.ts'
+import { cancelDeletedWorkspaceSubscription } from '../operations/cancel-deleted-workspace-subscription.ts'
 import { enforceGraceDeadline } from '../operations/enforce-grace-deadline.ts'
 import { sendNextSeatPurchase } from '../operations/send-seat-purchases.ts'
 import { removeKeptHosts, stopStarterHosts } from '../operations/settle-starter-hosts.ts'
@@ -32,6 +33,9 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
     [billingJobTypes.sendSeats]: sendSeatPurchases,
     [billingJobTypes.graceDeadline]: withProvider(({ tx, provider }, { workspaceId }) =>
       enforceGraceDeadline({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() }),
+    ),
+    [billingJobTypes.cancelForDeletion]: withProvider(({ tx, provider }, { workspaceId }) =>
+      cancelDeletedWorkspaceSubscription({ transactor: transactorIn(tx, workspaceId), provider }),
     ),
     [billingJobTypes.stopHosts]: ({ workspaceId, transact }: BillingJob) =>
       transact((tx) =>

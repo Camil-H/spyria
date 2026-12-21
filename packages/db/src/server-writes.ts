@@ -1213,6 +1213,7 @@ export const workspaceCleanupJobTypes = [
   'runtime.machine_reconcile',
   'profile.gateway-sync',
   'profile.tool-server-removal',
+  'billing.cancel_for_deletion',
 ] as const
 export const jobTypesOfDeletedWorkspaces = [workspacePurgeJobType, ...workspaceCleanupJobTypes]
 export const jobTypesOfSuspendedWorkspaces = [...workspaceCleanupJobTypes, 'runtime.create', 'runtime.start']

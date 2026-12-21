@@ -17,6 +17,7 @@ import { schema } from '@spyria/db/zero'
 import { externalGuestRoleId } from '@spyria/kernel'
 import { createApp } from './app.ts'
 import { enqueueSweeps, signInWithAccount } from './auth/sessions.ts'
+import { startJobWorker } from './job-worker.ts'
 import { createFakeBillingProvider } from './testing/fake-billing-provider.ts'
 import {
   acme,
@@ -32,9 +33,11 @@ import {
   sessionTokenOf,
   succeeded,
   testAuthSettings,
+  waitFor,
 } from './testing/testing.ts'
+import { purgeWorkspaceNow } from './workspace-deletion.ts'
 
-const { database } = await openSharedTestApp()
+const { database, llmGateway } = await openSharedTestApp()
 const fakeStripe = createFakeBillingProvider()
 const hostCalls: string[] = []
 const billingJobs = createBillingJobs({
@@ -641,4 +644,92 @@ test('an Admin whose only workspace is erased keeps their account and its trial 
     insert into workspace_plans (workspace_id, plan, changed_at) values (${globex}, 'starter', now())
     on conflict (workspace_id) do update set plan = excluded.plan`
   expect(await checkoutAsNora(globex)).toMatchObject({ workspaceId: globex, trialDays: null, trialAddress: null })
+})
+
+const renewalSeatsOfAcme = (subscriptionId: string) =>
+  fakeStripe.renewals.filter((renewal) => renewal.subscriptionId === subscriptionId).at(-1)?.seats
+
+test('deleting a Team workspace keeps its subscription through the grace period, then cancels it without refund before the workspace is erased', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  expect(
+    await requestMutation(billed, database, aliceInAcme, 'workspace.deleteWorkspace', {
+      workspaceId: acme,
+      confirmation: 'DELETE',
+    }),
+  ).toEqual(succeeded)
+  expect(fakeStripe.cancellations).toEqual([])
+  const worker = startJobWorker(database, {
+    pollIntervalMilliseconds: 5,
+    cleanupPollMilliseconds: 20,
+    llmGateway,
+    billingProvider: fakeStripe.provider,
+  })
+  try {
+    await purgeWorkspaceNow(database, acme)
+    await waitFor(
+      async () => (await database.$client`select 1 from workspaces where workspace_id = ${acme}`).length === 0,
+    )
+  } finally {
+    await worker.stop()
+  }
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId, refund: false }])
+})
+
+test('someone joining into a free paid seat buys nothing and sets the seats Stripe renews to the seats in use', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  await database.$client`update workspace_plans set seats_paid = 4 where workspace_id = ${acme}`
+  await inviteDirectly('dana@example.com')
+  await signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe')
+  expect(await seatPurchasesOfAcme()).toEqual([])
+  expect(await queuedJobsOf(billingJobTypes.sendSeats)).toBe(1)
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(renewalSeatsOfAcme(subscriptionId)).toBe(4)
+})
+
+test('removing a member sets the seats Stripe renews to the seats left in use, and the paid seat stays paid until the period ends', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = ${billingJobTypes.sendSeats}`
+  expect(
+    await requestMutation(billed, database, aliceInAcme, 'workspace.removeMember', {
+      workspaceId: acme,
+      memberId: bob,
+    }),
+  ).toEqual(succeeded)
+  expect(await queuedJobsOf(billingJobTypes.sendSeats)).toBe(1)
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(renewalSeatsOfAcme(subscriptionId)).toBe(2)
+  expect((await planOfAcme())?.seatsPaid).toBe(3)
+})
+
+const endAccessOfGwen = () =>
+  database.$client`
+    update memberships set access_expires_at = now() - interval '1 second'
+    where workspace_id = ${acme} and user_id = 'user-gwen'`
+const restoreGwen = () =>
+  requestMutation(billed, database, aliceInAcme, 'workspace.changeGuestAccess', {
+    workspaceId: acme,
+    memberId: 'user-gwen',
+    accessDays: 30,
+  })
+
+test('restoring the access of an external guest on Team takes a seat, and buys one when none is free', async () => {
+  await startTeam({ isPaid: true })
+  await addMembers(['gwen'], externalGuestRoleId)
+  await endAccessOfGwen()
+  expect(await restoreGwen()).toEqual(succeeded)
+  expect(await seatPurchasesOfAcme()).toEqual([{ memberId: 'user-gwen', seats: 1, seatsAfter: 4, sentAt: null }])
+  expect((await planOfAcme())?.seatsPaid).toBe(4)
+})
+
+test('restoring the access of an external guest on the free plan is refused with the plan named, and the access stays ended', async () => {
+  await addMembers(['gwen'], externalGuestRoleId)
+  await endAccessOfGwen()
+  expect(await restoreGwen()).toEqual(
+    failedWith('The free plan has no external guests. An Admin can upgrade to Team to invite them.'),
+  )
+  expect(
+    await database.$client`
+      select 1 from memberships where workspace_id = ${acme} and user_id = 'user-gwen' and access_expires_at < now()`,
+  ).toHaveLength(1)
+  expect(await seatPurchasesOfAcme()).toEqual([])
 })
