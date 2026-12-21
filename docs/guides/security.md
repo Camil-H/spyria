@@ -12,7 +12,7 @@ The server, its operator CLI, the Compose migrations and `spyria-host` read each
 
 | Process | Secrets it reads from a file |
 |---|---|
-| Server, operator CLI, migrations (Compose) | `DATABASE_URL`, `SPYRIA_TOKEN_SECRET`, `SPYRIA_SECRETS_KEY`, `SPYRIA_PREVIOUS_SECRETS_KEYS`, `SPYRIA_SETUP_TOKEN`, `SPYRIA_INSTALL_HOST_TOKEN`, `SPYRIA_GOOGLE_CLIENT_SECRET`, `SPYRIA_MICROSOFT_CLIENT_SECRET`, `SPYRIA_OIDC_CLIENT_SECRET`, `SPYRIA_SMTP_URL`, `SPYRIA_GATEWAY_ADMIN_PASSWORD`, `OTEL_EXPORTER_OTLP_HEADERS` |
+| Server, operator CLI, migrations (Compose) | `DATABASE_URL`, `SPYRIA_TOKEN_SECRET`, `SPYRIA_SECRETS_KEY`, `SPYRIA_PREVIOUS_SECRETS_KEYS`, `SPYRIA_SETUP_TOKEN`, `SPYRIA_INSTALL_HOST_TOKEN`, `SPYRIA_GOOGLE_CLIENT_SECRET`, `SPYRIA_MICROSOFT_CLIENT_SECRET`, `SPYRIA_OIDC_CLIENT_SECRET`, `SPYRIA_SMTP_URL`, `SPYRIA_STRIPE_SECRET_KEY`, `SPYRIA_STRIPE_WEBHOOK_SECRET`, `SPYRIA_GATEWAY_ADMIN_PASSWORD`, `OTEL_EXPORTER_OTLP_HEADERS` |
 | `spyria-host` | `SPYRIA_HOST_CLAIM_URL`, `OTEL_EXPORTER_OTLP_HEADERS`, `HTTPS_PROXY`, `HTTP_PROXY` |
 
 The other Compose services are not Spyria's:
@@ -56,6 +56,7 @@ Rotate a secret at once when it may have leaked or someone who held it leaves. W
 | `SPYRIA_TOKEN_SECRET` | Every 12 months | Set a new value, restart the server. Members stay signed in (sessions are not signed with it; 15-minute session tokens are renewed from them). A sign-in, GitHub connection or GitHub App creation in progress starts over. |
 | `SPYRIA_GOOGLE_CLIENT_SECRET`, `SPYRIA_MICROSOFT_CLIENT_SECRET`, `SPYRIA_OIDC_CLIENT_SECRET` | Every 12 months, and before the provider expires it (Microsoft Entra allows at most 24 months) | Add a second secret at the provider, set it ([account providers](./operations.md#account-providers)), restart the server, then delete the old one at the provider. |
 | `SPYRIA_SMTP_URL` | When the SMTP service's password or API key is rotated | Create a new password or key at the SMTP service, set the URL ([email](./operations.md#email)), restart the server, then revoke the old one. |
+| `SPYRIA_STRIPE_SECRET_KEY`, `SPYRIA_STRIPE_WEBHOOK_SECRET` | When Stripe or your own policy asks | Roll the key in Stripe under API keys, or the signing secret of the endpoint under Webhooks, keeping the old one valid for a while; set the new one with `spyria setup` and `SPYRIA_SETUP_STRIPE_SECRET_KEY` or `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET` ([billing](./install.md#billing)), then let the old one expire. |
 | `SPYRIA_POSTGRES_PASSWORD`, `SPYRIA_GATEWAY_DB_PASSWORD` | Every 12 months | Steps below the table. |
 | `SPYRIA_ZERO_ADMIN_PASSWORD` | Every 12 months | Set a new value, run `spyria compose up -d zero-cache`. |
 | `SPYRIA_GATEWAY_ADMIN_PASSWORD` | Every 12 months | Write it in `.env` (and the file of `SPYRIA_GATEWAY_ADMIN_PASSWORD_FILE` if used), run `spyria compose up -d gateway server`, check `/health` does not list `gateway` as failing. |

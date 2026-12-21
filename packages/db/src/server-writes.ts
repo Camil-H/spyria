@@ -1194,6 +1194,11 @@ export const workspaceTablesInPurgeOrder = [
   'usage_sync_marks',
   'workspace_events',
   'workspace_onboarding',
+  'seat_purchases',
+  'billing_invoices',
+  'billing_events',
+  'billing_customers',
+  'trial_claims',
   'workspace_plans',
   'workspaces',
 ] as const
@@ -1208,6 +1213,7 @@ export const workspaceCleanupJobTypes = [
   'runtime.machine_reconcile',
   'profile.gateway-sync',
   'profile.tool-server-removal',
+  'billing.cancel_for_deletion',
 ] as const
 export const jobTypesOfDeletedWorkspaces = [workspacePurgeJobType, ...workspaceCleanupJobTypes]
 export const jobTypesOfSuspendedWorkspaces = [...workspaceCleanupJobTypes, 'runtime.create', 'runtime.start']
@@ -1390,7 +1396,8 @@ export const purgeWorkspaceRows = async (tx: Transaction, workspaceId: string) =
     `delete from users where id = any($1::text[])
        and not exists(select 1 from memberships where memberships.user_id = users.id)
        and not exists(select 1 from workspaces where workspaces.created_by = users.id)
-       and not exists(select 1 from account_identities where account_identities.user_id = users.id)`,
+       and not exists(select 1 from account_identities where account_identities.user_id = users.id)
+       and team_trial_claimed_at is null`,
     [userIds],
   )
 }

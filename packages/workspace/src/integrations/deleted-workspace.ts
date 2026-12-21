@@ -1,4 +1,5 @@
 import type { ServerTransaction } from '@rocicorp/zero'
+import { cancelSubscriptionOfDeletedWorkspaceIn } from '@spyria/billing/published'
 import {
   enqueueJob,
   isWorkspaceDeleted,
@@ -50,6 +51,7 @@ const deletedWorkspaceIn = (tx: ServerTransaction, workspaceId: WorkspaceId, act
     await removeCreatedHostsOnServer(tx, workspaceId)
     for (const id of memberIds) await removeMemberProfileOnServer(tx, workspaceId, memberId(id))
     await releaseWorkspaceConnectionsOnServer(tx, workspaceId, actorId)
+    await cancelSubscriptionOfDeletedWorkspaceIn(tx, workspaceId)
   },
   deleteLater: async (delayMilliseconds) => {
     await enqueueJob(tx, {

@@ -78,6 +78,12 @@ ${heading('Setup flags')}  each answers a question, which setup then skips
                             (the default of a first setup); several: one per
                             organization, from spyria workspace-link; kept when you
                             set up again
+  --billing off|stripe      off (the default): every workspace has every feature and no
+                            limit; stripe: sell the Starter and Team plans through
+                            Stripe, with several organizations only; kept when you set
+                            up again
+  --stripe-team-monthly-lookup-key, --stripe-team-yearly-lookup-key
+                            with --billing stripe, the lookup keys of the Team prices
   --no-host                 no runtime host on this machine; kept when you set up again
   --host                    turn it back on; once a workspace exists, with the command
                             of Add runtime host
@@ -106,6 +112,9 @@ ${heading('Secrets')}
     SPYRIA_SETUP_OIDC_CLIENT_SECRET
     SPYRIA_SETUP_SMTP_URL                smtp:// or smtps:// with its login
     SPYRIA_SETUP_HOST_CLAIM_URL          the command of Add runtime host
+    SPYRIA_SETUP_STRIPE_SECRET_KEY       with --billing stripe, sk_ or rk_
+    SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET   with --billing stripe, whsec_ of the endpoint
+                                         <origin>/api/billing/webhook
   A saved secret is never shown; an empty answer keeps it. A - answer removes a sign-in
   app, or a saved optional answer with --cloud.
 

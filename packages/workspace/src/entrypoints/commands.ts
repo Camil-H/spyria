@@ -58,6 +58,7 @@ export type WorkspaceCommands = {
     workspaceId: WorkspaceId
   }) => Promise<{ atOtherDomains: WorkspaceAddresses; everyone: WorkspaceAddresses }>
   readSignInPreset: (input: { workspaceId: WorkspaceId }) => Promise<SsoPreset | null>
+  readSeatNotice: (input: { workspaceId: WorkspaceId }) => Promise<{ addsPaidSeat: boolean }>
   confirmSsoSettings: (input: {
     workspaceId: WorkspaceId
     form: HTMLFormElement

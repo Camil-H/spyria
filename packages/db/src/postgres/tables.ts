@@ -32,6 +32,7 @@ import {
 import { defineRelations } from 'drizzle-orm/relations'
 import type {
   AccessLevel,
+  BillingInterval,
   ConnectionSignIn,
   IncludedRuntimeHours,
   MachineDesiredState,
@@ -42,6 +43,7 @@ import type {
   RuntimeFailure,
   RuntimeHostCapacity,
   RuntimeState,
+  SubscriptionStatus,
   ToolApproval,
   WarmRuntimeState,
   WorkspacePlanName,
@@ -75,6 +77,7 @@ export const users = table(
   {
     id: text().primaryKey(),
     email: text().notNull().unique(),
+    teamTrialClaimedAt: instant(),
   },
   (table) => [normalizedEmail('users_email_normalized', table.email)],
 )
@@ -281,6 +284,16 @@ export const workspacePlans = table(
     includedRuntimeHours: jsonb().$type<IncludedRuntimeHours>(),
     selfServeCreatorId: text().references(() => users.id),
     changedAt: instant().notNull(),
+    subscriptionStatus: text().$type<SubscriptionStatus>(),
+    billingInterval: text().$type<BillingInterval>(),
+    providerSubscriptionId: text(),
+    trialEndsAt: instant(),
+    currentPeriodStart: instant(),
+    currentPeriodEnd: instant(),
+    seatsPaid: integer().notNull().default(0),
+    seatsAtRenewal: integer(),
+    graceEndsAt: instant(),
+    fellToStarterAt: instant(),
   },
   (table) => [
     index().on(table.selfServeCreatorId).where(sql`${table.selfServeCreatorId} is not null`),
@@ -289,8 +302,93 @@ export const workspacePlans = table(
       'workspace_plans_included_runtime_hours',
       sql`${table.includedRuntimeHours} is null or ${table.plan} = 'enterprise'`,
     ),
+    check(
+      'workspace_plans_subscription_status',
+      sql`${table.subscriptionStatus} is null or ${table.subscriptionStatus} in ('trialing', 'active', 'past_due', 'canceled')`,
+    ),
+    check(
+      'workspace_plans_billing_interval',
+      sql`${table.billingInterval} is null or ${table.billingInterval} in ('month', 'year')`,
+    ),
+    check(
+      'workspace_plans_seats',
+      sql`${table.seatsPaid} >= 0 and (${table.seatsAtRenewal} is null or ${table.seatsAtRenewal} >= 0)`,
+    ),
   ],
 )
+
+export const billingCustomers = table('billing_customers', {
+  workspaceId: text()
+    .primaryKey()
+    .references(() => workspaces.workspaceId),
+  providerCustomerId: text().notNull().unique(),
+  createdAt: instant().notNull(),
+})
+
+export const billingEvents = table(
+  'billing_events',
+  {
+    ...tenant,
+    providerEventId: text().primaryKey(),
+    type: text().notNull(),
+    receivedAt: instant().notNull(),
+  },
+  (table) => [
+    index().on(table.workspaceId, table.receivedAt),
+    foreignKey({ columns: [table.workspaceId], foreignColumns: [workspaces.workspaceId] }),
+  ],
+)
+
+export const billingInvoices = table(
+  'billing_invoices',
+  {
+    ...tenant,
+    providerInvoiceId: text().primaryKey(),
+    status: text().notNull(),
+    amountDue: integer().notNull(),
+    currency: text().notNull(),
+    firstFailedAt: instant(),
+    paidAt: instant(),
+    updatedAt: instant().notNull(),
+  },
+  (table) => [
+    index().on(table.workspaceId, table.updatedAt),
+    foreignKey({ columns: [table.workspaceId], foreignColumns: [workspaces.workspaceId] }),
+  ],
+)
+
+export const seatPurchases = table(
+  'seat_purchases',
+  {
+    ...tenant,
+    id: text().notNull(),
+    memberId: text(),
+    purchasedBy: text().notNull(),
+    seats: integer().notNull(),
+    subscriptionId: text().notNull(),
+    seatsAfter: integer().notNull(),
+    purchasedAt: instant().notNull(),
+    proratedFrom: instant().notNull(),
+    sentAt: instant(),
+    dismissedAt: instant(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.id] }),
+    index('seat_purchases_unsent').on(table.workspaceId, table.purchasedAt).where(sql`${table.sentAt} is null`),
+    index('seat_purchases_undismissed')
+      .on(table.workspaceId, table.purchasedAt)
+      .where(sql`${table.dismissedAt} is null`),
+    check('seat_purchases_seats', sql`${table.seats} > 0 and ${table.seatsAfter} >= ${table.seats}`),
+    foreignKey({ columns: [table.workspaceId], foreignColumns: [workspaces.workspaceId] }),
+  ],
+)
+
+export const trialClaims = table('trial_claims', {
+  workspaceId: text()
+    .primaryKey()
+    .references(() => workspaces.workspaceId),
+  claimedAt: instant().notNull(),
+})
 
 export const workspaceSso = table('workspace_sso', {
   workspaceId: text()

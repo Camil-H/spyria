@@ -35,3 +35,7 @@ export const joinRefusalOf = async (
 export const requireCustomRolesOnPlan = (limits: WorkspaceLimits) => {
   if (!limits.customRoles) throw new CustomRolesNotOnPlan()
 }
+
+export const requireGuestsOnPlan = (limits: WorkspaceLimits) => {
+  if (!limits.externalGuests) throw new ExternalGuestsNotOnPlan()
+}

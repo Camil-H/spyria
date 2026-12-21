@@ -28,6 +28,17 @@ variable "smtp_url" {
 }
 variable "mail_from" { type = string }
 variable "organizations" { type = string }
+variable "billing" { type = string }
+variable "stripe_secret_key" {
+  type      = string
+  sensitive = true
+}
+variable "stripe_webhook_secret" {
+  type      = string
+  sensitive = true
+}
+variable "stripe_team_monthly_lookup_key" { type = string }
+variable "stripe_team_yearly_lookup_key" { type = string }
 variable "secrets" {
   type      = map(string)
   sensitive = true
@@ -96,24 +107,27 @@ output "postgres_client_image" { value = "postgres:18" }
 
 output "server_environment" {
   value = {
-    SPYRIA_DEPLOYMENT             = var.name
-    SPYRIA_AUTH_MODE              = "sso"
-    SPYRIA_APP_ORIGIN             = local.origin
-    SPYRIA_OIDC_REDIRECT_URI      = "${local.origin}/auth/callback"
-    SPYRIA_TRUSTED_PROXY          = var.trusted_proxy
-    SPYRIA_GATEWAY_URL            = var.gateway_url
-    SPYRIA_ZERO_URL               = var.zero_url
-    SPYRIA_GOOGLE_CLIENT_ID       = var.google_client_id
-    SPYRIA_MICROSOFT_CLIENT_ID    = var.microsoft_client_id
-    SPYRIA_OIDC_ISSUER            = var.oidc_issuer
-    SPYRIA_OIDC_CLIENT_ID         = var.oidc_client_id
-    SPYRIA_MAIL_FROM              = var.mail_from
-    SPYRIA_ORGANIZATIONS          = var.organizations
-    DATABASE_POOL_MAX             = "20"
-    DATABASE_IDLE_TIMEOUT_SECONDS = "60"
-    DATABASE_MAX_LIFETIME_SECONDS = "1800"
-    DATABASE_APPLICATION_NAME     = "spyria-server"
-    NODE_EXTRA_CA_CERTS           = local.database_ca_file
+    SPYRIA_DEPLOYMENT                     = var.name
+    SPYRIA_AUTH_MODE                      = "sso"
+    SPYRIA_APP_ORIGIN                     = local.origin
+    SPYRIA_OIDC_REDIRECT_URI              = "${local.origin}/auth/callback"
+    SPYRIA_TRUSTED_PROXY                  = var.trusted_proxy
+    SPYRIA_GATEWAY_URL                    = var.gateway_url
+    SPYRIA_ZERO_URL                       = var.zero_url
+    SPYRIA_GOOGLE_CLIENT_ID               = var.google_client_id
+    SPYRIA_MICROSOFT_CLIENT_ID            = var.microsoft_client_id
+    SPYRIA_OIDC_ISSUER                    = var.oidc_issuer
+    SPYRIA_OIDC_CLIENT_ID                 = var.oidc_client_id
+    SPYRIA_MAIL_FROM                      = var.mail_from
+    SPYRIA_ORGANIZATIONS                  = var.organizations
+    SPYRIA_BILLING                        = var.billing
+    SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY = var.stripe_team_monthly_lookup_key
+    SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY  = var.stripe_team_yearly_lookup_key
+    DATABASE_POOL_MAX                     = "20"
+    DATABASE_IDLE_TIMEOUT_SECONDS         = "60"
+    DATABASE_MAX_LIFETIME_SECONDS         = "1800"
+    DATABASE_APPLICATION_NAME             = "spyria-server"
+    NODE_EXTRA_CA_CERTS                   = local.database_ca_file
   }
 }
 
@@ -131,6 +145,8 @@ output "server_secrets" {
     SPYRIA_MICROSOFT_CLIENT_SECRET = var.microsoft_client_secret
     SPYRIA_OIDC_CLIENT_SECRET      = var.oidc_client_secret
     SPYRIA_SMTP_URL                = var.smtp_url
+    SPYRIA_STRIPE_SECRET_KEY       = var.stripe_secret_key
+    SPYRIA_STRIPE_WEBHOOK_SECRET   = var.stripe_webhook_secret
   }
 }
 

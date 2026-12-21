@@ -1,3 +1,4 @@
+import type { StripeBilling } from './environment.ts'
 import { type askerOf, secretVariables } from './flags.ts'
 import { say } from './terminal.ts'
 
@@ -41,4 +42,81 @@ export const organizationsOf = (asker: Asker, saved: string | undefined, isFirst
     organizationChoices,
     kept ?? (isFirstSetup ? 'one' : 'several'),
   )
+}
+
+const billingChoices = ['off', 'stripe'] as const
+const stripeSecretKeyPattern = /^(sk|rk)_(live|test)_\w+$/
+const stripeWebhookSecretPattern = /^whsec_\w+$/
+
+const billingGuide =
+  'Billing (optional): off gives every workspace every feature with no limit. stripe sells the Starter and Team plans to the organizations this Spyria serves, through your Stripe account.'
+
+const stripeGuideOf = (origin: string) =>
+  `In Stripe, create the monthly and yearly prices of Team, each with a lookup key, and a webhook endpoint at ${origin}/api/billing/webhook that sends the checkout, subscription and invoice events. Give setup the secret key of the account and the signing secret of that endpoint.`
+
+const savedSecretQuestionOf = (question: string, saved: string) =>
+  saved ? `${question} (empty keeps the saved one)` : question
+
+const stripeSecretOf = (
+  asker: Asker,
+  name: string,
+  { question, saved, pattern, expected }: { question: string; saved: string; pattern: RegExp; expected: string },
+) => {
+  const answer = asker.secret(name, savedSecretQuestionOf(question, saved), saved)
+  if (answer === '') throw new Error(`${secretVariables[name]} is required with billing through Stripe`)
+  if (!pattern.test(answer)) throw new Error(`${secretVariables[name]} is not ${expected}`)
+  return answer
+}
+
+export const stripeBillingOf = (
+  asker: Asker,
+  {
+    origin,
+    organizations,
+    savedBilling,
+    saved,
+  }: { origin: string; organizations: Organizations; savedBilling: string | undefined; saved: Partial<StripeBilling> },
+): StripeBilling | undefined => {
+  const kept = billingChoices.find((choice) => choice === savedBilling) ?? 'off'
+  if (organizations === 'several' && !asker.isUnattended && savedBilling === undefined) {
+    say.blank()
+    say.note(billingGuide)
+  }
+  const billing =
+    organizations === 'several' || asker.given('billing')
+      ? asker.choose('billing', 'Billing of the workspace plans', billingChoices, kept)
+      : kept
+  if (billing === 'off') return undefined
+  if (organizations === 'one')
+    throw new Error(
+      'Billing through Stripe sells a plan to each organization, so it needs a Spyria serving several: pass --organizations several, or --billing off',
+    )
+  if (!asker.isUnattended && !saved.secretKey) {
+    say.blank()
+    say.note(stripeGuideOf(origin))
+  }
+  return {
+    secretKey: stripeSecretOf(asker, 'stripe-secret-key', {
+      question: 'Stripe secret key',
+      saved: saved.secretKey ?? '',
+      pattern: stripeSecretKeyPattern,
+      expected: 'a Stripe secret key, which starts with sk_ or rk_',
+    }),
+    webhookSecret: stripeSecretOf(asker, 'stripe-webhook-secret', {
+      question: 'Signing secret of the Stripe webhook endpoint',
+      saved: saved.webhookSecret ?? '',
+      pattern: stripeWebhookSecretPattern,
+      expected: 'the signing secret of a Stripe webhook endpoint, which starts with whsec_',
+    }),
+    teamMonthlyLookupKey: asker.require(
+      'stripe-team-monthly-lookup-key',
+      'Lookup key of the monthly Team price in Stripe',
+      saved.teamMonthlyLookupKey ?? '',
+    ),
+    teamYearlyLookupKey: asker.require(
+      'stripe-team-yearly-lookup-key',
+      'Lookup key of the yearly Team price in Stripe',
+      saved.teamYearlyLookupKey ?? '',
+    ),
+  }
 }

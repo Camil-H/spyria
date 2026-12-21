@@ -511,6 +511,7 @@ export const createAuthRoutes = ({
         authMode,
         isBeingSetUp,
         organizations,
+        billing,
         canCreateWorkspace: isBeingSetUp
           ? isSetupToken(setup)
           : !servesOneOrganization && (await canCreateFromLink(scopeOf(context).database, setup)),

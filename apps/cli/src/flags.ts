@@ -28,6 +28,8 @@ export const secretVariables: Record<string, string> = {
   'oidc-client-secret': 'SPYRIA_SETUP_OIDC_CLIENT_SECRET',
   'smtp-url': 'SPYRIA_SETUP_SMTP_URL',
   'host-claim-url': 'SPYRIA_SETUP_HOST_CLAIM_URL',
+  'stripe-secret-key': 'SPYRIA_SETUP_STRIPE_SECRET_KEY',
+  'stripe-webhook-secret': 'SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET',
 }
 
 export type ProcessEnvironment = Record<string, string | undefined>

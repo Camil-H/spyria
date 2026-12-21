@@ -56,6 +56,28 @@ variable "smtp_url" {
   default   = ""
   sensitive = true
 }
+variable "billing" {
+  type    = string
+  default = "off"
+}
+variable "stripe_secret_key" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+variable "stripe_webhook_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+variable "stripe_team_monthly_lookup_key" {
+  type    = string
+  default = ""
+}
+variable "stripe_team_yearly_lookup_key" {
+  type    = string
+  default = ""
+}
 variable "size" {
   type    = string
   default = "small"
@@ -77,38 +99,46 @@ provider "google" {
 }
 
 module "control_plane" {
-  source                  = "../../modules/gcp/control-plane"
-  project                 = var.project
-  region                  = var.region
-  hostname                = var.hostname
-  spyria_version          = var.spyria_version
-  google_client_id        = var.google_client_id
-  google_client_secret    = var.google_client_secret
-  microsoft_client_id     = var.microsoft_client_id
-  microsoft_client_secret = var.microsoft_client_secret
-  oidc_issuer             = var.oidc_issuer
-  oidc_client_id          = var.oidc_client_id
-  oidc_client_secret      = var.oidc_client_secret
-  smtp_url                = var.smtp_url
-  mail_from               = var.mail_from
-  organizations           = var.organizations
-  size                    = var.size
-  created_hosts           = var.created_hosts
+  source                         = "../../modules/gcp/control-plane"
+  project                        = var.project
+  region                         = var.region
+  hostname                       = var.hostname
+  spyria_version                 = var.spyria_version
+  google_client_id               = var.google_client_id
+  google_client_secret           = var.google_client_secret
+  microsoft_client_id            = var.microsoft_client_id
+  microsoft_client_secret        = var.microsoft_client_secret
+  oidc_issuer                    = var.oidc_issuer
+  oidc_client_id                 = var.oidc_client_id
+  oidc_client_secret             = var.oidc_client_secret
+  smtp_url                       = var.smtp_url
+  mail_from                      = var.mail_from
+  organizations                  = var.organizations
+  billing                        = var.billing
+  stripe_secret_key              = var.stripe_secret_key
+  stripe_webhook_secret          = var.stripe_webhook_secret
+  stripe_team_monthly_lookup_key = var.stripe_team_monthly_lookup_key
+  stripe_team_yearly_lookup_key  = var.stripe_team_yearly_lookup_key
+  size                           = var.size
+  created_hosts                  = var.created_hosts
   upgrade = var.state_backend == "" ? null : {
     backend = jsondecode(var.state_backend)
     variables = {
-      project             = var.project
-      region              = var.region
-      hostname            = var.hostname
-      google_client_id    = var.google_client_id
-      microsoft_client_id = var.microsoft_client_id
-      oidc_issuer         = var.oidc_issuer
-      oidc_client_id      = var.oidc_client_id
-      mail_from           = var.mail_from
-      organizations       = var.organizations
-      size                = var.size
-      state_backend       = var.state_backend
-      created_hosts       = tostring(var.created_hosts)
+      project                        = var.project
+      region                         = var.region
+      hostname                       = var.hostname
+      google_client_id               = var.google_client_id
+      microsoft_client_id            = var.microsoft_client_id
+      oidc_issuer                    = var.oidc_issuer
+      oidc_client_id                 = var.oidc_client_id
+      mail_from                      = var.mail_from
+      organizations                  = var.organizations
+      billing                        = var.billing
+      stripe_team_monthly_lookup_key = var.stripe_team_monthly_lookup_key
+      stripe_team_yearly_lookup_key  = var.stripe_team_yearly_lookup_key
+      size                           = var.size
+      state_backend                  = var.state_backend
+      created_hosts                  = tostring(var.created_hosts)
     }
   }
 }

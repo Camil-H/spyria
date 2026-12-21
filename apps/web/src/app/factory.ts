@@ -1,3 +1,4 @@
+import { type BillingCommands, createHttpBillingCommands } from '@spyria/billing/server'
 import {
   type AgentStream,
   type ConversationCommands,
@@ -64,6 +65,7 @@ export type Application = {
   profileCommands: ProfileCommands
   runtimeCommands: RuntimeCommands
   usageCommands: UsageCommands
+  billingCommands: BillingCommands
   onboardingCommands: OnboardingCommands
 }
 
@@ -230,6 +232,7 @@ export const createApp = async (
   const activeSessions = createHttpActiveSessions(fetchAsMember)
   const ssoSettingsCommands = createHttpSsoSettingsCommands(postAsMember, fetchAsMember)
   const spyriaVersionCommands = createHttpSpyriaVersionCommands(postAsMember, fetchAsMember)
+  const billingCommands = createHttpBillingCommands(postAsMember, fetchAsMember)
   const whenChatSynced = (chatId: ChatId) =>
     new Promise<void>((resolve) => {
       const isSynced = () => store.read().chats.some(({ id }) => id === chatId)
@@ -311,6 +314,7 @@ export const createApp = async (
       },
       ...ssoSettingsCommands,
       ...spyriaVersionCommands,
+      readSeatNotice: billingCommands.readSeatNotice,
       ...createHttpDomainClaimCommands(postAsMember, fetchAsMember),
       confirmSsoSettings: async ({ workspaceId, form }) => {
         const outcome = await submitInPopup(form, '/auth/workspace-sso')
@@ -358,6 +362,7 @@ export const createApp = async (
       ...createHttpSpendCommands(fetchAsMember),
       ...createHttpBudgetCommands(postAsMember, fetchAsMember),
     },
+    billingCommands,
     onboardingCommands: commandsOf<OnboardingCommands>(onboardingMutators.onboarding, {}),
   }
 }

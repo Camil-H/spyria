@@ -1,3 +1,4 @@
+import { PlanAndBillingSection } from '@spyria/billing'
 import type { Snapshot } from '@spyria/db'
 import { useQuery, useScoped } from '@spyria/db/react'
 import { isAnyRuleOn, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
@@ -32,6 +33,7 @@ import {
 
 type SettingsCard = PageCard & {
   permissions: readonly WorkspacePermission[]
+  isSoldPlansOnly?: boolean
   Page: ComponentType<{
     workspaceId: WorkspaceId
     isDexSignIn: boolean
@@ -73,6 +75,14 @@ const cardSections: readonly { title: string; cards: readonly SettingsCard[] }[]
         description: 'Members, invites and what each role allows',
         permissions: ['members.invite', 'members.manage', 'roles.manage'],
         Page: MembersAndRolesSection,
+      },
+      {
+        path: 'billing',
+        title: 'Plan and billing',
+        description: 'The plan, its seats and trial, and the card and invoices',
+        permissions: ['billing.manage'],
+        isSoldPlansOnly: true,
+        Page: PlanAndBillingSection,
       },
     ],
   },
@@ -197,6 +207,7 @@ const SettingsRoute = () => {
   const isMonthUsageComplete = useScoped(workspaceId, 'monthUsage', { month })?.isComplete === true
   const budgetAlertCount = useQuery(countBudgetAlerts, workspaceId, new Date().toISOString().slice(0, 10))
   const isAllowed = (settingsCard: SettingsCard) =>
+    (!settingsCard.isSoldPlansOnly || authMode.billing === 'stripe') &&
     settingsCard.permissions.some((permission) => permissions.includes(permission))
   const allowedSections = cardSections
     .map((section) => ({ ...section, cards: section.cards.filter(isAllowed) }))

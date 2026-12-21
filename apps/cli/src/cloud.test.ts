@@ -868,3 +868,50 @@ test('cloud setup lets each workspace create one runtime host unless --created-h
     rmSync(cloudFolder, { recursive: true, force: true })
   }
 })
+
+test('cloud setup writes billing through Stripe with its lookup keys and keys, keeps them, refuses it for one organization, and --billing off removes them', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (extra: string[], environment = {}) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod', ...extra],
+        ]),
+        'gcp',
+        { environment, release },
+      ).catch((error: Error) => error.message)
+    const variables = () => tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8'))
+    const stripe = {
+      billing: 'stripe',
+      stripe_secret_key: 'rk_live_stripe',
+      stripe_webhook_secret: 'whsec_stripe',
+      stripe_team_monthly_lookup_key: 'spyria-team-monthly',
+      stripe_team_yearly_lookup_key: 'spyria-team-yearly',
+    }
+    const stripeSetup = [
+      ...['--billing', 'stripe'],
+      ...['--stripe-team-monthly-lookup-key', stripe.stripe_team_monthly_lookup_key],
+      ...['--stripe-team-yearly-lookup-key', stripe.stripe_team_yearly_lookup_key],
+    ]
+    const stripeSecrets = {
+      SPYRIA_SETUP_STRIPE_SECRET_KEY: stripe.stripe_secret_key,
+      SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET: stripe.stripe_webhook_secret,
+    }
+    expect(await setupGcp(stripeSetup, stripeSecrets)).toBe(
+      'Billing through Stripe sells a plan to each organization, so it needs a Spyria serving several: pass --organizations several, or --billing off',
+    )
+    expect(await setupGcp(['--organizations', 'several'])).toBeUndefined()
+    expect(variables().billing).toBeUndefined()
+    expect(await setupGcp(stripeSetup)).toBe('SPYRIA_SETUP_STRIPE_SECRET_KEY is required with billing through Stripe')
+    expect(await setupGcp(stripeSetup, stripeSecrets)).toBeUndefined()
+    expect(variables()).toMatchObject(stripe)
+    expect(await setupGcp([])).toBeUndefined()
+    expect(variables()).toMatchObject(stripe)
+    expect(await setupGcp(['--billing', 'off'])).toBeUndefined()
+    for (const name of Object.keys(stripe)) expect(variables()[name]).toBeUndefined()
+    expect(variables().organizations).toBe('several')
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
+})

@@ -20,22 +20,27 @@ module "secrets" {
 }
 
 module "settings" {
-  source                  = "../../shared/settings"
-  name                    = var.name
-  hostname                = var.hostname
-  spyria_version          = var.spyria_version
-  images                  = var.images
-  google_client_id        = var.google_client_id
-  google_client_secret    = var.google_client_secret
-  microsoft_client_id     = var.microsoft_client_id
-  microsoft_client_secret = var.microsoft_client_secret
-  oidc_issuer             = var.oidc_issuer
-  oidc_client_id          = var.oidc_client_id
-  oidc_client_secret      = var.oidc_client_secret
-  smtp_url                = var.smtp_url
-  mail_from               = var.mail_from
-  organizations           = var.organizations
-  secrets                 = module.secrets.values
+  source                         = "../../shared/settings"
+  name                           = var.name
+  hostname                       = var.hostname
+  spyria_version                 = var.spyria_version
+  images                         = var.images
+  google_client_id               = var.google_client_id
+  google_client_secret           = var.google_client_secret
+  microsoft_client_id            = var.microsoft_client_id
+  microsoft_client_secret        = var.microsoft_client_secret
+  oidc_issuer                    = var.oidc_issuer
+  oidc_client_id                 = var.oidc_client_id
+  oidc_client_secret             = var.oidc_client_secret
+  smtp_url                       = var.smtp_url
+  mail_from                      = var.mail_from
+  organizations                  = var.organizations
+  billing                        = var.billing
+  stripe_secret_key              = var.stripe_secret_key
+  stripe_webhook_secret          = var.stripe_webhook_secret
+  stripe_team_monthly_lookup_key = var.stripe_team_monthly_lookup_key
+  stripe_team_yearly_lookup_key  = var.stripe_team_yearly_lookup_key
+  secrets                        = module.secrets.values
   database = {
     host              = aws_db_instance.postgres.address
     port              = aws_db_instance.postgres.port

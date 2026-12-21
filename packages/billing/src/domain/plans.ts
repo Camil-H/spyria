@@ -49,3 +49,4 @@ export const startingPlanOf = (billing: Billing, origin: WorkspaceOrigin): Works
   if (billing !== 'stripe') return undefined
   return { plan: origin === 'setup-link' ? 'enterprise' : 'starter', includedRuntimeHours: null }
 }
+export const keptHostsDays = 30

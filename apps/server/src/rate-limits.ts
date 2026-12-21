@@ -36,6 +36,7 @@ export const rateBudgets = {
   hostConnection: { count: 10, perMilliseconds: minute, per: 'address' },
   zeroConnections: { count: 120, perMilliseconds: minute, per: 'address' },
   githubWebhooks: { count: 600, perMilliseconds: minute, per: 'address' },
+  billingWebhooks: { count: 600, perMilliseconds: minute, per: 'address' },
   invites: { count: 50, perMilliseconds: hour, per: 'workspace' },
   prompts: { count: 30, perMilliseconds: minute, per: 'member' },
   messages: { count: 120, perMilliseconds: minute, per: 'member' },

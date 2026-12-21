@@ -98,6 +98,13 @@ export const withSecrets = (existing: Environment): Environment => ({
 export const httpsModes = ['tunnel', 'direct', 'proxy'] as const
 export type HttpsMode = (typeof httpsModes)[number]
 
+export type StripeBilling = {
+  secretKey: string
+  webhookSecret: string
+  teamMonthlyLookupKey: string
+  teamYearlyLookupKey: string
+}
+
 export type SetupAnswers = InstallMachine & {
   deployment: string
   https: HttpsMode
@@ -112,6 +119,7 @@ export type SetupAnswers = InstallMachine & {
     oidc?: { issuer: string; clientId: string; clientSecret: string }
   }
   organizations: 'one' | 'several'
+  stripeBilling?: StripeBilling
   mail?: { smtpUrl: string; from: string }
   localPort: number
   pairingCode?: string
@@ -185,6 +193,11 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     SPYRIA_OIDC_CLIENT_ID: answers.instanceApps.oidc?.clientId ?? '',
     SPYRIA_OIDC_CLIENT_SECRET: answers.instanceApps.oidc?.clientSecret ?? '',
     SPYRIA_ORGANIZATIONS: answers.organizations,
+    SPYRIA_BILLING: answers.stripeBilling ? 'stripe' : '',
+    SPYRIA_STRIPE_SECRET_KEY: answers.stripeBilling?.secretKey ?? '',
+    SPYRIA_STRIPE_WEBHOOK_SECRET: answers.stripeBilling?.webhookSecret ?? '',
+    SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY: answers.stripeBilling?.teamMonthlyLookupKey ?? '',
+    SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY: answers.stripeBilling?.teamYearlyLookupKey ?? '',
     SPYRIA_SMTP_URL: answers.mail?.smtpUrl ?? '',
     SPYRIA_MAIL_FROM: answers.mail?.from ?? '',
   })

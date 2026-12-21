@@ -12,10 +12,10 @@ Billing depends on facts that only the instance has: who joined, who left, how m
 
 ### Where billing runs
 
-- **Billing is an instance setting.** `SPYRIA_BILLING` is `off` (the default) or `stripe`, in `.env` or the OpenTofu variable `billing`. `stripe` needs `SPYRIA_ORGANIZATIONS=several`, the Stripe secret key and the webhook signing secret (both read from files like every other secret, never logged), and the price ids of the plans and of an hour of each host size. The server refuses to start with `stripe` and anything missing, and names the missing setting.
-- **The setting arrives in two steps.** The first release reads `SPYRIA_BILLING` in the server only, refuses `stripe` without `SPYRIA_ORGANIZATIONS=several`, and starts new workspaces on Starter with it. `spyria setup`, Compose and OpenTofu do not carry it yet, so billing stays off on every install. The Stripe settings, their check at start and the passthrough to `.env` and the OpenTofu variable `billing` arrive with checkout.
+- **Billing is an instance setting.** `SPYRIA_BILLING` is `off` (the default) or `stripe`, in `.env` or the OpenTofu variable `billing`. `stripe` needs `SPYRIA_ORGANIZATIONS=several`, the Stripe secret key and the webhook signing secret (both read from files like every other secret, never logged), and the lookup keys of the monthly and yearly Team prices (`SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY`, `SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY`); the prices of an hour of each host size come with runtime hours. A lookup key lets the operator replace a price in Stripe without changing the install. The server refuses to start with `stripe` and anything missing, and names the missing setting.
+- **The setting arrived in two steps.** The first release read `SPYRIA_BILLING` in the server only and started new workspaces on Starter with it. Checkout brings the Stripe settings, their check at start (the server reads the Team prices by their lookup keys and refuses to start if one is missing), and their passthrough by `spyria setup`, Compose and the OpenTofu variable `billing`.
 - **With billing off, there are no plans.** Every workspace has every feature and no limit, as today. A self-hosted instance and a dedicated Enterprise install run this way.
-- **A `billing` context owns the plans.** Stripe is an outbound adapter behind a `PaymentProvider` contract in that context. Other contexts read a workspace's limits through the billing context's published entry, from their own integrations, behind a `PlanLimits` contract they own. No card data reaches Spyria: cards are entered in Stripe Checkout and managed in the Stripe customer portal.
+- **A `billing` context owns the plans.** Stripe is an outbound adapter behind a `BillingProvider` contract in that context. Other contexts read a workspace's limits through the billing context's published entry, from their own integrations, behind a `PlanLimits` contract they own. No card data reaches Spyria: cards are entered in Stripe Checkout and managed in the Stripe customer portal.
 - **The landing site shows the prices and links to the app.** "Start free" and "Start the Team trial" open the instance's sign-in, then the creation screen. Prices on the landing site are kept equal to the Stripe prices by hand.
 
 ### Self-serve workspaces
@@ -42,18 +42,24 @@ Billing depends on facts that only the instance has: who joined, who left, how m
 ### Seats
 
 - **A seat is a member or an external guest** whose access has not ended. Agents, pending invites and removed members take none.
-- **A seat is billed for every UTC day it is held, for any part of that day.** A job runs each night for each Team workspace. It reads the previous day's joins, removals and access ends from the workspace's events, and sets the subscription's quantity to the highest number of seats held that day. An increase is prorated from the start of that day; a decrease is prorated from the start of the following day. Stripe prorates by the share of the period's days, so a month of 30 days and one of 31 are each paid in full and no more.
-- **Monthly plans renew on the 1st of each month (UTC).** The first paid period runs from the end of the trial to the next 1st, and is charged by its number of days. Seat changes appear on the next invoice, as a charge or a credit.
-- **Yearly plans renew on the day their paid period started.** Seat changes are prorated by the days left in the year. The nightly job invoices an increase at once, so it is not billed a year later. A decrease becomes a credit on the customer's balance, used by the next invoices.
+- **The workspace pays for a number of seats in each period**, kept in `workspace_plans.seats_paid`. Checkout starts it at the seats in use, at least 1. People who join while the checkout is open are counted when Stripe confirms it: without a trial, the seats they take beyond those paid are bought as usual; with a trial, the seats Stripe charges when the trial ends follow the seats in use.
+- **A seat is bought when someone joins and no paid seat is free.** Every way in (invite, invited address, domain claim, an existing invite, a guest whose access is restored) takes a seat under the lock on the workspace's plan row: a free paid seat is used first; otherwise a row in `seat_purchases` records the purchase and the seats after it, in the same transaction as the join, so two people joining at once buy exactly one seat each. A job then sends each unsent purchase to Stripe with the purchase id as its idempotency key, so a purchase sent twice charges once. It is invoiced at once, prorated from 00:00 UTC of the day of the join. A charge that fails never undoes the join: the member is in, and the invoice follows the rules for a failed payment below.
+- **Admins are told of each seat bought,** with a notice in the app naming who joined, until they dismiss it. Anyone inviting while no paid seat is free is told, in the invite form, that the invite adds a paid seat when it is used.
+- **Admins can buy seats in advance,** invoiced the same way, so later joins use them.
+- **A seat freed in a period stays paid until its end.** At renewal the quantity becomes the larger of the seats in use and the number of seats an Admin chose to keep, at least 1; by default no free seat is kept.
+- **Plans renew on the day their paid period started.** Renewing monthly plans on the 1st of each month (UTC) is not built yet.
 
 ### Trial and checkout
 
-- **Team starts with a 7-day trial and a card on file.** An Admin chooses **Upgrade to Team** and monthly or yearly, then enters a card and a billing address, with a tax id if any, in Stripe Checkout. Tax is computed by Stripe Tax. The workspace becomes Team, in trial, when Stripe confirms the checkout, not when the browser returns.
-- **One trial per workspace and per account.** A workspace or a creator account that has had a trial goes straight to a paid period.
-- **During the trial, runtime use is capped** at the included hours of each size for its seats, for 7 days, with no billed extra. A runtime that would go beyond them is refused, with a plain message. A stolen card therefore buys at most a week of included hours.
+- **Team starts with a 7-day trial and a card on file.** An Admin chooses **Upgrade to Team** and monthly or yearly, then enters a card and a billing address, with a tax id if any, in Stripe Checkout, which also takes promotion codes. Tax is computed by Stripe Tax. The Stripe customer is created once per workspace, under the lock on its plan row, and recorded in `billing_customers`. The workspace becomes Team, in trial, when Stripe confirms the checkout, not when the browser returns. A subscription whose first payment has not succeeded (`incomplete` in Stripe, for example a 3D Secure check left unfinished) changes nothing: the workspace stays on Starter, with no grace, until the payment succeeds.
+- **Checkout is refused while the workspace has a live subscription.** A second subscription that still gets through, from two checkouts finished at once, is canceled and refunded when its webhook arrives.
+- **One trial per workspace and per address.** `trial_claims` records the workspace, and `users.team_trial_claimed_at` the account of the Admin who started the trial; a workspace or an address that has had one goes straight to a paid period. The account claim outlives the workspace: erasing a workspace keeps the account of an address that had a trial, so deleting a workspace never gives a second trial.
+- **During the trial, runtime use is to be capped** at the included hours of each size for its seats, for 7 days, with no billed extra. A runtime that would go beyond them is refused, with a plain message. A stolen card therefore buys at most a week of included hours. The cap needs the runtime hours below and arrives with them; until then the trial is uncapped.
 - **At the end of the trial, Stripe charges the card.** If the payment fails, the workspace follows the rules for a failed payment below.
 
 ### Runtime hours on Team
+
+Not built yet: this section waits for runtime hours to be counted per workspace and size.
 
 - **Each host size has its own hourly price.** Small, medium and large each have a Stripe price for an hour, set by the operator from what an hour of that size costs. Hours are those of the hosts created for the workspace, per size, as [decision 0051](0051-hosts-created-by-the-instance.md) records them. A stopped host counts nothing.
 - **Each size has its own allowance, pooled across the workspace.** Each seat includes a number of hours of each size, set by the instance settings `SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL`, `_MEDIUM` and `_LARGE`. The workspace's monthly allowance of a size is that number times its seats, and any member may use it. An hour of one size never uses another size's allowance.
@@ -63,6 +69,8 @@ Billing depends on facts that only the instance has: who joined, who left, how m
 
 ### Changing plans
 
+Starter to Team, and monthly to yearly or back through the customer portal, are built. Scheduling a switch from Team to Starter is not built yet: until then, canceling in the portal falls to Starter as a failed payment does.
+
 - **Starter to Team** goes through Checkout, as above.
 - **Monthly to yearly** applies at once. The unused days of the month are credited against the first year.
 - **Yearly to monthly** applies at the end of the year.
@@ -71,17 +79,19 @@ Billing depends on facts that only the instance has: who joined, who left, how m
 
 ### Failed payments
 
-- **A failed payment is retried for 1 day.** Admins see a notice in the app at once, with a link to the customer portal, and Stripe emails the billing contact. Stripe retries the card once, a day after the failure.
-- **After the last failed retry, the subscription is canceled and the workspace falls to Starter.** Members beyond 5 keep their access, so nobody has to choose who loses it, but nobody else joins. External guests are refused, as when their access ends, until the workspace is on Team again. Tool servers beyond 5 and custom roles stay as they are, but none can be added. Its runtime hosts stop serving it: created hosts stop and keep their disks until the workspace is on Team again or 30 days have passed, and hosts it paired are refused until then. History follows Starter: hidden after 90 days, deleted 7 days later.
+- **A failed payment leaves 72 hours to pay.** The first failure sets `grace_ends_at` 72 hours later. Admins see a notice in the app at once, with the deadline and a link to the customer portal, and Stripe emails the billing contact. Stripe's retries are set to leave the subscription past due, never to cancel it, so the deadline is Spyria's alone. A payment before the deadline clears it.
+- **At the deadline, a subscription still unpaid is canceled, and the workspace falls to Starter.** A cancellation from the portal falls the same way, through the same transition. Members beyond 5 keep their access, so nobody has to choose who loses it, but nobody else joins. External guests are refused, as when their access ends, until the workspace is on Team again. Tool servers beyond 5 and custom roles stay as they are, but none can be added. Its runtime hosts stop serving it: created hosts stop and keep their disks until the workspace is on Team again or 30 days have passed, and hosts it paired are refused until then. History follows Starter, hidden after 90 days and deleted 7 days later, once history retention ships ([decision 0054](0054-history-retention.md)).
+- **Deleting a Team workspace cancels its subscription when the workspace is erased**, at the end of its deletion grace period, without refund. Until then the workspace can be restored with its subscription. The erasure waits for the cancellation, as it does for its other cleanup. Billing events keep being recorded and applied while the workspace awaits erasure, and a subscription that arrives once the erasure has begun is canceled the same way.
 - **Suspension stays the operator's tool** ([decision 0052](0052-workspace-suspension-and-operator-log.md)), for fraud or a legal hold, and is not triggered by billing.
 
 ### Records and access
 
-- **`workspace_plans`** has a row for each workspace created with billing on or given a plan by the operator: the plan and, for Enterprise, the included hours of each size, with no cap when there are none. The checkout and trial steps add the status (`trialing`, `active`, `past_due`, `canceled`), monthly or yearly, the Stripe customer and subscription ids, the current period end, any scheduled switch, the trial already used and the runtime limit. A workspace without a row is grandfathered.
+- **`workspace_plans`** has a row for each workspace created with billing on or given a plan by the operator: the plan and, for Enterprise, the included hours of each size, with no cap when there are none. Checkout adds the subscription state: the status (`trialing`, `active`, `past_due`, `canceled`), monthly or yearly, the Stripe subscription id, the trial end, the current period, the seats paid and kept at renewal, the grace deadline and when it fell to Starter. These columns are written only as the projection of what Stripe returns for a recorded event. A workspace without a row is grandfathered.
 - **`operator_log` records each plan the operator sets**, with the plan and its included hours, in a `plan` column that only those rows fill.
-- **`billing_events`** records each Stripe webhook event by its Stripe id, with `workspace_id`. An event already recorded is acknowledged and ignored. An event for no known workspace is acknowledged and logged, with its type and id only. The webhook route checks Stripe's signature and acts only on what it reads back from Stripe's API, not on the body alone.
-- **`runtime_usage_reports`** holds the reported extra hours, per workspace and day.
-- **`billing.manage`** is a new workspace permission, held by Admin. It opens **Workspace settings › Plan and billing**: the plan, the seats, the trial, the next invoice, the runtime hours and limit, the switch, and a link to the customer portal for the card, invoices and tax id.
+- **`billing_events`** records each Stripe webhook event by its Stripe id, with `workspace_id`. Recording it is the first statement of the webhook's transaction, so an event already recorded is acknowledged and ignored. Each event reads the subscription back from Stripe and projects its current state, so events arriving out of order change nothing that a later one has not. An event for no known workspace is acknowledged and logged, with its type and id only. The webhook route checks Stripe's signature and acts only on what it reads back from Stripe's API, not on the body alone.
+- **`billing_customers`** holds the Stripe customer of each workspace, **`billing_invoices`** the invoices Stripe reports, **`seat_purchases`** each seat bought, on which subscription, and whether it was sent, and **`trial_claims`** the workspace of each trial.
+- **`runtime_usage_reports`** holds the reported extra hours, per workspace and day. It arrives with runtime hours.
+- **`billing.manage`** is a new workspace permission, held by Admin. It opens **Workspace settings › Plan and billing**: the plan, the trial, the seats with buying in advance and the seats kept at renewal, and a link to the customer portal for the card, invoices, billing address and tax id. The next invoice, the runtime hours and limit, and the switch to Starter arrive with the steps that build them.
 - **Refusals name the plan in plain words.** For example: "This workspace has the 5 members of the free plan. An Admin can upgrade to Team to invite more." An invite is refused once members and pending member invites reach 5, so nobody receives an invite they cannot use. Every way in (invite, invited address, domain claim, an existing invite) checks the count again, under a lock on the workspace's plan row.
 
 ## Alternatives
@@ -89,7 +99,7 @@ Billing depends on facts that only the instance has: who joined, who left, how m
 - **Payments in the landing site.** The landing site would have to learn every join and removal to bill seats, and write plans back through the operator API: two sources of truth, and a limit enforced by a site that cannot see the data.
 - **Payments through a provider-routing orchestrator.** It would bring fraud checks and routing between providers, but renewals, prorations, trials, retries, invoices and tax would all have to be rebuilt, and Spyria would hold stored cards. Stripe can export cards to another PCI-compliant processor, so this stays open. A fraud check fits later before Checkout, behind the same contract.
 - **Prorate by the second, Stripe's default.** Customers read invoices in days, and a seat added and removed within an hour would show as cents.
-- **Bill seats at once on every change.** A team inviting ten people one by one would get ten invoices.
+- **Bill seats each night, from the previous day's joins and removals.** One invoice per day instead of one per join, but a member would use a seat for up to a day before it is paid, a failed charge would be found a day late, and the job would have to rebuild the seat count from events.
 - **Renew monthly plans on the signup day.** Simpler for Stripe, but "proportional to the days of the month" would mean a month that is not the calendar month.
 - **License keys for self-hosted plans.** They would gate features on installs whose contract is already the license, and would need key issuance, expiry and offline checks.
 - **Backfill a grandfathered row for each existing workspace.** The migration could write one, but a workspace created after it and before billing is turned on would have none and start on Starter by mistake.
@@ -102,7 +112,8 @@ Billing depends on facts that only the instance has: who joined, who left, how m
 
 - An organization joins the hosted instance on its own, for free, and upgrades from the app. The operator links only Enterprise clients, or a Starter workspace they create by hand.
 - Starter costs the operator storage and little else: model calls use members' own keys, and agents run on their own machines.
-- An invoice lists seats by days, so a member who joined on the 20th is charged for 11 or 12 days, depending on the month.
-- A workspace whose payment fails has one day to fix its card. Then it keeps its people, loses its runtimes, and loses its history older than 90 days 7 days later.
-- The billing context, its three tables and its webhook route exist on every instance but do nothing with billing off.
+- A seat bought on the 20th is charged from 00:00 UTC that day to the end of the period.
+- A workspace whose payment fails has 72 hours to fix its card. Then it keeps its people, loses its runtimes, and loses its history older than 90 days 7 days later.
+- A team inviting ten people one by one gets ten small invoices.
+- The billing context, its tables and its webhook route exist on every instance but do nothing with billing off.
 - Tests use a fake Stripe in `apps/server/src/testing/`. No test calls Stripe.

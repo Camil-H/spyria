@@ -9,3 +9,51 @@ export const FreeWorkspaceAlreadyCreated = errorKind(
     'This address already created a workspace on the free plan. Once that workspace is on Team, or has been erased, this address can create another.',
   BillingError,
 )
+export const OfferNotValid = errorKind(
+  'offer_not_valid',
+  () => 'Choose the Team plan billed monthly or yearly',
+  BillingError,
+)
+export const SeatCountNotValid = errorKind('seat_count_not_valid', (reason: string) => reason, BillingError)
+export const BillingNotOn = errorKind(
+  'billing_not_on',
+  () => 'This instance does not sell plans: every workspace has every feature',
+  BillingError,
+)
+export const CheckoutNotOffered = errorKind(
+  'checkout_not_offered',
+  () =>
+    'Only a workspace on the free plan can upgrade to Team here. The operator of this instance sets Enterprise plans.',
+  BillingError,
+)
+export const SubscriptionAlreadyLive = errorKind(
+  'subscription_already_live',
+  () => 'This workspace already has a Team subscription. Manage it from the billing portal.',
+  BillingError,
+)
+export const NoSubscription = errorKind(
+  'no_subscription',
+  () => 'This workspace has no Team subscription yet. Upgrade to Team first.',
+  BillingError,
+)
+export const NoBillingAccount = errorKind(
+  'no_billing_account',
+  () => 'This workspace has no billing account yet. Upgrade to Team first.',
+  BillingError,
+)
+export const WebhookSignatureNotValid = errorKind(
+  'webhook_signature_not_valid',
+  () => 'The billing event signature is not valid',
+  BillingError,
+)
+export const BillingProviderFailed = errorKind(
+  'billing_provider_failed',
+  () => 'Stripe could not complete this request. Try again in a moment.',
+  BillingError,
+)
+export const OffersMissing = errorKind(
+  'offers_missing',
+  (lookupKeys: readonly string[]) =>
+    `Stripe has no active price with the lookup key ${lookupKeys.join(', ')}: set the lookup key on the Team prices in Stripe, or correct the setting`,
+  BillingError,
+)

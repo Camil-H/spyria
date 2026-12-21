@@ -110,6 +110,8 @@ export type InvitationRepository = {
 
 export type PlanLimits = {
   lock(): Promise<WorkspaceLimits>
+  takeSeat(seat: { memberId: MemberId; purchasedBy: MemberId }): Promise<void>
+  releaseSeat(): Promise<void>
 }
 
 export type DomainClaimRepository = {

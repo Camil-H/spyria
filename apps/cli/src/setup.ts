@@ -32,7 +32,15 @@ import {
 } from './environment.ts'
 import { askerOf, type Flags, type ProcessEnvironment, secretVariables } from './flags.ts'
 import { cliVersion, defaultImages, latestVersion } from './release.ts'
-import { type Asker, mailFromQuestion, mailGuide, organizationsOf, removal, smtpUrlOf } from './setup-steps.ts'
+import {
+  type Asker,
+  mailFromQuestion,
+  mailGuide,
+  organizationsOf,
+  removal,
+  smtpUrlOf,
+  stripeBillingOf,
+} from './setup-steps.ts'
 import { say } from './terminal.ts'
 
 const googleClientIdPattern = /^[\w-]+\.apps\.googleusercontent\.com$/
@@ -48,6 +56,7 @@ const localPortOf = (given: string) => {
 const setupFlags = new Set([
   ...['folder', 'name', 'port', 'hostname', 'https', 'host', 'no-host', 'version', 'images', 'no-start', 'unattended'],
   ...['google-client-id', 'microsoft-client-id', 'oidc-issuer', 'oidc-client-id', 'mail-from', 'organizations'],
+  ...['billing', 'stripe-team-monthly-lookup-key', 'stripe-team-yearly-lookup-key'],
 ])
 
 const assertSetupFlags = (flags: Flags) => {
@@ -272,6 +281,17 @@ export const setup = async (
     )
   const isFirstSetup = secretNames.every((name) => !existing[name])
   const organizations = organizationsOf(asker, existing.SPYRIA_ORGANIZATIONS, isFirstSetup)
+  const stripeBilling = stripeBillingOf(asker, {
+    origin,
+    organizations,
+    savedBilling: existing.SPYRIA_BILLING,
+    saved: {
+      secretKey: existing.SPYRIA_STRIPE_SECRET_KEY,
+      webhookSecret: existing.SPYRIA_STRIPE_WEBHOOK_SECRET,
+      teamMonthlyLookupKey: existing.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY,
+      teamYearlyLookupKey: existing.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY,
+    },
+  })
   const runsHost = runsHostOf(flags, existing.COMPOSE_PROFILES)
   const pairingCode = pairingCodeFor(asker, { folder, origin, existing, runsHost }, workspaceExistsIn)
   const keepsTunnel =
@@ -326,6 +346,7 @@ export const setup = async (
     ...installMachineOf(folder),
     instanceApps: { google, microsoft, oidc },
     organizations,
+    stripeBilling,
     mail,
     localPort,
   }

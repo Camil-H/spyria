@@ -9,6 +9,7 @@ import {
   declarationRefusalOf,
   type HostDeclaration,
   type HostSystem,
+  planRefusalOfPairing,
   type RuntimeHost,
   removalRefusalOf,
   signInsOf,
@@ -48,7 +49,7 @@ export const recordHostHello = async (
 ) => {
   const tokenHash = await hashSecret(token)
   return transactor.run(async (unitOfWork): Promise<HelloOutcome> => {
-    const { runtimeHosts, runtimes, warmRuntimes, jobs } = unitOfWork
+    const { runtimeHosts, runtimes, warmRuntimes, jobs, planLimits } = unitOfWork
     const host = (await runtimeHosts.findBySecretHash('token', tokenHash))?.host
     if (!host) throw new HostNotRegistered()
     if (host.removedAt !== null) throw removalRefusalOf(host)
@@ -60,6 +61,8 @@ export const recordHostHello = async (
     }
     const refusal = declarationRefusalOf(host, personal)
     if (refusal) throw refusal
+    const planRefusal = planRefusalOfPairing(host, await planLimits.lock(host.workspaceId))
+    if (planRefusal) return { refusal: planRefusal }
     const connected = { workspaceId: host.workspaceId, hostId: host.id }
     const awaitsUpdate = outcome === 'awaits_update'
     beforeOnline?.(connected, awaitsUpdate)
