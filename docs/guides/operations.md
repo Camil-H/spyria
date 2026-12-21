@@ -65,6 +65,8 @@ spyria workspace-link --revoke '<link>'        # before it is used
 
 The link is signed with `SPYRIA_TOKEN_SECRET`: changing that secret voids every unused link. Spyria records each link, with its note, when it is printed, so it must be running ([decision 0050](../decisions/0050-operator-view-and-offboarding.md)).
 
+With billing on, the sign-in screen also offers **Create a free workspace** to anyone with an account of the instance (Google, Microsoft or the instance's single sign-on), once its first workspace exists. The workspace starts on Starter; its Admin can then make the organization's provider its way in. An address creates one free workspace: a second is refused while the first is on Starter, and allowed once that one is on Team or Enterprise, or erased. A workspace created from a link is not counted ([decision 0053](../decisions/0053-plans-and-billing.md#self-serve-workspaces)).
+
 ## Workspaces on this Spyria
 
 To see who is on the instance:

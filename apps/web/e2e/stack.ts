@@ -31,6 +31,7 @@ import {
 import { createZeroStore, type WorkspaceSession } from '@spyria/db/zero-store'
 import { memberId, workspaceId } from '@spyria/kernel'
 import {
+  billedServerUrl,
   gatewayUrl,
   oneOrganizationServerUrl,
   serverUrl,
@@ -193,7 +194,7 @@ type TestOptions = ResetOptions & {
 const repositoryRoot = new URL('../../../', import.meta.url).pathname
 const stackState = async () => {
   const serverLogs = await Promise.all(
-    [serverUrl, ssoServerUrl, oneOrganizationServerUrl].map(async (url) => ({
+    [serverUrl, ssoServerUrl, oneOrganizationServerUrl, billedServerUrl].map(async (url) => ({
       url,
       health: await httpStatusOf(`${url}/health`),
       lastLinesNotRequests: (
@@ -237,7 +238,7 @@ const postgresActivityOf = async (database: Database) => {
 
 const serverRequestsSince = async (startedAt: string) => {
   const logs = await Promise.all(
-    [serverUrl, ssoServerUrl, oneOrganizationServerUrl].map((url) =>
+    [serverUrl, ssoServerUrl, oneOrganizationServerUrl, billedServerUrl].map((url) =>
       readFile(join(tmpdir(), `spyria-e2e-${new URL(url).port}.log`), 'utf8').catch(String),
     ),
   )

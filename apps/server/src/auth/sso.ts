@@ -23,6 +23,7 @@ import {
   displayNameFrom,
   domainOfEmail,
   EmailNotConfirmed,
+  FreeWorkspaceNeedsAccount,
   type InstanceApps,
   InstanceBeingSetUp,
   InvalidSsoSettings,
@@ -389,7 +390,7 @@ const insertWorkspace = async (
   return workspaceId
 }
 
-export type FirstWorkspace = { workspaceName: Name; workspaceLink?: WorkspaceLink } & (
+export type FirstWorkspace = { workspaceName: Name; workspaceLink?: WorkspaceLink; isSelfServe?: boolean } & (
   | { accountProvider: AccountProvider; provider?: undefined }
   | { accountProvider?: undefined; provider: OwnProvider }
 )
@@ -404,21 +405,42 @@ const assertCreationFromLink = async (sql: Sql | Database['$client'], organizati
   if (organizations === 'one') throw new OneOrganizationOnly()
 }
 
+export const isSelfServeOpen = ({ billing, organizations }: Pick<SsoDependencies, 'billing' | 'organizations'>) =>
+  billing === 'stripe' && organizations === 'several'
+
+const assertSelfServeCreation = async (
+  sql: Sql | Database['$client'],
+  dependencies: Pick<SsoDependencies, 'billing' | 'organizations'>,
+) => {
+  await assertCreationFromLink(sql, dependencies.organizations)
+  if (!isSelfServeOpen(dependencies)) throw new WorkspaceCreationClosed()
+}
+
+const assertCreationOpen = async (
+  sql: Sql | Database['$client'],
+  { workspaceLink, isSelfServe }: Pick<FirstWorkspace, 'workspaceLink' | 'isSelfServe'>,
+  dependencies: Pick<SsoDependencies, 'billing' | 'organizations'>,
+) => {
+  if (isSelfServe) return assertSelfServeCreation(sql, dependencies)
+  if (workspaceLink) return assertCreationFromLink(sql, dependencies.organizations)
+  return assertWorkspaceCreationOpen(sql, dependencies.organizations)
+}
+
 export const prepareFirstWorkspace = async (
   database: Database,
   dependencies: SsoDependencies,
   form: Record<string, unknown>,
   accountProviders: readonly AccountProvider[],
-  workspaceLink?: WorkspaceLink,
+  origin: Pick<FirstWorkspace, 'workspaceLink' | 'isSelfServe'> = {},
 ): Promise<FirstWorkspace> => {
-  if (!workspaceLink) await assertWorkspaceCreationOpen(database.$client, dependencies.organizations)
-  else {
-    await assertCreationFromLink(database.$client, dependencies.organizations)
-    if (!(await isWorkspaceLinkUnspent(database.$client, workspaceLink))) throw new WorkspaceLinkNotValid()
-  }
+  await assertCreationOpen(database.$client, origin, dependencies)
+  const { workspaceLink, isSelfServe } = origin
+  if (workspaceLink && !(await isWorkspaceLinkUnspent(database.$client, workspaceLink)))
+    throw new WorkspaceLinkNotValid()
   const workspaceName = Name(formField(form, 'name'))
   const accountProvider = accountProviders.find((provider) => provider === formField(form, 'accountProvider'))
-  if (accountProvider) return { workspaceName, workspaceLink, accountProvider }
+  if (accountProvider) return { workspaceName, workspaceLink, isSelfServe, accountProvider }
+  if (isSelfServe) throw new FreeWorkspaceNeedsAccount()
   return { workspaceName, workspaceLink, provider: await ownProviderFrom(form, dependencies) }
 }
 
@@ -439,7 +461,7 @@ const accountUserOf = async (sql: Sql, identity: VerifiedIdentity, email: string
 
 export const createFirstWorkspace = async (
   database: Database,
-  { workspaceName, workspaceLink, provider }: FirstWorkspace,
+  { workspaceName, workspaceLink, isSelfServe, provider }: FirstWorkspace,
   identity: VerifiedIdentity,
   {
     installHostToken,
@@ -450,23 +472,25 @@ export const createFirstWorkspace = async (
   const email = confirmedEmailOf(identity)
   return database.$client.begin(async (sql) => {
     await sql`lock table workspaces in share row exclusive mode`
-    if (!workspaceLink) await assertWorkspaceCreationOpen(sql, organizations)
-    else {
-      await assertCreationFromLink(sql, organizations)
-      await spendWorkspaceLink(sql, workspaceLink)
-    }
+    await assertCreationOpen(sql, { workspaceLink, isSelfServe }, { billing, organizations })
+    if (workspaceLink) await spendWorkspaceLink(sql, workspaceLink)
     if ((await claimedDomainsOf(sql, domainOfEmail(email))).length > 0)
       throw new DomainClaimedElsewhere(domainOfEmail(email))
     const userId = provider ? await upsertUserByEmail(sql, email) : await accountUserOf(sql, identity, email)
     const workspaceId = await insertWorkspace(sql, { userId, workspaceName, identity: { ...identity, email } })
-    await transactWithin(sql)((tx) => startWorkspacePlanIn(tx, spyriaWorkspaceId(workspaceId), billing))
+    await transactWithin(sql)((tx) =>
+      startWorkspacePlanIn(tx, spyriaWorkspaceId(workspaceId), {
+        billing,
+        selfServeCreator: isSelfServe ? memberId(userId) : undefined,
+      }),
+    )
     if (provider) {
       await storeSsoSettings(sql, workspaceId, memberActor(memberId(userId)), provider)
       await sql`
         insert into identities (workspace_id, issuer, subject, user_id)
         values (${workspaceId}, ${provider.issuer}, ${identity.subject}, ${userId})`
     }
-    if (installHostToken && !workspaceLink)
+    if (installHostToken && !workspaceLink && !isSelfServe)
       await transactWithin(sql)((tx) =>
         addInstallHostIn(tx, {
           workspaceId: spyriaWorkspaceId(workspaceId),

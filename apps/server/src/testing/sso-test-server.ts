@@ -1,3 +1,4 @@
+import { billingOf } from '@spyria/billing/server'
 import { createDatabase, type Database } from '@spyria/db/postgres'
 import { databaseUrlOf } from '@spyria/db/testing'
 import { organizationsOf } from '@spyria/workspace/server'
@@ -29,6 +30,7 @@ const app = createApp({
   authMode: 'sso',
   secretsKeyring: testSecretsKeyring,
   organizations: organizationsOf(process.env.SPYRIA_ORGANIZATIONS),
+  billing: billingOf(process.env.SPYRIA_BILLING),
   testDatabaseByName: databaseNamed,
   instanceSignInApps: {
     oidc: { issuer: testAuthSettings.oidc.issuer, clientId: 'spyria-sso', clientSecret: 'spyria-sso-e2e-secret' },
