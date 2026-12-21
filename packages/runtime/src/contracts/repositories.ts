@@ -1,7 +1,7 @@
 import type { ChatId, HarnessId, MemberId, RuntimeHostId, RuntimeId, WarmPool, WorkspaceId } from '@spyria/kernel'
 import type { MachineSize } from '../domain/created-host.ts'
 import type { HostLoad, IdleCutoffs, Runtime } from '../domain/runtime.ts'
-import type { RuntimeHost } from '../domain/runtime-host.ts'
+import type { RuntimeHost, RuntimeHostLimits } from '../domain/runtime-host.ts'
 import type { ClaimScope, SetupSnapshotScope, WarmRuntime } from '../domain/warm-runtime.ts'
 import type { PackageCacheScope } from './sandbox-provider.ts'
 
@@ -22,6 +22,10 @@ export type RuntimeHostRepository = {
   listCreated(workspaceId: WorkspaceId): Promise<RuntimeHost[]>
   openPeriod(host: RuntimeHost, period: { id: string; size: MachineSize; startedAt: number }): Promise<void>
   closePeriod(host: RuntimeHost, stoppedAt: number): Promise<void>
+}
+
+export type PlanLimits = {
+  lock(workspaceId: WorkspaceId): Promise<RuntimeHostLimits>
 }
 
 export type WorkspaceSettings = {

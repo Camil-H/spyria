@@ -9,7 +9,7 @@ import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import { claimLifetimeMilliseconds, hashSecret, newClaimCode } from '../domain/claim.ts'
 import { LocalSessionsOff, MachineAlreadyAdded } from '../domain/errors.ts'
 import { HostName } from '../domain/host-name.ts'
-import { waitingHostOf } from '../domain/runtime-host.ts'
+import { requireRuntimeHostsOnPlan, waitingHostOf } from '../domain/runtime-host.ts'
 
 type Dependencies = { transactor: RuntimeTransactor }
 type Input = {
@@ -40,7 +40,8 @@ export const addRuntimeHost = async (
   })
   const code = newClaimCode()
   const claimCodeHash = await hashSecret(code)
-  await transactor.run(async ({ runtimeHosts, workspaces }) => {
+  await transactor.run(async ({ runtimeHosts, workspaces, planLimits }) => {
+    if (!personal) requireRuntimeHostsOnPlan(await planLimits.lock(input.workspaceId))
     if (personal && !(await workspaces.localSessionsOf(input.workspaceId))) throw new LocalSessionsOff()
     if (personal) await workspaces.lockMember(input.workspaceId, memberId)
     if (

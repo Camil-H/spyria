@@ -303,3 +303,31 @@ export const WorkspaceSuspended = errorKind(
     `${name} is suspended: nobody can sign in to it until the people who run this Spyria turn it back on. Nothing in it is erased.`,
   WorkspaceError,
 )
+export const MemberLimitReached = errorKind(
+  'member_limit_reached',
+  (limit: number) =>
+    `This workspace has the ${limit} members of the free plan, pending invites included. An Admin can upgrade to Team to invite more.`,
+  WorkspaceError,
+)
+export const ExternalGuestsNotOnPlan = errorKind(
+  'external_guests_not_on_plan',
+  () => 'The free plan has no external guests. An Admin can upgrade to Team to invite them.',
+  WorkspaceError,
+)
+export const JoinOverMemberLimit = errorKind(
+  'join_over_member_limit',
+  (workspaceName: string, limit: number) =>
+    `${workspaceName} has the ${limit} members of the free plan, so you cannot join it yet. An Admin of it can upgrade to Team to let you in.`,
+  WorkspaceError,
+)
+export const GuestJoinNotOnPlan = errorKind(
+  'guest_join_not_on_plan',
+  (workspaceName: string) =>
+    `${workspaceName} is on the free plan, which has no external guests. An Admin of it can upgrade to Team to let you in.`,
+  WorkspaceError,
+)
+export const CustomRolesNotOnPlan = errorKind(
+  'custom_roles_not_on_plan',
+  () => 'The free plan has the built-in roles only. An Admin can upgrade to Team to create custom roles.',
+  WorkspaceError,
+)

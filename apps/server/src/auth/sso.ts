@@ -472,6 +472,7 @@ export const createFirstWorkspace = async (
           workspaceId: spyriaWorkspaceId(workspaceId),
           memberId: memberId(userId),
           installHostToken,
+          billing,
         }),
       )
     return { workspaceId, userId }

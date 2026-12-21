@@ -60,7 +60,7 @@ A context exposes up to three entries in its `package.json`:
 | `runtime` | Where agents run: runtime hosts, members' own machines and the runtimes on them. |
 | `profile` | What belongs to one member: their profile, keys and tool sign-ins, and the workspace's tools catalogue. |
 | `usage` | Metering: usage, spend, budgets and the audit log. |
-| `billing` | The plan of each workspace on a hosted instance ([decision 0053](../decisions/0053-plans-and-billing.md)): the instance's billing setting, the plan a workspace starts on, and the plan the operator sets. |
+| `billing` | The plan of each workspace on a hosted instance ([decision 0053](../decisions/0053-plans-and-billing.md)): the instance's billing setting, the plan a workspace starts on, the plan the operator sets, and the limits each plan sets, which the other contexts read through its published entry behind a `PlanLimits` contract of their own. |
 | `onboarding` | The setup checklist: the tasks each member sees, which are done for good and which they skipped. It owns only its records and reads the facts it checks (a GitHub App, a key…) through the shared Zero schema. |
 | `panel` | The chat's side panel, a read-only view over the other contexts' data. |
 

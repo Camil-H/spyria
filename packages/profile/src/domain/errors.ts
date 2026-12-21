@@ -108,3 +108,9 @@ export const SignInReplaced = errorKind(
   () => 'Another sign-in started, so this one stopped waiting.',
   ProfileError,
 )
+export const ToolServerLimitReached = errorKind(
+  'tool_server_limit_reached',
+  (limit: number) =>
+    `This workspace has the ${limit} tool servers of the free plan. An Admin can upgrade to Team to add more.`,
+  ProfileError,
+)

@@ -1,12 +1,19 @@
 import type { ServerTransaction } from '@rocicorp/zero'
-import type { Database } from '@spyria/db/postgres'
+import { type Billing, lockPlanLimitsIn } from '@spyria/billing/server'
+import { type Database, transactWithin } from '@spyria/db/postgres'
 import { deleteAbandonedAttachments } from '@spyria/db/server-writes'
-import { externalGuestRoleId, type SignedInThrough, type WorkspaceId } from '@spyria/kernel'
+import {
+  externalGuestRoleId,
+  type SignedInThrough,
+  workspaceId as toWorkspaceId,
+  type WorkspaceId,
+} from '@spyria/kernel'
 import {
   AccountBoundElsewhere,
   displayNameFrom,
   domainOfEmail,
   EmailNotConfirmed,
+  joinRefusalOf,
   normalizedEmail,
   OutsideClaimedDomains,
   SignInThroughClaimingProvider,
@@ -157,6 +164,22 @@ export const endSessionsNoLongerTrusted = (sql: Sql, workspaceId: string, domain
 export const endSessionsOpenedThrough = (sql: Sql, workspaceId: string) =>
   sql`delete from sessions where workspace_id = ${workspaceId} or provider_workspace_id = ${workspaceId}`
 
+type InvitedJoin = { workspaceId: string; workspaceName: string; role: string }
+
+const countActiveInsiders = async (sql: Sql, workspaceId: string) =>
+  (
+    await sql<{ count: number }[]>`
+      select count(*)::int as count from memberships
+      where workspace_id = ${workspaceId} and removed_at is null and role <> ${externalGuestRoleId}`
+  )[0]?.count ?? 0
+
+const planRefusalOfJoin = (sql: Sql, billing: Billing, { workspaceId, workspaceName, role }: InvitedJoin) =>
+  transactWithin(sql)(async (tx) =>
+    joinRefusalOf(await lockPlanLimitsIn(tx, toWorkspaceId(workspaceId), billing), { role, workspaceName }, () =>
+      countActiveInsiders(sql, workspaceId),
+    ),
+  )
+
 const joinInvitedWorkspaces = async (
   sql: Sql,
   {
@@ -165,22 +188,32 @@ const joinInvitedWorkspaces = async (
     name,
     providerWorkspaceId,
     onlyWorkspaceIds = null,
+    billing,
   }: {
     userId: string
     email: string
     name?: unknown
     providerWorkspaceId: string | null
     onlyWorkspaceIds?: readonly string[] | null
+    billing: Billing
   },
 ) => {
-  const invitations = await sql<{ workspaceId: string; id: string; role: string; accessExpiresAt: Date | null }[]>`
-    select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt" from invitations
+  const invitations = await sql<(InvitedJoin & { id: string; accessExpiresAt: Date | null })[]>`
+    select workspace_id as "workspaceId", id, role, access_expires_at as "accessExpiresAt",
+      (select name from workspaces where workspaces.workspace_id = invitations.workspace_id) as "workspaceName"
+    from invitations
     where email = ${email} and revoked_at is null and accepted_at is null and expires_at > now()
       and (${onlyWorkspaceIds}::text[] is null or workspace_id = any(${onlyWorkspaceIds}::text[]))
       and workspace_id in (select workspace_id from workspaces where deleted_at is null and suspended_at is null)
       and provider_opens_workspace(${providerWorkspaceId}::text, invitations.workspace_id, ${userId})
     for update`
+  let firstRefusal: Error | undefined
   for (const invitation of invitations) {
+    const refusal = await planRefusalOfJoin(sql, billing, invitation)
+    if (refusal) {
+      firstRefusal ??= refusal
+      continue
+    }
     const joined = await sql`
       insert into memberships (workspace_id, user_id, role, display_name, access_expires_at)
       values (${invitation.workspaceId}, ${userId}, ${invitation.role}, ${displayNameFrom({ name, email })},
@@ -196,6 +229,7 @@ const joinInvitedWorkspaces = async (
         values (${invitation.workspaceId}, ${crypto.randomUUID()}, 'member.joined', 'member', ${userId},
           ${JSON.stringify({ memberId: userId, role: invitation.role, invitationId: invitation.id })}::jsonb, now())`
   }
+  return firstRefusal
 }
 
 export const bindAccountByEmail = async (sql: Sql, { issuer, subject }: VerifiedIdentity, email: string) => {
@@ -212,7 +246,7 @@ export const bindAccountByEmail = async (sql: Sql, { issuer, subject }: Verified
   return bound?.userId
 }
 
-export const signInWithAccount = (database: Database, identity: VerifiedIdentity) =>
+export const signInWithAccount = (database: Database, identity: VerifiedIdentity, billing: Billing) =>
   database.$client.begin(async (sql) => {
     const [bound] = await sql<{ userId: string }[]>`
       select user_id as "userId" from account_identities
@@ -222,23 +256,35 @@ export const signInWithAccount = (database: Database, identity: VerifiedIdentity
     const userId =
       bound?.userId ?? (identity.canBindByEmail ? await bindAccountByEmail(sql, identity, email) : undefined)
     if (!userId) return { email }
-    await joinInvitedWorkspaces(sql, { userId, email, name: identity.name, providerWorkspaceId: null })
-    return { userId, email }
+    const joinRefusal = await joinInvitedWorkspaces(sql, {
+      userId,
+      email,
+      name: identity.name,
+      providerWorkspaceId: null,
+      billing,
+    })
+    return { userId, email, joinRefusal }
   })
 
-export const signInWithGuestEmailCode = (database: Database, email: string, workspaceIds: readonly string[]) =>
+export const signInWithGuestEmailCode = (
+  database: Database,
+  email: string,
+  workspaceIds: readonly string[],
+  billing: Billing,
+) =>
   database.$client.begin(async (sql) => {
     const [user] = await sql<{ id: string }[]>`
       insert into users (id, email) values (${crypto.randomUUID()}, ${email})
       on conflict (email) do update set email = excluded.email returning id`
     if (!user) return undefined
-    await joinInvitedWorkspaces(sql, {
+    const joinRefusal = await joinInvitedWorkspaces(sql, {
       userId: user.id,
       email,
       providerWorkspaceId: null,
       onlyWorkspaceIds: workspaceIds,
+      billing,
     })
-    return user.id
+    return { userId: user.id, joinRefusal }
   })
 
 export const markGuestEmailCodeSignIns = (database: Database, sessions: readonly SessionClaims[]) =>
@@ -279,7 +325,12 @@ const bindMemberByEmail = async (
   return created?.id
 }
 
-export const signInThroughWorkspace = (database: Database, signIn: WorkspaceSignIn, identity: VerifiedIdentity) => {
+export const signInThroughWorkspace = (
+  database: Database,
+  signIn: WorkspaceSignIn,
+  identity: VerifiedIdentity,
+  billing: Billing,
+) => {
   const { workspaceId, issuer } = signIn
   const { subject, legacySubject = subject } = identity
   return database.$client.begin(async (sql) => {
@@ -294,13 +345,19 @@ export const signInThroughWorkspace = (database: Database, signIn: WorkspaceSign
     const userId =
       bound?.userId ?? (identity.canBindByEmail ? await bindMemberByEmail(sql, signIn, email, isTrusted) : undefined)
     if (!userId) return { email }
-    await joinInvitedWorkspaces(sql, { userId, email, name: identity.name, providerWorkspaceId: workspaceId })
+    const joinRefusal = await joinInvitedWorkspaces(sql, {
+      userId,
+      email,
+      name: identity.name,
+      providerWorkspaceId: workspaceId,
+      billing,
+    })
     await sql`
       insert into identities (workspace_id, issuer, subject, user_id)
       select workspace_id, ${issuer}, ${subject}, user_id from memberships
       where workspace_id = ${workspaceId} and user_id = ${userId} and removed_at is null
       on conflict do nothing`
-    return { userId, email }
+    return { userId, email, joinRefusal }
   })
 }
 

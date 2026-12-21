@@ -143,3 +143,34 @@ test('without an install host token the first workspace comes with no host', asy
     await other.drop()
   }
 })
+
+test('with billing on, the first workspace starts on the free plan and comes without the install host', async () => {
+  const other = await createTestDatabase()
+  try {
+    await other.database.$client`truncate workspaces, users cascade`
+    await createFirstWorkspace(
+      other.database,
+      {
+        workspaceName: Name('Billed'),
+        provider: {
+          preset: 'oidc',
+          issuer: 'https://idp.billed.test',
+          clientId: 'spyria',
+          usesInstanceApp: false,
+          encryptedClientSecret: 'sealed',
+        },
+      },
+      {
+        confirmedEmail: 'owner@billed.test',
+        issuer: 'https://idp.billed.test',
+        subject: 'owner-subject',
+        canBindByEmail: true,
+      },
+      { installHostToken, billing: 'stripe' },
+    )
+    expect([...(await other.database.$client`select plan from workspace_plans`)]).toEqual([{ plan: 'starter' }])
+    expect(await other.database.$client`select 1 from runtime_hosts`).toHaveLength(0)
+  } finally {
+    await other.drop()
+  }
+})

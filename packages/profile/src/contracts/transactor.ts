@@ -5,6 +5,7 @@ import type {
   LlmCredentialRepository,
   MemberGatewayKeyRepository,
   MemberRepository,
+  PlanLimits,
   ToolApprovalRepository,
   ToolConnectionRepository,
   WorkspaceConnectionRepository,
@@ -21,6 +22,7 @@ export type UnitOfWork = {
   toolApprovals: ToolApprovalRepository
   workspaceConnections: WorkspaceConnectionRepository
   workspaceEvents: WorkspaceEventLog
+  planLimits: PlanLimits
 }
 
 type ActingMember = Readonly<{ workspaceId: WorkspaceId; memberId: MemberId }>

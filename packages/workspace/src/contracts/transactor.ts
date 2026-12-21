@@ -8,6 +8,7 @@ import type {
   InvitationRepository,
   MemberAccess,
   MembershipRepository,
+  PlanLimits,
   ProjectRepository,
   WorkspaceEventLog,
   WorkspaceRepository,
@@ -26,6 +27,7 @@ export type UnitOfWork = {
   memberAccess: MemberAccess
   workspaceEvents: WorkspaceEventLog
   domainClaims: DomainClaimRepository
+  planLimits: PlanLimits
 }
 
 export type WorkspaceTransactor = Transactor<UnitOfWork>

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import type { Billing } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { schema } from '@spyria/db/zero'
 import { log, type RuntimeHostId, type WorkspaceId } from '@spyria/kernel'
@@ -131,6 +132,7 @@ export const createRuntimeHostGateway = ({
   hostUpdateCommandOf,
   minimumHostProtocol,
   awaitsFirstWorkspace = async () => false,
+  billing,
 }: {
   databases: () => Iterable<Database>
   pingIntervalMilliseconds?: number
@@ -141,6 +143,7 @@ export const createRuntimeHostGateway = ({
   hostUpdateCommandOf?: (host: RuntimeHost) => string
   minimumHostProtocol?: number
   awaitsFirstWorkspace?: (claimCode: string) => Promise<boolean>
+  billing?: Billing
 }) => {
   const connectionByHost = new Map<string, Connection>()
   const operationChains = new Map<string, Promise<unknown>>()
@@ -161,6 +164,7 @@ export const createRuntimeHostGateway = ({
       const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
         hostUpdateCommandOf,
         minimumHostProtocol,
+        billing,
       })
       try {
         return { database, handlers, result: await attempt(handlers) }

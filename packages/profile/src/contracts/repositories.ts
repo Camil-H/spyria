@@ -17,6 +17,7 @@ import type {
   SecretHeader,
   ToolHolder,
   ToolServerAccess,
+  ToolServerLimits,
   WorkspaceConnection,
 } from '../domain/workspace-connection.ts'
 
@@ -75,6 +76,10 @@ export type ToolConnectionRepository = {
   statusOf(connectionId: string): Promise<string | undefined>
   connectionIds(): Promise<string[]>
   removeAll(): Promise<void>
+}
+
+export type PlanLimits = {
+  lock(): Promise<ToolServerLimits>
 }
 
 export type WorkspaceConnectionRepository = {

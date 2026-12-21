@@ -53,6 +53,7 @@ const idpIssuer = idp.url.origin
 const appOrigin = testAuthSettings.appOrigin
 const settingsWithIdp = { ...testAuthSettings, oidc: { ...testAuthSettings.oidc, issuer: idpIssuer } }
 const app = createApp({ database, ...settingsWithIdp })
+const billedApp = createApp({ database, ...settingsWithIdp, billing: 'stripe' })
 afterAll(async () => {
   await idp.stop(true)
   await testDatabase.drop()
@@ -78,8 +79,8 @@ const signIdToken = (claims: JWTPayload) =>
     .setProtectedHeader({ alg: 'RS256', kid: 'fake-idp' })
     .sign(idpKeys.privateKey)
 
-const startLogin = async (path = '/auth/login') => {
-  const response = await app.request(path)
+const startLogin = async (path = '/auth/login', server = app) => {
+  const response = await server.request(path)
   const location = new URL(response.headers.get('location') ?? '')
   return {
     status: response.status,
@@ -90,14 +91,14 @@ const startLogin = async (path = '/auth/login') => {
   }
 }
 
-const callback = (state: string, cookie: string) =>
-  app.request(`/auth/callback?code=code-1&state=${state}`, { headers: { cookie } })
+const callback = (state: string, cookie: string, server = app) =>
+  server.request(`/auth/callback?code=code-1&state=${state}`, { headers: { cookie } })
 
 type IdTokenOf = (nonce: string) => Promise<string>
-const signInWith = async (idTokenOf: IdTokenOf, loginPath?: string) => {
-  const login = await startLogin(loginPath)
+const signInWith = async (idTokenOf: IdTokenOf, loginPath?: string, server = app) => {
+  const login = await startLogin(loginPath, server)
   nextIdToken = await idTokenOf(login.nonce)
-  const response = await callback(login.state, login.cookie)
+  const response = await callback(login.state, login.cookie, server)
   return {
     status: response.status,
     page: await response.text(),
@@ -585,6 +586,25 @@ test('an expired or revoked invite is not accepted and opens no workspace; witho
   expect(await membershipsOf('rae.lee@example.com')).toEqual([
     { workspace_id: acme, role: 'member', display_name: 'rae.lee', removed_at: null },
   ])
+})
+
+test('As someone invited to a free workspace that already has its 5 members, my sign-in is refused with the plan named and my invite stays pending', async () => {
+  await database.$client`
+    insert into users (id, email) values ('user-dana', 'dana@example.com'), ('user-eve', 'eve@example.com')`
+  await database.$client`
+    insert into memberships (workspace_id, user_id, role, display_name)
+    values (${acme}, 'user-dana', 'member', 'Dana'), (${acme}, 'user-eve', 'member', 'Eve')`
+  await database.$client`insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, 'starter', now())`
+  await invite(acme, 'sam@example.com')
+  const refused = await signInWith(verifiedEmail('sam@example.com'), undefined, billedApp)
+  expect(refused.status).toBe(403)
+  expect(refused.page).toContain('has the 5 members of the free plan, so you cannot join it yet.')
+  expect(refused.cookie).not.toContain('spyria_s_')
+  expect(await membershipsOf('sam@example.com')).toEqual([])
+  expect(
+    await database.$client`select 1 from invitations where email = 'sam@example.com' and accepted_at is null`,
+  ).toHaveLength(1)
+  expect((await signInAs('sam@example.com')).page).toContain('"status":"signed_in"')
 })
 
 test('a removed member signs in to nothing, and a new invite reactivates the same membership with its role and name', async () => {

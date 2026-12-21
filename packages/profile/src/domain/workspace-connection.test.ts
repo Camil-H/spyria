@@ -9,6 +9,7 @@ import {
   markedToolsOf,
   relistedToolsOf,
   requireListedTools,
+  requireRoomForToolServer,
   type WorkspaceConnection,
 } from './workspace-connection.ts'
 
@@ -156,4 +157,13 @@ test('single changes add to the ones already saved, and one equal to the new lev
 test('a server waiting for its first sign-in takes no review or access until its tools are listed', () => {
   expect(() => requireListedTools({ ...crm, setupId: 'setup-1' })).toThrow('Finish signing in to CRM first')
   expect(requireListedTools(crm)).toBe(crm)
+})
+
+test('a tool server is refused once the catalogue holds the limit of the plan, and never without one', () => {
+  expect(() => requireRoomForToolServer({ toolServers: 5 }, 4)).not.toThrow()
+  for (const catalogueSize of [5, 8])
+    expect(() => requireRoomForToolServer({ toolServers: 5 }, catalogueSize)).toThrow(
+      'This workspace has the 5 tool servers of the free plan. An Admin can upgrade to Team to add more.',
+    )
+  expect(() => requireRoomForToolServer({ toolServers: null }, 500)).not.toThrow()
 })

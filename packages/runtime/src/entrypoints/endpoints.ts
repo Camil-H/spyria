@@ -26,11 +26,13 @@ import { renewClaimCode } from '../operations/renew-claim-code.ts'
 import { updateRuntimeHost } from '../operations/update-runtime-host.ts'
 import { createdHostHoursThisMonth } from '../queries/created-host-hours.ts'
 
-const dependenciesOf = (tx: Transaction) => ({ transactor: createZeroTransactor(tx) })
+const dependenciesOf = (tx: Transaction, billing?: ZeroContext['billing']) => ({
+  transactor: createZeroTransactor(tx, billing),
+})
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
 
 export const addRuntimeHostFromRequest = async (tx: Transaction, context: ZeroContext, body: unknown) =>
-  addRuntimeHost(dependenciesOf(tx), {
+  addRuntimeHost(dependenciesOf(tx, context.billing), {
     id: crypto.randomUUID(),
     workspaceId: context.workspaceId,
     memberId: context.userId,
@@ -55,7 +57,7 @@ export const createHostFromRequest = async (
   const request = createdHostRequest.safeParse(body)
   if (!request.success) throw new CreatedHostRequestInvalid()
   return createHost(
-    { transactor: createZeroTransactor(tx), createdHosts },
+    { transactor: createZeroTransactor(tx, context.billing), createdHosts },
     {
       id: crypto.randomUUID(),
       workspaceId: context.workspaceId,
@@ -74,8 +76,11 @@ export const createdHostHoursFromRequest = async (tx: Transaction, context: Zero
 
 export const addInstallHostIn = (
   tx: Transaction,
-  input: { workspaceId: WorkspaceId; memberId: MemberId; installHostToken: string },
-) => addInstallHost(dependenciesOf(tx), { ...input, id: crypto.randomUUID(), now: Date.now() })
+  {
+    billing,
+    ...input
+  }: { workspaceId: WorkspaceId; memberId: MemberId; installHostToken: string; billing: ZeroContext['billing'] },
+) => addInstallHost(dependenciesOf(tx, billing), { ...input, id: crypto.randomUUID(), now: Date.now() })
 
 export const renewClaimCodeFromRequest = async (tx: Transaction, context: ZeroContext, hostId: string) =>
   renewClaimCode(dependenciesOf(tx), {
@@ -145,10 +150,15 @@ export const createHostSessionHandlers = (
   {
     hostUpdateCommandOf,
     minimumHostProtocol,
-  }: { hostUpdateCommandOf?: (host: RuntimeHost) => string; minimumHostProtocol?: number } = {},
+    billing,
+  }: {
+    hostUpdateCommandOf?: (host: RuntimeHost) => string
+    minimumHostProtocol?: number
+    billing?: ZeroContext['billing']
+  } = {},
 ) => ({
   claim: async (code: string) => {
-    const outcome = await transact((tx) => claimRuntimeHost(dependenciesOf(tx), { code, now: Date.now() }))
+    const outcome = await transact((tx) => claimRuntimeHost(dependenciesOf(tx, billing), { code, now: Date.now() }))
     if ('refusal' in outcome) throw outcome.refusal
     return outcome
   },

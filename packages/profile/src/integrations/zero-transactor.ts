@@ -1,4 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
+import { lockPlanLimitsIn } from '@spyria/billing/published'
 import {
   appendWorkspaceEvent,
   deleteGitHubConnection,
@@ -182,6 +183,9 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Pro
       statusOf: async (connectionId) =>
         (await tx.run(ownToolConnections.where('connectionId', connectionId).one()))?.status,
       connectionIds: async () => (await tx.run(ownToolConnections)).map(({ connectionId }) => connectionId),
+    },
+    planLimits: {
+      lock: () => lockPlanLimitsIn(tx, workspaceId, context.billing ?? 'off'),
     },
     workspaceConnections: {
       list: async (workspaceId) => (await tx.run(connectionRows(workspaceId))).map(connectionOf),

@@ -83,8 +83,10 @@ const upgrader = upgraderOf()
 const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
 const createdHosts = createdHostSettingsOf(process.env, { deployment, hostImage, origin: appOrigin, tokenSecret })
 const rateLimiter = createRateLimiter(rateBudgets)
+const billing = billingOf(process.env.SPYRIA_BILLING)
 const runtimeHosts = createRuntimeHostGateway({
   spyriaAgentImage,
+  billing,
   awaitsFirstWorkspace: async (claimCode) =>
     isSameSecret(installHostToken, claimCode) && (await hasNoWorkspace(database.$client)),
   secretsKeyring,
@@ -119,7 +121,6 @@ const instanceSignInApps = {
 await assertInstanceAppsConfigured(database, instanceSignInApps)
 const organizations = organizationsOf(process.env.SPYRIA_ORGANIZATIONS)
 await assertOrganizationsServed(database, organizations)
-const billing = billingOf(process.env.SPYRIA_BILLING)
 const billingRefusal = billingRefusalOf(billing, organizations === 'several')
 if (billingRefusal) throw new Error(billingRefusal)
 const app = createApp({

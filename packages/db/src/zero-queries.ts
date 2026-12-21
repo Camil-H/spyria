@@ -27,6 +27,7 @@ export type ZeroContext = {
   workspaceId: WorkspaceId
   signedInThrough?: SignedInThrough
   externalGuestsCanSignIn?: boolean
+  billing?: 'off' | 'stripe'
   spyriaAgentImage?: string
   limitMessage?: (isPrompt: boolean) => void
 }
