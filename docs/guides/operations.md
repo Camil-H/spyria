@@ -65,6 +65,8 @@ spyria workspace-link --revoke '<link>'        # before it is used
 
 The link is signed with `SPYRIA_TOKEN_SECRET`: changing that secret voids every unused link. Spyria records each link, with its note, when it is printed, so it must be running ([decision 0050](../decisions/0050-operator-view-and-offboarding.md)).
 
+With billing on, the sign-in screen also offers **Create a free workspace** to anyone with an account of the instance (Google, Microsoft or the instance's single sign-on), once its first workspace exists. The workspace starts on Starter; its Admin can then make the organization's provider its way in. An address creates one free workspace: a second is refused while the first is on Starter, and allowed once that one is on Team or Enterprise, or erased. A workspace created from a link is not counted ([decision 0053](../decisions/0053-plans-and-billing.md#self-serve-workspaces)).
+
 ## Workspaces on this Spyria
 
 To see who is on the instance:
@@ -105,7 +107,7 @@ spyria workspace-plan <workspace id> starter|team|enterprise
 spyria workspace-plan <workspace id> enterprise --runtime-hours 400,100,20
 ```
 
-For Enterprise, `--runtime-hours` gives the hours of small, medium and large runtime hosts included each month; without it, Enterprise has no cap. A workspace that existed before billing was turned on lists as `Grandfathered`: it keeps every feature with no limit and no charge until you set its plan. Each plan set is recorded in the operator log. With billing on, a workspace on Starter is held to its limits: up to 5 members, pending member invites included, no external guests, up to 5 tool servers, the built-in roles only, and no runtime host, so its agents run on its members' own machines. Each limit refuses only what would be added: a workspace already over it keeps its members, tool servers, custom roles and hosts, but gets nothing more, and its admins and invitees are told it is the free plan. Billing is off on every install for now: the setting that turns it on, `SPYRIA_BILLING`, is not yet carried by `spyria setup`, Compose or OpenTofu, and comes with checkout in a later release. Until then a plan you set is recorded and listed but changes nothing in the workspace.
+For Enterprise, `--runtime-hours` gives the hours of small, medium and large runtime hosts included each month; without it, Enterprise has no cap. A workspace that existed before billing was turned on lists as `Grandfathered`: it keeps every feature with no limit and no charge until you set its plan. Each plan set is recorded in the operator log. With billing on, a workspace on Starter is held to its limits: up to 5 members, pending member invites included, no external guests, up to 5 tool servers, the built-in roles only, and no runtime host it adds, creates or pairs, so its agents run on its members' own machines; only the first workspace, created from the setup link, still gets this machine's host. Each limit refuses only what would be added: a workspace already over it keeps its members, tool servers, custom roles and hosts, but gets nothing more, and its admins and invitees are told it is the free plan. Billing is off on every install for now: the setting that turns it on, `SPYRIA_BILLING`, is not yet carried by `spyria setup`, Compose or OpenTofu, and comes with checkout in a later release. Until then a plan you set is recorded and listed but changes nothing in the workspace.
 
 To see what was done to workspaces, for example to prove that a client was offboarded:
 

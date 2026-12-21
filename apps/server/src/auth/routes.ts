@@ -64,6 +64,7 @@ import {
   type FirstWorkspace,
   hasNoWorkspace,
   isSameSignInApp,
+  isSelfServeOpen,
   type PendingSso,
   prepareFirstWorkspace,
   prepareSsoSettings,
@@ -183,6 +184,7 @@ export const createAuthRoutes = ({
   mailer,
 }: AuthRouteSettings) => {
   const { organizations = 'several', billing = 'off' } = sso
+  const offersFreeWorkspaces = isSelfServeOpen({ billing, organizations })
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
   const workspaceLinkIn = (given: unknown) =>
@@ -192,6 +194,7 @@ export const createAuthRoutes = ({
     return workspaceLink !== undefined && (await isWorkspaceLinkUnspent(scopedDatabase.$client, workspaceLink))
   }
   const accountProviders = authMode === 'sso' ? accountProvidersOf(sso.instanceApps ?? {}) : []
+  const canCreateFreeWorkspace = offersFreeWorkspaces && authMode === 'sso' && accountProviders.length > 0
   const scopeOf = (context: Context, tokenDatabaseName?: string) => {
     const testSettings: TestSettings = testDatabaseByName ? JSON.parse(getCookie(context, testCookie) ?? '{}') : {}
     const databaseName = tokenDatabaseName ?? testSettings.db
@@ -507,6 +510,7 @@ export const createAuthRoutes = ({
           ? isSetupToken(setup)
           : !servesOneOrganization && (await canCreateFromLink(scopeOf(context).database, setup)),
         ...(!isBeingSetUp && servesOneOrganization && setup !== undefined && { setupNotice: oneOrganizationNotice }),
+        canCreateFreeWorkspace: canCreateFreeWorkspace && !isBeingSetUp,
         accountProviders,
         callbackOrigin: new URL(redirectUri).origin,
         instanceApps: accountProviders,
@@ -527,7 +531,8 @@ export const createAuthRoutes = ({
       if (authMode !== 'sso' || !isSameOrigin(context)) return context.json({ error: 'forbidden' }, 403)
       const form = await context.req.parseBody()
       const workspaceLink = isSetupToken(form.setupToken) ? undefined : workspaceLinkIn(form.setupToken)
-      if (!isSetupToken(form.setupToken) && !workspaceLink) {
+      const isSelfServe = offersFreeWorkspaces && !form.setupToken
+      if (!isSetupToken(form.setupToken) && !workspaceLink && !isSelfServe) {
         const message = (await hasNoWorkspace(scopeOf(context).database.$client))
           ? setupLinkNeededNotice
           : organizations === 'one'
@@ -535,13 +540,10 @@ export const createAuthRoutes = ({
             : new WorkspaceLinkNotValid().message
         return popup(context, { status: 'refused', message }, 403)
       }
-      const firstWorkspace = await prepareFirstWorkspace(
-        scopeOf(context).database,
-        sso,
-        form,
-        accountProviders,
+      const firstWorkspace = await prepareFirstWorkspace(scopeOf(context).database, sso, form, accountProviders, {
         workspaceLink,
-      ).catch(domainErrorOnly)
+        isSelfServe,
+      }).catch(domainErrorOnly)
       if (firstWorkspace instanceof Error)
         return popup(context, { status: 'refused', message: firstWorkspace.message }, 400)
       const client = firstWorkspace.provider

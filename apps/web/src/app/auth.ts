@@ -50,6 +50,7 @@ export const loadAuthMode = async (
   authMode: 'dex' | 'sso'
   isBeingSetUp: boolean
   canCreateWorkspace: boolean
+  canCreateFreeWorkspace: boolean
   accountProviders: ('google' | 'microsoft' | 'oidc')[]
   callbackOrigin: string
   instanceApps: ('google' | 'microsoft' | 'oidc')[]

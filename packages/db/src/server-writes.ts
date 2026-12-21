@@ -144,15 +144,28 @@ export const saveWorkspacePlan = (
   tx: Transaction,
   workspaceId: string,
   { plan, includedRuntimeHours }: { plan: WorkspacePlanName; includedRuntimeHours: IncludedRuntimeHours | null },
+  selfServeCreatorId: string | null,
 ) =>
   onServer(
     tx,
-    `insert into workspace_plans (workspace_id, plan, included_runtime_hours, changed_at)
-     values ($1, $2, $3::jsonb, now())
+    `insert into workspace_plans (workspace_id, plan, included_runtime_hours, self_serve_creator_id, changed_at)
+     values ($1, $2, $3::jsonb, $4, now())
      on conflict (workspace_id) do update
      set plan = excluded.plan, included_runtime_hours = excluded.included_runtime_hours, changed_at = excluded.changed_at`,
-    [workspaceId, plan, includedRuntimeHours === null ? null : JSON.stringify(includedRuntimeHours)],
+    [
+      workspaceId,
+      plan,
+      includedRuntimeHours === null ? null : JSON.stringify(includedRuntimeHours),
+      selfServeCreatorId,
+    ],
   )
+
+export const hasStarterCreatedBy = async (tx: Transaction, creatorId: string) =>
+  (
+    await onServer(tx, "select 1 from workspace_plans where self_serve_creator_id = $1 and plan = 'starter' limit 1", [
+      creatorId,
+    ])
+  ).length > 0
 
 export const lockInvitation = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'select 1 from invitations where workspace_id = $1 and id = $2 for update', [workspaceId, id])

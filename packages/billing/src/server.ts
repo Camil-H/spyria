@@ -1,5 +1,5 @@
 export { type Billing, billingOf, billingRefusalOf } from './domain/billing.ts'
-export { PlanNotValid } from './domain/errors.ts'
+export { FreeWorkspaceAlreadyCreated, PlanNotValid } from './domain/errors.ts'
 export type { PlanLimits } from './domain/limits.ts'
 export type { IncludedRuntimeHours, WorkspacePlan, WorkspacePlanName } from './domain/plans.ts'
 export { lockPlanLimitsIn, setWorkspacePlanByOperatorIn, startWorkspacePlanIn } from './entrypoints/endpoints.ts'

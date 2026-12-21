@@ -76,11 +76,8 @@ export const createdHostHoursFromRequest = async (tx: Transaction, context: Zero
 
 export const addInstallHostIn = (
   tx: Transaction,
-  {
-    billing,
-    ...input
-  }: { workspaceId: WorkspaceId; memberId: MemberId; installHostToken: string; billing: ZeroContext['billing'] },
-) => addInstallHost(dependenciesOf(tx, billing), { ...input, id: crypto.randomUUID(), now: Date.now() })
+  input: { workspaceId: WorkspaceId; memberId: MemberId; installHostToken: string },
+) => addInstallHost(dependenciesOf(tx), { ...input, id: crypto.randomUUID(), now: Date.now() })
 
 export const renewClaimCodeFromRequest = async (tx: Transaction, context: ZeroContext, hostId: string) =>
   renewClaimCode(dependenciesOf(tx), {

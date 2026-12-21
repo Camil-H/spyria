@@ -23,8 +23,7 @@ export const addInstallHost = async (
     createdAt: now,
   })
   const claimCodeHash = await hashSecret(installHostToken)
-  await transactor.run(async ({ runtimeHosts, planLimits }) => {
-    if (!(await planLimits.lock(workspaceId)).runtimeHosts) return
+  await transactor.run(async ({ runtimeHosts }) => {
     await runtimeHosts.add(host)
     await runtimeHosts.setSecretHash(host, 'claimCode', claimCodeHash)
   })

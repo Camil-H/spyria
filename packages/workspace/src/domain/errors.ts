@@ -290,6 +290,12 @@ export const InstanceBeingSetUp = errorKind(
   () => 'This Spyria is being set up: open the setup link to create its first workspace',
   WorkspaceError,
 )
+export const FreeWorkspaceNeedsAccount = errorKind(
+  'free_workspace_needs_account',
+  () =>
+    "A free workspace is created with an account of this Spyria. Once it exists, an Admin can make your organization's provider its way in, in Workspace settings.",
+  WorkspaceError,
+)
 
 export const InvalidBrowserSettings = errorKind(
   'invalid_browser_settings',

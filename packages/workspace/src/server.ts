@@ -15,6 +15,7 @@ export {
   DomainClaimedElsewhere,
   DomainClaimNotFound,
   EmailNotConfirmed,
+  FreeWorkspaceNeedsAccount,
   GitHubNotConfigured,
   GitHubPermissionMissing,
   GitHubRefused,
