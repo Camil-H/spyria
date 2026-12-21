@@ -6,6 +6,7 @@ export type { PlanBilling }
 
 export type SeatPurchase = Readonly<{
   id: string
+  subscriptionId: string
   memberId: MemberId | null
   purchasedBy: MemberId
   seats: number
@@ -29,7 +30,7 @@ export type BillingLedger = {
   countSeatsInUse(): Promise<number>
   countPendingInvites(): Promise<number>
   recordPurchase(purchase: SeatPurchase): Promise<void>
-  unsentPurchases(): Promise<readonly SeatPurchase[]>
+  unsentPurchases(subscriptionId: string): Promise<readonly SeatPurchase[]>
   markPurchaseSent(id: string, now: Date): Promise<void>
   purchaseNotices(): Promise<readonly SeatPurchaseNotice[]>
   dismissPurchase(id: string, now: Date): Promise<void>

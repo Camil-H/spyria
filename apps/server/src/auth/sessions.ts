@@ -1,5 +1,5 @@
 import type { ServerTransaction } from '@rocicorp/zero'
-import { type Billing, lockPlanLimitsIn, takeSeatIn } from '@spyria/billing/server'
+import { type Billing, billingJobTypes, lockPlanLimitsIn, takeSeatIn } from '@spyria/billing/server'
 import { type Database, transactWithin } from '@spyria/db/postgres'
 import { deleteAbandonedAttachments } from '@spyria/db/server-writes'
 import {
@@ -378,7 +378,14 @@ const enqueueSweepStatement = `
       and (jobs.state = 'running' or jobs.state = 'failed' and jobs.finished_at > now() - interval '1 hour'))
   on conflict do nothing`
 
-export const recurringJobTypes = ['sessions.sweep', 'runtime.sweep', 'agent.sweep', 'usage.sync', 'audit.sweep']
+export const recurringJobTypes = [
+  'sessions.sweep',
+  'runtime.sweep',
+  'agent.sweep',
+  'usage.sync',
+  'audit.sweep',
+  billingJobTypes.sweep,
+]
 
 export const enqueueSweeps = (database: Database, workspaceId: string | null = null) =>
   database.$client.unsafe(enqueueSweepStatement, [workspaceId, '0 seconds', recurringJobTypes])

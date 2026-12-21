@@ -364,6 +364,7 @@ export const seatPurchases = table(
     memberId: text(),
     purchasedBy: text().notNull(),
     seats: integer().notNull(),
+    subscriptionId: text().notNull(),
     seatsAfter: integer().notNull(),
     purchasedAt: instant().notNull(),
     proratedFrom: instant().notNull(),

@@ -40,7 +40,7 @@ const pendingInvitesStatement = `
   where workspace_id = $1 and revoked_at is null and accepted_at is null and expires_at > now()`
 
 const purchaseColumns = `
-  purchase.id, purchase.member_id as "memberId", purchase.purchased_by as "purchasedBy", purchase.seats,
+  purchase.id, purchase.subscription_id as "subscriptionId", purchase.member_id as "memberId", purchase.purchased_by as "purchasedBy", purchase.seats,
   purchase.seats_after as "seatsAfter", ${epochOf('purchase.purchased_at', 'purchasedAt')},
   ${epochOf('purchase.prorated_from', 'proratedFrom')}`
 
@@ -176,10 +176,11 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     recordPurchase: async (purchase) => {
       await query(
         `insert into seat_purchases
-          (workspace_id, id, member_id, purchased_by, seats, seats_after, purchased_at, prorated_from)
-         values ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::timestamptz)`,
+          (workspace_id, id, subscription_id, member_id, purchased_by, seats, seats_after, purchased_at, prorated_from)
+         values ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9::timestamptz)`,
         [
           purchase.id,
+          purchase.subscriptionId,
           purchase.memberId,
           purchase.purchasedBy,
           purchase.seats,
@@ -189,12 +190,13 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         ],
       )
     },
-    unsentPurchases: async () =>
+    unsentPurchases: async (subscriptionId) =>
       (
         await query<PurchaseRow>(
           `select ${purchaseColumns} from seat_purchases purchase
-           where purchase.workspace_id = $1 and purchase.sent_at is null
+           where purchase.workspace_id = $1 and purchase.sent_at is null and purchase.subscription_id = $2
            order by purchase.purchased_at, purchase.seats_after`,
+          [subscriptionId],
         )
       ).map(purchaseOf),
     markPurchaseSent: async (id, now) => {

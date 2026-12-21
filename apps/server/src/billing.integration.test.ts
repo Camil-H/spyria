@@ -14,7 +14,7 @@ import {
 import { schema } from '@spyria/db/zero'
 import { externalGuestRoleId } from '@spyria/kernel'
 import { createApp } from './app.ts'
-import { signInWithAccount } from './auth/sessions.ts'
+import { enqueueSweeps, signInWithAccount } from './auth/sessions.ts'
 import { createFakeBillingProvider } from './testing/fake-billing-provider.ts'
 import {
   acme,
@@ -474,4 +474,44 @@ test('with billing off, the webhook route acknowledges an event and changes noth
   )
   expect((await planOfAcme())?.plan).toBe('starter')
   expect((await requestAs(alice, 'GET', billingPath, undefined, unbilled)).body).toEqual({ billing: 'off', plan: null })
+})
+
+test('an event applies the subscription read back under the lock on the plan, not one read before it', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  const canceledAfterFirstRead = createApp({
+    database,
+    ...testAuthSettings,
+    billing: 'stripe',
+    billingProvider: {
+      ...fakeStripe.provider,
+      subscriptionOf: async (id) => {
+        const read = await fakeStripe.provider.subscriptionOf(id)
+        fakeStripe.cancel(id)
+        return read
+      },
+    },
+    billingEvents: fakeStripe.verifier,
+    llmGateway: llmGatewayAt('http://127.0.0.1:9'),
+  })
+  await fakeStripe.deliver(canceledAfterFirstRead, 'customer.subscription.updated', subscriptionId)
+  expect(await planOfAcme()).toMatchObject({ plan: 'starter', status: 'canceled' })
+})
+
+test('a seat purchase left unsent by a canceled subscription is never sent to the next one', async () => {
+  const canceled = await startTeam({ isPaid: true })
+  await inviteDirectly('dana@example.com')
+  await signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe')
+  fakeStripe.cancel(canceled)
+  await fakeStripe.deliver(billed, 'customer.subscription.deleted', canceled)
+  const next = await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges).toEqual([])
+  expect(fakeStripe.renewals).toEqual([expect.objectContaining({ subscriptionId: next })])
+  expect(await seatPurchasesOfAcme()).toEqual([{ memberId: expect.any(String), seats: 1, seatsAfter: 4, sentAt: null }])
+})
+
+test('the billing sweep is scheduled for every workspace with the other recurring sweeps', async () => {
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = ${billingJobTypes.sweep}`
+  await enqueueSweeps(database, acme)
+  expect(await queuedJobsOf(billingJobTypes.sweep)).toBe(1)
 })

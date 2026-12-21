@@ -28,6 +28,7 @@ CREATE TABLE "seat_purchases" (
 	"member_id" text,
 	"purchased_by" text NOT NULL,
 	"seats" integer NOT NULL,
+	"subscription_id" text NOT NULL,
 	"seats_after" integer NOT NULL,
 	"purchased_at" timestamp with time zone NOT NULL,
 	"prorated_from" timestamp with time zone NOT NULL,

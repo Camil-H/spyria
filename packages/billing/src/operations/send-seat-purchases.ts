@@ -10,7 +10,7 @@ export const sendSeatPurchases = ({ transactor, provider }: Dependencies, { now 
     const plan = await ledger.lockPlan()
     if (!plan?.subscriptionId || plan.plan !== 'team' || !hasLiveSubscription(plan)) return
     const subscriptionId = plan.subscriptionId
-    for (const purchase of await ledger.unsentPurchases()) {
+    for (const purchase of await ledger.unsentPurchases(subscriptionId)) {
       await provider.purchaseSeats({
         subscriptionId,
         seats: purchase.seats,

@@ -12,12 +12,13 @@ export const takeSeat = ({ transactor }: Dependencies, { billing, memberId, purc
     ? Promise.resolve({ kind: 'free' } as const)
     : transactor.run(async (ledger) => {
         const plan = await ledger.lockPlan()
-        if (plan?.plan !== 'team' || !hasLiveSubscription(plan) || !plan.currentPeriodStart)
+        if (plan?.plan !== 'team' || !hasLiveSubscription(plan) || !plan.currentPeriodStart || !plan.subscriptionId)
           return { kind: 'free' } as const
         const taking = seatTakingOf({ seatsInUse: await ledger.countSeatsInUse(), seatsPaid: plan.seatsPaid })
         if (taking.kind === 'free') return taking
         await ledger.recordPurchase({
           id: crypto.randomUUID(),
+          subscriptionId: plan.subscriptionId,
           memberId,
           purchasedBy,
           seats: taking.seats,

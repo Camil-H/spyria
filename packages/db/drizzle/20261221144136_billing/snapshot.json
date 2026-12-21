@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "366a79f7-3f5e-4c02-9636-a70605adfbfc",
+  "id": "0d6d0168-62da-4d1f-828b-77aeb8c1c846",
   "prevIds": ["55b81f2f-c78b-425c-8fda-bf4166238a57"],
   "ddl": [
     {
@@ -4610,6 +4610,19 @@
       "generated": null,
       "identity": null,
       "name": "seats",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "seat_purchases"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "subscription_id",
       "entityType": "columns",
       "schema": "public",
       "table": "seat_purchases"

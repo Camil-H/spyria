@@ -7,8 +7,9 @@ import { prorationDateOf, seatsAtRenewalFrom, seatsToBuyFrom } from '../domain/s
 type Dependencies = { transactor: BillingTransactor }
 
 const requireLiveTeam = (plan: PlanBilling | undefined) => {
-  if (plan?.plan !== 'team' || !hasLiveSubscription(plan) || !plan.currentPeriodStart) throw new NoSubscription()
-  return { ...plan, currentPeriodStart: plan.currentPeriodStart }
+  if (plan?.plan !== 'team' || !hasLiveSubscription(plan) || !plan.currentPeriodStart || !plan.subscriptionId)
+    throw new NoSubscription()
+  return { ...plan, currentPeriodStart: plan.currentPeriodStart, subscriptionId: plan.subscriptionId }
 }
 
 export const buySeats = (
@@ -22,6 +23,7 @@ export const buySeats = (
     const seatsAfter = Math.max(plan.seatsPaid, await ledger.countSeatsInUse()) + count
     await ledger.recordPurchase({
       id: crypto.randomUUID(),
+      subscriptionId: plan.subscriptionId,
       memberId: null,
       purchasedBy: memberId,
       seats: seatsAfter - plan.seatsPaid,
