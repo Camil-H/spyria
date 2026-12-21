@@ -44,7 +44,7 @@ const recordPullRequest = (
 ) =>
   transactor.run(async ({ messages }) => {
     if (cardId) {
-      const card = await messages.lockKept(cardId)
+      const card = await messages.lock(cardId)
       return messages.record({
         type: 'message.step_changed',
         actor,
@@ -76,7 +76,7 @@ export const applyPullRequestEvent = (
   { actor, cardId, update }: { actor: Actor; cardId: MessageId; update: (step: PullRequestStep) => PullRequestStep },
 ) =>
   transactor.run(async ({ messages }) => {
-    const card = await messages.lockKept(cardId)
+    const card = await messages.lock(cardId)
     if (card.step?.type !== 'pull_request') return
     const step = update(card.step)
     if (JSON.stringify(step) !== JSON.stringify(card.step))
