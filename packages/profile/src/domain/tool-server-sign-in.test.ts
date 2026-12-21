@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  challengeScopesOf,
   metadataAddressesOf,
   organizationClientNeedOf,
   providerNameOf,
@@ -7,6 +8,7 @@ import {
   registrationEndpointOf,
   resourceMetadataAddressOf,
   signInClientRegistrationOf,
+  signInScopesOf,
 } from './tool-server-sign-in.ts'
 
 const resource = {
@@ -114,4 +116,37 @@ test('a registration answer gives a client only with a client id, and a public c
   expect(registeredClientOf({ client_id: '' })).toBeUndefined()
   expect(registeredClientOf({ error: 'invalid_client_metadata' })).toBeUndefined()
   expect(registeredClientOf(null)).toBeUndefined()
+})
+
+test('the scopes a server names in its sign-in challenge are read, quoted or not, as the gateway reads them', () => {
+  expect(
+    challengeScopesOf(
+      'Bearer resource_metadata="https://mcp.test/.well-known/oauth-protected-resource", scope="mcp:tools  mcp:read"',
+    ),
+  ).toEqual(['mcp:tools', 'mcp:read'])
+  expect(challengeScopesOf('Bearer realm="mcp", scope=mcp:tools')).toEqual(['mcp:tools'])
+  expect(challengeScopesOf('Bearer error="insufficient_scope", Scope="files"')).toEqual(['files'])
+  expect(challengeScopesOf('Bearer resource_metadata="https://mcp.test/.well-known/oauth-protected-resource"')).toEqual(
+    [],
+  )
+  expect(challengeScopesOf('Bearer noscope="x"')).toEqual([])
+  expect(challengeScopesOf(null)).toEqual([])
+})
+
+test("the scopes asked for are the challenge's first, then the server's, then the authorization server's, as the gateway would ask for", () => {
+  const authorizationServer = { scopes_supported: ['openid', 'profile', 'admin', 'mcp:tools'] }
+  expect(signInScopesOf({ resource: {}, authorizationServer, challengeScopes: ['mcp:tools'] })).toEqual(['mcp:tools'])
+  expect(
+    signInScopesOf({ resource: { scopes_supported: ['read'] }, authorizationServer, challengeScopes: ['mcp:tools'] }),
+  ).toEqual(['mcp:tools'])
+  expect(
+    signInScopesOf({ resource: { scopes_supported: ['read'] }, authorizationServer, challengeScopes: [] }),
+  ).toEqual(['read'])
+  expect(signInScopesOf({ resource: {}, authorizationServer })).toEqual(['openid', 'profile', 'admin', 'mcp:tools'])
+  expect(
+    organizationClientNeedOf({ resource, authorizationServer: google, challengeScopes: ['gmail.readonly'] }),
+  ).toEqual({
+    provider: 'Google',
+    scopes: ['gmail.readonly'],
+  })
 })

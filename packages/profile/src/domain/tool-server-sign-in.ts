@@ -1,5 +1,9 @@
 export type MetadataDocument = Record<string, unknown>
-export type SignInMetadata = { resource: MetadataDocument; authorizationServer: MetadataDocument }
+export type SignInMetadata = {
+  resource: MetadataDocument
+  authorizationServer: MetadataDocument
+  challengeScopes?: string[]
+}
 export type OAuthClient = { clientId: string; clientSecret: string }
 export type OrganizationClientNeed = { provider: string; scopes: string[] }
 
@@ -11,6 +15,11 @@ const textsOf = (value: unknown) =>
 
 export const resourceMetadataAddressOf = (wwwAuthenticate: string | null | undefined) =>
   wwwAuthenticate?.match(/resource_metadata="([^"]+)"/)?.[1]
+
+export const challengeScopesOf = (wwwAuthenticate: string | null | undefined) => {
+  const scope = wwwAuthenticate?.match(/(?:^|[\s,])scope\s*=\s*(?:"([^"]*)"|([^\s,]+))/i)
+  return (scope?.[1] ?? scope?.[2] ?? '').split(/\s+/).filter((name) => name !== '')
+}
 
 export const metadataAddressesOf = (address: string, document: string) => {
   const { origin, pathname } = new URL(address)
@@ -38,7 +47,8 @@ export const providerNameOf = (address: string) => {
 export const registrationEndpointOf = ({ authorizationServer }: SignInMetadata) =>
   typeof authorizationServer.registration_endpoint === 'string' ? authorizationServer.registration_endpoint : undefined
 
-export const signInScopesOf = ({ resource, authorizationServer }: SignInMetadata) => {
+export const signInScopesOf = ({ resource, authorizationServer, challengeScopes = [] }: SignInMetadata) => {
+  if (challengeScopes.length > 0) return challengeScopes
   const resourceScopes = textsOf(resource.scopes_supported)
   return resourceScopes.length > 0 ? resourceScopes : textsOf(authorizationServer.scopes_supported)
 }

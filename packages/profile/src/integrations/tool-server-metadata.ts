@@ -1,5 +1,6 @@
 import {
   authorizationServerAddressOf,
+  challengeScopesOf,
   type MetadataDocument,
   metadataAddressesOf,
   registeredClientOf,
@@ -42,7 +43,8 @@ export const readSignInMetadata = async (
     ...metadataAddressesOf(issuer, 'oauth-authorization-server'),
     ...metadataAddressesOf(issuer, 'openid-configuration'),
   ])
-  return authorizationServer && { resource, authorizationServer }
+  const challengeScopes = challengeScopesOf(challenge?.headers.get('www-authenticate'))
+  return authorizationServer && { resource, authorizationServer, challengeScopes }
 }
 
 export const registerSignInClient = async (
