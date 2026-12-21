@@ -63,7 +63,7 @@ export const runtimeMutators = defineMutators({
     restartCreatedHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await restartCreatedHost(
-        { transactor: createZeroTransactor(tx) },
+        { transactor: createZeroTransactor(tx, ctx.billing) },
         { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
       )
     }),

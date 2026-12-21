@@ -13,7 +13,7 @@ import { useState } from 'react'
 import type { BillingView } from '../domain/billing-view.ts'
 import type { HostSize } from '../domain/plans.ts'
 import type { RuntimeLimit, RuntimeMonth, RuntimeSizeMonth } from '../domain/runtime-hours.ts'
-import { costLabelOf, hoursLabelOf, minorUnitsOf } from './format.ts'
+import { costLabelOf, daysLabelOf, hoursLabelOf, minorUnitsOf } from './format.ts'
 import { useBillingCommands } from './providers.tsx'
 
 const sizeTitles: Record<HostSize, string> = { small: 'Small hosts', medium: 'Medium hosts', large: 'Large hosts' }
@@ -113,7 +113,7 @@ export const RuntimeHoursSection = ({
       {month.isTrial ? (
         <SettingRow
           title="Trial"
-          description="The trial includes 7 days of each size's hours for the seats, with no extra hours. Once they are used, no host of that size starts until the first paid month."
+          description={`The trial includes ${daysLabelOf(month.trialDays)} of each size's monthly hours, with no extra hours. Once they are used, no host of that size starts until the first paid month.`}
         />
       ) : (
         <SettingRow title="Monthly limit on extra hours" description={limitDescriptionOf(month)}>

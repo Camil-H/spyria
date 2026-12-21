@@ -23,6 +23,7 @@ export type RuntimeSizeMonth = Readonly<{
 
 export type RuntimeMonth = Readonly<{
   isTrial: boolean
+  trialDays: number
   currency: string
   sizes: readonly RuntimeSizeMonth[]
   extraCost: number
@@ -91,6 +92,7 @@ export const runtimeMonthOf = ({
   const isLimitReached = limitAmount !== null && extraCost >= limitAmount
   return {
     isTrial,
+    trialDays: offer.trialDays,
     currency: offer.currency,
     sizes,
     extraCost,

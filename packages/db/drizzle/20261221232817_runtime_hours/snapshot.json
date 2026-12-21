@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "80e6dc01-d967-40e8-a00c-cc822b46a09a",
+  "id": "761c60f6-6783-42f2-9294-605d282a4fa0",
   "prevIds": ["98055417-feba-41fa-856b-0c62e3bde460"],
   "ddl": [
     {
@@ -4408,6 +4408,19 @@
       "generated": null,
       "identity": null,
       "name": "reported_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "sent_at",
       "entityType": "columns",
       "schema": "public",
       "table": "runtime_usage_reports"

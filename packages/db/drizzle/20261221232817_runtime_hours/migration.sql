@@ -4,6 +4,7 @@ CREATE TABLE "runtime_usage_reports" (
 	"size" text,
 	"seconds" integer NOT NULL,
 	"reported_at" timestamp with time zone NOT NULL,
+	"sent_at" timestamp with time zone,
 	CONSTRAINT "runtime_usage_reports_pkey" PRIMARY KEY("workspace_id","day","size"),
 	CONSTRAINT "runtime_usage_reports_size" CHECK ("size" in ('small', 'medium', 'large')),
 	CONSTRAINT "runtime_usage_reports_seconds" CHECK ("seconds" >= 0)

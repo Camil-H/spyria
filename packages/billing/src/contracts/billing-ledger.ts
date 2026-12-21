@@ -49,10 +49,16 @@ export type BillingLedger = {
   readPlan(): Promise<PlanBilling | undefined>
   teamHostSeconds(from: Date, to: Date): Promise<SizeFigures>
   lastTeamHostSecond(): Promise<Date | null>
-  lastRuntimeReport(): Promise<{ day: Date; reportedAt: Date } | null>
+  lastRuntimeReportDay(): Promise<Date | null>
+  lastMeterEventSentAt(): Promise<Date | null>
   reportedRuntimeSeconds(from: Date, before: Date): Promise<SizeFigures>
-  recordRuntimeReport(report: { day: Date; size: HostSize; seconds: number }, now: Date): Promise<boolean>
+  recordRuntimeReport(report: RuntimeReport, now: Date): Promise<void>
+  nextUnsentRuntimeReport(): Promise<RuntimeReport | undefined>
+  markRuntimeReportSent(report: RuntimeReport, now: Date): Promise<void>
+  hasUnsentRuntimeReports(): Promise<boolean>
   startUsageSubscriptionLater(): Promise<void>
 }
+
+export type RuntimeReport = Readonly<{ day: Date; size: HostSize; seconds: number }>
 
 export type BillingTransactor = Transactor<BillingLedger>

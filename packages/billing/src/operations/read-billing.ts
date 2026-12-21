@@ -4,7 +4,7 @@ import type { BillingProvider } from '../contracts/billing-provider.ts'
 import type { Billing } from '../domain/billing.ts'
 import { hasLiveSubscription } from '../domain/plan-billing.ts'
 import { addsPaidSeat } from '../domain/seats.ts'
-import { runtimeMonthAt } from './runtime-month.ts'
+import { readRuntimeMonth } from './read-runtime-month.ts'
 
 type Dependencies = { transactor: BillingTransactor; provider: BillingProvider | undefined }
 
@@ -37,7 +37,7 @@ export const readBilling = (
           purchasedAt: purchase.purchasedAt.toISOString(),
         })),
         offers: isUpgradable && provider ? await provider.offersOf() : [],
-        runtimeHours: await runtimeMonthAt(ledger, plan, now),
+        runtimeHours: await readRuntimeMonth(ledger, plan, now),
       },
     }
   })

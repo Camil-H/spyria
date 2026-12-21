@@ -335,6 +335,7 @@ export const runtimeUsageReports = table(
     size: text().$type<MachineSize>().notNull(),
     seconds: integer().notNull(),
     reportedAt: instant().notNull(),
+    sentAt: instant(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.day, table.size] }),

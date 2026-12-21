@@ -51,6 +51,8 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
   const cancellations: { subscriptionId: string; refund: boolean; invoiceNow?: boolean }[] = []
   const usageSubscriptions: (UsageSubscriptionRequest & { id: string })[] = []
   const runtimeReports: RuntimeUsageReport[] = []
+  const runtimeReportSends: RuntimeUsageReport[] = []
+  let failingRuntimeSize: RuntimeUsageReport['size'] | null = null
   let declinesCharges = false
   let runtimeOffer = fakeRuntimeOffer
   const subscriptionNamed = (subscriptionId: string) => {
@@ -96,6 +98,8 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       return usage.id
     },
     reportRuntimeUsage: async (report) => {
+      if (report.size === failingRuntimeSize) throw new Error('The fake Stripe refused this meter event')
+      runtimeReportSends.push(report)
       if (!runtimeReports.some((known) => known.identifier === report.identifier)) runtimeReports.push(report)
     },
     createCustomer: async ({ workspaceId, email }) => {
@@ -190,6 +194,10 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
     cancellations,
     usageSubscriptions,
     runtimeReports,
+    runtimeReportSends,
+    failRuntimeReportsOf: (size: RuntimeUsageReport['size'] | null) => {
+      failingRuntimeSize = size
+    },
     completeCheckout,
     failPayment,
     pay: (subscriptionId: string) => {
@@ -218,6 +226,8 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       cancellations.splice(0)
       usageSubscriptions.splice(0)
       runtimeReports.splice(0)
+      runtimeReportSends.splice(0)
+      failingRuntimeSize = null
       declinesCharges = false
       runtimeOffer = fakeRuntimeOffer
     },

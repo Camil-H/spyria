@@ -78,6 +78,7 @@ test('the trial caps each size at its trial days of included hours, 7 by default
   expect(allowanceSecondsOf(offer, trialStart).small).toBe(trialAllowance)
   expect(allowanceSecondsOf({ ...offer, trialDays: 14 }, trialStart).small).toBe(Math.floor(30 * hour * (14 / 30)))
   expect(allowanceSecondsOf({ ...offer, trialDays: 0 }, trialStart)).toEqual(noSeconds)
+  expect(monthOf({}, { trialStart, offer: { ...offer, trialDays: 14 } }).trialDays).toBe(14)
   const inTrial = { trialStart, limit: { kind: 'none' } } as const
   expect(monthOf({ small: trialAllowance - 1 }, inTrial)).toMatchObject({ isTrial: true, usedUpSizes: [] })
   const used = monthOf({ small: trialAllowance + hour }, inTrial)

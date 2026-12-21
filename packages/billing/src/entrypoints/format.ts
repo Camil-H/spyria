@@ -13,6 +13,8 @@ export const seatsLabelOf = (seats: number) => `${seats} seat${seats === 1 ? '' 
 export const starterStopsText =
   "On the free plan, members beyond 5 keep their access but nobody else joins, external guests lose access, tool servers beyond 5 and custom roles stay but none can be added, and runtime hosts stop: hosts Spyria created keep their disks for 30 days, and hosts you paired are refused. Agents keep running on members' own machines."
 
+export const daysLabelOf = (days: number) => `${days} day${days === 1 ? '' : 's'}`
+
 export const hoursLabelOf = (seconds: number) => {
   const hours = seconds / 3600
   const shown = new Intl.NumberFormat(undefined, { maximumFractionDigits: hours < 10 ? 2 : 1 }).format(hours)

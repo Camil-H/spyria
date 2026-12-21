@@ -306,13 +306,23 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     startUsageSubscriptionLater: () => enqueue(billingJobTypes.usageSubscription, 0, usageSubscriptionSerialKey),
     teamHostSeconds: async (from, to) => sizeFiguresOf(await teamHostSecondsOf(tx, workspaceId, from, to)),
     lastTeamHostSecond: () => lastTeamHostSecondOf(tx, workspaceId),
-    lastRuntimeReport: async () => {
-      const [last] = await query<{ day: number; reportedAt: number }>(
-        `select ${epochOf('day', 'day')}, ${epochOf('reported_at', 'reportedAt')} from runtime_usage_reports
-         where workspace_id = $1 order by day desc, reported_at desc limit 1`,
-      )
-      return last ? { day: new Date(last.day), reportedAt: new Date(last.reportedAt) } : null
-    },
+    lastRuntimeReportDay: async () =>
+      dateOf(
+        (
+          await query<{ day: number | null }>(
+            `select ${epochOf('max(day)', 'day')} from runtime_usage_reports where workspace_id = $1`,
+          )
+        )[0]?.day ?? null,
+      ),
+    lastMeterEventSentAt: async () =>
+      dateOf(
+        (
+          await query<{ sentAt: number | null }>(
+            `select ${epochOf('max(sent_at)', 'sentAt')} from runtime_usage_reports
+             where workspace_id = $1 and seconds > 0`,
+          )
+        )[0]?.sentAt ?? null,
+      ),
     reportedRuntimeSeconds: async (from, before) =>
       sizeFiguresOf(
         await query<{ size: HostSize; seconds: number }>(
@@ -321,14 +331,31 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
           [from.toISOString(), before.toISOString()],
         ),
       ),
-    recordRuntimeReport: async ({ day, size, seconds }, now) =>
-      (
-        await query(
-          `insert into runtime_usage_reports (workspace_id, day, size, seconds, reported_at)
-           values ($1, $2::timestamptz, $3, $4, $5::timestamptz) on conflict do nothing returning size`,
-          [day.toISOString(), size, seconds, now.toISOString()],
-        )
-      ).length > 0,
+    recordRuntimeReport: async ({ day, size, seconds }, now) => {
+      await query(
+        `insert into runtime_usage_reports (workspace_id, day, size, seconds, reported_at, sent_at)
+         values ($1, $2::timestamptz, $3, $4::int, $5::timestamptz, case when $4::int = 0 then $5::timestamptz end)
+         on conflict do nothing`,
+        [day.toISOString(), size, seconds, now.toISOString()],
+      )
+    },
+    nextUnsentRuntimeReport: async () => {
+      const [report] = await query<{ day: number; size: HostSize; seconds: number }>(
+        `select ${epochOf('day', 'day')}, size, seconds from runtime_usage_reports
+         where workspace_id = $1 and sent_at is null order by day, size limit 1 for update skip locked`,
+      )
+      return report && { day: new Date(report.day), size: report.size, seconds: report.seconds }
+    },
+    markRuntimeReportSent: async ({ day, size }, now) => {
+      await query(
+        `update runtime_usage_reports set sent_at = $4::timestamptz
+         where workspace_id = $1 and day = $2::timestamptz and size = $3`,
+        [day.toISOString(), size, now.toISOString()],
+      )
+    },
+    hasUnsentRuntimeReports: async () =>
+      (await query('select 1 from runtime_usage_reports where workspace_id = $1 and sent_at is null limit 1')).length >
+      0,
   }
 }
 

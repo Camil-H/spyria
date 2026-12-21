@@ -2,7 +2,7 @@ import type { BillingLedger } from '../contracts/billing-ledger.ts'
 import { isLiveTeam, type PlanBilling } from '../domain/plan-billing.ts'
 import { monthStartOf, runtimeMonthOf } from '../domain/runtime-hours.ts'
 
-export const runtimeMonthAt = async (ledger: BillingLedger, plan: PlanBilling | undefined, now: Date) => {
+export const readRuntimeMonth = async (ledger: BillingLedger, plan: PlanBilling | undefined, now: Date) => {
   if (!isLiveTeam(plan) || !plan.runtimeOffer) return null
   const trialStart = plan.status === 'trialing' ? (plan.currentPeriodStart ?? now) : null
   return runtimeMonthOf({

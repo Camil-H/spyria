@@ -484,11 +484,15 @@ export const updateWarmRuntime = (tx: Transaction, warm: WarmRuntimeRow) =>
 export const deleteWarmRuntime = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'delete from warm_runtimes where workspace_id = $1 and id = $2', [workspaceId, id])
 
-export const openCreatedHostPeriod = (
+const waitForPlanChange = (tx: Transaction, workspaceId: string) =>
+  onServer(tx, 'select 1 from workspace_plans where workspace_id = $1 for share', [workspaceId])
+
+export const openCreatedHostPeriod = async (
   tx: Transaction,
   period: { workspaceId: string; id: string; hostId: string; size: string; startedAt: number },
-) =>
-  onServer(
+) => {
+  await waitForPlanChange(tx, period.workspaceId)
+  await onServer(
     tx,
     `insert into created_host_periods (workspace_id, id, host_id, size, started_at, plan)
       values ($1, $2, $3, $4, to_timestamp($5::double precision / 1000),
@@ -496,14 +500,17 @@ export const openCreatedHostPeriod = (
       on conflict (workspace_id, host_id) where stopped_at is null do nothing`,
     [period.workspaceId, period.id, period.hostId, period.size, period.startedAt],
   )
+}
 
-export const closeCreatedHostPeriod = (tx: Transaction, host: RuntimeHostKey, stoppedAt: number) =>
-  onServer(
+export const closeCreatedHostPeriod = async (tx: Transaction, host: RuntimeHostKey, stoppedAt: number) => {
+  await waitForPlanChange(tx, host.workspaceId)
+  await onServer(
     tx,
     `update created_host_periods set stopped_at = greatest(started_at, to_timestamp($3::double precision / 1000))
       where workspace_id = $1 and host_id = $2 and stopped_at is null`,
     [host.workspaceId, host.id, stoppedAt],
   )
+}
 
 export const createdHostHoursStatement = `
   select workspace_id as "workspaceId", size,
