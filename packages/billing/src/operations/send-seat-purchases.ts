@@ -5,12 +5,13 @@ import { renewalSeatsOf } from '../domain/seats.ts'
 
 type Dependencies = { transactor: BillingTransactor; provider: BillingProvider }
 
-export const sendSeatPurchases = ({ transactor, provider }: Dependencies, { now }: { now: Date }) =>
+export const sendNextSeatPurchase = ({ transactor, provider }: Dependencies, { now }: { now: Date }) =>
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
-    if (!plan?.subscriptionId || plan.plan !== 'team' || !hasLiveSubscription(plan)) return
+    if (!plan?.subscriptionId || plan.plan !== 'team' || !hasLiveSubscription(plan)) return 'none_left' as const
     const subscriptionId = plan.subscriptionId
-    for (const purchase of await ledger.unsentPurchases(subscriptionId)) {
+    const [purchase] = await ledger.unsentPurchases(subscriptionId)
+    if (purchase) {
       await provider.purchaseSeats({
         subscriptionId,
         seats: purchase.seats,
@@ -19,10 +20,14 @@ export const sendSeatPurchases = ({ transactor, provider }: Dependencies, { now 
         idempotencyKey: `seat-purchase-${purchase.id}`,
       })
       await ledger.markPurchaseSent(purchase.id, now)
+      return 'sent' as const
     }
-    const seatsInUse = await ledger.countSeatsInUse()
     await provider.setSeatsAtRenewal({
       subscriptionId,
-      seats: renewalSeatsOf({ seatsInUse, seatsPaid: plan.seatsPaid }, plan.seatsAtRenewal),
+      seats: renewalSeatsOf(
+        { seatsInUse: await ledger.countSeatsInUse(), seatsPaid: plan.seatsPaid },
+        plan.seatsAtRenewal,
+      ),
     })
+    return 'none_left' as const
   })

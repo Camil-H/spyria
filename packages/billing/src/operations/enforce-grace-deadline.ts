@@ -9,7 +9,11 @@ type Dependencies = { transactor: BillingTransactor; provider: BillingProvider }
 export const enforceGraceDeadline = ({ transactor, provider }: Dependencies, { now }: { now: Date }) =>
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
-    if (!plan?.subscriptionId || plan.plan !== 'team' || !isGraceOver(plan.graceEndsAt, now)) return 'not_due' as const
+    if (!plan?.subscriptionId || plan.plan !== 'team' || !plan.graceEndsAt) return 'not_due' as const
+    if (!isGraceOver(plan.graceEndsAt, now)) {
+      await ledger.checkGraceAt(plan.graceEndsAt)
+      return 'not_due' as const
+    }
     const subscription = await provider.subscriptionOf(plan.subscriptionId)
     if (subscriptionStatusOf(subscription.providerStatus) !== 'past_due')
       return applySubscription(ledger, provider, subscription, now)

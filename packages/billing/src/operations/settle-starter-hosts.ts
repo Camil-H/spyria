@@ -16,5 +16,8 @@ export const removeKeptHosts = ({ transactor, hosts }: Dependencies, { now }: { 
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
     const keptSince = plan?.plan === 'starter' ? plan.fellToStarterAt : null
-    if (keptSince && now.getTime() - keptSince.getTime() >= keptHostsDays * dayMilliseconds) await hosts.removeCreated()
+    if (!keptSince) return
+    const removalAt = new Date(keptSince.getTime() + keptHostsDays * dayMilliseconds)
+    if (now < removalAt) await ledger.removeKeptHostsAt(removalAt)
+    else await hosts.removeCreated()
   })

@@ -2,6 +2,7 @@ import { graceEndOf } from './grace.ts'
 import type { WorkspacePlanName } from './plans.ts'
 import {
   type BillingInterval,
+  isAwaitingFirstPayment,
   isLiveStatus,
   type ProviderSubscription,
   type SubscriptionStatus,
@@ -33,6 +34,7 @@ const isSameInstant = (left: Date | null, right: Date) => left !== null && left.
 
 export const projectionOf = (current: PlanBilling, subscription: ProviderSubscription, now: Date): Projection => {
   if (current.plan === 'enterprise') return { kind: 'ignored' }
+  if (isAwaitingFirstPayment(subscription)) return { kind: 'ignored' }
   const state = subscriptionStateOf(subscription)
   const isCurrentSubscription = current.subscriptionId === subscription.id
   if (!isCurrentSubscription && hasLiveSubscription(current))

@@ -2,9 +2,17 @@ import type { Transaction } from '@rocicorp/zero'
 import { enqueueJob } from '@spyria/db/server-writes'
 import { externalGuestRoleId, memberId, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import type { BillingLedger, BillingTransactor, PlanBilling, SeatPurchase } from '../contracts/billing-ledger.ts'
-import { billingActorId, billingJobTypes, sendSeatsSerialKey } from '../domain/jobs.ts'
+import {
+  billingActorId,
+  billingJobTypes,
+  graceDeadlineSerialKey,
+  keptHostsSerialKey,
+  sendSeatsSerialKey,
+} from '../domain/jobs.ts'
 
 const sweepIntervalMilliseconds = 24 * 60 * 60 * 1000
+const deadlineMarginMilliseconds = 1000
+const delayUntil = (deadline: Date) => deadline.getTime() - Date.now() + deadlineMarginMilliseconds
 const epochOf = (column: string, name: string) => `(extract(epoch from ${column}) * 1000)::float8 as "${name}"`
 const dateOf = (epochMilliseconds: number | null) => (epochMilliseconds === null ? null : new Date(epochMilliseconds))
 
@@ -149,11 +157,19 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
       )
     },
     hasTrialClaim: async (address) =>
-      (await query('select 1 from trial_claims where workspace_id = $1 or address = $2 limit 1', [address])).length > 0,
+      (
+        await query(
+          `select 1 from trial_claims where workspace_id = $1
+           union all select 1 from users where email = $2 and team_trial_claimed_at is not null limit 1`,
+          [address],
+        )
+      ).length > 0,
     claimTrial: async (address, now) => {
       await query(
-        `insert into trial_claims (workspace_id, address, claimed_at) values ($1, $2, $3::timestamptz)
-         on conflict do nothing`,
+        `with workspace_claim as (
+           insert into trial_claims (workspace_id, claimed_at) values ($1, $3::timestamptz) on conflict do nothing
+         )
+         update users set team_trial_claimed_at = coalesce(team_trial_claimed_at, $3::timestamptz) where email = $2`,
         [address, now.toISOString()],
       )
     },
@@ -241,9 +257,9 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
       await query(endGuestAccessStatement, [now.toISOString(), now.getTime()])
     },
     sendSeatsLater: () => enqueue(billingJobTypes.sendSeats, 0, sendSeatsSerialKey),
-    checkGraceAt: (deadline) => enqueue(billingJobTypes.graceDeadline, deadline.getTime() - Date.now()),
+    checkGraceAt: (deadline) => enqueue(billingJobTypes.graceDeadline, delayUntil(deadline), graceDeadlineSerialKey),
     stopHostsLater: () => enqueue(billingJobTypes.stopHosts, 0),
-    removeKeptHostsAt: (deadline) => enqueue(billingJobTypes.removeKeptHosts, deadline.getTime() - Date.now()),
+    removeKeptHostsAt: (deadline) => enqueue(billingJobTypes.removeKeptHosts, delayUntil(deadline), keptHostsSerialKey),
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
   }
 }

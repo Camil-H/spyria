@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "0d6d0168-62da-4d1f-828b-77aeb8c1c846",
+  "id": "98055417-feba-41fa-856b-0c62e3bde460",
   "prevIds": ["55b81f2f-c78b-425c-8fda-bf4166238a57"],
   "ddl": [
     {
@@ -5252,19 +5252,6 @@
       "table": "trial_claims"
     },
     {
-      "type": "text",
-      "typeSchema": null,
-      "notNull": true,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "name": "address",
-      "entityType": "columns",
-      "schema": "public",
-      "table": "trial_claims"
-    },
-    {
       "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": true,
@@ -5429,6 +5416,19 @@
       "generated": null,
       "identity": null,
       "name": "email",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "users"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "team_trial_claimed_at",
       "entityType": "columns",
       "schema": "public",
       "table": "users"
@@ -9650,15 +9650,6 @@
       "name": "runtime_hosts_token_hash_key",
       "schema": "public",
       "table": "runtime_hosts",
-      "entityType": "uniques"
-    },
-    {
-      "nameExplicit": false,
-      "columns": ["address"],
-      "nullsNotDistinct": false,
-      "name": "trial_claims_address_key",
-      "schema": "public",
-      "table": "trial_claims",
       "entityType": "uniques"
     },
     {

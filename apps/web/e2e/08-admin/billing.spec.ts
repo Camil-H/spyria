@@ -10,6 +10,7 @@ const resetToStarter = async (workerStack: WorkerStack) => {
   const sql = workerStack.database.$client
   for (const table of ['seat_purchases', 'billing_invoices', 'billing_events', 'billing_customers', 'trial_claims'])
     await sql`delete from ${sql(table)} where workspace_id = 'workspace-acme'`
+  await sql`update users set team_trial_claimed_at = null`
   await sql`
     insert into workspace_plans (workspace_id, plan, changed_at) values ('workspace-acme', 'starter', now())
     on conflict (workspace_id) do update set plan = 'starter', subscription_status = null, billing_interval = null,

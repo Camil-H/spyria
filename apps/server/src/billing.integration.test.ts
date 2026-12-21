@@ -11,6 +11,8 @@ import {
   billingSeatsPath,
   createBillingJobs,
 } from '@spyria/billing/server'
+import { transactWithin } from '@spyria/db/postgres'
+import { purgeWorkspaceRows } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import { externalGuestRoleId } from '@spyria/kernel'
 import { createApp } from './app.ts'
@@ -22,8 +24,10 @@ import {
   aliceInAcme,
   bob,
   failedWith,
+  globex,
   llmGatewayAt,
   openSharedTestApp,
+  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -140,6 +144,13 @@ const seatPurchasesOfAcme = () =>
     select member_id as "memberId", seats, seats_after as "seatsAfter", sent_at as "sentAt"
     from seat_purchases where workspace_id = ${acme} order by purchased_at, seats_after`)
 
+const trialClaimOfAlice = async () =>
+  (
+    await database.$client<
+      { claimedAt: Date | null }[]
+    >`select team_trial_claimed_at as "claimedAt" from users where id = ${alice}`
+  )[0]?.claimedAt ?? null
+
 const queuedJobsOf = async (type: string) =>
   (
     await database.$client<{ count: number }[]>`
@@ -181,9 +192,10 @@ test('As an Admin, I start the Team trial: the workspace becomes Team when Strip
   expect((await planOfAcme())?.plan).toBe('starter')
   expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
   expect(await planOfAcme()).toMatchObject({ plan: 'team', status: 'trialing', subscriptionId, seatsPaid: 3 })
-  expect(await rowsOf(database.$client`select address from trial_claims where workspace_id = ${acme}`)).toEqual([
-    { address: 'alice@example.com' },
+  expect(await rowsOf(database.$client`select workspace_id as "workspaceId" from trial_claims`)).toEqual([
+    { workspaceId: acme },
   ])
+  expect(await trialClaimOfAlice()).not.toBeNull()
 })
 
 test('the provider customer is made once, and a checkout is refused while a live subscription exists', async () => {
@@ -242,12 +254,14 @@ test('a second trial is refused, by workspace and by address', async () => {
   await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
   await startCheckout()
   expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: null, trialAddress: null })
-  await database.$client`delete from trial_claims where workspace_id = ${acme}`
-  await database.$client`
-    insert into trial_claims (workspace_id, address, claimed_at) values ('globex', 'alice@example.com', now())`
+  await database.$client`update users set team_trial_claimed_at = null where id = ${alice}`
   await startCheckout()
   expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: null, trialAddress: null })
-  await database.$client`delete from trial_claims`
+  await database.$client`delete from trial_claims where workspace_id = ${acme}`
+  await database.$client`update users set team_trial_claimed_at = now() where id = ${alice}`
+  await startCheckout()
+  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: null, trialAddress: null })
+  await database.$client`update users set team_trial_claimed_at = null where id = ${alice}`
   await startCheckout()
   expect(fakeStripe.checkouts.at(-1)).toMatchObject({ trialDays: 7, trialAddress: 'alice@example.com' })
 })
@@ -514,4 +528,84 @@ test('the billing sweep is scheduled for every workspace with the other recurrin
   await database.$client`delete from jobs where workspace_id = ${acme} and type = ${billingJobTypes.sweep}`
   await enqueueSweeps(database, acme)
   expect(await queuedJobsOf(billingJobTypes.sweep)).toBe(1)
+})
+
+const queuedRunAtOf = async (type: string) =>
+  (
+    await database.$client<{ runAt: Date }[]>`
+      select run_at as "runAt" from jobs where workspace_id = ${acme} and type = ${type} and state = 'queued'`
+  ).map(({ runAt }) => runAt.getTime())
+
+test('the grace deadline job is due no earlier than the deadline, and run early it waits for the deadline instead of ending', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  fakeStripe.failPayment(subscriptionId)
+  await fakeStripe.deliver(billed, 'invoice.payment_failed', subscriptionId)
+  const graceEndsAt = (await planOfAcme())?.graceEndsAt?.getTime() ?? 0
+  const [scheduledAt] = await queuedRunAtOf(billingJobTypes.graceDeadline)
+  expect(scheduledAt).toBeGreaterThanOrEqual(graceEndsAt)
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = ${billingJobTypes.graceDeadline}`
+  await runBillingJob(billingJobTypes.graceDeadline)
+  expect(fakeStripe.cancellations).toEqual([])
+  expect((await planOfAcme())?.plan).toBe('team')
+  expect(await queuedRunAtOf(billingJobTypes.graceDeadline)).toEqual([expect.any(Number)])
+  expect((await queuedRunAtOf(billingJobTypes.graceDeadline))[0]).toBeGreaterThanOrEqual(graceEndsAt)
+})
+
+test('the removal of kept hosts is due no earlier than 30 days after the fall, and run early it waits instead of ending', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
+  const removalAt = ((await planOfAcme())?.fellToStarterAt?.getTime() ?? 0) + 30 * 86_400_000
+  expect((await queuedRunAtOf(billingJobTypes.removeKeptHosts))[0]).toBeGreaterThanOrEqual(removalAt)
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = ${billingJobTypes.removeKeptHosts}`
+  await runBillingJob(billingJobTypes.removeKeptHosts)
+  expect(hostCalls).not.toContain('remove')
+  expect((await queuedRunAtOf(billingJobTypes.removeKeptHosts))[0]).toBeGreaterThanOrEqual(removalAt)
+})
+
+test('a seat purchase Stripe refuses leaves the purchases sent before it marked as sent', async () => {
+  await startTeam({ isPaid: true })
+  await inviteDirectly('dana@example.com')
+  await signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe')
+  await inviteDirectly('eve@example.com')
+  await signInWithAccount(database, verifiedIdentity('eve@example.com'), 'stripe')
+  let sends = 0
+  const refusingSecond = createBillingJobs({
+    provider: {
+      ...fakeStripe.provider,
+      purchaseSeats: async (request) => {
+        sends += 1
+        if (sends === 2) throw new Error('Stripe refused the seat purchase')
+        await fakeStripe.provider.purchaseSeats(request)
+      },
+    },
+    hostsOf: () => ({ stopCreated: async () => undefined, removeCreated: async () => undefined }),
+  })
+  expect(await rejectionOf(refusingSecond[billingJobTypes.sendSeats]({ workspaceId: acme, transact }))).toBeInstanceOf(
+    Error,
+  )
+  const purchases = await seatPurchasesOfAcme()
+  expect(purchases.map(({ sentAt }) => sentAt !== null)).toEqual([true, false])
+  expect(fakeStripe.seatCharges).toHaveLength(1)
+})
+
+test('an address keeps its Team trial once the workspace that had it is erased', async () => {
+  const subscriptionId = await startTeam()
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
+  await database.$client.begin((sql) => transactWithin(sql)((tx) => purgeWorkspaceRows(tx, acme)))
+  expect(await trialClaimOfAlice()).not.toBeNull()
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at) values (${globex}, 'starter', now())
+    on conflict (workspace_id) do update set plan = excluded.plan`
+  const response = await billed.request(billingCheckoutPath, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${await sessionTokenOf(database, globex, alice)}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ offer: 'team-monthly' }),
+  })
+  expect(response.status).toBe(200)
+  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ workspaceId: globex, trialDays: null, trialAddress: null })
 })

@@ -67,7 +67,6 @@ test('the provider statuses map to the four plan statuses', () => {
   expect(statusOf('active')).toBe('active')
   expect(statusOf('past_due')).toBe('past_due')
   expect(statusOf('unpaid')).toBe('past_due')
-  expect(statusOf('incomplete')).toBe('past_due')
   const team = projectedPlanOf(starter, subscription()).plan
   for (const providerStatus of ['canceled', 'incomplete_expired', 'paused'])
     expect(projectedPlanOf(team, subscription({ providerStatus })).plan).toMatchObject({
@@ -110,6 +109,13 @@ test('a canceled subscription falls to Starter once, with no seats and no grace'
   )
   expect(again.fellToStarter).toBe(false)
   expect(again.plan.fellToStarterAt).toEqual(now)
+})
+
+test('a subscription whose first payment has not succeeded changes nothing: no Team, no grace, and no duplicate to refund', () => {
+  const incomplete = subscription({ providerStatus: 'incomplete', trialEndsAt: null })
+  expect(projectionOf(starter, incomplete, now)).toEqual({ kind: 'ignored' })
+  const team = projectedPlanOf(starter, subscription()).plan
+  expect(projectionOf(team, { ...incomplete, id: 'sub_2' }, now)).toEqual({ kind: 'ignored' })
 })
 
 test('a second live subscription is a duplicate, and an old canceled one changes nothing', () => {

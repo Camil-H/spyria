@@ -40,10 +40,10 @@ CREATE TABLE "seat_purchases" (
 --> statement-breakpoint
 CREATE TABLE "trial_claims" (
 	"workspace_id" text PRIMARY KEY,
-	"address" text NOT NULL UNIQUE,
 	"claimed_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "team_trial_claimed_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "workspace_plans" ADD COLUMN "subscription_status" text;--> statement-breakpoint
 ALTER TABLE "workspace_plans" ADD COLUMN "billing_interval" text;--> statement-breakpoint
 ALTER TABLE "workspace_plans" ADD COLUMN "provider_subscription_id" text;--> statement-breakpoint

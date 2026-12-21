@@ -6,7 +6,7 @@ import type { WorkspaceHosts } from '../contracts/workspace-hosts.ts'
 import { billingJobTypes } from '../domain/jobs.ts'
 import { createPostgresBillingTransactor } from '../integrations/postgres-billing-ledger.ts'
 import { enforceGraceDeadline } from '../operations/enforce-grace-deadline.ts'
-import { sendSeatPurchases } from '../operations/send-seat-purchases.ts'
+import { sendNextSeatPurchase } from '../operations/send-seat-purchases.ts'
 import { removeKeptHosts, stopStarterHosts } from '../operations/settle-starter-hosts.ts'
 
 type BillingJob = Pick<Job, 'workspaceId' | 'transact'>
@@ -19,10 +19,17 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
       if (provider) await job.transact((tx) => work({ tx, provider }, job))
     }
   const transactorIn = (tx: ServerTransaction, workspace: WorkspaceId) => createPostgresBillingTransactor(tx, workspace)
+  const sendSeatPurchases = async (job: BillingJob) => {
+    if (!provider) return
+    const sendNext = () =>
+      job.transact((tx) =>
+        sendNextSeatPurchase({ transactor: transactorIn(tx, job.workspaceId), provider }, { now: new Date() }),
+      )
+    let outcome = await sendNext()
+    while (outcome === 'sent') outcome = await sendNext()
+  }
   return {
-    [billingJobTypes.sendSeats]: withProvider(({ tx, provider }, { workspaceId }) =>
-      sendSeatPurchases({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() }),
-    ),
+    [billingJobTypes.sendSeats]: sendSeatPurchases,
     [billingJobTypes.graceDeadline]: withProvider(({ tx, provider }, { workspaceId }) =>
       enforceGraceDeadline({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() }),
     ),
@@ -39,10 +46,10 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
       ),
     [billingJobTypes.sweep]: async (job: BillingJob) => {
       try {
-        await withProvider(async ({ tx, provider }, { workspaceId }) => {
-          await sendSeatPurchases({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() })
-          await enforceGraceDeadline({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() })
-        })(job)
+        await sendSeatPurchases(job)
+        await withProvider(({ tx, provider }, { workspaceId }) =>
+          enforceGraceDeadline({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() }),
+        )(job)
       } finally {
         await job.transact((tx) =>
           createPostgresBillingTransactor(tx, job.workspaceId).run((ledger) => ledger.sweepLater()),

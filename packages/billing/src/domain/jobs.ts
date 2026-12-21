@@ -7,4 +7,6 @@ export const billingJobTypes = {
 } as const
 
 export const sendSeatsSerialKey = 'billing.seats'
+export const graceDeadlineSerialKey = 'billing.grace'
+export const keptHostsSerialKey = 'billing.kept_hosts'
 export const billingActorId = 'billing'

@@ -41,11 +41,13 @@ const statusByProviderStatus: Readonly<Record<string, SubscriptionStatus>> = {
   active: 'active',
   past_due: 'past_due',
   unpaid: 'past_due',
-  incomplete: 'past_due',
   canceled: 'canceled',
   incomplete_expired: 'canceled',
   paused: 'canceled',
 }
+
+export const isAwaitingFirstPayment = (subscription: Pick<ProviderSubscription, 'providerStatus'>) =>
+  subscription.providerStatus === 'incomplete'
 
 export const subscriptionStatusOf = (providerStatus: string): SubscriptionStatus =>
   statusByProviderStatus[providerStatus] ?? 'past_due'

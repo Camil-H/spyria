@@ -77,6 +77,7 @@ export const users = table(
   {
     id: text().primaryKey(),
     email: text().notNull().unique(),
+    teamTrialClaimedAt: instant(),
   },
   (table) => [normalizedEmail('users_email_normalized', table.email)],
 )
@@ -386,7 +387,6 @@ export const trialClaims = table('trial_claims', {
   workspaceId: text()
     .primaryKey()
     .references(() => workspaces.workspaceId),
-  address: text().notNull().unique(),
   claimedAt: instant().notNull(),
 })
 

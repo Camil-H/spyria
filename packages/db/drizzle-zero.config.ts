@@ -3,7 +3,7 @@ import * as tables from './src/postgres/tables.ts'
 
 export default drizzleZeroConfig(tables, {
   tables: {
-    users: true,
+    users: { id: true, email: true },
     workspaces: true,
     workspaceRoles: true,
     workspaceRolePermissions: true,
