@@ -1,11 +1,18 @@
-export type { BillingEventVerifier, BillingProvider, CheckoutRequest } from './contracts/billing-provider.ts'
+export type {
+  BillingEventVerifier,
+  BillingProvider,
+  CheckoutRequest,
+  RuntimeUsageReport,
+  UsageSubscriptionRequest,
+} from './contracts/billing-provider.ts'
 export type { WorkspaceHosts } from './contracts/workspace-hosts.ts'
 export { type Billing, billingOf, billingRefusalOf } from './domain/billing.ts'
-export { FreeWorkspaceAlreadyCreated, OffersMissing, PlanNotValid } from './domain/errors.ts'
+export { FreeWorkspaceAlreadyCreated, OffersMissing, PlanNotValid, RuntimePricesMissing } from './domain/errors.ts'
 export { billingJobTypes } from './domain/jobs.ts'
 export type { PlanLimits } from './domain/limits.ts'
 export type { Offer, OfferName } from './domain/offers.ts'
 export type { IncludedRuntimeHours, WorkspacePlan, WorkspacePlanName } from './domain/plans.ts'
+export type { RuntimeLimit, RuntimeMonth, RuntimeOffer } from './domain/runtime-hours.ts'
 export {
   missingStripeSettingsOf,
   type StripeSettings,
@@ -22,6 +29,7 @@ export {
   checkoutFromRequest,
   lockPlanLimitsIn,
   releaseSeatIn,
+  runtimeLimitFromRequest,
   seatNoticeFromRequest,
   seatPurchaseDismissalFromRequest,
   seatPurchaseFromRequest,
@@ -36,6 +44,7 @@ export {
   billingPath,
   billingPortalPath,
   billingRenewalSeatsPath,
+  billingRuntimeLimitPath,
   billingSeatNoticePath,
   billingSeatPurchaseDismissalPath,
   billingSeatsPath,

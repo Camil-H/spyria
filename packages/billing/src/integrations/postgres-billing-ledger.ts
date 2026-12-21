@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import { enqueueJob, lockWorkspacePlanName } from '@spyria/db/server-writes'
+import { createdHostSecondsOf, enqueueJob, lockWorkspacePlanName } from '@spyria/db/server-writes'
 import { externalGuestRoleId, memberId, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import type { BillingLedger, BillingTransactor, PlanBilling, SeatPurchase } from '../contracts/billing-ledger.ts'
 import {
@@ -8,7 +8,10 @@ import {
   graceDeadlineSerialKey,
   keptHostsSerialKey,
   sendSeatsSerialKey,
+  usageSubscriptionSerialKey,
 } from '../domain/jobs.ts'
+import type { HostSize } from '../domain/plans.ts'
+import type { RuntimeLimit, RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
 
 const sweepIntervalMilliseconds = 24 * 60 * 60 * 1000
 const epochOf = (column: string, name: string) => `(extract(epoch from ${column}) * 1000)::float8 as "${name}"`
@@ -26,14 +29,17 @@ const planStatement = `
     provider_subscription_id as "subscriptionId", seats_paid as "seatsPaid", seats_at_renewal as "seatsAtRenewal",
     ${epochOf('trial_ends_at', 'trialEndsAt')}, ${epochOf('current_period_start', 'currentPeriodStart')},
     ${epochOf('current_period_end', 'currentPeriodEnd')}, ${epochOf('grace_ends_at', 'graceEndsAt')},
-    ${epochOf('fell_to_starter_at', 'fellToStarterAt')}
+    ${epochOf('fell_to_starter_at', 'fellToStarterAt')}, runtime_offer as "runtimeOffer",
+    runtime_limit as "runtimeLimitKind", runtime_limit_amount as "runtimeLimitAmount",
+    usage_subscription_id as "usageSubscriptionId"
   from workspace_plans where workspace_id = $1`
 
 const savePlanStatement = `
   update workspace_plans set plan = $2, subscription_status = $3, billing_interval = $4,
     provider_subscription_id = $5, trial_ends_at = $6::timestamptz, current_period_start = $7::timestamptz,
     current_period_end = $8::timestamptz, seats_paid = $9, seats_at_renewal = $10, grace_ends_at = $11::timestamptz,
-    fell_to_starter_at = $12::timestamptz,
+    fell_to_starter_at = $12::timestamptz, runtime_offer = $13::jsonb, runtime_limit = $14, runtime_limit_amount = $15,
+    usage_subscription_id = $16,
     changed_at = case when plan = $2 then changed_at else now() end
   where workspace_id = $1`
 
@@ -79,9 +85,12 @@ const endGuestAccessStatement = `
 
 type PlanRow = Omit<
   PlanBilling,
-  'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt'
-> &
-  Record<'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt', number | null>
+  'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt' | 'runtimeLimit'
+> & {
+  runtimeLimitKind: RuntimeLimit['kind']
+  runtimeLimitAmount: number | null
+  runtimeOffer: RuntimeOffer | null
+} & Record<'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt', number | null>
 
 type PurchaseRow = Omit<SeatPurchase, 'purchasedAt' | 'proratedFrom'> & { purchasedAt: number; proratedFrom: number }
 
@@ -92,6 +101,24 @@ const purchaseOf = (row: PurchaseRow): SeatPurchase => ({
   purchasedAt: new Date(row.purchasedAt),
   proratedFrom: new Date(row.proratedFrom),
 })
+
+const runtimeLimitOf = (kind: RuntimeLimit['kind'], amount: number | null): RuntimeLimit =>
+  kind === 'amount' && amount !== null ? { kind, amount } : { kind: kind === 'none' ? 'none' : 'default' }
+
+const planOf = ({ runtimeLimitKind, runtimeLimitAmount, ...row }: PlanRow): PlanBilling => ({
+  ...row,
+  runtimeLimit: runtimeLimitOf(runtimeLimitKind, runtimeLimitAmount),
+  trialEndsAt: dateOf(row.trialEndsAt),
+  currentPeriodStart: dateOf(row.currentPeriodStart),
+  currentPeriodEnd: dateOf(row.currentPeriodEnd),
+  graceEndsAt: dateOf(row.graceEndsAt),
+  fellToStarterAt: dateOf(row.fellToStarterAt),
+})
+
+const sizeFiguresOf = (rows: readonly { size: HostSize; seconds: number }[]): SizeFigures => {
+  const secondsOf = (size: HostSize) => rows.find((row) => row.size === size)?.seconds ?? 0
+  return { small: secondsOf('small'), medium: secondsOf('medium'), large: secondsOf('large') }
+}
 
 const isoOf = (instant: Date | null) => instant?.toISOString() ?? null
 
@@ -124,16 +151,11 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     lockPlan: async () => {
       await lockWorkspacePlanName(tx, workspaceId)
       const [row] = await query<PlanRow>(planStatement)
-      return (
-        row && {
-          ...row,
-          trialEndsAt: dateOf(row.trialEndsAt),
-          currentPeriodStart: dateOf(row.currentPeriodStart),
-          currentPeriodEnd: dateOf(row.currentPeriodEnd),
-          graceEndsAt: dateOf(row.graceEndsAt),
-          fellToStarterAt: dateOf(row.fellToStarterAt),
-        }
-      )
+      return row && planOf(row)
+    },
+    readPlan: async () => {
+      const [row] = await query<PlanRow>(planStatement)
+      return row && planOf(row)
     },
     savePlan: async (plan) => {
       await query(savePlanStatement, [
@@ -148,6 +170,10 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         plan.seatsAtRenewal,
         isoOf(plan.graceEndsAt),
         isoOf(plan.fellToStarterAt),
+        plan.runtimeOffer === null ? null : JSON.stringify(plan.runtimeOffer),
+        plan.runtimeLimit.kind,
+        plan.runtimeLimit.kind === 'amount' ? plan.runtimeLimit.amount : null,
+        plan.usageSubscriptionId,
       ])
     },
     customerId: async () =>
@@ -270,6 +296,32 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     cancelSubscriptionLater: () => enqueue(billingJobTypes.cancelForDeletion, 0),
     removeKeptHostsAt: (deadline) => enqueueAt(billingJobTypes.removeKeptHosts, deadline, keptHostsSerialKey),
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
+    startUsageSubscriptionLater: () => enqueue(billingJobTypes.usageSubscription, 0, usageSubscriptionSerialKey),
+    createdHostSeconds: async (from, to) => sizeFiguresOf(await createdHostSecondsOf(tx, workspaceId, from, to)),
+    lastRuntimeReportDay: async () =>
+      dateOf(
+        (
+          await query<{ day: number | null }>(
+            `select ${epochOf('max(day)', 'day')} from runtime_usage_reports where workspace_id = $1`,
+          )
+        )[0]?.day ?? null,
+      ),
+    reportedRuntimeSeconds: async (from, before) =>
+      sizeFiguresOf(
+        await query<{ size: HostSize; seconds: number }>(
+          `select size, sum(seconds)::int as seconds from runtime_usage_reports
+           where workspace_id = $1 and day >= $2::timestamptz and day < $3::timestamptz group by size`,
+          [from.toISOString(), before.toISOString()],
+        ),
+      ),
+    recordRuntimeReport: async ({ day, size, seconds }, now) =>
+      (
+        await query(
+          `insert into runtime_usage_reports (workspace_id, day, size, seconds, reported_at)
+           values ($1, $2::timestamptz, $3, $4, $5::timestamptz) on conflict do nothing returning size`,
+          [day.toISOString(), size, seconds, now.toISOString()],
+        )
+      ).length > 0,
   }
 }
 

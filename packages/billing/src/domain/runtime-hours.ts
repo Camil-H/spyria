@@ -1,0 +1,131 @@
+import { RuntimeLimitNotValid } from './errors.ts'
+import { trialDays } from './offers.ts'
+import { type HostSize, hostSizes } from './plans.ts'
+import { startOfUtcDay } from './seats.ts'
+
+export type SizeFigures<Value = number> = Readonly<Record<HostSize, Value>>
+
+export type RuntimeOffer = Readonly<{
+  hoursPerSeat: SizeFigures
+  pricePerHour: SizeFigures
+  currency: string
+}>
+
+export type RuntimeLimit = Readonly<{ kind: 'default' } | { kind: 'amount'; amount: number } | { kind: 'none' }>
+
+export type RuntimeSizeMonth = Readonly<{
+  size: HostSize
+  allowanceSeconds: number
+  usedSeconds: number
+  extraSeconds: number
+  extraCost: number
+}>
+
+export type RuntimeMonth = Readonly<{
+  isTrial: boolean
+  currency: string
+  sizes: readonly RuntimeSizeMonth[]
+  extraCost: number
+  defaultLimit: number
+  limit: RuntimeLimit
+  limitAmount: number | null
+  usedUpSizes: readonly HostSize[]
+}>
+
+const secondsPerHour = 3600
+const dayMilliseconds = 24 * 60 * 60 * 1000
+const mostLimitAmount = 100_000_000
+const mostCatchUpDays = 31
+
+export const noSeconds: SizeFigures = { small: 0, medium: 0, large: 0 }
+
+export const monthStartOf = (instant: Date) => new Date(Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth(), 1))
+
+const daysInMonthOf = (instant: Date) =>
+  new Date(Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth() + 1, 0)).getUTCDate()
+
+export const allowanceSecondsOf = (offer: RuntimeOffer, seats: number, trialStart: Date | null): SizeFigures => {
+  const share = trialStart ? trialDays / daysInMonthOf(trialStart) : 1
+  const allowanceOf = (size: HostSize) => Math.floor(offer.hoursPerSeat[size] * secondsPerHour * seats * share)
+  return { small: allowanceOf('small'), medium: allowanceOf('medium'), large: allowanceOf('large') }
+}
+
+export const monthlyAllowancePriceOf = (offer: RuntimeOffer, seats: number) => {
+  const allowance = allowanceSecondsOf(offer, seats, null)
+  return Math.round(
+    hostSizes.reduce((total, size) => total + (allowance[size] / secondsPerHour) * offer.pricePerHour[size], 0),
+  )
+}
+
+export const extraSecondsOf = (allowance: SizeFigures, used: SizeFigures): SizeFigures => ({
+  small: Math.max(used.small - allowance.small, 0),
+  medium: Math.max(used.medium - allowance.medium, 0),
+  large: Math.max(used.large - allowance.large, 0),
+})
+
+export const runtimeMonthOf = ({
+  offer,
+  seats,
+  usedSeconds,
+  limit,
+  trialStart,
+}: {
+  offer: RuntimeOffer
+  seats: number
+  usedSeconds: SizeFigures
+  limit: RuntimeLimit
+  trialStart: Date | null
+}): RuntimeMonth => {
+  const isTrial = trialStart !== null
+  const allowance = allowanceSecondsOf(offer, seats, trialStart)
+  const extra = isTrial ? noSeconds : extraSecondsOf(allowance, usedSeconds)
+  const sizes = hostSizes.map((size) => ({
+    size,
+    allowanceSeconds: allowance[size],
+    usedSeconds: usedSeconds[size],
+    extraSeconds: extra[size],
+    extraCost: (extra[size] / secondsPerHour) * offer.pricePerHour[size],
+  }))
+  const extraCost = sizes.reduce((total, size) => total + size.extraCost, 0)
+  const defaultLimit = monthlyAllowancePriceOf(offer, seats)
+  const limitAmount = isTrial ? 0 : limit.kind === 'none' ? null : limit.kind === 'amount' ? limit.amount : defaultLimit
+  const isLimitReached = limitAmount !== null && extraCost >= limitAmount
+  return {
+    isTrial,
+    currency: offer.currency,
+    sizes,
+    extraCost,
+    defaultLimit,
+    limit,
+    limitAmount,
+    usedUpSizes: isLimitReached
+      ? sizes.filter((size) => size.usedSeconds >= size.allowanceSeconds).map(({ size }) => size)
+      : [],
+  }
+}
+
+export const runtimeLimitFrom = (value: unknown): RuntimeLimit => {
+  const { kind, amount } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  if (kind === 'default' || kind === 'none') return { kind }
+  if (kind === 'amount' && typeof amount === 'number' && Number.isSafeInteger(amount))
+    if (amount >= 0 && amount <= mostLimitAmount) return { kind, amount }
+  throw new RuntimeLimitNotValid()
+}
+
+export const runtimeReportDaysOf = (lastReportedDay: Date | null, now: Date): readonly Date[] => {
+  const lastFinishedDay = new Date(startOfUtcDay(now).getTime() - dayMilliseconds)
+  const oldestCaughtUp = new Date(lastFinishedDay.getTime() - mostCatchUpDays * dayMilliseconds)
+  if (!lastReportedDay || lastReportedDay < oldestCaughtUp) return [lastFinishedDay]
+  const days: Date[] = []
+  let month = monthStartOf(new Date(lastReportedDay.getTime() + dayMilliseconds))
+  while (month <= lastFinishedDay) {
+    const nextMonth = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1))
+    const lastDayOfMonth = new Date(nextMonth.getTime() - dayMilliseconds)
+    const day = lastDayOfMonth < lastFinishedDay ? lastDayOfMonth : lastFinishedDay
+    if (day > lastReportedDay) days.push(day)
+    month = nextMonth
+  }
+  return days
+}
+
+export const endOfUtcDay = (day: Date) => new Date(startOfUtcDay(day).getTime() + dayMilliseconds)

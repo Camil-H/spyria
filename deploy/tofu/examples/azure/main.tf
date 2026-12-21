@@ -82,6 +82,30 @@ variable "stripe_team_yearly_lookup_key" {
   type    = string
   default = ""
 }
+variable "stripe_runtime_small_lookup_key" {
+  type    = string
+  default = ""
+}
+variable "stripe_runtime_medium_lookup_key" {
+  type    = string
+  default = ""
+}
+variable "stripe_runtime_large_lookup_key" {
+  type    = string
+  default = ""
+}
+variable "runtime_hours_per_seat_small" {
+  type    = string
+  default = ""
+}
+variable "runtime_hours_per_seat_medium" {
+  type    = string
+  default = ""
+}
+variable "runtime_hours_per_seat_large" {
+  type    = string
+  default = ""
+}
 variable "secret_admin_object_ids" {
   type    = list(string)
   default = []
@@ -111,49 +135,67 @@ provider "azurerm" {
 }
 
 module "control_plane" {
-  source                         = "../../modules/azure/control-plane"
-  hostname                       = var.hostname
-  spyria_version                 = var.spyria_version
-  location                       = var.location
-  binds_hostname                 = var.binds_hostname
-  google_client_id               = var.google_client_id
-  google_client_secret           = var.google_client_secret
-  microsoft_client_id            = var.microsoft_client_id
-  microsoft_client_secret        = var.microsoft_client_secret
-  oidc_issuer                    = var.oidc_issuer
-  oidc_client_id                 = var.oidc_client_id
-  oidc_client_secret             = var.oidc_client_secret
-  smtp_url                       = var.smtp_url
-  mail_from                      = var.mail_from
-  organizations                  = var.organizations
-  billing                        = var.billing
-  stripe_secret_key              = var.stripe_secret_key
-  stripe_webhook_secret          = var.stripe_webhook_secret
-  stripe_team_monthly_lookup_key = var.stripe_team_monthly_lookup_key
-  stripe_team_yearly_lookup_key  = var.stripe_team_yearly_lookup_key
-  secret_admin_object_ids        = var.secret_admin_object_ids
-  size                           = var.size
-  created_hosts                  = var.created_hosts
+  source                           = "../../modules/azure/control-plane"
+  hostname                         = var.hostname
+  spyria_version                   = var.spyria_version
+  location                         = var.location
+  binds_hostname                   = var.binds_hostname
+  google_client_id                 = var.google_client_id
+  google_client_secret             = var.google_client_secret
+  microsoft_client_id              = var.microsoft_client_id
+  microsoft_client_secret          = var.microsoft_client_secret
+  oidc_issuer                      = var.oidc_issuer
+  oidc_client_id                   = var.oidc_client_id
+  oidc_client_secret               = var.oidc_client_secret
+  smtp_url                         = var.smtp_url
+  mail_from                        = var.mail_from
+  organizations                    = var.organizations
+  billing                          = var.billing
+  stripe_secret_key                = var.stripe_secret_key
+  stripe_webhook_secret            = var.stripe_webhook_secret
+  stripe_team_monthly_lookup_key   = var.stripe_team_monthly_lookup_key
+  stripe_team_yearly_lookup_key    = var.stripe_team_yearly_lookup_key
+  stripe_runtime_small_lookup_key  = var.stripe_runtime_small_lookup_key
+  stripe_runtime_medium_lookup_key = var.stripe_runtime_medium_lookup_key
+  stripe_runtime_large_lookup_key  = var.stripe_runtime_large_lookup_key
+  runtime_hours_per_seat_small     = var.runtime_hours_per_seat_small
+  runtime_hours_per_seat_medium    = var.runtime_hours_per_seat_medium
+  runtime_hours_per_seat_large     = var.runtime_hours_per_seat_large
+  secret_admin_object_ids          = var.secret_admin_object_ids
+  size                             = var.size
+  created_hosts                    = var.created_hosts
   upgrade = var.state_backend == "" ? null : {
     backend = jsondecode(var.state_backend)
     variables = {
-      subscription_id                = var.subscription_id
-      location                       = var.location
-      hostname                       = var.hostname
-      google_client_id               = var.google_client_id
-      microsoft_client_id            = var.microsoft_client_id
-      oidc_issuer                    = var.oidc_issuer
-      oidc_client_id                 = var.oidc_client_id
-      mail_from                      = var.mail_from
-      organizations                  = var.organizations
-      billing                        = var.billing
-      stripe_team_monthly_lookup_key = var.stripe_team_monthly_lookup_key
-      stripe_team_yearly_lookup_key  = var.stripe_team_yearly_lookup_key
-      size                           = var.size
-      state_backend                  = var.state_backend
-      secret_admin_object_ids        = jsonencode(var.secret_admin_object_ids)
-      binds_hostname                 = tostring(var.binds_hostname)
-      created_hosts                  = tostring(var.created_hosts)
+      subscription_id                  = var.subscription_id
+      location                         = var.location
+      hostname                         = var.hostname
+      google_client_id                 = var.google_client_id
+      microsoft_client_id              = var.microsoft_client_id
+      oidc_issuer                      = var.oidc_issuer
+      oidc_client_id                   = var.oidc_client_id
+      mail_from                        = var.mail_from
+      organizations                    = var.organizations
+      billing                          = var.billing
+      stripe_team_monthly_lookup_key   = var.stripe_team_monthly_lookup_key
+      stripe_team_yearly_lookup_key    = var.stripe_team_yearly_lookup_key
+      stripe_runtime_small_lookup_key  = var.stripe_runtime_small_lookup_key
+      stripe_runtime_medium_lookup_key = var.stripe_runtime_medium_lookup_key
+      stripe_runtime_large_lookup_key  = var.stripe_runtime_large_lookup_key
+      runtime_hours_per_seat_small     = var.runtime_hours_per_seat_small
+      runtime_hours_per_seat_medium    = var.runtime_hours_per_seat_medium
+      runtime_hours_per_seat_large     = var.runtime_hours_per_seat_large
+      stripe_runtime_small_lookup_key  = var.stripe_runtime_small_lookup_key
+      stripe_runtime_medium_lookup_key = var.stripe_runtime_medium_lookup_key
+      stripe_runtime_large_lookup_key  = var.stripe_runtime_large_lookup_key
+      runtime_hours_per_seat_small     = var.runtime_hours_per_seat_small
+      runtime_hours_per_seat_medium    = var.runtime_hours_per_seat_medium
+      runtime_hours_per_seat_large     = var.runtime_hours_per_seat_large
+      size                             = var.size
+      state_backend                    = var.state_backend
+      secret_admin_object_ids          = jsonencode(var.secret_admin_object_ids)
+      binds_hostname                   = tostring(var.binds_hostname)
+      created_hosts                    = tostring(var.created_hosts)
     }
   }
 }

@@ -23,6 +23,7 @@ export type ProviderSubscription = Readonly<{
   currentPeriodEnd: Date
   latestInvoice: ProviderInvoice | null
   trialAddress: string | null
+  isUsageOnly: boolean
 }>
 
 export type SubscriptionState = Readonly<{

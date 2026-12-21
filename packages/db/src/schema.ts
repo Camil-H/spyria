@@ -66,6 +66,12 @@ export type RuntimeHostCapacity = {
 }
 export type MachineSize = 'small' | 'medium' | 'large'
 export type IncludedRuntimeHours = Readonly<Record<MachineSize, number>>
+export type RuntimeOffer = Readonly<{
+  hoursPerSeat: Readonly<Record<MachineSize, number>>
+  pricePerHour: Readonly<Record<MachineSize, number>>
+  currency: string
+}>
+export type RuntimeLimitKind = 'default' | 'amount' | 'none'
 export type WorkspacePlanName = 'starter' | 'team' | 'enterprise'
 export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled'
 export type BillingInterval = 'month' | 'year'

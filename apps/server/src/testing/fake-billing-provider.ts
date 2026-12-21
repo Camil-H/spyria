@@ -6,7 +6,10 @@ import {
   type Offer,
   type ProviderInvoice,
   type ProviderSubscription,
+  type RuntimeOffer,
+  type RuntimeUsageReport,
   stripeSignatureOf,
+  type UsageSubscriptionRequest,
 } from '@spyria/billing/server'
 import { testAuthSettings } from './testing.ts'
 
@@ -30,6 +33,12 @@ export const fakeOffers: readonly Offer[] = [
   { name: 'team-yearly', priceId: 'price_team_yearly', interval: 'year', unitAmount: 13200, currency: 'usd' },
 ]
 
+export const fakeRuntimeOffer: RuntimeOffer = {
+  hoursPerSeat: { small: 10, medium: 4, large: 1 },
+  pricePerHour: { small: 50, medium: 200, large: 800 },
+  currency: 'usd',
+}
+
 export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin } = {}) => {
   let counter = 0
   const nextId = (prefix: string) => `${prefix}_fake_${++counter}`
@@ -38,8 +47,11 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
   const subscriptions = new Map<string, Mutable<ProviderSubscription>>()
   const seatCharges: SeatCharge[] = []
   const renewals: { subscriptionId: string; seats: number }[] = []
-  const cancellations: { subscriptionId: string; refund: boolean }[] = []
+  const cancellations: { subscriptionId: string; refund: boolean; invoiceNow?: boolean }[] = []
+  const usageSubscriptions: (UsageSubscriptionRequest & { id: string })[] = []
+  const runtimeReports: RuntimeUsageReport[] = []
   let declinesCharges = false
+  let runtimeOffer = fakeRuntimeOffer
   const subscriptionNamed = (subscriptionId: string) => {
     const subscription = subscriptions.get(subscriptionId)
     if (!subscription) throw new Error(`The fake Stripe has no subscription ${subscriptionId}`)
@@ -59,6 +71,32 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
   }
   const provider: BillingProvider = {
     offersOf: async () => fakeOffers,
+    runtimeOfferOf: async () => runtimeOffer,
+    createUsageSubscription: async (request) => {
+      const known = usageSubscriptions.find((usage) => usage.idempotencyKey === request.idempotencyKey)
+      if (known) return known.id
+      const usage = { ...request, id: nextId('sub_usage') }
+      usageSubscriptions.push(usage)
+      const now = new Date()
+      subscriptions.set(usage.id, {
+        id: usage.id,
+        customerId: request.customerId,
+        workspaceId: request.workspaceId,
+        trialAddress: null,
+        isUsageOnly: true,
+        providerStatus: 'active',
+        interval: 'month',
+        seats: 0,
+        trialEndsAt: null,
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + 30 * dayMilliseconds),
+        latestInvoice: null,
+      })
+      return usage.id
+    },
+    reportRuntimeUsage: async (report) => {
+      if (!runtimeReports.some((known) => known.identifier === report.identifier)) runtimeReports.push(report)
+    },
     createCustomer: async ({ workspaceId, email }) => {
       const customer = { id: nextId('cus'), workspaceId, email }
       customers.push(customer)
@@ -83,8 +121,8 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       renewals.push({ subscriptionId, seats })
       subscriptionNamed(subscriptionId).seats = seats
     },
-    cancelSubscription: async ({ subscriptionId, refund }) => {
-      cancellations.push({ subscriptionId, refund })
+    cancelSubscription: async ({ subscriptionId, refund, invoiceNow }) => {
+      cancellations.push({ subscriptionId, refund, ...(invoiceNow && { invoiceNow }) })
       subscriptionNamed(subscriptionId).providerStatus = 'canceled'
     },
     subscriptionOf: async (subscriptionId) => ({ ...subscriptionNamed(subscriptionId) }),
@@ -98,6 +136,7 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       customerId: checkout.customerId,
       workspaceId: checkout.workspaceId,
       trialAddress: checkout.trialAddress,
+      isUsageOnly: false,
       providerStatus: checkout.trialDays === null ? 'active' : 'trialing',
       interval: checkout.offer.interval,
       seats: checkout.seats,
@@ -148,6 +187,8 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
     seatCharges,
     renewals,
     cancellations,
+    usageSubscriptions,
+    runtimeReports,
     completeCheckout,
     failPayment,
     pay: (subscriptionId: string) => {
@@ -158,6 +199,9 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
     },
     cancel: (subscriptionId: string) => {
       subscriptionNamed(subscriptionId).providerStatus = 'canceled'
+    },
+    setRuntimeOffer: (offer: RuntimeOffer) => {
+      runtimeOffer = offer
     },
     declineCharges: (isDeclined: boolean) => {
       declinesCharges = isDeclined
@@ -171,7 +215,10 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       seatCharges.splice(0)
       renewals.splice(0)
       cancellations.splice(0)
+      usageSubscriptions.splice(0)
+      runtimeReports.splice(0)
       declinesCharges = false
+      runtimeOffer = fakeRuntimeOffer
     },
   }
 }

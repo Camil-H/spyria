@@ -119,5 +119,6 @@ export const removeCreatedHostsOnServer = async (tx: Transaction, workspaceId: W
 }
 
 export const wakeKeptOnCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
-  if (tx.location === 'server') await wakeKeptOnCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId)
+  if (tx.location === 'server')
+    await wakeKeptOnCreatedHosts({ transactor: createZeroTransactor(tx) }, { workspaceId, now: Date.now() })
 }

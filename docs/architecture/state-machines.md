@@ -128,10 +128,11 @@ A host Spyria created ([decision 0051](../decisions/0051-hosts-created-by-the-in
 
 | Desired from | To | Trigger | Guard |
 |---|---|---|---|
-| none | running | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock |
-| stopped | running | a prompt waking the host (`wakeHostOf`, `wakeAnyCreatedHost`) | not removed, not failed (`isWakeable`) |
-| any | running, `machine_state` starting | `startCreatedHost` (Start, Try again) | not removed; stopped or failed; refused while a machine that never paired is being deleted |
+| none | running | `createHost` | `runtimes.manage`; machine cloud set; below the limit under the workspace lock; its size has hours left (`requireHoursLeft`) |
+| stopped | running | a prompt waking the host (`wakeHostOf`, `wakeAnyCreatedHost`) | not removed, not failed (`isWakeable`); its size has hours left (`hoursUsedUpOf`) |
+| any | running, `machine_state` starting | `startCreatedHost` (Start, Try again) | not removed; stopped or failed; refused while a machine that never paired is being deleted, or once its size used up its hours |
 | running | stopped | the sweep (`isIdleStopDue`); workspace halt | no chat running, idle time passed |
+| running | stopped | the sweep (`isRunningOnUsedUpHours`) | its size used up its hours and the limit on extra hours, or its trial hours, even with a chat running |
 | running | stopped | the sweep: the cloud reports the machine stopped (`isOfflineWhileRunning`) | offline over ten minutes |
 | running | restarted | `restartCreatedHost` (`canRestartNow`) | running, no chat running |
 | running | absent, `machine_state` failed | the sweep (`isRunningUnpaired`) | not paired 20 minutes after it started |

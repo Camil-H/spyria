@@ -1,5 +1,6 @@
 import { graceEndOf } from './grace.ts'
 import type { WorkspacePlanName } from './plans.ts'
+import type { RuntimeLimit, RuntimeOffer } from './runtime-hours.ts'
 import {
   type BillingInterval,
   isAwaitingFirstPayment,
@@ -21,6 +22,9 @@ export type PlanBilling = Readonly<{
   seatsAtRenewal: number | null
   graceEndsAt: Date | null
   fellToStarterAt: Date | null
+  runtimeOffer: RuntimeOffer | null
+  runtimeLimit: RuntimeLimit
+  usageSubscriptionId: string | null
 }>
 
 export type Projection =
@@ -29,6 +33,12 @@ export type Projection =
   | Readonly<{ kind: 'projected'; plan: PlanBilling; fellToStarter: boolean; graceStarted: boolean }>
 
 export const hasLiveSubscription = (plan: PlanBilling) => plan.subscriptionId !== null && isLiveStatus(plan.status)
+
+export const isLiveTeam = (plan: PlanBilling | undefined): plan is PlanBilling =>
+  plan?.plan === 'team' && hasLiveSubscription(plan)
+
+export const isPaidTeam = (plan: PlanBilling | undefined): plan is PlanBilling =>
+  isLiveTeam(plan) && plan.status !== 'trialing'
 
 const isSameInstant = (left: Date | null, right: Date) => left !== null && left.getTime() === right.getTime()
 
@@ -60,6 +70,9 @@ export const projectionOf = (current: PlanBilling, subscription: ProviderSubscri
       seatsAtRenewal: isTeam && isSamePeriod ? current.seatsAtRenewal : null,
       graceEndsAt,
       fellToStarterAt: isTeam ? null : fellToStarter ? now : current.fellToStarterAt,
+      runtimeOffer: current.runtimeOffer,
+      runtimeLimit: current.runtimeLimit,
+      usageSubscriptionId: current.usageSubscriptionId,
     },
   }
 }

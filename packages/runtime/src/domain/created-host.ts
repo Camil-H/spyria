@@ -1,4 +1,4 @@
-import { CreatedHostLimitReached, NotACreatedHost } from './errors.ts'
+import { CreatedHostLimitReached, NotACreatedHost, RuntimeHoursUsedUp, TrialRuntimeHoursUsedUp } from './errors.ts'
 import type { MachineDesiredState, MachinePowerState, MachineSize, MachineState } from './machine.ts'
 import type { Runtime } from './runtime.ts'
 import type { RuntimeHost } from './runtime-host.ts'
@@ -182,3 +182,21 @@ export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
   host.machineDesiredState === 'running' &&
   host.status === 'offline' &&
   now - Math.max(host.lastSeenAt ?? 0, host.machineStateChangedAt ?? 0) > offlineGraceMilliseconds
+
+export type UsedUpHostSizes = Readonly<{ sizes: readonly MachineSize[]; isTrial: boolean }>
+export type HostWake = 'none' | 'starting' | 'hours_used_up' | 'trial_hours_used_up'
+
+export const hoursUsedUpOf = (host: CreatedHost, usedUp: UsedUpHostSizes): HostWake | undefined => {
+  if (!usedUp.sizes.includes(sizeAtStartOf(host))) return undefined
+  return usedUp.isTrial ? 'trial_hours_used_up' : 'hours_used_up'
+}
+
+export const isWantedRunning = (host: CreatedHost) => host.removedAt === null && host.machineDesiredState === 'running'
+
+export const isRunningOnUsedUpHours = (host: CreatedHost, usedUp: UsedUpHostSizes) =>
+  isWantedRunning(host) && usedUp.sizes.includes(host.machineSize)
+
+export const requireHoursLeft = (size: MachineSize, usedUp: UsedUpHostSizes) => {
+  if (!usedUp.sizes.includes(size)) return
+  throw usedUp.isTrial ? new TrialRuntimeHoursUsedUp() : new RuntimeHoursUsedUp()
+}

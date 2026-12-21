@@ -42,6 +42,8 @@ import type {
   MessageStep,
   RuntimeFailure,
   RuntimeHostCapacity,
+  RuntimeLimitKind,
+  RuntimeOffer,
   RuntimeState,
   SubscriptionStatus,
   ToolApproval,
@@ -294,6 +296,10 @@ export const workspacePlans = table(
     seatsAtRenewal: integer(),
     graceEndsAt: instant(),
     fellToStarterAt: instant(),
+    runtimeOffer: jsonb().$type<RuntimeOffer>(),
+    runtimeLimit: text().$type<RuntimeLimitKind>().notNull().default('default'),
+    runtimeLimitAmount: integer(),
+    usageSubscriptionId: text(),
   },
   (table) => [
     index().on(table.selfServeCreatorId).where(sql`${table.selfServeCreatorId} is not null`),
@@ -314,6 +320,27 @@ export const workspacePlans = table(
       'workspace_plans_seats',
       sql`${table.seatsPaid} >= 0 and (${table.seatsAtRenewal} is null or ${table.seatsAtRenewal} >= 0)`,
     ),
+    check(
+      'workspace_plans_runtime_limit',
+      sql`${table.runtimeLimit} in ('default', 'amount', 'none') and (${table.runtimeLimit} = 'amount') = (${table.runtimeLimitAmount} is not null) and (${table.runtimeLimitAmount} is null or ${table.runtimeLimitAmount} >= 0)`,
+    ),
+  ],
+)
+
+export const runtimeUsageReports = table(
+  'runtime_usage_reports',
+  {
+    ...tenant,
+    day: instant().notNull(),
+    size: text().$type<MachineSize>().notNull(),
+    seconds: integer().notNull(),
+    reportedAt: instant().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.day, table.size] }),
+    check('runtime_usage_reports_size', sql`${table.size} in ('small', 'medium', 'large')`),
+    check('runtime_usage_reports_seconds', sql`${table.seconds} >= 0`),
+    foreignKey({ columns: [table.workspaceId], foreignColumns: [workspaces.workspaceId] }),
   ],
 )
 

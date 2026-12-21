@@ -1,5 +1,7 @@
 import type { MemberId, Transactor, WorkspacePermission } from '@spyria/kernel'
 import type { PlanBilling } from '../domain/plan-billing.ts'
+import type { HostSize } from '../domain/plans.ts'
+import type { SizeFigures } from '../domain/runtime-hours.ts'
 import type { ProviderInvoice } from '../domain/subscription.ts'
 
 export type { PlanBilling }
@@ -44,6 +46,12 @@ export type BillingLedger = {
   isBeingErased(): Promise<boolean>
   removeKeptHostsAt(deadline: Date): Promise<void>
   sweepLater(): Promise<void>
+  readPlan(): Promise<PlanBilling | undefined>
+  createdHostSeconds(from: Date, to: Date): Promise<SizeFigures>
+  lastRuntimeReportDay(): Promise<Date | null>
+  reportedRuntimeSeconds(from: Date, before: Date): Promise<SizeFigures>
+  recordRuntimeReport(report: { day: Date; size: HostSize; seconds: number }, now: Date): Promise<boolean>
+  startUsageSubscriptionLater(): Promise<void>
 }
 
 export type BillingTransactor = Transactor<BillingLedger>

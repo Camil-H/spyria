@@ -4,12 +4,13 @@ import type { BillingProvider } from '../contracts/billing-provider.ts'
 import type { Billing } from '../domain/billing.ts'
 import { hasLiveSubscription } from '../domain/plan-billing.ts'
 import { addsPaidSeat } from '../domain/seats.ts'
+import { runtimeMonthAt } from './runtime-month.ts'
 
 type Dependencies = { transactor: BillingTransactor; provider: BillingProvider | undefined }
 
 export const readBilling = (
   { transactor, provider }: Dependencies,
-  { billing, memberId }: { billing: Billing; memberId: MemberId },
+  { billing, memberId, now }: { billing: Billing; memberId: MemberId; now: Date },
 ) =>
   transactor.run(async (ledger) => {
     await requireWorkspacePermission(ledger, memberId, 'billing.manage')
@@ -36,6 +37,7 @@ export const readBilling = (
           purchasedAt: purchase.purchasedAt.toISOString(),
         })),
         offers: isUpgradable && provider ? await provider.offersOf() : [],
+        runtimeHours: await runtimeMonthAt(ledger, plan, now),
       },
     }
   })

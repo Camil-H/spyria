@@ -27,6 +27,10 @@ export const agentNotices = {
   noReply: 'The agent finished without a reply',
   hostOffline: 'The runtime host is offline',
   hostStarting: 'Starting the runtime host: this takes about a minute',
+  runtimeHoursUsedUp:
+    "This workspace used this month's runtime hours and its limit on extra hours. An Admin can raise the limit in Workspace settings › Plan and billing.",
+  trialRuntimeHoursUsedUp:
+    'This workspace used the runtime hours of its Team trial. More come with the first paid month: an Admin can see them in Workspace settings › Plan and billing.',
   machineOffline: 'Your machine is offline',
   hostNeedsUpdate: 'The runtime host needs an update: an Admin can update it in Workspace settings',
   machineNeedsUpdate: 'Your machine needs an update: update it from your profile',
@@ -43,6 +47,8 @@ export const unavailableNotices = [
   agentNotices.imageNotBuilt,
   agentNotices.hostOffline,
   agentNotices.hostStarting,
+  agentNotices.runtimeHoursUsedUp,
+  agentNotices.trialRuntimeHoursUsedUp,
   agentNotices.machineOffline,
   agentNotices.hostNeedsUpdate,
   agentNotices.machineNeedsUpdate,
@@ -321,9 +327,10 @@ export const startFailureNoticeOf = (failure: string | null) => {
 }
 
 export const notReadyNoticeOf = (
-  { state, failure = null }: { state: string; failure?: string | null },
+  { state, failure = null, isTrial = false }: { state: string; failure?: string | null; isTrial?: boolean },
   isLocalSession: boolean,
 ) => {
+  if (state === 'hours_used_up') return isTrial ? agentNotices.trialRuntimeHoursUsedUp : agentNotices.runtimeHoursUsedUp
   if (isLocalSession && (state === 'host_offline' || failure === 'no_host')) return agentNotices.machineOffline
   if (isLocalSession && failure === 'host_out_of_date') return agentNotices.machineNeedsUpdate
   if (state === 'host_starting') return agentNotices.hostStarting

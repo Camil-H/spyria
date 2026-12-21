@@ -18,6 +18,9 @@ const starter: PlanBilling = {
   seatsAtRenewal: null,
   graceEndsAt: null,
   fellToStarterAt: null,
+  runtimeOffer: null,
+  runtimeLimit: { kind: 'default' },
+  usageSubscriptionId: null,
 }
 
 const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSubscription => ({
@@ -25,6 +28,7 @@ const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSu
   customerId: 'cus_1',
   workspaceId: 'workspace-acme',
   trialAddress: 'alice@acme.test',
+  isUsageOnly: false,
   providerStatus: 'trialing',
   interval: 'month',
   seats: 3,
@@ -58,6 +62,9 @@ test('a trialing subscription puts a Starter workspace on Team in trial, with th
       seatsAtRenewal: null,
       graceEndsAt: null,
       fellToStarterAt: null,
+      runtimeOffer: null,
+      runtimeLimit: { kind: 'default' },
+      usageSubscriptionId: null,
     },
   })
 })
@@ -140,4 +147,24 @@ test('a new subscription after a canceled one puts the workspace back on Team', 
 
 test('an Enterprise workspace is set by the operator and never projected from a subscription', () => {
   expect(projectionOf({ ...starter, plan: 'enterprise' }, subscription(), now)).toEqual({ kind: 'ignored' })
+})
+
+test('a projection keeps the runtime offer, the limit an Admin set and the usage subscription, also once it falls to Starter', () => {
+  const runtimeOffer = {
+    hoursPerSeat: { small: 40, medium: 10, large: 2 },
+    pricePerHour: { small: 5, medium: 20, large: 80 },
+    currency: 'usd',
+  }
+  const team = {
+    ...projectedPlanOf(starter, subscription({ providerStatus: 'active' })).plan,
+    runtimeOffer,
+    runtimeLimit: { kind: 'amount' as const, amount: 2500 },
+    usageSubscriptionId: 'sub_usage',
+  }
+  const kept = { runtimeOffer, runtimeLimit: { kind: 'amount', amount: 2500 }, usageSubscriptionId: 'sub_usage' }
+  expect(projectedPlanOf(team, subscription({ providerStatus: 'past_due' })).plan).toMatchObject(kept)
+  expect(projectedPlanOf(team, subscription({ providerStatus: 'canceled' })).plan).toMatchObject({
+    plan: 'starter',
+    ...kept,
+  })
 })

@@ -1,0 +1,341 @@
+import { afterAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import type { ServerTransaction } from '@rocicorp/zero'
+import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import {
+  billingCheckoutPath,
+  billingJobTypes,
+  billingPath,
+  billingRuntimeLimitPath,
+  createBillingJobs,
+  type RuntimeOffer,
+} from '@spyria/billing/server'
+import { schema } from '@spyria/db/zero'
+import type { Job } from '@spyria/db/zero-queries'
+import { type ChatId, chatId, defaultDeployment } from '@spyria/kernel'
+import {
+  createRuntimeJobs,
+  createRuntimeTransactor,
+  ensureRuntimeRunning,
+  hostUpdateCommandOf,
+} from '@spyria/runtime/server'
+import { createApp } from './app.ts'
+import { createRuntimeHostGateway } from './runtime-hosts/gateway.ts'
+import { createFakeBillingProvider } from './testing/fake-billing-provider.ts'
+import { createdHostSettingsFor, createFakeMachineCloud } from './testing/fake-machine-cloud.ts'
+import {
+  acme,
+  alice,
+  aliceInAcme,
+  bob,
+  failedWith,
+  openSharedTestApp,
+  requestMutation,
+  sessionTokenOf,
+  testAuthSettings,
+  testSecretsKeyring,
+  testSpyriaAgentImage,
+} from './testing/testing.ts'
+
+setDefaultTimeout(30_000)
+
+const { database } = await openSharedTestApp()
+const zeroDatabase = zeroDrizzle(schema, database)
+const fakeStripe = createFakeBillingProvider()
+const fakeCloud = createFakeMachineCloud()
+const createdHosts = createdHostSettingsFor(fakeCloud.machineCloud, 3)
+const gateway = createRuntimeHostGateway({
+  secretsKeyring: testSecretsKeyring,
+  databases: () => [database],
+  hostUpdateCommandOf: hostUpdateCommandOf({ deployment: defaultDeployment, origin: testAuthSettings.appOrigin }),
+})
+const app = createApp({
+  database,
+  ...testAuthSettings,
+  billing: 'stripe',
+  billingProvider: fakeStripe.provider,
+  billingEvents: fakeStripe.verifier,
+  runtimeHosts: gateway,
+  createdHosts,
+})
+const transact = <Result>(work: (tx: ServerTransaction) => Promise<Result>) => zeroDatabase.transaction(work)
+const billingJobs = createBillingJobs({
+  provider: fakeStripe.provider,
+  hostsOf: () => ({ stopCreated: async () => {}, removeCreated: async () => {} }),
+})
+const runBillingJob = (type: keyof typeof billingJobs) => billingJobs[type]({ workspaceId: acme, transact })
+const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, { currentImage: testSpyriaAgentImage, createdHosts })
+const runtimeJob = (type: keyof typeof runtimeJobs, payload: Record<string, unknown> = {}) =>
+  runtimeJobs[type]({ workspaceId: acme, payload, isLastAttempt: false, isRetry: false, transact } satisfies Job)
+
+const tinyOffer = (hoursPerSeat: number): RuntimeOffer => ({
+  hoursPerSeat: { small: hoursPerSeat, medium: 100, large: 100 },
+  pricePerHour: { small: 3600, medium: 3600, large: 3600 },
+  currency: 'usd',
+})
+
+beforeEach(async () => {
+  await openSharedTestApp()
+  fakeStripe.reset()
+  fakeCloud.reset()
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, 'starter', now())
+    on conflict (workspace_id) do update set plan = excluded.plan`
+})
+afterAll(() => gateway.close())
+
+const requestAs = async (userId: string, method: 'GET' | 'POST', path: string, body?: object) => {
+  const response = await app.request(path, {
+    method,
+    headers: {
+      authorization: `Bearer ${await sessionTokenOf(database, acme, userId)}`,
+      'content-type': 'application/json',
+    },
+    ...(body && { body: JSON.stringify(body) }),
+  })
+  return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> | null }
+}
+
+const startTeam = async ({ isPaid, startedAt = new Date() }: { isPaid: boolean; startedAt?: Date }) => {
+  expect((await requestAs(alice, 'POST', billingCheckoutPath, { offer: 'team-monthly' })).status).toBe(200)
+  const subscriptionId = fakeStripe.completeCheckout(undefined, startedAt)
+  if (isPaid) fakeStripe.pay(subscriptionId)
+  expect((await fakeStripe.deliver(app, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  return subscriptionId
+}
+
+const setLimit = (limit: object, userId = alice) => requestAs(userId, 'POST', billingRuntimeLimitPath, { limit })
+
+const createdHost = async (size = 'small') => {
+  const { status, body } = await requestAs(alice, 'POST', '/api/runtime-hosts/created', {
+    name: `${size} host`,
+    size,
+    idleStopMinutes: 60,
+  })
+  expect(status).toBe(201)
+  return String(body?.id)
+}
+const reconcile = async (hostId: string) => {
+  const nextReconcile = async () =>
+    (
+      await database.$client<{ payload: Record<string, unknown> }[]>`
+        delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}
+        returning payload`
+    )[0]?.payload
+  for (let next = await nextReconcile(); next; next = await nextReconcile())
+    await runtimeJob('runtime.machine_reconcile', next)
+}
+const stoppedHost = async (size = 'small') => {
+  const hostId = await createdHost(size)
+  await reconcile(hostId)
+  await database.$client`update runtime_hosts set machine_desired_state = 'stopped' where id = ${hostId}`
+  await reconcile(hostId)
+  await database.$client`delete from created_host_periods where host_id = ${hostId}`
+  return hostId
+}
+const hostRow = async (hostId: string) =>
+  (
+    await database.$client<{ machineState: string; machineDesiredState: string }[]>`
+      select machine_state as "machineState", machine_desired_state as "machineDesiredState"
+      from runtime_hosts where id = ${hostId}`
+  )[0]
+const ranFor = (hostId: string, size: string, from: string, to: string) =>
+  database.$client`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, now() - ${from}::interval, now() - ${to}::interval)`
+
+const newRuntimeChat = async () => {
+  const id = `chat-${crypto.randomUUID()}`
+  await database.$client`
+    insert into chats (workspace_id, id, type, visibility, owner_kind, owner_user_id, name, local_session, harness, archived, created_at)
+    values (${acme}, ${id}, 'runtime', 'private', 'user', ${alice}, 'Runtime chat', false, null, false, now())`
+  await database.$client`
+    insert into chat_participants (workspace_id, chat_id, user_id, role_id) values (${acme}, ${id}, ${alice}, 'owner')`
+  return chatId(id)
+}
+const ensure = async (chat?: ChatId) => {
+  const chatToRun = chat ?? (await newRuntimeChat())
+  return zeroDatabase.transaction((tx) =>
+    ensureRuntimeRunning(
+      { transactor: createRuntimeTransactor(tx), spyriaAgentImage: testSpyriaAgentImage },
+      { workspaceId: acme, chatId: chatToRun, id: crypto.randomUUID(), now: Date.now() },
+    ),
+  )
+}
+const runtimeHoursOfAcme = async () => {
+  const { body } = await requestAs(alice, 'GET', billingPath)
+  return (body?.plan as { runtimeHours: Record<string, unknown> | null } | undefined)?.runtimeHours ?? null
+}
+
+test('As an Admin on Team, past the allowance and my limit no host of that size starts and a running one stops; raising the limit lets it start again', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  await startTeam({ isPaid: true })
+  expect(await setLimit({ kind: 'amount', amount: 50 }, bob)).toMatchObject({ status: 403 })
+  expect(await setLimit({ kind: 'amount', amount: 50 })).toMatchObject({ status: 200 })
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+
+  expect(await runtimeHoursOfAcme()).toMatchObject({
+    isTrial: false,
+    limit: { kind: 'amount', amount: 50 },
+    limitAmount: 50,
+    usedUpSizes: ['small'],
+    sizes: [
+      { size: 'small', allowanceSeconds: 10, extraSeconds: expect.any(Number) },
+      { size: 'medium', allowanceSeconds: 300 * 3600, extraSeconds: 0 },
+      { size: 'large', allowanceSeconds: 300 * 3600, extraSeconds: 0 },
+    ],
+  })
+  expect(await ensure()).toMatchObject({ failure: 'no_host', hostWake: 'hours_used_up' })
+  expect(await hostRow(hostId)).toMatchObject({ machineState: 'stopped', machineDesiredState: 'stopped' })
+  expect(
+    await requestMutation(app, database, aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId }),
+  ).toEqual(
+    failedWith(
+      "This workspace used this month's hours of this host size and its limit on extra hours: an Admin can raise the limit in Workspace settings › Plan and billing",
+    ),
+  )
+  expect(
+    await requestAs(alice, 'POST', '/api/runtime-hosts/created', {
+      name: 'Another',
+      size: 'small',
+      idleStopMinutes: 60,
+    }),
+  ).toMatchObject({ status: 403, body: { error: 'runtime_hours_used_up' } })
+
+  expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 200 })
+  expect(await ensure()).toMatchObject({ hostWake: 'starting' })
+  await reconcile(hostId)
+  expect(await hostRow(hostId)).toMatchObject({ machineState: 'running', machineDesiredState: 'running' })
+
+  expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
+  await runtimeJob('runtime.sweep')
+  expect((await hostRow(hostId))?.machineDesiredState).toBe('stopped')
+})
+
+test('As an Admin, a size with hours left still starts while another size is used up, since a size never uses another size’s hours', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  await startTeam({ isPaid: true })
+  expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
+  const small = await stoppedHost('small')
+  await ranFor(small, 'small', '70 seconds', '0 seconds')
+  expect(
+    await requestAs(alice, 'POST', '/api/runtime-hosts/created', {
+      name: 'Medium',
+      size: 'medium',
+      idleStopMinutes: 60,
+    }),
+  ).toMatchObject({ status: 201 })
+  expect((await runtimeHoursOfAcme())?.usedUpSizes).toEqual(['small'])
+})
+
+test('in the Team trial, each size is capped at 7 days of its included hours with no extra, whatever the limit, and nothing is billed for runtime hours', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.1))
+  const startedAt = new Date(Date.now() - 10 * 60_000)
+  await startTeam({ isPaid: false, startedAt })
+  const hostId = await stoppedHost()
+  const monthDays = new Date(Date.UTC(startedAt.getUTCFullYear(), startedAt.getUTCMonth() + 1, 0)).getUTCDate()
+  const trialAllowance = Math.floor(0.1 * 3600 * 3 * (7 / monthDays))
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isTrial: true, usedUpSizes: [] })
+  expect((await runtimeHoursOfAcme())?.sizes).toEqual(
+    expect.arrayContaining([expect.objectContaining({ size: 'small', allowanceSeconds: trialAllowance })]),
+  )
+
+  await ranFor(hostId, 'small', '9 minutes', '1 minute')
+  expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 200 })
+  expect(await runtimeHoursOfAcme()).toMatchObject({
+    isTrial: true,
+    extraCost: 0,
+    limitAmount: 0,
+    usedUpSizes: ['small'],
+  })
+  expect(await ensure()).toMatchObject({ failure: 'no_host', hostWake: 'trial_hours_used_up' })
+  expect((await hostRow(hostId))?.machineDesiredState).toBe('stopped')
+  expect(
+    await requestMutation(app, database, aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId }),
+  ).toEqual(
+    failedWith(
+      'This workspace used the hours of this host size included in its Team trial: more come with the first paid month',
+    ),
+  )
+
+  await runBillingJob(billingJobTypes.usageSubscription)
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.usageSubscriptions).toEqual([])
+  expect(fakeStripe.runtimeReports).toEqual([])
+})
+
+const reportRowsOfAcme = () =>
+  database.$client<{ day: Date; size: string; seconds: number }[]>`
+    select day, size, seconds from runtime_usage_reports where workspace_id = ${acme} order by day, size`
+
+const yesterdayAt = (hours: number) => {
+  const today = new Date()
+  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1, hours))
+}
+
+test("the daily report sends yesterday's extra hours of each size to that size's meter once, and run again reports nothing twice", async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.001))
+  const subscriptionId = await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  expect(fakeStripe.usageSubscriptions).toEqual([
+    expect.objectContaining({
+      workspaceId: acme,
+      paymentMethodOfSubscription: subscriptionId,
+      idempotencyKey: `usage-subscription-${subscriptionId}`,
+    }),
+  ])
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  const hostId = await stoppedHost()
+  await database.$client`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
+
+  await runBillingJob(billingJobTypes.sweep)
+  const customerId = fakeStripe.customers[0]?.id ?? ''
+  const day = yesterdayAt(0)
+  expect(fakeStripe.runtimeReports).toEqual([
+    {
+      customerId,
+      size: 'small',
+      seconds: 3600 - 10,
+      at: new Date(day.getTime() + 24 * 3600_000 - 1000),
+      identifier: `runtime-usage-${acme}-${day.toISOString().slice(0, 10)}-small`,
+    },
+  ])
+  const rows = [...(await reportRowsOfAcme())].map((row) => ({ ...row, day: new Date(row.day) }))
+  expect(rows).toEqual([
+    { day, size: 'large', seconds: 0 },
+    { day, size: 'medium', seconds: 0 },
+    { day, size: 'small', seconds: 3590 },
+  ])
+
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.runtimeReports).toHaveLength(1)
+  expect(await reportRowsOfAcme()).toHaveLength(3)
+
+  expect((await fakeStripe.deliver(app, 'customer.subscription.updated', usageSubscriptionId)).body.outcome).toBe(
+    'ignored',
+  )
+  expect(fakeStripe.cancellations).toEqual([])
+
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
+  await database.$client`
+    update workspace_plans set fell_to_starter_at = now() - interval '1 day' where workspace_id = ${acme}`
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true }])
+  expect(
+    (await database.$client`select usage_subscription_id as id from workspace_plans where workspace_id = ${acme}`)[0]
+      ?.id,
+  ).toBeNull()
+})
+
+test('a member without billing.manage cannot read or set the runtime hours, and the limit is refused outside a live Team plan', async () => {
+  expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 409, body: { error: 'no_subscription' } })
+  await startTeam({ isPaid: true })
+  expect(await requestAs(bob, 'GET', billingPath)).toMatchObject({ status: 403 })
+  expect(await setLimit({ kind: 'amount', amount: -5 })).toMatchObject({
+    status: 400,
+    body: { error: 'runtime_limit_not_valid' },
+  })
+})

@@ -784,6 +784,12 @@ test('billing through Stripe takes its lookup keys as flags and its keys from th
     SPYRIA_STRIPE_WEBHOOK_SECRET: 'whsec_stripe',
     SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY: 'spyria-team-monthly',
     SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY: 'spyria-team-yearly',
+    SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY: 'spyria-runtime-small',
+    SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY: 'spyria-runtime-medium',
+    SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY: 'spyria-runtime-large',
+    SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL: '40',
+    SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM: '20',
+    SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE: '7.5',
   }
   const stripeSecrets = {
     SPYRIA_SETUP_STRIPE_SECRET_KEY: stripeSettings.SPYRIA_STRIPE_SECRET_KEY,
@@ -792,6 +798,14 @@ test('billing through Stripe takes its lookup keys as flags and its keys from th
   const withLookupKeys = [
     ...['--stripe-team-monthly-lookup-key', stripeSettings.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY],
     ...['--stripe-team-yearly-lookup-key', stripeSettings.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY],
+    ...['--stripe-runtime-small-lookup-key', stripeSettings.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY],
+    ...['--stripe-runtime-medium-lookup-key', stripeSettings.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY],
+    ...['--stripe-runtime-large-lookup-key', stripeSettings.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY],
+  ]
+  const withHoursPerSeat = [
+    ...['--runtime-hours-per-seat-small', stripeSettings.SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL],
+    ...['--runtime-hours-per-seat-medium', stripeSettings.SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM],
+    ...['--runtime-hours-per-seat-large', stripeSettings.SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE],
   ]
   const refusalOf = (extra: string[], processEnvironment: Record<string, string> = {}) =>
     directSetupIn(install, extra, { processEnvironment }).catch((error: Error) => error.message)
@@ -822,11 +836,25 @@ test('billing through Stripe takes its lookup keys as flags and its keys from th
     expect(await refusalOf([...stripeSetup, withLookupKeys[0] ?? '', withLookupKeys[1] ?? ''], stripeSecrets)).toBe(
       '--stripe-team-yearly-lookup-key is required',
     )
+    expect(await refusalOf([...stripeSetup, ...withLookupKeys.slice(0, 6)], stripeSecrets)).toBe(
+      '--stripe-runtime-medium-lookup-key is required',
+    )
+    expect(await refusalOf([...stripeSetup, ...withLookupKeys], stripeSecrets)).toBe(
+      '--runtime-hours-per-seat-small is required',
+    )
+    expect(
+      await refusalOf(
+        [...stripeSetup, ...withLookupKeys, ...withHoursPerSeat, '--runtime-hours-per-seat-medium', '-2'],
+        stripeSecrets,
+      ),
+    ).toBe('--runtime-hours-per-seat-medium must be a number of hours from 0, such as 40 or 7.5')
     expect(readEnvironment(install).SPYRIA_BILLING).toBeUndefined()
     expect(await refusalOf(['--stripe-secret-key', 'sk_test_stripe'])).toBe(
       '--stripe-secret-key would leave a secret in your shell history and process list: set SPYRIA_SETUP_STRIPE_SECRET_KEY instead',
     )
-    await directSetupIn(install, [...stripeSetup, ...withLookupKeys], { processEnvironment: stripeSecrets })
+    await directSetupIn(install, [...stripeSetup, ...withLookupKeys, ...withHoursPerSeat], {
+      processEnvironment: stripeSecrets,
+    })
     expect(readEnvironment(install)).toMatchObject(stripeSettings)
     await directSetupIn(install, [])
     expect(readEnvironment(install)).toMatchObject(stripeSettings)

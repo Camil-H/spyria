@@ -103,6 +103,12 @@ export type StripeBilling = {
   webhookSecret: string
   teamMonthlyLookupKey: string
   teamYearlyLookupKey: string
+  runtimeSmallLookupKey: string
+  runtimeMediumLookupKey: string
+  runtimeLargeLookupKey: string
+  runtimeHoursPerSeatSmall: string
+  runtimeHoursPerSeatMedium: string
+  runtimeHoursPerSeatLarge: string
 }
 
 export type SetupAnswers = InstallMachine & {
@@ -198,6 +204,12 @@ export const environmentOf = (answers: SetupAnswers, existing: Environment = {})
     SPYRIA_STRIPE_WEBHOOK_SECRET: answers.stripeBilling?.webhookSecret ?? '',
     SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY: answers.stripeBilling?.teamMonthlyLookupKey ?? '',
     SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY: answers.stripeBilling?.teamYearlyLookupKey ?? '',
+    SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY: answers.stripeBilling?.runtimeSmallLookupKey ?? '',
+    SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY: answers.stripeBilling?.runtimeMediumLookupKey ?? '',
+    SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY: answers.stripeBilling?.runtimeLargeLookupKey ?? '',
+    SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL: answers.stripeBilling?.runtimeHoursPerSeatSmall ?? '',
+    SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM: answers.stripeBilling?.runtimeHoursPerSeatMedium ?? '',
+    SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE: answers.stripeBilling?.runtimeHoursPerSeatLarge ?? '',
     SPYRIA_SMTP_URL: answers.mail?.smtpUrl ?? '',
     SPYRIA_MAIL_FROM: answers.mail?.from ?? '',
   })

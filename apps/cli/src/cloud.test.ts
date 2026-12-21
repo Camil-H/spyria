@@ -888,11 +888,23 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
       stripe_webhook_secret: 'whsec_stripe',
       stripe_team_monthly_lookup_key: 'spyria-team-monthly',
       stripe_team_yearly_lookup_key: 'spyria-team-yearly',
+      stripe_runtime_small_lookup_key: 'spyria-runtime-small',
+      stripe_runtime_medium_lookup_key: 'spyria-runtime-medium',
+      stripe_runtime_large_lookup_key: 'spyria-runtime-large',
+      runtime_hours_per_seat_small: '40',
+      runtime_hours_per_seat_medium: '0',
+      runtime_hours_per_seat_large: '7.5',
     }
     const stripeSetup = [
       ...['--billing', 'stripe'],
       ...['--stripe-team-monthly-lookup-key', stripe.stripe_team_monthly_lookup_key],
       ...['--stripe-team-yearly-lookup-key', stripe.stripe_team_yearly_lookup_key],
+      ...['--stripe-runtime-small-lookup-key', stripe.stripe_runtime_small_lookup_key],
+      ...['--stripe-runtime-medium-lookup-key', stripe.stripe_runtime_medium_lookup_key],
+      ...['--stripe-runtime-large-lookup-key', stripe.stripe_runtime_large_lookup_key],
+      ...['--runtime-hours-per-seat-small', stripe.runtime_hours_per_seat_small],
+      ...['--runtime-hours-per-seat-medium', stripe.runtime_hours_per_seat_medium],
+      ...['--runtime-hours-per-seat-large', stripe.runtime_hours_per_seat_large],
     ]
     const stripeSecrets = {
       SPYRIA_SETUP_STRIPE_SECRET_KEY: stripe.stripe_secret_key,
@@ -904,6 +916,9 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
     expect(await setupGcp(['--organizations', 'several'])).toBeUndefined()
     expect(variables().billing).toBeUndefined()
     expect(await setupGcp(stripeSetup)).toBe('SPYRIA_SETUP_STRIPE_SECRET_KEY is required with billing through Stripe')
+    expect(await setupGcp([...stripeSetup, '--runtime-hours-per-seat-large', '7,5'], stripeSecrets)).toBe(
+      '--runtime-hours-per-seat-large must be a number of hours from 0, such as 40 or 7.5',
+    )
     expect(await setupGcp(stripeSetup, stripeSecrets)).toBeUndefined()
     expect(variables()).toMatchObject(stripe)
     expect(await setupGcp([])).toBeUndefined()

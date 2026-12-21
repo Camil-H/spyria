@@ -5,16 +5,19 @@ import {
   type CreatedHost,
   canRestartNow,
   createKeyOf,
+  hoursUsedUpOf,
   isComingUp,
   isIdleStopDue,
   isOfflineWhileRunning,
   isReconcileDue,
   isRemovalPending,
+  isRunningOnUsedUpHours,
   isRunningUnpaired,
   isWakeable,
   machineFieldsOf,
   monthStartOf,
   nextMachineStep,
+  requireHoursLeft,
   settled,
   sizeAtStartOf,
   takesNewRuntimes,
@@ -227,4 +230,30 @@ test('a running host offline for more than ten minutes is checked with the cloud
 test('machine hours count from the first of the month, in UTC', () => {
   expect(monthStartOf(now)).toBe(Date.UTC(2026, 11, 1))
   expect(monthStartOf(Date.UTC(2027, 0, 1))).toBe(Date.UTC(2027, 0, 1))
+})
+
+test('a host whose size used up its hours is not woken and says whether the trial or the limit ran out, at the size it starts at', () => {
+  const stopped = { ...host, machineState: 'stopped', machineDesiredState: 'stopped' } as const
+  expect(hoursUsedUpOf(stopped, { sizes: ['medium'], isTrial: false })).toBeUndefined()
+  expect(hoursUsedUpOf(stopped, { sizes: ['small'], isTrial: false })).toBe('hours_used_up')
+  expect(hoursUsedUpOf(stopped, { sizes: ['small'], isTrial: true })).toBe('trial_hours_used_up')
+  expect(
+    hoursUsedUpOf({ ...stopped, machinePendingSize: 'medium' }, { sizes: ['small'], isTrial: false }),
+  ).toBeUndefined()
+  expect(() => requireHoursLeft('small', { sizes: ['small'], isTrial: false })).toThrow(
+    "This workspace used this month's hours of this host size and its limit on extra hours: an Admin can raise the limit in Workspace settings › Plan and billing",
+  )
+  expect(() => requireHoursLeft('large', { sizes: ['large'], isTrial: true })).toThrow(
+    'This workspace used the hours of this host size included in its Team trial: more come with the first paid month',
+  )
+  expect(() => requireHoursLeft('large', { sizes: ['small'], isTrial: true })).not.toThrow()
+})
+
+test('a running host of a size that used up its hours stops, as when its idle time runs out, even while a chat runs on it', () => {
+  expect(isRunningOnUsedUpHours(host, { sizes: ['small'], isTrial: false })).toBe(true)
+  expect(isRunningOnUsedUpHours(host, { sizes: ['large'], isTrial: false })).toBe(false)
+  expect(
+    isRunningOnUsedUpHours({ ...host, machineDesiredState: 'stopped' }, { sizes: ['small'], isTrial: false }),
+  ).toBe(false)
+  expect(isRunningOnUsedUpHours({ ...host, removedAt: now }, { sizes: ['small'], isTrial: false })).toBe(false)
 })

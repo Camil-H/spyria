@@ -2,7 +2,7 @@ import { memberId } from '@spyria/kernel'
 import type { BillingLedger } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
 import { billingActorId } from '../domain/jobs.ts'
-import { hasLiveSubscription, type PlanBilling, projectionOf } from '../domain/plan-billing.ts'
+import { hasLiveSubscription, isLiveTeam, isPaidTeam, type PlanBilling, projectionOf } from '../domain/plan-billing.ts'
 import { keptHostsDays } from '../domain/plans.ts'
 import { prorationDateOf, seatTakingOf } from '../domain/seats.ts'
 import type { ProviderSubscription } from '../domain/subscription.ts'
@@ -41,11 +41,13 @@ export const applySubscription = async (
     return 'duplicate_canceled' as const
   }
   const isNewTeamSubscription = current.subscriptionId !== subscription.id && hasLiveSubscription(projection.plan)
-  const plan = isNewTeamSubscription
-    ? await withSeatsTakenDuringCheckout(ledger, projection.plan, now)
+  const projected = isLiveTeam(projection.plan)
+    ? { ...projection.plan, runtimeOffer: await provider.runtimeOfferOf() }
     : projection.plan
+  const plan = isNewTeamSubscription ? await withSeatsTakenDuringCheckout(ledger, projected, now) : projected
   await ledger.savePlan(plan)
   if (isNewTeamSubscription) await ledger.sendSeatsLater()
+  if (isPaidTeam(plan) && !plan.usageSubscriptionId) await ledger.startUsageSubscriptionLater()
   if (subscription.latestInvoice) await ledger.saveInvoice(subscription.latestInvoice, now)
   if (subscription.trialEndsAt && subscription.trialAddress) await ledger.claimTrial(subscription.trialAddress, now)
   if (projection.graceStarted && plan.graceEndsAt) await ledger.checkGraceAt(plan.graceEndsAt)

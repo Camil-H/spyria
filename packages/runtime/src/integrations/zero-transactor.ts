@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import { lockPlanLimitsIn } from '@spyria/billing/published'
+import { lockPlanLimitsIn, usedUpHostSizesIn } from '@spyria/billing/published'
 import {
   closeCreatedHostPeriod,
   deleteWarmRuntime,
@@ -287,6 +287,7 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
     },
     planLimits: {
       lock: (workspaceId) => lockPlanLimitsIn(tx, workspaceId, billing),
+      usedUpHostSizes: (workspaceId, now) => usedUpHostSizesIn(tx, workspaceId, new Date(now)),
     },
   }
   return transactorOver(tx, unitOfWork)

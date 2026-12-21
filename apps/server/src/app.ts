@@ -14,11 +14,13 @@ import {
   billingPortalFromRequest,
   billingPortalPath,
   billingRenewalSeatsPath,
+  billingRuntimeLimitPath,
   billingSeatNoticePath,
   billingSeatPurchaseDismissalPath,
   billingSeatsPath,
   billingWebhookPath,
   checkoutFromRequest,
+  runtimeLimitFromRequest,
   seatNoticeFromRequest,
   seatPurchaseDismissalFromRequest,
   seatPurchaseFromRequest,
@@ -260,6 +262,10 @@ const statusByErrorCode: Record<string, number> = {
   no_billing_account: 409,
   billing_provider_failed: 502,
   offers_missing: 502,
+  runtime_prices_missing: 502,
+  runtime_limit_not_valid: 400,
+  runtime_hours_used_up: 403,
+  trial_runtime_hours_used_up: 403,
   missing_chat_permission: 403,
   repository_not_allowed: 403,
   github_refused: 422,
@@ -981,6 +987,13 @@ export const createApp = ({
       const body = await context.req.json().catch(() => null)
       return endpointResponse('Choosing the seats kept at renewal', 200, async () => {
         await seatsAtRenewalFromRequest(context.get('transact'), context.get('zeroContext'), body)
+        return billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings)
+      })
+    })
+    .post(billingRuntimeLimitPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Setting the limit on extra runtime hours', 200, async () => {
+        await runtimeLimitFromRequest(context.get('transact'), context.get('zeroContext'), body)
         return billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings)
       })
     })

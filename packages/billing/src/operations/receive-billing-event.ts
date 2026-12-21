@@ -16,7 +16,8 @@ export const receiveBillingEvent = async (
   const event = await verifier.eventFrom({ body, signature })
   if (!event.subscriptionId) return { outcome: 'ignored' as const, event }
   const subscriptionId = event.subscriptionId
-  const { workspaceId: workspaceOfSubscription } = await provider.subscriptionOf(subscriptionId)
+  const { workspaceId: workspaceOfSubscription, isUsageOnly } = await provider.subscriptionOf(subscriptionId)
+  if (isUsageOnly) return { outcome: 'ignored' as const, event }
   if (!workspaceOfSubscription) return { outcome: 'unknown_workspace' as const, event }
   return transactorOf(workspaceId(workspaceOfSubscription)).run(async (ledger) => {
     const recorded = await ledger.recordEvent(event, now)

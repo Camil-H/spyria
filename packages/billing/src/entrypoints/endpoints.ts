@@ -12,6 +12,7 @@ import { cancelSubscriptionLater } from '../operations/cancel-deleted-workspace-
 import { lockPlanLimits } from '../operations/lock-plan-limits.ts'
 import { readBilling, readSeatNotice } from '../operations/read-billing.ts'
 import { receiveBillingEvent } from '../operations/receive-billing-event.ts'
+import { readUsedUpHostSizes, setRuntimeLimit } from '../operations/runtime-usage.ts'
 import { setWorkspacePlanByOperator } from '../operations/set-workspace-plan-by-operator.ts'
 import { openBillingPortal, startCheckout } from '../operations/start-checkout.ts'
 import { startWorkspacePlan } from '../operations/start-workspace-plan.ts'
@@ -51,6 +52,9 @@ export const cancelSubscriptionOfDeletedWorkspaceIn = async (tx: Transaction, wo
     await cancelSubscriptionLater({ transactor: createPostgresBillingTransactor(tx, workspace) })
 }
 
+export const usedUpHostSizesIn = (tx: Transaction, workspace: WorkspaceId, now: Date) =>
+  readUsedUpHostSizes({ transactor: createPostgresBillingTransactor(tx, workspace) }, { now })
+
 export const releaseSeatIn = async (tx: Transaction, workspace: WorkspaceId, billing: Billing) => {
   if (tx.location === 'server')
     await releaseSeat({ transactor: createPostgresBillingTransactor(tx, workspace) }, { billing })
@@ -69,7 +73,7 @@ const providerOf = (settings: BillingSettings) => {
 export const billingFromRequest = (transact: Transact, context: ZeroContext, settings: BillingSettings) =>
   readBilling(
     { transactor: transactorOf(transact, context.workspaceId), provider: settings.provider },
-    { billing: settings.billing, memberId: context.userId },
+    { billing: settings.billing, memberId: context.userId, now: new Date() },
   )
 
 export const seatNoticeFromRequest = (transact: Transact, context: ZeroContext, settings: BillingSettings) =>
@@ -116,6 +120,12 @@ export const seatPurchaseDismissalFromRequest = (transact: Transact, context: Ze
   dismissSeatPurchase(
     { transactor: transactorOf(transact, context.workspaceId) },
     { memberId: context.userId, purchaseId: (body as { purchaseId?: unknown } | null)?.purchaseId, now: new Date() },
+  )
+
+export const runtimeLimitFromRequest = (transact: Transact, context: ZeroContext, body: unknown) =>
+  setRuntimeLimit(
+    { transactor: transactorOf(transact, context.workspaceId) },
+    { memberId: context.userId, limit: (body as { limit?: unknown } | null)?.limit },
   )
 
 export const billingEventFromRequest = async (

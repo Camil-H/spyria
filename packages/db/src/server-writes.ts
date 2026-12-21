@@ -12,7 +12,7 @@ import {
   reachableModelsOf,
   storedActorOf,
 } from '@spyria/kernel'
-import type { IncludedRuntimeHours, WarmRuntimeState, WorkspacePlanName } from './schema.ts'
+import type { IncludedRuntimeHours, MachineSize, WarmRuntimeState, WorkspacePlanName } from './schema.ts'
 
 const onServer = async <Row = unknown>(tx: Transaction, statement: string, parameters: unknown[]) =>
   (tx.location === 'server' ? [...(await tx.dbTransaction.query(statement, parameters))] : []) as Row[]
@@ -517,6 +517,17 @@ export const createdHostHoursOf = (tx: Transaction, workspaceId: string, from: D
     from.toISOString(),
     to.toISOString(),
   ])
+
+export const createdHostSecondsOf = (tx: Transaction, workspaceId: string, from: Date, to: Date) =>
+  onServer<{ size: MachineSize; seconds: number }>(
+    tx,
+    `select size, floor(sum(extract(epoch from least(coalesce(stopped_at, $3::timestamptz), $3::timestamptz)
+        - greatest(started_at, $2::timestamptz))))::int as seconds
+      from created_host_periods
+      where workspace_id = $1 and started_at < $3::timestamptz and coalesce(stopped_at, $3::timestamptz) > $2::timestamptz
+      group by size`,
+    [workspaceId, from.toISOString(), to.toISOString()],
+  )
 
 const serverOnlyRuntimeColumns = {
   llmTokenHash: 'llm_token_hash',
@@ -1194,6 +1205,7 @@ export const workspaceTablesInPurgeOrder = [
   'usage_sync_marks',
   'workspace_events',
   'workspace_onboarding',
+  'runtime_usage_reports',
   'seat_purchases',
   'billing_invoices',
   'billing_events',

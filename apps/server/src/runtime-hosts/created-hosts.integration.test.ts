@@ -408,10 +408,10 @@ test('a prompt that needs a stopped host wakes it and says so, and the size an a
     idle_stop_minutes: 30,
   })
   const runtime = await ensure(await newRuntimeChat())
-  expect(runtime).toMatchObject({ failure: 'no_host', isHostStarting: true })
+  expect(runtime).toMatchObject({ failure: 'no_host', hostWake: 'starting' })
   expect((await hostRow(hostId)).machine_desired_state).toBe('running')
   expect(await queuedReconciles(hostId)).toBe(1)
-  expect(await ensure(await newRuntimeChat())).toMatchObject({ isHostStarting: true })
+  expect(await ensure(await newRuntimeChat())).toMatchObject({ hostWake: 'starting' })
   expect(await queuedReconciles(hostId)).toBe(1)
   await reconcile(hostId)
   expect(fakeCloud.calls.slice(2) as unknown[]).toEqual([
@@ -488,7 +488,7 @@ test('a prompt sent while a host is wanted stopped is not placed on it and wants
   await makeIdle(hostId)
   await sweep()
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
-  expect(await ensure(await newRuntimeChat())).toMatchObject({ hostId: null, failure: 'no_host', isHostStarting: true })
+  expect(await ensure(await newRuntimeChat())).toMatchObject({ hostId: null, failure: 'no_host', hostWake: 'starting' })
   expect((await hostRow(hostId)).machine_desired_state).toBe('running')
   await reconcile(hostId)
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create'])
@@ -497,7 +497,7 @@ test('a prompt sent while a host is wanted stopped is not placed on it and wants
   await database.$client`
     update runtime_hosts set machine_state = 'stopping', machine_desired_state = 'stopped' where id = ${hostId}`
   fakeCloud.states.set(hostId, 'stopped')
-  expect(await ensure(await newRuntimeChat())).toMatchObject({ hostId: null, isHostStarting: true })
+  expect(await ensure(await newRuntimeChat())).toMatchObject({ hostId: null, hostWake: 'starting' })
   await reconcile(hostId)
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'start'])
   expect((await hostRow(hostId)).machine_state).toBe('running')
@@ -524,7 +524,7 @@ test('a prompt that wakes a host brings forward a reconcile waiting to retry wit
   await database.$client`update runtime_hosts set machine_state_changed_at = ${await ago(11)} where id = ${hostId}`
   await sweep()
   expect(await queuedReconcile()).toEqual({ attempts: 4, isDue: false })
-  expect(await ensure(await newRuntimeChat())).toMatchObject({ isHostStarting: true })
+  expect(await ensure(await newRuntimeChat())).toMatchObject({ hostWake: 'starting' })
   expect(await queuedReconciles(hostId)).toBe(1)
   expect(await queuedReconcile()).toEqual({ attempts: 0, isDue: true })
 })
@@ -538,11 +538,11 @@ test('a chat whose runtime is on a host going down waits for the host to wake in
   await database.$client`update runtimes set state = 'stopped' where id = ${placed.id}`
   await database.$client`
     update runtime_hosts set machine_state = 'stopping', machine_desired_state = 'stopped' where id = ${hostId}`
-  expect(await ensure(chat)).toMatchObject({ id: placed.id, state: 'stopped', isHostStarting: true })
+  expect(await ensure(chat)).toMatchObject({ id: placed.id, state: 'stopped', hostWake: 'starting' })
   expect((await hostRow(hostId)).machine_desired_state).toBe('running')
   expect(await queuedJobs('runtime.start')).toEqual([])
   await database.$client`update runtime_hosts set machine_state = 'running' where id = ${hostId}`
-  expect(await ensure(chat)).toMatchObject({ id: placed.id, state: 'starting', isHostStarting: false })
+  expect(await ensure(chat)).toMatchObject({ id: placed.id, state: 'starting', hostWake: 'none' })
   expect(await queuedJobs('runtime.start')).toEqual([{ payload: { runtimeId: placed.id } }])
 })
 

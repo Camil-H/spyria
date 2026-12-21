@@ -57,3 +57,14 @@ export const OffersMissing = errorKind(
     `Stripe has no active price with the lookup key ${lookupKeys.join(', ')}: set the lookup key on the Team prices in Stripe, or correct the setting`,
   BillingError,
 )
+export const RuntimeLimitNotValid = errorKind(
+  'runtime_limit_not_valid',
+  () => 'The limit on extra runtime hours is the default, no limit, or an amount from 0 to 1,000,000',
+  BillingError,
+)
+export const RuntimePricesMissing = errorKind(
+  'runtime_prices_missing',
+  (lookupKeys: readonly string[]) =>
+    `Stripe has no active metered price with a meter for the lookup key ${lookupKeys.join(', ')}: set the lookup key on the runtime hour prices in Stripe, with a meter that sums the seconds, or correct the setting`,
+  BillingError,
+)

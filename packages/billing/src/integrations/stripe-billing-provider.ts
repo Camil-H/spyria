@@ -1,6 +1,8 @@
 import type { BillingProvider } from '../contracts/billing-provider.ts'
-import { BillingProviderFailed, OffersMissing } from '../domain/errors.ts'
+import { BillingProviderFailed, OffersMissing, RuntimePricesMissing } from '../domain/errors.ts'
 import { type Offer, offerNames } from '../domain/offers.ts'
+import { type HostSize, hostSizes } from '../domain/plans.ts'
+import type { RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
 import type { StripeSettings } from '../domain/stripe-settings.ts'
 import type { BillingInterval, ProviderInvoice, ProviderSubscription } from '../domain/subscription.ts'
 
@@ -33,7 +35,7 @@ type StripeSubscription = {
   items: {
     data: {
       id: string
-      quantity: number
+      quantity?: number
       current_period_start: number
       current_period_end: number
       price: { recurring: { interval: string } | null }
@@ -50,6 +52,29 @@ type StripeSubscription = {
 
 const dateOfSeconds = (seconds: number) => new Date(seconds * 1000)
 
+const usageSubscriptionPurpose = 'runtime_usage'
+const secondsPerHour = 3600
+
+type StripeMeteredPrice = {
+  id: string
+  lookup_key: string | null
+  currency: string
+  unit_amount_decimal: string | null
+  transform_quantity: { divide_by: number } | null
+  recurring: { usage_type: string; meter: string | null } | null
+}
+
+type StripeMeter = {
+  event_name: string
+  customer_mapping: { event_payload_key: string }
+  value_settings: { event_payload_key: string }
+}
+
+type RuntimeMeter = Readonly<{ priceId: string; eventName: string; customerKey: string; valueKey: string }>
+
+const pricePerHourOf = (price: StripeMeteredPrice) =>
+  (Number(price.unit_amount_decimal ?? 0) / (price.transform_quantity?.divide_by ?? 1)) * secondsPerHour
+
 const subscriptionFrom = (subscription: StripeSubscription): ProviderSubscription => {
   const [item] = subscription.items.data
   if (!item) throw new BillingProviderFailed()
@@ -59,9 +84,10 @@ const subscriptionFrom = (subscription: StripeSubscription): ProviderSubscriptio
     customerId: subscription.customer,
     workspaceId: subscription.metadata.workspace_id ?? null,
     trialAddress: subscription.metadata.trial_address ?? null,
+    isUsageOnly: subscription.metadata.purpose === usageSubscriptionPurpose,
     providerStatus: subscription.status,
     interval: (item.price.recurring?.interval === 'year' ? 'year' : 'month') satisfies BillingInterval,
-    seats: item.quantity,
+    seats: item.quantity ?? 0,
     trialEndsAt: subscription.trial_end === null ? null : dateOfSeconds(subscription.trial_end),
     currentPeriodStart: dateOfSeconds(item.current_period_start),
     currentPeriodEnd: dateOfSeconds(item.current_period_end),
@@ -79,7 +105,12 @@ const subscriptionFrom = (subscription: StripeSubscription): ProviderSubscriptio
 }
 
 export const createStripeBillingProvider = (
-  { secretKey, lookupKeys }: Pick<StripeSettings, 'secretKey' | 'lookupKeys'>,
+  {
+    secretKey,
+    lookupKeys,
+    runtimeLookupKeys,
+    hoursPerSeat,
+  }: Pick<StripeSettings, 'secretKey' | 'lookupKeys' | 'runtimeLookupKeys' | 'hoursPerSeat'>,
   { origin = stripeApiOrigin, fetchStripe = fetch }: { origin?: string; fetchStripe?: typeof fetch } = {},
 ): BillingProvider => {
   const request = async <Body>(
@@ -124,6 +155,50 @@ export const createStripeBillingProvider = (
     )
   }
   let offers: readonly Offer[] | undefined
+  let runtime: { offer: RuntimeOffer; meters: SizeFigures<RuntimeMeter> } | undefined
+  const runtimeOf = async () => {
+    if (runtime) return runtime
+    const { data } = await request<{ data: StripeMeteredPrice[] }>('GET', '/v1/prices', {
+      active: true,
+      lookup_keys: Object.values(runtimeLookupKeys),
+    })
+    const priceOf = (size: HostSize) =>
+      data.find(
+        (candidate) =>
+          candidate.lookup_key === runtimeLookupKeys[size] &&
+          candidate.recurring?.usage_type === 'metered' &&
+          candidate.recurring.meter,
+      )
+    const missing = hostSizes.filter((size) => !priceOf(size))
+    if (missing.length > 0) throw new RuntimePricesMissing(missing.map((size) => runtimeLookupKeys[size]))
+    const meterOf = async (size: HostSize): Promise<RuntimeMeter> => {
+      const price = priceOf(size) as StripeMeteredPrice
+      const meter = await request<StripeMeter>(
+        'GET',
+        `/v1/billing/meters/${encodeURIComponent(String(price.recurring?.meter))}`,
+      )
+      return {
+        priceId: price.id,
+        eventName: meter.event_name,
+        customerKey: meter.customer_mapping.event_payload_key,
+        valueKey: meter.value_settings.event_payload_key,
+      }
+    }
+    const pricePerHourBySize = (size: HostSize) => pricePerHourOf(priceOf(size) as StripeMeteredPrice)
+    runtime = {
+      offer: {
+        hoursPerSeat,
+        pricePerHour: {
+          small: pricePerHourBySize('small'),
+          medium: pricePerHourBySize('medium'),
+          large: pricePerHourBySize('large'),
+        },
+        currency: (priceOf('small') as StripeMeteredPrice).currency,
+      },
+      meters: { small: await meterOf('small'), medium: await meterOf('medium'), large: await meterOf('large') },
+    }
+    return runtime
+  }
   return {
     offersOf: async () => {
       if (offers) return offers
@@ -148,6 +223,39 @@ export const createStripeBillingProvider = (
       if (missing.length > 0) throw new OffersMissing(missing.map((name) => lookupKeys[name]))
       offers = found
       return offers
+    },
+    runtimeOfferOf: async () => (await runtimeOf()).offer,
+    createUsageSubscription: async ({ workspaceId, customerId, paymentMethodOfSubscription, idempotencyKey }) => {
+      const { meters } = await runtimeOf()
+      const paidWith = await request<{ default_payment_method: string | null }>(
+        'GET',
+        `/v1/subscriptions/${encodeURIComponent(paymentMethodOfSubscription)}`,
+      )
+      return (
+        await request<{ id: string }>(
+          'POST',
+          '/v1/subscriptions',
+          {
+            customer: customerId,
+            items: hostSizes.map((size) => ({ price: meters[size].priceId })),
+            metadata: { workspace_id: workspaceId, purpose: usageSubscriptionPurpose },
+            default_payment_method: paidWith.default_payment_method,
+            billing_cycle_anchor_config: { day_of_month: 1 },
+            proration_behavior: 'none',
+            automatic_tax: { enabled: true },
+          },
+          idempotencyKey,
+        )
+      ).id
+    },
+    reportRuntimeUsage: async ({ customerId, size, seconds, at, identifier }) => {
+      const meter = (await runtimeOf()).meters[size]
+      await request('POST', '/v1/billing/meter_events', {
+        event_name: meter.eventName,
+        identifier,
+        timestamp: Math.floor(at.getTime() / 1000),
+        payload: { [meter.customerKey]: customerId, [meter.valueKey]: String(seconds) },
+      })
     },
     createCustomer: async ({ workspaceId, name, email }) =>
       (
@@ -205,10 +313,14 @@ export const createStripeBillingProvider = (
     },
     setSeatsAtRenewal: ({ subscriptionId, seats }) =>
       setQuantity(subscriptionId, seats, { proration_behavior: 'none' }),
-    cancelSubscription: async ({ subscriptionId, refund }) => {
+    cancelSubscription: async ({ subscriptionId, refund, invoiceNow = false }) => {
       const subscription = await retrieveSubscription(subscriptionId)
       if (subscription.status !== 'canceled')
-        await request('DELETE', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`)
+        await request(
+          'DELETE',
+          `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+          invoiceNow ? { invoice_now: true } : {},
+        )
       if (!refund || subscription.latest_invoice?.status !== 'paid') return
       const { data } = await request<{ data: { payment: { payment_intent?: string | null } }[] }>(
         'GET',

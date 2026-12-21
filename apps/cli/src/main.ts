@@ -84,6 +84,14 @@ ${heading('Setup flags')}  each answers a question, which setup then skips
                             up again
   --stripe-team-monthly-lookup-key, --stripe-team-yearly-lookup-key
                             with --billing stripe, the lookup keys of the Team prices
+  --stripe-runtime-small-lookup-key, --stripe-runtime-medium-lookup-key,
+  --stripe-runtime-large-lookup-key
+                            with --billing stripe, the lookup keys of the metered
+                            prices of an hour of each runtime size
+  --runtime-hours-per-seat-small, --runtime-hours-per-seat-medium,
+  --runtime-hours-per-seat-large
+                            with --billing stripe, the hours of each runtime size each
+                            Team seat includes a month, such as 40 or 7.5
   --no-host                 no runtime host on this machine; kept when you set up again
   --host                    turn it back on; once a workspace exists, with the command
                             of Add runtime host

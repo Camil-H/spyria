@@ -169,3 +169,15 @@ export const CreatedHostRequestInvalid = errorKind(
   () => 'Give the host a name, a size and when it stops while idle',
   RuntimeError,
 )
+export const RuntimeHoursUsedUp = errorKind(
+  'runtime_hours_used_up',
+  () =>
+    "This workspace used this month's hours of this host size and its limit on extra hours: an Admin can raise the limit in Workspace settings › Plan and billing",
+  RuntimeError,
+)
+export const TrialRuntimeHoursUsedUp = errorKind(
+  'trial_runtime_hours_used_up',
+  () =>
+    'This workspace used the hours of this host size included in its Team trial: more come with the first paid month',
+  RuntimeError,
+)

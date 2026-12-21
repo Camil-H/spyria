@@ -124,12 +124,13 @@ The link creates one workspace, once, within 7 days. That person names it and si
 Serving several organizations, setup also asks whether this Spyria bills them (`--billing`). With `off`, the default, every workspace has every feature and no limit, as on a self-hosted install. With `stripe`, it sells the Starter and Team plans through your Stripe account ([decision 0053](../decisions/0053-plans-and-billing.md)). Before you answer `stripe`, in the Stripe dashboard:
 
 1. Create the monthly and yearly prices of Team, each with a lookup key.
-2. Add a webhook endpoint at `https://<hostname>/api/billing/webhook` that sends the checkout, subscription and invoice events.
-3. Under **Revenue recovery › Retries**, set the subscription status after the last retry to **leave it past due**. Spyria cancels a subscription itself 72 hours after a failed payment, so Stripe must never cancel it first.
-4. In the **customer portal** settings, let customers update their card, billing address and tax id, see their invoices and cancel; under subscription updates, offer both Team prices, schedule a change to a shorter interval at the end of the period, and leave quantity changes off, since seats follow the members.
-5. Turn on **Stripe Tax** with your origin address.
+2. Create a meter for each runtime size (small, medium and large) that sums the seconds a runtime of that size ran, and on each meter a monthly metered price for an hour of that size, with a lookup key: per second with a decimal unit amount, or per hour with the quantity divided by 3600. Each Team seat includes some hours of each size a month; these prices bill the hours beyond that.
+3. Add a webhook endpoint at `https://<hostname>/api/billing/webhook` that sends the checkout, subscription and invoice events.
+4. Under **Revenue recovery › Retries**, set the subscription status after the last retry to **leave it past due**. Spyria cancels a subscription itself 72 hours after a failed payment, so Stripe must never cancel it first.
+5. In the **customer portal** settings, let customers update their card, billing address and tax id, see their invoices and cancel; under subscription updates, offer both Team prices, schedule a change to a shorter interval at the end of the period, and leave quantity changes off, since seats follow the members.
+6. Turn on **Stripe Tax** with your origin address.
 
-Setup then takes the two lookup keys as flags, and the secret key of the account and the signing secret of the endpoint from `SPYRIA_SETUP_STRIPE_SECRET_KEY` and `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET`, or asks for them. `spyria setup --billing off` turns billing off and removes the Stripe settings from `.env`.
+Setup then takes the five lookup keys and the hours of each size a Team seat includes a month (such as 40 or 7.5) as flags, and the secret key of the account and the signing secret of the endpoint from `SPYRIA_SETUP_STRIPE_SECRET_KEY` and `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET`, or asks for them. `spyria setup --billing off` turns billing off and removes the Stripe settings from `.env`.
 
 ## Upgrades
 
@@ -206,9 +207,11 @@ What stays:
 | `SPYRIA_OIDC_ISSUER`, `SPYRIA_OIDC_CLIENT_ID`, `SPYRIA_OIDC_CLIENT_SECRET` | Optional account provider of any other OIDC provider, all three or none. |
 | `SPYRIA_SMTP_URL`, `SPYRIA_MAIL_FROM` | Optional email sending, both or none. |
 | `SPYRIA_ORGANIZATIONS` | `one` (the default of a first setup): this Spyria holds a single workspace, the one its setup link creates. `several`, or unset: each organization gets its workspace from `spyria workspace-link` ([decision 0049](../decisions/0049-one-organization-or-several.md)). |
-| `SPYRIA_BILLING` | `off`, or unset: every workspace has every feature and no limit. `stripe`: this Spyria sells the Starter and Team plans to each organization through your Stripe account ([billing](#billing), [decision 0053](../decisions/0053-plans-and-billing.md)). It needs `SPYRIA_ORGANIZATIONS=several` and the four Stripe settings below: the server refuses to start without them, naming the missing one. `--billing` sets it, and setup keeps it. |
+| `SPYRIA_BILLING` | `off`, or unset: every workspace has every feature and no limit. `stripe`: this Spyria sells the Starter and Team plans to each organization through your Stripe account ([billing](#billing), [decision 0053](../decisions/0053-plans-and-billing.md)). It needs `SPYRIA_ORGANIZATIONS=several` and the Stripe and runtime hours settings below: the server refuses to start without them, naming the missing one. `--billing` sets it, and setup keeps it. |
 | `SPYRIA_STRIPE_SECRET_KEY`, `SPYRIA_STRIPE_WEBHOOK_SECRET` | With `stripe`: the secret key of the Stripe account (`sk_`, or a restricted key `rk_`) and the signing secret (`whsec_`) of its webhook endpoint at `https://<hostname>/api/billing/webhook`. Setup reads them from `SPYRIA_SETUP_STRIPE_SECRET_KEY` and `SPYRIA_SETUP_STRIPE_WEBHOOK_SECRET`. |
 | `SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY`, `SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY` | With `stripe`: the lookup keys of the monthly and yearly Team prices in Stripe (`--stripe-team-monthly-lookup-key`, `--stripe-team-yearly-lookup-key`). |
+| `SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY`, `SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY`, `SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY` | With `stripe`: the lookup keys of the metered prices of an hour of each runtime size, for the hours beyond what the seats include (`--stripe-runtime-small-lookup-key`, `--stripe-runtime-medium-lookup-key`, `--stripe-runtime-large-lookup-key`). See [billing](#billing) for what to create in Stripe. |
+| `SPYRIA_RUNTIME_HOURS_PER_SEAT_SMALL`, `SPYRIA_RUNTIME_HOURS_PER_SEAT_MEDIUM`, `SPYRIA_RUNTIME_HOURS_PER_SEAT_LARGE` | With `stripe`: the hours of each runtime size that each Team seat includes a month, a number from 0 such as 40 or 7.5 (`--runtime-hours-per-seat-small`, `--runtime-hours-per-seat-medium`, `--runtime-hours-per-seat-large`). |
 | `SPYRIA_RELEASE_CHECK` | `off` stops the server asking GitHub for the newest release. |
 | `SPYRIA_ACME_EMAIL` | Direct only: optional contact address for Let's Encrypt. |
 | `SPYRIA_DOCKER_GROUP` | Group of the Docker socket for the host and the updater: `0` on macOS, `stat -c %g /var/run/docker.sock` on Linux. Setup sets it. |

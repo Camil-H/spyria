@@ -103,6 +103,54 @@ variable "stripe_team_yearly_lookup_key" {
   default     = ""
 }
 
+variable "stripe_runtime_small_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly metered price of an hour of a small runtime in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_runtime_medium_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly metered price of an hour of a medium runtime in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_runtime_large_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly metered price of an hour of a large runtime in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "runtime_hours_per_seat_small" {
+  description = "With billing = stripe, the hours of a small runtime each Team seat includes a month, such as 40 or 7.5"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_hours_per_seat_small == "" || can(regex("^[0-9]+([.][0-9]+)?$", var.runtime_hours_per_seat_small))
+    error_message = "runtime_hours_per_seat_small is a number of hours from 0, such as 40 or 7.5."
+  }
+}
+
+variable "runtime_hours_per_seat_medium" {
+  description = "With billing = stripe, the hours of a medium runtime each Team seat includes a month, such as 40 or 7.5"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_hours_per_seat_medium == "" || can(regex("^[0-9]+([.][0-9]+)?$", var.runtime_hours_per_seat_medium))
+    error_message = "runtime_hours_per_seat_medium is a number of hours from 0, such as 40 or 7.5."
+  }
+}
+
+variable "runtime_hours_per_seat_large" {
+  description = "With billing = stripe, the hours of a large runtime each Team seat includes a month, such as 40 or 7.5"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_hours_per_seat_large == "" || can(regex("^[0-9]+([.][0-9]+)?$", var.runtime_hours_per_seat_large))
+    error_message = "runtime_hours_per_seat_large is a number of hours from 0, such as 40 or 7.5."
+  }
+}
+
 variable "stripe_webhook_secret" {
   description = "With billing = stripe, the signing secret (whsec_) of the Stripe webhook endpoint at https://<hostname>/api/billing/webhook"
   type        = string
@@ -116,8 +164,8 @@ variable "stripe_secret_key" {
   default     = ""
   sensitive   = true
   validation {
-    condition     = var.billing != "stripe" || (nonsensitive(var.stripe_secret_key != "") && nonsensitive(var.stripe_webhook_secret != "") && var.stripe_team_monthly_lookup_key != "" && var.stripe_team_yearly_lookup_key != "")
-    error_message = "billing = stripe needs stripe_secret_key, stripe_webhook_secret, stripe_team_monthly_lookup_key and stripe_team_yearly_lookup_key: the server refuses to start otherwise."
+    condition     = var.billing != "stripe" || (nonsensitive(var.stripe_secret_key != "") && nonsensitive(var.stripe_webhook_secret != "") && var.stripe_team_monthly_lookup_key != "" && var.stripe_team_yearly_lookup_key != "" && var.stripe_runtime_small_lookup_key != "" && var.stripe_runtime_medium_lookup_key != "" && var.stripe_runtime_large_lookup_key != "" && var.runtime_hours_per_seat_small != "" && var.runtime_hours_per_seat_medium != "" && var.runtime_hours_per_seat_large != "")
+    error_message = "billing = stripe needs stripe_secret_key, stripe_webhook_secret, the lookup keys stripe_team_monthly_lookup_key, stripe_team_yearly_lookup_key, stripe_runtime_small_lookup_key, stripe_runtime_medium_lookup_key and stripe_runtime_large_lookup_key, and runtime_hours_per_seat_small, runtime_hours_per_seat_medium and runtime_hours_per_seat_large: the server refuses to start otherwise."
   }
 }
 
