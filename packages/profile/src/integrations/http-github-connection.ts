@@ -1,5 +1,6 @@
 import type { WorkspaceId } from '@spyria/kernel'
 import type { GitHubConnection } from '../domain/github-connection.ts'
+import type { SignInWindowWatch } from '../domain/sign-in-window.ts'
 import { throwOnRefusal } from './http-refusal.ts'
 import { signInThroughWindow } from './sign-in-window.ts'
 
@@ -20,10 +21,11 @@ export const createHttpGitHubConnection = (requestAsMember: RequestAsMember) => 
     (await call(workspaceId, '', 'GET')).connection as GitHubConnection
   return {
     readGitHubConnection,
-    connectGitHub: async ({ workspaceId }: Input) => {
+    connectGitHub: async ({ workspaceId, ...watch }: Input & SignInWindowWatch) => {
       await signInThroughWindow(
         githubConnectionChannel,
         async () => (await call(workspaceId, '/connect')) as { authorizeUrl: string },
+        watch,
       )
       return readGitHubConnection({ workspaceId })
     },

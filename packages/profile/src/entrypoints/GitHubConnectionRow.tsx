@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { type GitHubConnection, githubConnectionStatusOf } from '../domain/github-connection.ts'
 import { ConnectionRow } from './ConnectionRow.tsx'
 import { useProfileCommands } from './providers.tsx'
+import { SignInWindowNotice, useSignInWindowWatch } from './SignInWindowNotice.tsx'
 
 export const GitHubConnectionRow = ({
   workspaceId,
@@ -14,11 +15,13 @@ export const GitHubConnectionRow = ({
 }) => {
   const commands = useProfileCommands()
   const { errorMessage, run } = useGuardedAction()
+  const { isWindowOutOfSight, watching } = useSignInWindowWatch()
   const [connection, setConnection] = useState<GitHubConnection>(null)
   useEffect(() => {
     commands.readGitHubConnection({ workspaceId }).then(setConnection, () => setConnection(null))
   }, [commands, workspaceId])
-  const connect = () => run(async () => setConnection(await commands.connectGitHub({ workspaceId })))
+  const connect = () =>
+    run(async () => setConnection(await watching((watch) => commands.connectGitHub({ workspaceId, ...watch }))))
   const disconnect = () =>
     run(async () => {
       await commands.disconnectGitHub({ workspaceId })
@@ -51,8 +54,9 @@ export const GitHubConnectionRow = ({
         ...(connection ? [{ label: 'Disconnect', onSelect: disconnect }] : []),
       ]}
     >
-      {errorMessage && (
+      {(errorMessage || isWindowOutOfSight) && (
         <div className="basis-full">
+          <SignInWindowNotice isWindowOutOfSight={isWindowOutOfSight} />
           <ErrorMessage message={errorMessage} />
         </div>
       )}

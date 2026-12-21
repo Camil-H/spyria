@@ -1,3 +1,4 @@
+export { signInCallbackScriptOf } from './domain/sign-in-window.ts'
 export type { ProfileCommands } from './entrypoints/commands.ts'
 export {
   addLlmCredentialFromRequest,

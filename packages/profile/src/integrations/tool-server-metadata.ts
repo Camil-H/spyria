@@ -1,9 +1,14 @@
 import {
   authorizationServerAddressOf,
+  challengeScopesOf,
   type MetadataDocument,
   metadataAddressesOf,
+  registeredClientOf,
+  registrationEndpointOf,
   resourceMetadataAddressOf,
   type SignInMetadata,
+  signInClientRegistrationOf,
+  signInScopesOf,
 } from '../domain/tool-server-sign-in.ts'
 
 export type ToolServerFetch = (address: string, init: RequestInit) => Promise<Response>
@@ -38,5 +43,27 @@ export const readSignInMetadata = async (
     ...metadataAddressesOf(issuer, 'oauth-authorization-server'),
     ...metadataAddressesOf(issuer, 'openid-configuration'),
   ])
-  return authorizationServer && { resource, authorizationServer }
+  const challengeScopes = challengeScopesOf(challenge?.headers.get('www-authenticate'))
+  return authorizationServer && { resource, authorizationServer, challengeScopes }
+}
+
+export const registerSignInClient = async (
+  fetchFromToolServer: ToolServerFetch,
+  metadata: SignInMetadata,
+  redirectUri: string,
+  timeoutMilliseconds: number,
+) => {
+  const registrationEndpoint = registrationEndpointOf(metadata)
+  if (!registrationEndpoint || !URL.canParse(registrationEndpoint)) return undefined
+  const scopes = signInScopesOf(metadata)
+  const answer = await fetchFromToolServer(registrationEndpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(signInClientRegistrationOf(redirectUri, scopes)),
+    signal: AbortSignal.timeout(timeoutMilliseconds),
+  })
+  if (!answer.ok) throw new Error(`The provider refused to register Spyria with status ${answer.status}`)
+  const client = registeredClientOf(await answer.json().catch(() => undefined))
+  if (!client) throw new Error('The provider registered Spyria without a client id')
+  return { ...client, scopes }
 }

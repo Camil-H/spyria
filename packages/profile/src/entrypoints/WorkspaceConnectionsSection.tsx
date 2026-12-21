@@ -39,6 +39,7 @@ import {
 } from '../queries/list-workspace-connections.ts'
 import { useProfileCommands } from './providers.tsx'
 import { ServerAccessGrid } from './ServerAccessGrid.tsx'
+import { SignInWindowNotice, useSignInWindowWatch } from './SignInWindowNotice.tsx'
 import { ToolList, toolCountsOf } from './ToolList.tsx'
 import { ToolTable } from './ToolTable.tsx'
 
@@ -558,9 +559,10 @@ const AddServerDialog = ({ workspaceId, onClose }: { workspaceId: WorkspaceId; o
   const commands = useProfileCommands()
   const { errorMessage, isPending, run } = useGuardedAction()
   const [clientProvider, setClientProvider] = useState<string | null>(null)
+  const { isWindowOutOfSight, watching } = useSignInWindowWatch()
   const add = async (input: ConnectionInput) => {
     try {
-      await commands.addWorkspaceConnection({ workspaceId, ...input })
+      await watching((watch) => commands.addWorkspaceConnection({ workspaceId, ...input, ...watch }))
       return true
     } catch (error) {
       if (!(error instanceof OAuthClientRequired)) throw error
@@ -573,7 +575,7 @@ const AddServerDialog = ({ workspaceId, onClose }: { workspaceId: WorkspaceId; o
       <ConnectionForm
         label="Add server"
         clientProvider={clientProvider}
-        isPending={isPending}
+        isPending={isPending && !isWindowOutOfSight}
         onSubmit={async (input) => {
           let isAdded = false
           await run(async () => {
@@ -583,7 +585,8 @@ const AddServerDialog = ({ workspaceId, onClose }: { workspaceId: WorkspaceId; o
           return isAdded
         }}
       />
-      {isPending && <p className="text-sm text-muted">Listing the server's tools…</p>}
+      {isPending && !isWindowOutOfSight && <p className="text-sm text-muted">Listing the server's tools…</p>}
+      <SignInWindowNotice isWindowOutOfSight={isWindowOutOfSight} />
       <ErrorMessage message={errorMessage} />
     </Dialog>
   )

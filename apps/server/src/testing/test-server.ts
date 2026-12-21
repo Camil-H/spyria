@@ -82,6 +82,7 @@ const gatewaySettings = {
   adminUser: process.env.SPYRIA_GATEWAY_ADMIN_USER ?? '',
   adminPassword: process.env.SPYRIA_GATEWAY_ADMIN_PASSWORD ?? '',
   toolServerFetch: fetchFromHost,
+  oauthBase: process.env.SPYRIA_GATEWAY_OAUTH_BASE,
 }
 const llmGateway = createLlmGateway(gatewaySettings)
 setModelDirectory(llmGateway.listedModels)

@@ -1,4 +1,5 @@
 import type { WorkspaceId } from '@spyria/kernel'
+import type { SignInWindowWatch } from '../domain/sign-in-window.ts'
 import { throwOnRefusal } from './http-refusal.ts'
 import { signInThroughWindow } from './sign-in-window.ts'
 
@@ -16,10 +17,11 @@ export const createHttpToolConnections = (requestAsMember: RequestAsMember) => {
   }
   const toolPath = (tool: string, action: string) => `/${encodeURIComponent(tool)}/${action}`
   return {
-    connectTool: async ({ workspaceId, tool }: ToolInput) => {
+    connectTool: async ({ workspaceId, tool, ...watch }: ToolInput & SignInWindowWatch) => {
       await signInThroughWindow(
         toolConsentChannel,
         async () => (await call(workspaceId, toolPath(tool, 'connect'))) as { authorizeUrl: string },
+        watch,
       )
       return call(workspaceId, toolPath(tool, 'refresh'))
     },

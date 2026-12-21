@@ -1,5 +1,6 @@
 import { refusalOf, type WorkspaceId } from '@spyria/kernel'
 import { OAuthClientRequired } from '../domain/errors.ts'
+import type { SignInWindowWatch } from '../domain/sign-in-window.ts'
 import {
   type AccessInput,
   type ConnectionInput,
@@ -27,17 +28,26 @@ export const createHttpWorkspaceConnections = (postAsMember: PostAsMember) => {
     }
     return response.status === 201 ? ((await response.json()) as Added) : undefined
   }
-  const addWithMemberSignIn = async (workspaceId: WorkspaceId, connection: ConnectionInput) => {
+  const addWithMemberSignIn = async (
+    workspaceId: WorkspaceId,
+    connection: ConnectionInput,
+    watch: SignInWindowWatch,
+  ) => {
     const { connectionId } = await signInThroughWindow(
       toolConsentChannel,
       async () => (await post(workspaceId, '', connection)) as Started,
+      watch,
     )
     await post(workspaceId, `/${connectionId}/finish`)
   }
   return {
-    addWorkspaceConnection: ({ workspaceId, ...connection }: ConnectionInput & { workspaceId: WorkspaceId }) =>
+    addWorkspaceConnection: ({
+      workspaceId,
+      onWindowOutOfSight,
+      ...connection
+    }: ConnectionInput & SignInWindowWatch & { workspaceId: WorkspaceId }) =>
       connection.signIn === connectionSignIns.member
-        ? addWithMemberSignIn(workspaceId, connection)
+        ? addWithMemberSignIn(workspaceId, connection, { onWindowOutOfSight })
         : post(workspaceId, '', connection),
     editWorkspaceConnection: ({ workspaceId, connectionId, ...connection }: Target & Omit<ConnectionInput, 'signIn'>) =>
       post(workspaceId, `/${connectionId}/edit`, connection),

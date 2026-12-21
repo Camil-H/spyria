@@ -57,6 +57,7 @@ import {
   githubConnectionPath,
   llmCredentialsPath,
   profileMutators,
+  signInCallbackScriptOf,
   toolConnectionFromRequest,
   toolConnectionsPath,
   toolConsentCallbackPath,
@@ -381,8 +382,8 @@ export const createApp = ({
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }
   const githubCallbackUrl = `${appOrigin}${githubCallbackPath}`
-  const githubConnectionPage = (isConnected: boolean) =>
-    `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p><script>new BroadcastChannel('${githubConnectionChannel}').postMessage(${isConnected});window.close()</script>`
+  const githubConnectionPage = (isConnected: boolean, state: string) =>
+    `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p>${signInCallbackScriptOf(githubConnectionChannel, { state, connected: isConnected })}`
   const hasAccountSignIn = authMode === 'dex' || accountProvidersOf(instanceSignInApps ?? {}).length > 0
   const externalGuestsCanSignIn = hasAccountSignIn || mailer !== undefined
   const gatewayOf = () => {
@@ -580,7 +581,7 @@ export const createApp = ({
           return sessions.some((session) => session.userId === userId)
         },
       }).catch(() => false)
-      return context.html(githubConnectionPage(isConnected), isConnected ? 200 : 400)
+      return context.html(githubConnectionPage(isConnected, state), isConnected ? 200 : 400)
     })
     .get(githubAppCreatedPath, async (context) => {
       const { code = '', state = '' } = context.req.query()

@@ -11,7 +11,7 @@ import {
   SecretRequired,
   SignInNotStarted,
 } from '../domain/errors.ts'
-import { type OAuthClient, organizationClientNeedOf } from '../domain/tool-server-sign-in.ts'
+import { type OAuthClient, organizationClientNeedOf, type SignInMetadata } from '../domain/tool-server-sign-in.ts'
 import {
   type AccessInput,
   accessOf,
@@ -66,6 +66,17 @@ const registeredTools = async (
   throw new ConnectionUnreachable(server.url)
 }
 
+const spyriaClientOf = (gateway: ToolGateway, metadata: SignInMetadata, workspaceId: WorkspaceId) =>
+  gateway.registerSignInClient(metadata).catch((error: unknown) => {
+    log.warn({
+      event: 'connection.client_registration_failed',
+      body: 'The provider did not register Spyria, so the gateway registers itself instead',
+      attributes: { 'workspace.id': workspaceId },
+      error,
+    })
+    return undefined
+  })
+
 const memberSignInOf = async (
   gateway: ToolGateway,
   server: { name: string; gatewayName: string; url: string; workspaceId: WorkspaceId; oauthClient?: OAuthClient },
@@ -73,7 +84,9 @@ const memberSignInOf = async (
   const metadata = await gateway.signInMetadataOf(server.url)
   const need = metadata && organizationClientNeedOf(metadata)
   if (need && !server.oauthClient) throw new OAuthClientRequired(need.provider)
-  const oauthClient = server.oauthClient && { ...server.oauthClient, scopes: need?.scopes ?? [] }
+  const oauthClient = server.oauthClient
+    ? { ...server.oauthClient, scopes: need?.scopes ?? [] }
+    : metadata && (await spyriaClientOf(gateway, metadata, server.workspaceId))
   return gateway
     .startMemberToolServer({ name: server.gatewayName, url: server.url, oauthClient })
     .catch(async (error: unknown) => {

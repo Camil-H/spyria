@@ -568,3 +568,51 @@ test('a provider explanation that decodes to a value sent with the request is re
     'client [sent value] is not allowed',
   )
 })
+
+test('Spyria registers itself with a provider that registers apps, for the callback the gateway uses, and only once the gateway names where members come back', async () => {
+  const stripe = {
+    resource: { resource: 'https://mcp.stripe.com', scopes_supported: ['mcp'] },
+    authorizationServer: { registration_endpoint: 'https://access.stripe.com/mcp/oauth2/register' },
+  }
+  const registrations: { address: string; method?: string; body: unknown }[] = []
+  let answer = Response.json({ client_id: 'spyria-client' }, { status: 201 })
+  const toolServerFetch = async (address: string, init: RequestInit) => {
+    registrations.push({ address, method: init.method, body: JSON.parse(String(init.body)) })
+    return answer
+  }
+  const settings = { url: 'http://gateway.test', adminUser: 'admin', adminPassword: 'secret', toolServerFetch }
+  expect(await createLlmGateway(settings).registerSignInClient(stripe)).toBeUndefined()
+  expect(registrations).toEqual([])
+
+  const registering = createLlmGateway({ ...settings, oauthBase: 'https://spyria.example/gateway-oauth/' })
+  expect(await registering.registerSignInClient(stripe)).toEqual({
+    clientId: 'spyria-client',
+    clientSecret: '',
+    scopes: ['mcp'],
+  })
+  expect(registrations).toEqual([
+    {
+      address: 'https://access.stripe.com/mcp/oauth2/register',
+      method: 'POST',
+      body: {
+        client_name: 'Spyria',
+        redirect_uris: ['https://spyria.example/gateway-oauth/api/oauth/callback'],
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+        scope: 'mcp',
+      },
+    },
+  ])
+  expect(
+    await registering.registerSignInClient({ ...stripe, authorizationServer: { issuer: 'https://accounts.test' } }),
+  ).toBeUndefined()
+  expect(registrations).toHaveLength(1)
+
+  answer = Response.json({ error: 'invalid_redirect_uri', error_description: 'secret-looking detail' }, { status: 400 })
+  const refusal = await registering.registerSignInClient(stripe).then(
+    () => undefined,
+    (error: Error) => error.message,
+  )
+  expect(refusal).toBe('The provider refused to register Spyria with status 400')
+})

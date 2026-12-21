@@ -41,6 +41,8 @@ export const createFakeMcp = () => {
   const codes = new Map<string, Grant & { redirectUri: string; challenge: string }>()
   const tokens = new Map<string, Grant>()
   const records: { tool: string; user: string }[] = []
+  const registrations: { clientName: string; redirectUris: string[] }[] = []
+  const refusedClientNames = new Set<string>()
   const issue = (grant: Grant) => {
     const [access, refresh] = [randomToken('at'), randomToken('rt')]
     tokens.set(access, grant).set(refresh, grant)
@@ -126,9 +128,12 @@ export const createFakeMcp = () => {
       })
     if (url.pathname === '/register') {
       const body = await request.json()
+      if (refusedClientNames.has(body.client_name))
+        return Response.json({ error: 'invalid_client_metadata' }, { status: 400 })
       const clientId = randomToken('client')
       const secret = body.token_endpoint_auth_method === 'none' ? '' : randomToken('secret')
       clients.set(clientId, { secret, redirectUris: body.redirect_uris ?? [] })
+      registrations.push({ clientName: body.client_name, redirectUris: body.redirect_uris ?? [] })
       return Response.json({ ...body, client_id: clientId, ...(secret && { client_secret: secret }) }, { status: 201 })
     }
     if (url.pathname === '/authorize') {
@@ -154,6 +159,8 @@ export const createFakeMcp = () => {
   return {
     fetch,
     records,
+    registrations,
+    refusedClientNames,
     secrets: () => [...tokens.keys(), ...[...clients.values()].map((client) => client.secret).filter(Boolean)],
   }
 }

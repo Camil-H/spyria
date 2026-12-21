@@ -20,6 +20,7 @@ import {
   everyStoredText,
   type FakeHost,
   globex,
+  integrationOAuthBase,
   lee,
   llmGatewayAt,
   mcpCall,
@@ -254,9 +255,38 @@ test('a server that lists no tools is refused and left out of the gateway', asyn
     before.filter((name) => name.startsWith('dead_')),
   )
 })
+test('a provider that refuses to register Spyria still gets the server added, through the registration of the gateway itself', async () => {
+  fakeMcp.refusedClientNames.add('Spyria')
+  try {
+    const registrationsBefore = fakeMcp.registrations.length
+    const added = await asMember(alice, 'POST', connectionsPath, {
+      name: 'Ledger',
+      url: memberMcpUrl,
+      signIn: 'member',
+    })
+    expect(added.status).toBe(201)
+    const { connectionId } = JSON.parse(added.body)
+    expect(fakeMcp.registrations.slice(registrationsBefore).map(({ clientName }) => clientName)).toEqual([
+      'Bifrost MCP Gateway',
+    ])
+    expect((await consentThroughSpyria(added, `fake_mcp_user=admin-${crypto.randomUUID()}`)).page).toContain(
+      '"connected":true',
+    )
+    expect((await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/finish`)).status).toBe(200)
+    expect(await connectionRow(connectionId)).toMatchObject({ setupId: null, tools: [{ name: 'whoami' }] })
+    expect((await asMember(alice, 'POST', `${connectionsPath}/${connectionId}/remove`)).status).toBe(200)
+  } finally {
+    fakeMcp.refusedClientNames.delete('Spyria')
+  }
+})
+
 test('an admin adds a server each member signs in to: their own sign-in lists its tools, then a member connects their own account and their agent calls it as them', async () => {
+  const registrationsBefore = fakeMcp.registrations.length
   const added = await asMember(alice, 'POST', connectionsPath, { name: 'Docs', url: memberMcpUrl, signIn: 'member' })
   expect(added.status).toBe(201)
+  expect(fakeMcp.registrations.slice(registrationsBefore)).toEqual([
+    { clientName: 'Spyria', redirectUris: [`${integrationOAuthBase}/api/oauth/callback`] },
+  ])
   const { connectionId } = JSON.parse(added.body)
   const pending = await connectionRow(connectionId)
   expect(pending).toMatchObject({ name: 'Docs', signIn: 'member', tools: [], isReviewed: false })

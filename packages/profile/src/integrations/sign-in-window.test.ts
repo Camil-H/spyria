@@ -24,9 +24,9 @@ const opening = (signInWindow: ReturnType<typeof fakeWindow> | null) => {
   }) as typeof open
   return opened
 }
-const finishSignIn = () => {
+const callBack = (state: string | null = null) => {
   const callbackPage = new BroadcastChannel(channelName)
-  callbackPage.postMessage({ connected: true })
+  callbackPage.postMessage({ state, connected: true })
   callbackPage.close()
 }
 const rejectionOf = async (promise: Promise<unknown>) => {
@@ -38,6 +38,18 @@ const rejectionOf = async (promise: Promise<unknown>) => {
   throw new Error('The promise was expected to reject')
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+const quickly = { outOfSightGraceMilliseconds: 10, abandonedMilliseconds: 60_000 }
+const outOfSightOnReturn = (signInWindow: ReturnType<typeof fakeWindow>) => {
+  signInWindow.closed = true
+  dispatchEvent(new Event('focus'))
+}
+const watchingWindow = () => {
+  const watch = { timesOutOfSight: 0, onWindowOutOfSight: () => {} }
+  watch.onWindowOutOfSight = () => {
+    watch.timesOutOfSight += 1
+  }
+  return watch
+}
 
 test('a blocked sign-in window is refused with what to do, and the app never leaves its page', async () => {
   opening(null)
@@ -59,38 +71,83 @@ test('the window goes to the provider and the sign-in ends once its callback pag
   const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl, connectionId: 'c1' }))
   await settled()
   expect(signInWindow.location.href).toBe(authorizeUrl)
-  finishSignIn()
+  callBack()
   expect(await signingIn).toEqual({ authorizeUrl, connectionId: 'c1' })
 })
 
-test('a window closed before the sign-in finished ends the wait once the member is back, after the callback had time to speak', async () => {
+test('a window closed before it reached the provider ends the wait once the member is back', async () => {
   const signInWindow = fakeWindow()
   opening(signInWindow)
-  const stillOpen = signInThroughWindow(channelName, async () => ({ authorizeUrl }), { closedGraceMilliseconds: 10 })
+  const serverAnswer = Promise.withResolvers<{ authorizeUrl: string }>()
+  const closing = signInThroughWindow(channelName, () => serverAnswer.promise, {}, quickly)
+  outOfSightOnReturn(signInWindow)
   await settled()
-  dispatchEvent(new Event('focus'))
-  await settled()
-  finishSignIn()
-  expect(await stillOpen).toEqual({ authorizeUrl })
-
-  const closing = signInThroughWindow(channelName, async () => ({ authorizeUrl }), { closedGraceMilliseconds: 10 })
-  await settled()
-  signInWindow.closed = true
-  dispatchEvent(new Event('focus'))
+  serverAnswer.resolve({ authorizeUrl })
   const refusal = await rejectionOf(closing)
   expect(refusal).toBeInstanceOf(SignInWindowClosed)
   expect(refusal.message).toBe('The sign-in window was closed before the sign-in finished. Try again.')
 })
 
-test('a callback that speaks as the window closes still counts as finished', async () => {
+test('a window out of sight at the provider, as Stripe makes it, tells the member and keeps waiting for its callback', async () => {
   const signInWindow = fakeWindow()
   opening(signInWindow)
-  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl }), { closedGraceMilliseconds: 50 })
+  const watch = watchingWindow()
+  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl, connectionId: 'c1' }), watch, quickly)
   await settled()
-  signInWindow.closed = true
+  outOfSightOnReturn(signInWindow)
+  await settled()
   dispatchEvent(new Event('focus'))
-  finishSignIn()
+  await settled()
+  expect(watch.timesOutOfSight).toBe(1)
+  callBack()
+  expect(await signingIn).toEqual({ authorizeUrl, connectionId: 'c1' })
+})
+
+test('a callback that speaks as the window goes out of sight finishes without telling the member anything', async () => {
+  const signInWindow = fakeWindow()
+  opening(signInWindow)
+  const watch = watchingWindow()
+  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl }), watch, {
+    ...quickly,
+    outOfSightGraceMilliseconds: 50,
+  })
+  await settled()
+  outOfSightOnReturn(signInWindow)
+  callBack()
   expect(await signingIn).toEqual({ authorizeUrl })
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  expect(watch.timesOutOfSight).toBe(0)
+})
+
+test('a window out of sight that never calls back ends as closed once the sign-in is abandoned', async () => {
+  const signInWindow = fakeWindow()
+  opening(signInWindow)
+  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl }), watchingWindow(), {
+    outOfSightGraceMilliseconds: 5,
+    abandonedMilliseconds: 10,
+  })
+  await settled()
+  outOfSightOnReturn(signInWindow)
+  expect(await rejectionOf(signingIn)).toBeInstanceOf(SignInWindowClosed)
+})
+
+test('only the callback of its own sign-in ends the wait, so another tab finishing its sign-in changes nothing here', async () => {
+  const signInWindow = fakeWindow()
+  opening(signInWindow)
+  let isFinished = false
+  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl: `${authorizeUrl}?state=mine` })).then(
+    (started) => {
+      isFinished = true
+      return started
+    },
+  )
+  await settled()
+  callBack('another-tab')
+  callBack(null)
+  await settled()
+  expect(isFinished).toBe(false)
+  callBack('mine')
+  expect(await signingIn).toEqual({ authorizeUrl: `${authorizeUrl}?state=mine` })
 })
 
 test('a sign-in started again replaces the one waiting, without closing the window both share', async () => {
@@ -103,7 +160,21 @@ test('a sign-in started again replaces the one waiting, without closing the wind
   expect(signInWindow.closed).toBe(false)
   await settled()
   expect(signInWindow.location.href).toBe(`${authorizeUrl}?second`)
-  finishSignIn()
+  callBack()
+  expect(await second).toEqual({ authorizeUrl: `${authorizeUrl}?second` })
+})
+
+test('a sign-in replaced while the server still answers it never takes the shared window to its provider', async () => {
+  const signInWindow = fakeWindow()
+  opening(signInWindow)
+  const firstAnswer = Promise.withResolvers<{ authorizeUrl: string }>()
+  const first = signInThroughWindow(channelName, () => firstAnswer.promise)
+  const second = signInThroughWindow(channelName, async () => ({ authorizeUrl: `${authorizeUrl}?second` }))
+  await settled()
+  firstAnswer.resolve({ authorizeUrl: `${authorizeUrl}?first` })
+  expect(await rejectionOf(first)).toBeInstanceOf(SignInReplaced)
+  expect(signInWindow.location.href).toBe(`${authorizeUrl}?second`)
+  callBack()
   expect(await second).toEqual({ authorizeUrl: `${authorizeUrl}?second` })
 })
 
