@@ -11,8 +11,6 @@ import {
 } from '../domain/jobs.ts'
 
 const sweepIntervalMilliseconds = 24 * 60 * 60 * 1000
-const deadlineMarginMilliseconds = 1000
-const delayUntil = (deadline: Date) => deadline.getTime() - Date.now() + deadlineMarginMilliseconds
 const epochOf = (column: string, name: string) => `(extract(epoch from ${column}) * 1000)::float8 as "${name}"`
 const dateOf = (epochMilliseconds: number | null) => (epochMilliseconds === null ? null : new Date(epochMilliseconds))
 
@@ -111,6 +109,12 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
       delayMilliseconds: Math.max(delayMilliseconds, 0),
       serialKey,
     })
+  }
+  const enqueueAt = async (type: string, deadline: Date, serialKey: string) => {
+    const [transactionStart] = await query<{ milliseconds: number }>(
+      `select $1::text as workspace_id, (extract(epoch from now()) * 1000)::float8 as milliseconds`,
+    )
+    await enqueue(type, deadline.getTime() - (transactionStart?.milliseconds ?? Date.now()), serialKey)
   }
   return {
     permissions: async (member) =>
@@ -257,9 +261,9 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
       await query(endGuestAccessStatement, [now.toISOString(), now.getTime()])
     },
     sendSeatsLater: () => enqueue(billingJobTypes.sendSeats, 0, sendSeatsSerialKey),
-    checkGraceAt: (deadline) => enqueue(billingJobTypes.graceDeadline, delayUntil(deadline), graceDeadlineSerialKey),
+    checkGraceAt: (deadline) => enqueueAt(billingJobTypes.graceDeadline, deadline, graceDeadlineSerialKey),
     stopHostsLater: () => enqueue(billingJobTypes.stopHosts, 0),
-    removeKeptHostsAt: (deadline) => enqueue(billingJobTypes.removeKeptHosts, delayUntil(deadline), keptHostsSerialKey),
+    removeKeptHostsAt: (deadline) => enqueueAt(billingJobTypes.removeKeptHosts, deadline, keptHostsSerialKey),
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
   }
 }

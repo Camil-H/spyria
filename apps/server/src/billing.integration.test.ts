@@ -589,23 +589,43 @@ test('a seat purchase Stripe refuses leaves the purchases sent before it marked 
   expect(fakeStripe.seatCharges).toHaveLength(1)
 })
 
-test('an address keeps its Team trial once the workspace that had it is erased', async () => {
-  const subscriptionId = await startTeam()
+test('an Admin whose only workspace is erased keeps their account and its trial claim, so another workspace gets no trial for that address', async () => {
+  await addMembers(['nora'], 'admin')
+  await addMembers(['otto'])
+  const checkoutAsNora = async (workspace: string) => {
+    const response = await billed.request(billingCheckoutPath, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await sessionTokenOf(database, workspace, 'user-nora')}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ offer: 'team-monthly' }),
+    })
+    expect(response.status).toBe(200)
+    return fakeStripe.checkouts.at(-1)
+  }
+  expect(await checkoutAsNora(acme)).toMatchObject({ trialDays: 7, trialAddress: 'nora@example.com' })
+  const subscriptionId = fakeStripe.completeCheckout()
+  await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)
   fakeStripe.cancel(subscriptionId)
   await fakeStripe.deliver(billed, 'customer.subscription.deleted', subscriptionId)
+  expect(
+    await database.$client`select 1 from account_identities where user_id in ('user-nora', 'user-otto')`,
+  ).toHaveLength(0)
+
   await database.$client.begin((sql) => transactWithin(sql)((tx) => purgeWorkspaceRows(tx, acme)))
-  expect(await trialClaimOfAlice()).not.toBeNull()
+
+  expect(
+    await rowsOf(
+      database.$client<{ id: string; isClaimed: boolean }[]>`
+        select id, team_trial_claimed_at is not null as "isClaimed" from users
+        where id in ('user-nora', 'user-otto') order by id`,
+    ),
+  ).toEqual([{ id: 'user-nora', isClaimed: true }])
+  await database.$client`
+    insert into memberships (workspace_id, user_id, role, display_name) values (${globex}, 'user-nora', 'admin', 'nora')`
   await database.$client`
     insert into workspace_plans (workspace_id, plan, changed_at) values (${globex}, 'starter', now())
     on conflict (workspace_id) do update set plan = excluded.plan`
-  const response = await billed.request(billingCheckoutPath, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${await sessionTokenOf(database, globex, alice)}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({ offer: 'team-monthly' }),
-  })
-  expect(response.status).toBe(200)
-  expect(fakeStripe.checkouts.at(-1)).toMatchObject({ workspaceId: globex, trialDays: null, trialAddress: null })
+  expect(await checkoutAsNora(globex)).toMatchObject({ workspaceId: globex, trialDays: null, trialAddress: null })
 })
