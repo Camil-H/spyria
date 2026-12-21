@@ -12,8 +12,12 @@ const unsentRetryMilliseconds = 60_000
 export const hasUsageSubscription = (plan: PlanBilling | undefined): plan is PlanWithUsage =>
   Boolean(plan?.usageSubscriptionId)
 
-export const usageSubscriptionWaitOf = async (ledger: BillingLedger, now: Date) => {
-  if (await ledger.hasUnsentRuntimeReports()) return unsentRetryMilliseconds
+export const usageSubscriptionWaitOf = async (
+  ledger: BillingLedger,
+  now: Date,
+  { waitsForUnsentReports }: { waitsForUnsentReports: boolean },
+) => {
+  if (waitsForUnsentReports && (await ledger.hasUnsentRuntimeReports())) return unsentRetryMilliseconds
   const lastSentAt = await ledger.lastMeterEventSentAt()
   return lastSentAt ? Math.max(lastSentAt.getTime() + meterSettleMilliseconds - now.getTime(), 0) : 0
 }
@@ -38,7 +42,7 @@ export const closeEndedUsageSubscription = (
     const plan = await ledger.lockPlan()
     if (!hasUsageSubscription(plan) || hasLiveSubscription(plan)) return 'open' as const
     if (!(await isEveryTeamSecondRecorded(ledger, plan))) return 'open' as const
-    if ((await usageSubscriptionWaitOf(ledger, now)) > 0) return 'open' as const
+    if ((await usageSubscriptionWaitOf(ledger, now, { waitsForUnsentReports: true })) > 0) return 'open' as const
     await closeUsageSubscriptionOf({ ledger, provider }, plan)
     return 'closed' as const
   })

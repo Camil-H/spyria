@@ -9,8 +9,15 @@ import {
   billingRuntimeLimitPath,
   createBillingJobs,
   type RuntimeOffer,
+  RuntimeReportsRefused,
 } from '@spyria/billing/server'
-import { closeCreatedHostPeriod, openCreatedHostPeriod, restampOpenHostPeriods } from '@spyria/db/server-writes'
+import {
+  closeCreatedHostPeriod,
+  lockRuntimeHost,
+  lockWorkspacePlanName,
+  openCreatedHostPeriod,
+  restampOpenHostPeriods,
+} from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import type { Job } from '@spyria/db/zero-queries'
 import { chatId, defaultDeployment } from '@spyria/kernel'
@@ -442,7 +449,7 @@ test('when a workspace that left Team is erased, only the seconds it ran on Team
   expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([70 - 10])
 })
 
-test('a meter event Stripe refuses leaves only that size to send, so the sizes Stripe already took are never sent again', async () => {
+test('a meter event Stripe refuses does not hold back the sizes after it, and only it is sent again', async () => {
   fakeStripe.setRuntimeOffer({ ...tinyOffer(0.003), includedHours: { small: 0.003, medium: 300, large: 0.003 } })
   await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
@@ -452,21 +459,38 @@ test('a meter event Stripe refuses leaves only that size to send, so the sizes S
       insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
       values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, ${yesterdayAt(10)}, ${yesterdayAt(11)}, 'team')`
 
-  fakeStripe.failRuntimeReportsOf('small')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(Error)
+  fakeStripe.failRuntimeReportsOf('large')
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
   expect(fakeStripe.runtimeReportSends.map(({ size, seconds }) => ({ size, seconds }))).toEqual([
-    { size: 'large', seconds: 3590 },
+    { size: 'small', seconds: 3590 },
   ])
 
   fakeStripe.failRuntimeReportsOf(null)
   await runBillingJob(billingJobTypes.sweep)
   expect(fakeStripe.runtimeReportSends.map(({ size, seconds }) => ({ size, seconds }))).toEqual([
-    { size: 'large', seconds: 3590 },
     { size: 'small', seconds: 3590 },
+    { size: 'large', seconds: 3590 },
   ])
   const unsent = await database.$client`
     select 1 from runtime_usage_reports where workspace_id = ${acme} and sent_at is null`
   expect(unsent).toHaveLength(0)
+})
+
+test('when the workspace is erased and Stripe refuses a meter event, both subscriptions are still canceled once the events Stripe took are counted', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  const subscriptionId = await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  fakeStripe.failRuntimeReportsOf('small')
+
+  expect(await runBillingJob(billingJobTypes.cancelForDeletion)).toBeUndefined()
+  expect(fakeStripe.runtimeReports).toEqual([])
+  expect(fakeStripe.cancellations).toEqual([
+    { subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true },
+    { subscriptionId, refund: false },
+  ])
 })
 
 test('As an Admin, Restart now is refused for a host whose size used its hours and limit, and the host keeps running', async () => {
@@ -529,5 +553,29 @@ test('a host that stops while the plan changes waits for the change and closes t
   await whilePlanChanges('starter', () =>
     transact((tx) => closeCreatedHostPeriod(tx, { workspaceId: acme, id: hostId }, Date.now())),
   )
+  expect(await openPeriodsOf(hostId)).toHaveLength(0)
+})
+
+test('a host that settles while a plan job stops the hosts waits for the plan instead of deadlocking', async () => {
+  await startTeam({ isPaid: true })
+  const hostId = await createdHost()
+  await reconcile(hostId)
+  const planLocked = Promise.withResolvers<void>()
+  const stoppingHosts = transact(async (tx) => {
+    await lockWorkspacePlanName(tx, acme)
+    planLocked.resolve()
+    await sleep(300)
+    await tx.dbTransaction.query('update runtime_hosts set last_seen_at = now() where workspace_id = $1 and id = $2', [
+      acme,
+      hostId,
+    ])
+  })
+  await planLocked.promise
+  const settling = transact(async (tx) => {
+    await lockRuntimeHost(tx, acme, hostId)
+    await closeCreatedHostPeriod(tx, { workspaceId: acme, id: hostId }, Date.now())
+  })
+  await stoppingHosts
+  await settling
   expect(await openPeriodsOf(hostId)).toHaveLength(0)
 })

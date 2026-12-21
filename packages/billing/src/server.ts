@@ -7,7 +7,13 @@ export type {
 } from './contracts/billing-provider.ts'
 export type { WorkspaceHosts } from './contracts/workspace-hosts.ts'
 export { type Billing, billingOf, billingRefusalOf } from './domain/billing.ts'
-export { FreeWorkspaceAlreadyCreated, OffersMissing, PlanNotValid, RuntimePricesMissing } from './domain/errors.ts'
+export {
+  FreeWorkspaceAlreadyCreated,
+  OffersMissing,
+  PlanNotValid,
+  RuntimePricesMissing,
+  RuntimeReportsRefused,
+} from './domain/errors.ts'
 export { billingJobTypes } from './domain/jobs.ts'
 export type { PlanLimits } from './domain/limits.ts'
 export type { Offer, OfferName } from './domain/offers.ts'

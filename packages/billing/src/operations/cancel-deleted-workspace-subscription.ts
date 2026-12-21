@@ -11,13 +11,13 @@ export const cancelSubscriptionLater = ({ transactor }: { transactor: BillingTra
 
 export const cancelDeletedWorkspaceSubscription = (
   { transactor, provider }: { transactor: BillingTransactor; provider: BillingProvider },
-  { now }: { now: Date },
+  { now, waitsForUnsentReports }: { now: Date; waitsForUnsentReports: boolean },
 ) =>
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
     if (!plan) return undefined
     if (hasUsageSubscription(plan)) {
-      const waitMilliseconds = await usageSubscriptionWaitOf(ledger, now)
+      const waitMilliseconds = await usageSubscriptionWaitOf(ledger, now, { waitsForUnsentReports })
       if (waitMilliseconds > 0) return { retryInMilliseconds: waitMilliseconds }
       await closeUsageSubscriptionOf({ ledger, provider }, plan)
     }

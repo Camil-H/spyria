@@ -1,8 +1,10 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import type { Job } from '@spyria/db/zero-queries'
-import type { WorkspaceId } from '@spyria/kernel'
+import { log, type WorkspaceId } from '@spyria/kernel'
+import type { RuntimeReport } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
 import type { WorkspaceHosts } from '../contracts/workspace-hosts.ts'
+import { RuntimeReportsRefused } from '../domain/errors.ts'
 import { billingJobTypes } from '../domain/jobs.ts'
 import { lastFinishedDayOf } from '../domain/runtime-hours.ts'
 import { startOfUtcDay } from '../domain/seats.ts'
@@ -41,13 +43,24 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
     },
   ]
   const sendRuntimeReports = async (job: BillingJob) => {
-    if (!provider) return
-    const sendNext = () =>
+    const refusals: unknown[] = []
+    if (!provider) return refusals
+    const sendAfter = (after?: RuntimeReport) =>
       job.transact((tx) =>
-        sendNextRuntimeReport({ transactor: transactorIn(tx, job.workspaceId), provider }, { now: new Date() }),
+        sendNextRuntimeReport({ transactor: transactorIn(tx, job.workspaceId), provider }, { now: new Date(), after }),
       )
-    let outcome = await sendNext()
-    while (outcome === 'sent') outcome = await sendNext()
+    for (let sent = await sendAfter(); sent.outcome !== 'none'; sent = await sendAfter(sent.report))
+      if (sent.outcome === 'refused') refusals.push(sent.error)
+    return refusals
+  }
+  const logRefusals = (job: BillingJob, refusals: unknown[], body: string) => {
+    if (refusals.length > 0)
+      log.error({
+        event: 'billing.runtime_reports_refused',
+        body,
+        attributes: { 'workspace.id': job.workspaceId, 'billing.refused_reports': refusals.length },
+        error: refusals[0],
+      })
   }
   const closeUsageSubscription = withProvider(({ tx, provider }, { workspaceId }) =>
     closeEndedUsageSubscription({ transactor: transactorIn(tx, workspaceId), provider }, { now: new Date() }),
@@ -75,11 +88,16 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
           { lastDay: startOfUtcDay(now), now },
         )
       })
-      await sendRuntimeReports(job)
+      const refusals = await sendRuntimeReports(job)
+      logRefusals(
+        job,
+        refusals,
+        'Stripe refused runtime usage reports of a workspace being erased: those hours are not billed',
+      )
       return job.transact((tx) =>
         cancelDeletedWorkspaceSubscription(
           { transactor: transactorIn(tx, job.workspaceId), provider },
-          { now: new Date() },
+          { now: new Date(), waitsForUnsentReports: refusals.length === 0 },
         ),
       )
     },
@@ -101,8 +119,10 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
       try {
         await sendSeatPurchases(job)
         for (const work of sweptWork) await withProvider(work)(job)
-        await sendRuntimeReports(job)
+        const refusals = await sendRuntimeReports(job)
         await closeUsageSubscription(job)
+        logRefusals(job, refusals, 'Stripe refused runtime usage reports: they are sent again at the next sweep')
+        if (refusals.length > 0) throw new RuntimeReportsRefused(refusals.length)
       } finally {
         await job.transact((tx) =>
           createPostgresBillingTransactor(tx, job.workspaceId).run((ledger) => ledger.sweepLater()),

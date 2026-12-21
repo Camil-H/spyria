@@ -53,7 +53,7 @@ export type BillingLedger = {
   lastMeterEventSentAt(): Promise<Date | null>
   reportedRuntimeSeconds(from: Date, before: Date): Promise<SizeFigures>
   recordRuntimeReport(report: RuntimeReport, now: Date): Promise<void>
-  nextUnsentRuntimeReport(): Promise<RuntimeReport | undefined>
+  nextUnsentRuntimeReport(after?: RuntimeReport): Promise<RuntimeReport | undefined>
   markRuntimeReportSent(report: RuntimeReport, now: Date): Promise<void>
   hasUnsentRuntimeReports(): Promise<boolean>
   startUsageSubscriptionLater(): Promise<void>

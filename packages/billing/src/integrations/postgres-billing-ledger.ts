@@ -339,10 +339,12 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         [day.toISOString(), size, seconds, now.toISOString()],
       )
     },
-    nextUnsentRuntimeReport: async () => {
+    nextUnsentRuntimeReport: async (after) => {
       const [report] = await query<{ day: number; size: HostSize; seconds: number }>(
         `select ${epochOf('day', 'day')}, size, seconds from runtime_usage_reports
-         where workspace_id = $1 and sent_at is null order by day, size limit 1 for update skip locked`,
+         where workspace_id = $1 and sent_at is null and ($2::timestamptz is null or (day, size) > ($2::timestamptz, $3::text))
+         order by day, size limit 1 for update skip locked`,
+        [after?.day.toISOString() ?? null, after?.size ?? null],
       )
       return report && { day: new Date(report.day), size: report.size, seconds: report.seconds }
     },

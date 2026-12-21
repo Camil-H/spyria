@@ -289,8 +289,13 @@ export const setRuntimeHostSecretHash = (
     hash,
   ])
 
-export const lockRuntimeHost = (tx: Transaction, workspaceId: string, id: string) =>
-  onServer(tx, 'select 1 from runtime_hosts where workspace_id = $1 and id = $2 for update', [workspaceId, id])
+const waitForPlanChange = (tx: Transaction, workspaceId: string) =>
+  onServer(tx, 'select 1 from workspace_plans where workspace_id = $1 for share', [workspaceId])
+
+export const lockRuntimeHost = async (tx: Transaction, workspaceId: string, id: string) => {
+  await waitForPlanChange(tx, workspaceId)
+  await onServer(tx, 'select 1 from runtime_hosts where workspace_id = $1 and id = $2 for update', [workspaceId, id])
+}
 
 export const refreshMachineCounts = async (tx: Transaction, workspaceId: string) => {
   await onServer(
@@ -483,9 +488,6 @@ export const updateWarmRuntime = (tx: Transaction, warm: WarmRuntimeRow) =>
 
 export const deleteWarmRuntime = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'delete from warm_runtimes where workspace_id = $1 and id = $2', [workspaceId, id])
-
-const waitForPlanChange = (tx: Transaction, workspaceId: string) =>
-  onServer(tx, 'select 1 from workspace_plans where workspace_id = $1 for share', [workspaceId])
 
 export const openCreatedHostPeriod = async (
   tx: Transaction,
