@@ -206,6 +206,7 @@ const joinInvitedWorkspaces = async (
       and (${onlyWorkspaceIds}::text[] is null or workspace_id = any(${onlyWorkspaceIds}::text[]))
       and workspace_id in (select workspace_id from workspaces where deleted_at is null and suspended_at is null)
       and provider_opens_workspace(${providerWorkspaceId}::text, invitations.workspace_id, ${userId})
+    order by invitations.workspace_id, invitations.id
     for update`
   let firstRefusal: Error | undefined
   for (const invitation of invitations) {
