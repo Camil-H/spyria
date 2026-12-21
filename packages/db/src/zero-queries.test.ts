@@ -123,3 +123,22 @@ test('every synced query the client runs, which knows no history period, has no 
   })
   expect(refusedOnClient).toEqual([])
 })
+
+const astOf = (name: 'chatMessages' | 'chatEarlierRoot', ctx: ZeroContext, args: object) =>
+  JSON.stringify(
+    (
+      queries[name].fn({ ctx, args: { ...sampleArgumentsByQuery[name], ...args } } as never) as never as {
+        ast: AstNode
+      }
+    ).ast,
+  )
+
+test('the browser, passing the history date it reads, builds the chat messages the server builds, and the server keeps to its own date', () => {
+  for (const name of ['chatMessages', 'chatEarlierRoot'] as const) {
+    expect(astOf(name, probeContext, { historySince })).toBe(astOf(name, { ...probeContext, historySince }, {}))
+    expect(astOf(name, probeContext, {})).toBe(astOf(name, { ...probeContext, historySince: null }, {}))
+    expect(astOf(name, { ...probeContext, historySince: null }, { historySince })).toBe(
+      astOf(name, { ...probeContext, historySince: null }, {}),
+    )
+  }
+})

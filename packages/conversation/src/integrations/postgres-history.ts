@@ -86,6 +86,12 @@ export const createPostgresExpiringHistoryTransactor = (
           const messages = await deletedCount('delete from messages where workspace_id = $1 and id = any($2::text[])', [
             ids,
           ])
+          await query(
+            `update messages set original_created_at = 'epoch' where workspace_id = $1
+               and (thread_root_id = any($2::text[]) or reply_to_id = any($2::text[]))
+               and message_original_id(kind, reply_to_id, thread_root_id) = any($2::text[])`,
+            [ids],
+          )
           return { before, messages, attachments }
         },
         deleteExpiredAgentEvents: (limit) =>

@@ -684,6 +684,7 @@ export const messages = table(
     editedAt: instant(),
     deletedAt: instant(),
     pickedUpAt: instant(),
+    originalCreatedAt: instant(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
@@ -1342,14 +1343,6 @@ export const relations = defineRelations(
         threadReplies: r.many.messages({
           from: [r.messages.workspaceId, r.messages.id],
           to: [r.messages.workspaceId, r.messages.threadRootId],
-        }),
-        replyTo: r.one.messages({
-          from: [r.messages.workspaceId, r.messages.replyToId],
-          to: [r.messages.workspaceId, r.messages.id],
-        }),
-        threadRoot: r.one.messages({
-          from: [r.messages.workspaceId, r.messages.threadRootId],
-          to: [r.messages.workspaceId, r.messages.id],
         }),
       },
       readMarkers: { chat: chatOf(r.readMarkers) },

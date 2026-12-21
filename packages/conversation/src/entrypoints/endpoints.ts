@@ -83,5 +83,4 @@ export const historyPeriodFromRequest = (transact: Transact, context: ZeroContex
       })
 
 export const historySinceFor = async (transact: Transact, context: ZeroContext) =>
-  historySinceOf((await readHistoryPeriod(historyDependenciesOf(transact, context))).periodDays, Date.now()) ??
-  undefined
+  historySinceOf((await readHistoryPeriod(historyDependenciesOf(transact, context))).periodDays, Date.now())

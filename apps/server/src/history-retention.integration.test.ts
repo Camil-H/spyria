@@ -3,7 +3,7 @@ import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { historyJobs, rebuildMessages } from '@spyria/conversation/server'
 import { schema } from '@spyria/db/zero'
 import { createZeroStore } from '@spyria/db/zero-store'
-import { historyJobType, type MemberId, workspaceId } from '@spyria/kernel'
+import { historyJobType, historySinceOf, type MemberId, starterHistoryDays, workspaceId } from '@spyria/kernel'
 import {
   acme,
   alice,
@@ -89,8 +89,16 @@ const syncedRows = async (
   await waitFor(() => store.scopedStatus(workspaceId(acme), name, args)?.isComplete === true)
   return store.scopedStatus(workspaceId(acme), name, args)?.rows ?? []
 }
-const rootsSeenBy = async (viewerId: string, chatId: string) =>
-  (await syncedRows(viewerId, 'chatMessages', { chatId, limit: 50, since: 0 })).map((row) => {
+const starterHistorySince = () => historySinceOf(starterHistoryDays, Date.now()) ?? 0
+const rootsSeenBy = async (viewerId: string, chatId: string, historySince?: number) =>
+  (
+    await syncedRows(viewerId, 'chatMessages', {
+      chatId,
+      limit: 50,
+      since: 0,
+      ...(historySince !== undefined && { historySince }),
+    })
+  ).map((row) => {
     const { id, threadReplies } = row as { id: string; threadReplies: readonly { id: string }[] }
     return { id, threadReplies: idsOf(threadReplies) }
   })
@@ -103,7 +111,11 @@ test('on Starter, a message older than 90 days reaches no member, search or agen
   const reply = await posted(channel, `message-${crypto.randomUUID()}`, 3, { threadRootId: old })
   await onPlan('starter')
 
-  expect((await rootsSeenBy(bob, channel)).toSorted((first, second) => first.id.localeCompare(second.id))).toEqual(
+  expect(
+    (await rootsSeenBy(bob, channel, starterHistorySince())).toSorted((first, second) =>
+      first.id.localeCompare(second.id),
+    ),
+  ).toEqual(
     [
       { id: recent, threadReplies: [] },
       { id: reply, threadReplies: [] },
@@ -132,7 +144,7 @@ test('on Starter, a message older than 90 days reaches no member, search or agen
   expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
 })
 
-test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, records the run, and a rebuild gives the same messages', async () => {
+test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, records the run, a rebuild gives the same messages, and the reply stays in the chat after an upgrade to Team', async () => {
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 98)
   await chatEvent(channel, 'message.edited', 1, { messageId: expired, body: 'Edited yesterday' })
@@ -176,6 +188,13 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
   const projected = await messagesOfChat(channel)
   await zeroDrizzle(schema, database).transaction((tx) => rebuildMessages(tx, { workspaceId: acme, chatId: channel }))
   expect(await messagesOfChat(channel)).toEqual(projected)
+
+  expect(await rootsSeenBy(bob, channel, starterHistorySince())).toEqual([{ id: reply, threadReplies: [] }])
+  await onPlan('team')
+  expect(await rootsSeenBy(bob, channel)).toEqual([
+    { id: reply, threadReplies: [] },
+    { id: hidden, threadReplies: [] },
+  ])
 })
 
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {

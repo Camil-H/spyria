@@ -722,8 +722,7 @@ export const createApp = ({
     })
     .post('/api/query', async (context) => {
       const memberContext = context.get('zeroContext')
-      const historySince = await historySinceFor(context.get('transact'), memberContext)
-      const ctx = { ...memberContext, ...(historySince !== undefined && { historySince }) }
+      const ctx = { ...memberContext, historySince: await historySinceFor(context.get('transact'), memberContext) }
       return context.json(
         await handleQueryRequest({
           handler: (name, args) => mustGetQuery(queries, name).fn({ args, ctx }),

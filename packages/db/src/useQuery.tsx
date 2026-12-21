@@ -97,7 +97,7 @@ const oldestSeqOf = (roots: readonly object[]) => Math.min(...roots.map((root) =
 export const hasChatWindowOf = (roots: ScopedStatus | undefined, hasShownWindow: boolean) =>
   roots?.isComplete === true || roots?.isLastComplete === true || hasShownWindow
 
-export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
+export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId, historySince: number | null) => {
   const [shown, setShown] = useState(() => ({
     chatId,
     limit: chatPageSize,
@@ -107,8 +107,13 @@ export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const isShownChat = shown.chatId === chatId
   const limit = isShownChat ? shown.limit : chatPageSize
   const since = isShownChat ? shown.since : openingSinceOf(Date.now())
-  const roots = useScoped(workspaceId, 'chatMessages', { chatId, limit, since })
-  const earlierRoot = useScoped(workspaceId, 'chatEarlierRoot', since === unbounded ? null : { chatId, before: since })
+  const kept: Record<string, number> = historySince === null ? {} : { historySince }
+  const roots = useScoped(workspaceId, 'chatMessages', { chatId, limit, since, ...kept })
+  const earlierRoot = useScoped(
+    workspaceId,
+    'chatEarlierRoot',
+    since === unbounded ? null : { chatId, before: since, ...kept },
+  )
   useScoped(workspaceId, 'chatPinnedSteps', { chatId })
   const rowCount = roots?.rows.length ?? 0
   const hasEarlier = rowCount === limit || (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)

@@ -351,6 +351,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               editedAt: timeOrNull(editedAt),
               deletedAt: timeOrNull(deletedAt),
               pickedUpAt: timeOrNull(pickedUpAt),
+              originalCreatedAt: null,
             }),
           )
       },
