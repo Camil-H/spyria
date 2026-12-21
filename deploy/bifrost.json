@@ -18,6 +18,9 @@
     "mcp_external_client_url": "env.SPYRIA_GATEWAY_OAUTH_BASE",
     "mcp_disable_auto_tool_inject": true
   },
+  "mcp": {
+    "max_protocol_version": "auto"
+  },
   "config_store": {
     "enabled": true,
     "type": "postgres",

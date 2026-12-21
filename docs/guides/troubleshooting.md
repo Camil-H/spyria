@@ -135,7 +135,7 @@ Then read the logs of the service in question: `spyria compose logs <service>`, 
 ### Adding a tool server says it "could not finish its sign-in"
 
 - Cause: you signed in at the provider, then the gateway could not finish. It either could not exchange the sign-in for a token, or could not connect to the server with it. The message ends with the gateway's reason, also in the server log, event `connection.sign_in_failed`. Spyria removes the server, so nothing is left half added.
-- Fix: act on the reason. `unsupported protocol version` means the server uses a newer version of the MCP protocol than the gateway knows: it needs a Spyria release with a newer gateway.
+- Fix: act on the reason. `unsupported protocol version` means the server uses a newer version of the MCP protocol than the gateway knows: it needs a Spyria release with a newer gateway. `mcp protocol version above the configured maximum` means the gateway still holds the protocol limit an earlier upgrade kept: from 0.1.0-rc.33 the gateway lifts it each time it starts, so upgrade, or restart the gateway once on 0.1.0-rc.33 or later.
 
 ## After a key changed
 
