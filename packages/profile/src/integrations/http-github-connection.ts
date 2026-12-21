@@ -20,13 +20,12 @@ export const createHttpGitHubConnection = (requestAsMember: RequestAsMember) => 
     (await call(workspaceId, '', 'GET')).connection as GitHubConnection
   return {
     readGitHubConnection,
-    connectGitHub: async ({ workspaceId }: Input) => {
-      await signInThroughWindow(
+    connectGitHub: ({ workspaceId }: Input) =>
+      signInThroughWindow(
         githubConnectionChannel,
         async () => (await call(workspaceId, '/connect')) as { authorizeUrl: string },
-      )
-      return readGitHubConnection({ workspaceId })
-    },
+        () => readGitHubConnection({ workspaceId }),
+      ),
     disconnectGitHub: async ({ workspaceId }: Input) => {
       await call(workspaceId, '/disconnect')
     },

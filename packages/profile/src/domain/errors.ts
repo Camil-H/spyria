@@ -100,7 +100,8 @@ export const SignInWindowBlocked = errorKind(
 )
 export const SignInWindowClosed = errorKind(
   'sign_in_window_closed',
-  () => 'The sign-in window was closed before the sign-in finished. Try again.',
+  () =>
+    "The sign-in window was closed, or the provider took it out of Spyria's reach. If it is still open, finish signing in there; otherwise try again.",
   ProfileError,
 )
 export const SignInReplaced = errorKind(

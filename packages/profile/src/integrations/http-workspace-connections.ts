@@ -28,11 +28,11 @@ export const createHttpWorkspaceConnections = (postAsMember: PostAsMember) => {
     return response.status === 201 ? ((await response.json()) as Added) : undefined
   }
   const addWithMemberSignIn = async (workspaceId: WorkspaceId, connection: ConnectionInput) => {
-    const { connectionId } = await signInThroughWindow(
+    await signInThroughWindow(
       toolConsentChannel,
       async () => (await post(workspaceId, '', connection)) as Started,
+      ({ connectionId }) => post(workspaceId, `/${connectionId}/finish`),
     )
-    await post(workspaceId, `/${connectionId}/finish`)
   }
   return {
     addWorkspaceConnection: ({ workspaceId, ...connection }: ConnectionInput & { workspaceId: WorkspaceId }) =>

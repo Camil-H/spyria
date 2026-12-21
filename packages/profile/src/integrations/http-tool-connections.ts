@@ -16,13 +16,12 @@ export const createHttpToolConnections = (requestAsMember: RequestAsMember) => {
   }
   const toolPath = (tool: string, action: string) => `/${encodeURIComponent(tool)}/${action}`
   return {
-    connectTool: async ({ workspaceId, tool }: ToolInput) => {
-      await signInThroughWindow(
+    connectTool: ({ workspaceId, tool }: ToolInput) =>
+      signInThroughWindow(
         toolConsentChannel,
         async () => (await call(workspaceId, toolPath(tool, 'connect'))) as { authorizeUrl: string },
-      )
-      return call(workspaceId, toolPath(tool, 'refresh'))
-    },
+        () => call(workspaceId, toolPath(tool, 'refresh')),
+      ),
     disconnectTool: ({ workspaceId, tool }: ToolInput) => call(workspaceId, toolPath(tool, 'disconnect')),
     checkTools: ({ workspaceId }: { workspaceId: WorkspaceId }) => call(workspaceId, '/check'),
   }
