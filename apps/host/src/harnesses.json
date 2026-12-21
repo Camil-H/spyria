@@ -11,8 +11,8 @@
   },
   "codex": {
     "packages": {
-      "@openai/codex": "0.177.4",
-      "@agentclientprotocol/codex-acp": "2.15.0"
+      "@openai/codex": "0.179.0",
+      "@agentclientprotocol/codex-acp": "2.16.1"
     },
     "exactDependencies": [],
     "executables": {
