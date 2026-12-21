@@ -2,7 +2,9 @@ import { billingOf } from '@spyria/billing/server'
 import { createDatabase, type Database } from '@spyria/db/postgres'
 import { databaseUrlOf } from '@spyria/db/testing'
 import { organizationsOf } from '@spyria/workspace/server'
+import { getCookie } from 'hono/cookie'
 import { createApp } from '../app.ts'
+import { testCookie } from '../auth/routes.ts'
 import { createSmtpMailer } from '../mail/mailer.ts'
 import { serverWebSocket } from '../runtime-hosts/gateway.ts'
 import { createFakeBillingProvider } from './fake-billing-provider.ts'
@@ -23,13 +25,8 @@ const databaseNamed = (databaseName: string) => {
 const txtRecordsByDomain = new Map<string, string[][]>()
 const smtp = startFakeSmtp()
 const billing = billingOf(process.env.SPYRIA_BILLING)
-const fakeStripe = createFakeBillingProvider({ origin: `http://localhost:${port}` })
-const databaseNameOfCustomer = async (customerId: string) => {
-  for (const [databaseName, database] of databaseByName)
-    if ((await database.$client`select 1 from billing_customers where provider_customer_id = ${customerId}`).length > 0)
-      return databaseName
-  return undefined
-}
+const fakeStripe = createFakeBillingProvider({ origin: `http://localhost:${port}/auth` })
+const testDatabaseOf = (cookie: string | undefined) => (JSON.parse(cookie ?? '{}') as { db?: string }).db
 
 const app = createApp({
   database: createDatabase(databaseUrlOf('postgres')),
@@ -54,16 +51,16 @@ const app = createApp({
     return context.body(null, 204)
   })
   .get('/test/mails', (context) => context.json(smtp.mails.filter(({ to }) => to === context.req.query('to'))))
-  .get('/test/fake-stripe/checkout/:id', async (context) => {
+  .get('/auth/test/fake-stripe/checkout/:id', async (context) => {
     const checkout = fakeStripe.checkouts.find(({ id }) => id === context.req.param('id'))
     if (!checkout) return context.text('This checkout does not exist', 404)
     const subscriptionId = fakeStripe.completeCheckout(checkout.id)
     await fakeStripe.deliver(app, 'checkout.session.completed', subscriptionId, {
-      databaseName: await databaseNameOfCustomer(checkout.customerId),
+      databaseName: testDatabaseOf(getCookie(context, testCookie)),
     })
     return context.redirect(`${checkout.returnUrl}?checkout=done`)
   })
-  .get('/test/fake-stripe/portal', (context) =>
+  .get('/auth/test/fake-stripe/portal', (context) =>
     context.html('<!doctype html><meta charset="utf-8"><title>Billing portal</title><h1>Billing portal</h1>'),
   )
   .post('/test/fake-stripe/fail-payment', async (context) => {
