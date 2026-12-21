@@ -363,7 +363,13 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           .where('kind', 'member')
           .orderBy('seq', 'asc')
         const [seed, firstLivePrompt, earlierTurnReply] = await Promise.all([
-          tx.run(memberMessages.where('replyToId', 'IS NOT', null).where('deletedAt', 'IS', null).one()),
+          tx.run(
+            memberMessages
+              .where('replyToId', 'IS NOT', null)
+              .where('deletedAt', 'IS', null)
+              .where('createdAt', '>=', await historySince())
+              .one(),
+          ),
           tx.run(memberMessages.where('replyToId', 'IS', null).where('deletedAt', 'IS', null).one()),
           tx.run(
             zql.messages
