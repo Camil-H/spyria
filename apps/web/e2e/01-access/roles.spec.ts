@@ -213,6 +213,7 @@ test.describe('Roles', () => {
         'View the audit log',
         'Change how long audit records are kept',
         'Manage the plan and billing',
+        'Change how long chat history is kept',
       ])
     await expect.poll(() => permissionsOfRoleIn(workspaceRolesOf(page), 'Member')).toEqual([])
     await expect.poll(() => permissionsOfRoleIn(workspaceRolesOf(page), 'External guest')).toEqual([])

@@ -28,6 +28,7 @@ export type ZeroContext = {
   signedInThrough?: SignedInThrough
   externalGuestsCanSignIn?: boolean
   billing?: 'off' | 'stripe'
+  historySince?: number
   spyriaAgentImage?: string
   limitMessage?: (isPrompt: boolean) => void
 }
@@ -110,12 +111,26 @@ export const caseVariantsOf = (text: string) => {
   return [...new Set([lowered, titled, lowered.toUpperCase()])]
 }
 
+const keptBy = (ctx: ZeroContext) => (message: Query<'messages', Schema>) =>
+  message.where('createdAt', '>=', ctx.historySince ?? 0)
 const messagesOf = (ctx: ZeroContext, chatId: string) =>
-  zql.messages.where('workspaceId', ctx.workspaceId).where('chatId', chatId).whereExists('chat', readableBy(ctx.userId))
+  keptBy(ctx)(zql.messages.where('workspaceId', ctx.workspaceId).where('chatId', chatId)).whereExists(
+    'chat',
+    readableBy(ctx.userId),
+  )
 const rootMessagesOf = (ctx: ZeroContext, chatId: string) =>
-  messagesOf(ctx, chatId)
-    .where('threadRootId', 'IS', null)
-    .where(({ or, cmp }) => or(cmp('replyToId', 'IS', null), cmp('kind', 'member')))
+  messagesOf(ctx, chatId).where(({ or, and, cmp, exists, not }) =>
+    or(
+      and(cmp('threadRootId', 'IS', null), or(cmp('replyToId', 'IS', null), cmp('kind', 'member'))),
+      and(cmp('threadRootId', 'IS NOT', null), not(exists('threadRoot', keptBy(ctx)))),
+      and(
+        cmp('threadRootId', 'IS', null),
+        cmp('replyToId', 'IS NOT', null),
+        cmp('kind', '!=', 'member'),
+        not(exists('replyTo', keptBy(ctx))),
+      ),
+    ),
+  )
 const time = z.int().check(z.nonnegative())
 const repliesBy = (authorId: MemberId) => (reply: Query<'messages', Schema>) => reply.where('authorId', authorId)
 const repliesOfOthers = (userId: MemberId) => (reply: Query<'messages', Schema>) =>
@@ -202,7 +217,7 @@ export const queries = defineQueries({
   ),
   latestMessages: defineQuery(({ ctx }) =>
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId)).related('messages', (message) =>
-      message
+      keptBy(ctx)(message)
         .where('kind', 'IN', ['member', 'agent'])
         .where('deletedAt', 'IS', null)
         .where('threadRootId', 'IS', null)
@@ -215,20 +230,25 @@ export const queries = defineQueries({
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId).where('type', 'channel')).related(
       'messages',
       (root) =>
-        root
+        keptBy(ctx)(root)
           .where('threadRootId', 'IS', null)
           .where(({ or, cmp, exists }) =>
-            or(cmp('authorId', ctx.userId), exists('threadReplies', repliesBy(ctx.userId))),
+            or(
+              cmp('authorId', ctx.userId),
+              exists('threadReplies', (reply) => keptBy(ctx)(repliesBy(ctx.userId)(reply))),
+            ),
           )
-          .whereExists('threadReplies', repliesOfOthers(ctx.userId))
-          .related('threadReplies', (reply) => repliesOfOthers(ctx.userId)(reply).orderBy('seq', 'desc').limit(1)),
+          .whereExists('threadReplies', (reply) => keptBy(ctx)(repliesOfOthers(ctx.userId)(reply)))
+          .related('threadReplies', (reply) =>
+            keptBy(ctx)(repliesOfOthers(ctx.userId)(reply)).orderBy('seq', 'desc').limit(1),
+          ),
     ),
   ),
   latestAgentActivity: defineQuery(({ ctx }) =>
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId).where('type', 'runtime')).related(
       'messages',
       (message) =>
-        message
+        keptBy(ctx)(message)
           .where('kind', 'IN', ['agent', 'step', 'notice'])
           .where('authorId', 'IS', null)
           .orderBy('seq', 'desc')
@@ -240,15 +260,14 @@ export const queries = defineQueries({
       .where('createdAt', '>=', args.since)
       .orderBy('seq', 'desc')
       .limit(args.limit)
-      .related('replies')
-      .related('threadReplies'),
+      .related('replies', keptBy(ctx))
+      .related('threadReplies', keptBy(ctx)),
   ),
   chatEarlierRoot: defineQuery(z.object({ chatId: id, before: time }), ({ ctx, args }) =>
     rootMessagesOf(ctx, args.chatId).where('createdAt', '<', args.before).orderBy('seq', 'desc').limit(1),
   ),
   searchMessages: defineQuery(z.object({ text: searchText }), ({ ctx, args }) =>
-    zql.messages
-      .where('workspaceId', ctx.workspaceId)
+    keptBy(ctx)(zql.messages.where('workspaceId', ctx.workspaceId))
       .where('kind', 'IN', ['member', 'agent'])
       .where('deletedAt', 'IS', null)
       .where(({ or, cmp }) =>

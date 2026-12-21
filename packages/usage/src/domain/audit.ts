@@ -22,6 +22,8 @@ const auditKindsByGroup = {
     'dev_loop.changed',
     'setup_commands.changed',
     'spyria.upgrade_started',
+    'history.period_changed',
+    'history.expired',
   ],
   'Sign-in': ['sso.configured', 'sso.secret_rotated', 'sso.removed', 'domain.claimed', 'domain.released'],
   GitHub: ['github.configured', 'github.secret_rotated', 'github.repository_access_changed'],
@@ -123,6 +125,8 @@ const actionByKind: Record<string, string> = {
   'setup_commands.changed': 'Changed the setup commands',
   'browser.changed': 'Changed the browser settings',
   'browser.visited': 'Visited a page in a browser',
+  'history.period_changed': 'Changed how long chat history is kept',
+  'history.expired': 'Deleted messages older than the history period',
 }
 
 export type AuditRecord = {

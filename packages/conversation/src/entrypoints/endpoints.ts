@@ -1,9 +1,11 @@
 import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
-import { chatId } from '@spyria/kernel'
+import { chatId, historySinceOf } from '@spyria/kernel'
 import { z } from 'zod/mini'
 import { maximumAttachmentBytes, mediaKindOf } from '../domain/attachments.ts'
 import { AttachmentTooLarge } from '../domain/errors.ts'
+import { createPostgresHistorySettingsTransactor } from '../integrations/postgres-history.ts'
 import { createTransactingZeroTransactor } from '../integrations/zero-transactor.ts'
+import { chooseHistoryPeriod, readHistoryPeriod } from '../operations/history-period.ts'
 import { uploadAttachment } from '../operations/upload-attachment.ts'
 
 const questionAnswer = z.union([
@@ -67,3 +69,19 @@ export const mediaResponseOf = ({
       'cache-control': isImmutable ? 'private, max-age=31536000, immutable' : 'private, no-cache',
     },
   })
+
+const historyDependenciesOf = (transact: Transact, context: ZeroContext) => ({
+  transactor: createPostgresHistorySettingsTransactor(transact, context.workspaceId),
+})
+
+export const historyPeriodFromRequest = (transact: Transact, context: ZeroContext, body?: unknown) =>
+  body === undefined
+    ? readHistoryPeriod(historyDependenciesOf(transact, context))
+    : chooseHistoryPeriod(historyDependenciesOf(transact, context), {
+        memberId: context.userId,
+        periodDays: (body as { periodDays?: unknown } | null)?.periodDays,
+      })
+
+export const historySinceFor = async (transact: Transact, context: ZeroContext) =>
+  historySinceOf((await readHistoryPeriod(historyDependenciesOf(transact, context))).periodDays, Date.now()) ??
+  undefined

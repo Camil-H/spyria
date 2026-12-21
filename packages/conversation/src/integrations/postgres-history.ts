@@ -1,0 +1,117 @@
+import { appendWorkspaceEvent, historySettingOf, lockHistorySetting, setHistoryDays } from '@spyria/db/server-writes'
+import { type Transact, workspacePermissionsOf } from '@spyria/db/zero-queries'
+import { historyJobType, memberActor, systemActor, type WorkspaceId } from '@spyria/kernel'
+import type { ExpiringHistoryTransactor, HistorySettingsTransactor } from '../contracts/history.ts'
+import { historyRunActorId } from '../domain/history.ts'
+
+const noSetting = { periodDays: null, chosenDays: null, plan: null }
+const messageEventTypes = [
+  'message.edited',
+  'message.deleted',
+  'message.step_changed',
+  'message.picked_up',
+  'message.requeued',
+]
+const sessionStateEvent = `coalesce(payload->'event'->'update'->>'sessionUpdate', '') in ('session_started', 'config_option_update')
+  or coalesce(payload->'event'->>'key', '') = 'agent_state'`
+
+export const createPostgresHistorySettingsTransactor = (
+  transact: Transact,
+  workspaceId: WorkspaceId,
+): HistorySettingsTransactor => ({
+  run: (work) =>
+    transact(async (tx) =>
+      work({
+        permissions: (memberId) => workspacePermissionsOf(tx, workspaceId, memberId),
+        read: async () => (await historySettingOf(tx, workspaceId)) ?? noSetting,
+        lock: async () => (await lockHistorySetting(tx, workspaceId)) ?? noSetting,
+        choose: async (days, actorId) => {
+          await setHistoryDays(tx, workspaceId, days)
+          await appendWorkspaceEvent(tx, {
+            workspaceId,
+            type: 'history.period_changed',
+            actor: memberActor(actorId),
+            payload: { periodDays: days },
+          })
+        },
+      }),
+    ),
+})
+
+export const createPostgresExpiringHistoryTransactor = (
+  transact: Transact,
+  workspaceId: WorkspaceId,
+): ExpiringHistoryTransactor => ({
+  run: (work) =>
+    transact(async (tx) => {
+      const query = async <Row>(statement: string, parameters: unknown[] = []) =>
+        [...(await tx.dbTransaction.query(statement, [workspaceId, ...parameters]))] as Row[]
+      const deletedCount = async (statement: string, parameters: unknown[]) =>
+        (
+          await query(
+            `with deleted as (${statement} returning 1) select count(*)::int as count from deleted`,
+            parameters,
+          )
+        ).map((row) => (row as { count: number }).count)[0] ?? 0
+      await query(`select set_config('spyria.expiring_history', $1, true)`)
+      return work({
+        deleteExpiredMessages: async (limit) => {
+          const [cutoff] = await query<{ before: Date | null }>(`select history_deleted_before($1) as before`)
+          const before = cutoff?.before ? new Date(cutoff.before) : null
+          if (!before) return { before, messages: 0, attachments: 0 }
+          const ids = (
+            await query<{ id: string }>(
+              `select id from messages where workspace_id = $1 and created_at < history_deleted_before($1)
+               order by created_at, id limit $2 for update`,
+              [limit],
+            )
+          ).map((row) => row.id)
+          if (ids.length === 0) return { before, messages: 0, attachments: 0 }
+          await query(
+            `delete from events where workspace_id = $1
+               and (type in ('message.posted', 'message.replied', 'agent.event') and id = any($2::text[])
+                 or type = any($3::text[]) and (payload->>'messageId') = any($2::text[]))`,
+            [ids, messageEventTypes],
+          )
+          const attachments = await deletedCount(
+            'delete from message_attachments where workspace_id = $1 and message_id = any($2::text[])',
+            [ids],
+          )
+          for (const statement of [
+            'delete from deleted_message_texts where workspace_id = $1 and message_id = any($2::text[])',
+            'delete from thread_read_markers where workspace_id = $1 and thread_root_id = any($2::text[])',
+            'delete from runtime_origins where workspace_id = $1 and message_id = any($2::text[])',
+          ])
+            await query(statement, [ids])
+          const messages = await deletedCount('delete from messages where workspace_id = $1 and id = any($2::text[])', [
+            ids,
+          ])
+          return { before, messages, attachments }
+        },
+        deleteExpiredAgentEvents: (limit) =>
+          deletedCount(
+            `delete from events where ctid in (
+               select ctid from events where workspace_id = $1 and type = 'agent.event'
+                 and created_at < history_deleted_before($1) and not (${sessionStateEvent})
+               limit $2)`,
+            [limit],
+          ),
+        recordExpired: ({ before, messages, attachments }) =>
+          appendWorkspaceEvent(tx, {
+            workspaceId,
+            type: 'history.expired',
+            actor: systemActor(historyRunActorId),
+            payload: { before: before.toISOString(), messages, attachments },
+          }).then(() => undefined),
+        scheduleNextRun: async (delayMilliseconds) => {
+          await query(
+            `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+             values ($1, gen_random_uuid()::text, $2, '{}'::jsonb,
+               now() + make_interval(secs => $3::double precision / 1000), 0, 'queued')
+             on conflict do nothing`,
+            [historyJobType, delayMilliseconds],
+          )
+        },
+      })
+    }),
+})

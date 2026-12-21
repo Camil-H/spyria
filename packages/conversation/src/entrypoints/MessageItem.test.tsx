@@ -16,6 +16,7 @@ const answer: ConversationMessage = {
   attachments: [],
   step: null,
   replyToId: messageId('message-prompt'),
+  isOriginalHidden: false,
   canEdit: false,
   isQueued: false,
   isDeleted: false,

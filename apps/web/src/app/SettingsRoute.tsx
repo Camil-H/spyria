@@ -1,4 +1,5 @@
 import { PlanAndBillingSection } from '@spyria/billing'
+import { HistorySection } from '@spyria/conversation'
 import type { Snapshot } from '@spyria/db'
 import { useQuery, useScoped } from '@spyria/db/react'
 import { isAnyRuleOn, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
@@ -83,6 +84,13 @@ const cardSections: readonly { title: string; cards: readonly SettingsCard[] }[]
         permissions: ['billing.manage'],
         isSoldPlansOnly: true,
         Page: PlanAndBillingSection,
+      },
+      {
+        path: 'history',
+        title: 'History',
+        description: 'How long chat messages are kept',
+        permissions: ['history.manage'],
+        Page: HistorySection,
       },
     ],
   },

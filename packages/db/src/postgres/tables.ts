@@ -5,6 +5,7 @@ import {
   type BrowserSettings,
   type ChatPermission,
   type ChatVisibility,
+  chosenHistoryDays,
   type DevLoopSettings,
   type HarnessId,
   type RepositoryRestrictions,
@@ -82,23 +83,30 @@ export const users = table(
   (table) => [normalizedEmail('users_email_normalized', table.email)],
 )
 
-export const workspaces = table('workspaces', {
-  workspaceId: text().primaryKey(),
-  name: text().notNull(),
-  createdBy: text()
-    .notNull()
-    .references(() => users.id),
-  localSessions: boolean().notNull().default(true),
-  aiProviderAllowList: jsonb().$type<AiProviderAllowList>(),
-  devLoop: jsonb().$type<DevLoopSettings>(),
-  setupCommands: jsonb().$type<readonly SetupCommand[]>(),
-  browser: jsonb().$type<BrowserSettings>(),
-  repositoryRestrictions: jsonb().$type<RepositoryRestrictions>(),
-  createdAt: instant().notNull(),
-  deletedAt: instant(),
-  purgeAt: instant(),
-  suspendedAt: instant(),
-})
+export const workspaces = table(
+  'workspaces',
+  {
+    workspaceId: text().primaryKey(),
+    name: text().notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => users.id),
+    localSessions: boolean().notNull().default(true),
+    aiProviderAllowList: jsonb().$type<AiProviderAllowList>(),
+    devLoop: jsonb().$type<DevLoopSettings>(),
+    setupCommands: jsonb().$type<readonly SetupCommand[]>(),
+    browser: jsonb().$type<BrowserSettings>(),
+    repositoryRestrictions: jsonb().$type<RepositoryRestrictions>(),
+    createdAt: instant().notNull(),
+    deletedAt: instant(),
+    purgeAt: instant(),
+    suspendedAt: instant(),
+    historyDays: integer(),
+  },
+  (table) => [
+    check('workspaces_history_days', sql`${table.historyDays} in (${sql.raw(chosenHistoryDays.join(', '))})`),
+  ],
+)
 
 export const workspaceRoles = table(
   'workspace_roles',
@@ -644,6 +652,12 @@ export const events = table(
       .where(
         sql`${table.type} in ('message.posted', 'message.step_changed') and (${table.payload} -> 'step' ->> 'type') = 'pull_request'`,
       ),
+    index('events_message_index')
+      .on(table.workspaceId, sql`(${table.payload} ->> 'messageId')`)
+      .where(sql`(${table.payload} ->> 'messageId') is not null`),
+    index('events_agent_created_at_index')
+      .on(table.workspaceId, table.createdAt)
+      .where(sql`${table.type} = 'agent.event'`),
     index('events_session_index')
       .on(table.workspaceId, table.chatId, table.seq)
       .where(
@@ -676,13 +690,11 @@ export const messages = table(
     unique().on(table.chatId, table.seq),
     chatReference(table),
     memberReference(table, table.authorId),
-    tenantReference([table.workspaceId, table.replyToId], [table.workspaceId, table.id]),
-    tenantReference([table.workspaceId, table.threadRootId], [table.workspaceId, table.id]),
-    tenantReference([table.workspaceId, table.quotedMessageId], [table.workspaceId, table.id]),
     index().on(table.workspaceId, table.replyToId),
     index().on(table.workspaceId, table.threadRootId),
     index().on(table.workspaceId, table.quotedMessageId),
     index().on(table.workspaceId, table.chatId, table.seq.asc().nullsFirst()),
+    index('messages_created_at_index').on(table.workspaceId, table.createdAt),
     index('messages_pull_request_index')
       .on(table.workspaceId, sql`(${table.step} ->> 'repository')`, sql`(${table.step} ->> 'number')`)
       .where(sql`(${table.step} ->> 'type') = 'pull_request'`),
@@ -919,7 +931,9 @@ export const jobs = table(
       .where(sql`${table.serialKey} is not null and ${table.state} = 'running'`),
     uniqueIndex('jobs_one_queued_sweep')
       .on(table.workspaceId, table.type)
-      .where(sql`(${table.type} like '%.sweep' or ${table.type} = 'usage.sync') and ${table.state} = 'queued'`),
+      .where(
+        sql`(${table.type} like '%.sweep' or ${table.type} in ('usage.sync', 'history.retention')) and ${table.state} = 'queued'`,
+      ),
   ],
 )
 
@@ -1328,6 +1342,14 @@ export const relations = defineRelations(
         threadReplies: r.many.messages({
           from: [r.messages.workspaceId, r.messages.id],
           to: [r.messages.workspaceId, r.messages.threadRootId],
+        }),
+        replyTo: r.one.messages({
+          from: [r.messages.workspaceId, r.messages.replyToId],
+          to: [r.messages.workspaceId, r.messages.id],
+        }),
+        threadRoot: r.one.messages({
+          from: [r.messages.workspaceId, r.messages.threadRootId],
+          to: [r.messages.workspaceId, r.messages.id],
         }),
       },
       readMarkers: { chat: chatOf(r.readMarkers) },

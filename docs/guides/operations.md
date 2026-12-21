@@ -297,7 +297,7 @@ Every Docker object carries the deployment name `SPYRIA_DEPLOYMENT`: host contai
 - `agent:build` fills `spyria-test-harnesses` for the Docker tests. Remove it on a production-only machine if you do not run the tests.
 
 **Postgres**
-- The event store is append-only, except the workspace purge and the redaction of a deleted message's text and attachment names, both enforced by the event trigger. [Decision 0054](../decisions/0054-history-retention.md) adds a third, the deletion of messages older than a workspace's history period plus 7 days, which arrives with the history retention job.
+- The event store is append-only, except the workspace purge, the redaction of a deleted message's text and attachment names, and the deletion of messages older than a workspace's history period plus 7 days ([decision 0054](../decisions/0054-history-retention.md)), all three enforced by the event trigger. The daily `history.retention` job deletes them in batches of 500 messages, each in its own transaction, skips suspended workspaces, and records each run that deleted something in the audit log. The period is 90 days on Starter and unlimited on Team; Enterprise, and every workspace with billing off, uses the one an Admin sets in **Workspace settings › History** (unlimited by default).
 - The audit log, including the last text of deleted messages, is kept forever unless an Admin sets a retention in the workspace settings.
 
 ## Backups

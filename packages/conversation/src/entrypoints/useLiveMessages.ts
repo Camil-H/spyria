@@ -67,6 +67,7 @@ const liveMessageOf = (
   authorAvatar: null,
   createdAt: messages.find((message) => message.id === promptId)?.createdAt ?? new Date(0),
   replyToId: messageId(promptId),
+  isOriginalHidden: false,
   canEdit: false,
   isQueued: false,
   isDeleted: false,

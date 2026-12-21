@@ -1,0 +1,239 @@
+import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { historyJobs, rebuildMessages } from '@spyria/conversation/server'
+import { schema } from '@spyria/db/zero'
+import { createZeroStore } from '@spyria/db/zero-store'
+import { historyJobType, type MemberId, workspaceId } from '@spyria/kernel'
+import {
+  acme,
+  alice,
+  asMember,
+  bob,
+  createFakeHosts,
+  mcpCall,
+  newChat,
+  openSharedTestApp,
+  openZeroStore,
+  rpcOf,
+  runtimeTurn,
+  textOf,
+  waitFor,
+  workspaceEventsOf,
+} from './testing/testing.ts'
+
+setDefaultTimeout(30_000)
+const { database, port } = await openSharedTestApp()
+const sql = database.$client
+const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port, database })
+afterEach(async () => {
+  await disconnectFakeHosts()
+  await sql`delete from workspace_plans where workspace_id = ${acme}`
+  await sql`update workspaces set suspended_at = null, history_days = null where workspace_id = ${acme}`
+})
+afterAll(() => disconnectFakeHosts())
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3_600_000).toISOString()
+const seqByChat = new Map<string, number>()
+const nextSeqOf = (chatId: string) => {
+  const seq = (seqByChat.get(chatId) ?? 0) + 1
+  seqByChat.set(chatId, seq)
+  return seq
+}
+const onPlan = (plan: 'starter' | 'team' | 'enterprise') =>
+  sql`insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, ${plan}, now())
+      on conflict (workspace_id) do update set plan = excluded.plan`
+const posted = async (
+  chatId: string,
+  id: string,
+  ageDays: number,
+  { body = id, threadRootId = null }: { body?: string; threadRootId?: string | null } = {},
+) => {
+  const seq = nextSeqOf(chatId)
+  const payload = { kind: 'member', body, replyToId: null, ...(threadRootId && { threadRootId }) }
+  await sql.begin(async (tx) => {
+    await tx`
+      insert into events (workspace_id, chat_id, id, seq, type, actor, actor_kind, payload, created_at)
+      values (${acme}, ${chatId}, ${id}, ${seq}, 'message.posted', ${alice}, 'member', ${JSON.stringify(payload)}::jsonb,
+        ${daysAgo(ageDays)}::timestamptz)`
+    await tx`
+      insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, thread_root_id, created_at)
+      values (${acme}, ${chatId}, ${id}, ${seq}, 'member', ${alice}, ${body}, ${threadRootId}, ${daysAgo(ageDays)}::timestamptz)`
+  })
+  return id
+}
+const chatEvent = (chatId: string, type: string, ageDays: number, payload: object) =>
+  sql`
+    insert into events (workspace_id, chat_id, id, seq, type, payload, created_at)
+    values (${acme}, ${chatId}, ${`event-${crypto.randomUUID()}`}, ${nextSeqOf(chatId)}, ${type},
+      ${JSON.stringify(payload)}::jsonb, ${daysAgo(ageDays)}::timestamptz)`
+const agentUpdate = (update: object) => ({
+  replyToId: null,
+  event: { id: `conversation-${crypto.randomUUID()}:1`, kind: 'ACPUpdate', timestamp: '', update },
+})
+const runHistoryJob = () =>
+  zeroDrizzle(schema, database).transaction((tx) =>
+    historyJobs[historyJobType]({ workspaceId: workspaceId(acme), transact: (work) => work(tx) }),
+  )
+const workspaceEventsOfType = async (type: string) =>
+  (await workspaceEventsOf(database)).filter((event) => event.type === type)
+const idsOf = (rows: readonly unknown[]) => rows.map((row) => (row as { id: string }).id).toSorted()
+const messagesOfChat = (chatId: string) =>
+  database.query.messages.findMany({ where: { chatId }, orderBy: { seq: 'asc' } })
+const syncedRows = async (
+  viewerId: MemberId | string,
+  name: 'chatMessages' | 'searchMessages',
+  args: Record<string, string | number>,
+) => {
+  const store = await openZeroStore(createZeroStore, viewerId, [acme])
+  store.watch(workspaceId(acme), name, args)
+  await waitFor(() => store.scopedStatus(workspaceId(acme), name, args)?.isComplete === true)
+  return store.scopedStatus(workspaceId(acme), name, args)?.rows ?? []
+}
+const rootsSeenBy = async (viewerId: string, chatId: string) =>
+  (await syncedRows(viewerId, 'chatMessages', { chatId, limit: 50, since: 0 })).map((row) => {
+    const { id, threadReplies } = row as { id: string; threadReplies: readonly { id: string }[] }
+    return { id, threadReplies: idsOf(threadReplies) }
+  })
+
+test('on Starter, a message older than 90 days reaches no member, search or agent tool, its newer reply comes without it, and Team shows it again', async () => {
+  const word = `wombat${crypto.randomUUID().slice(0, 8)}`
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 100, { body: `The ${word} launch` })
+  const recent = await posted(channel, `message-${crypto.randomUUID()}`, 10, { body: `The ${word} recap` })
+  const reply = await posted(channel, `message-${crypto.randomUUID()}`, 3, { threadRootId: old })
+  await onPlan('starter')
+
+  expect((await rootsSeenBy(bob, channel)).toSorted((first, second) => first.id.localeCompare(second.id))).toEqual(
+    [
+      { id: recent, threadReplies: [] },
+      { id: reply, threadReplies: [] },
+    ].toSorted((first, second) => first.id.localeCompare(second.id)),
+  )
+  expect(idsOf(await syncedRows(bob, 'searchMessages', { text: word }))).toEqual([recent])
+  const host = await fakeHost('History host')
+  const { token } = await runtimeTurn(host, bob)
+  const call = async (name: string, input: object) =>
+    textOf(
+      (await mcpCall(host, token, rpcOf('tools/call', { name, arguments: input }), {}, undefined, '/mcp/spyria'))
+        .result,
+    )
+  const searched = await call('search_public_chats', { query: word })
+  expect(searched).toContain('recap')
+  expect(searched).not.toContain('launch')
+  const read = await call('read_public_chat', { chatId: channel })
+  expect(read).toContain('recap')
+  expect(read).not.toContain('launch')
+
+  await onPlan('team')
+  expect(await rootsSeenBy(bob, channel)).toEqual([
+    { id: recent, threadReplies: [] },
+    { id: old, threadReplies: [reply] },
+  ])
+  expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
+})
+
+test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, records the run, and a rebuild gives the same messages', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const expired = await posted(channel, `message-${crypto.randomUUID()}`, 98)
+  await chatEvent(channel, 'message.edited', 1, { messageId: expired, body: 'Edited yesterday' })
+  await sql`
+    insert into message_attachments (workspace_id, chat_id, id, uploader_id, message_id, name, media_type, size, content, created_at)
+    values (${acme}, ${channel}, 'attachment-expired', ${alice}, ${expired}, 'plan.pdf', 'application/pdf', 1, '\\x00',
+      ${daysAgo(98)}::timestamptz)`
+  const hidden = await posted(channel, `message-${crypto.randomUUID()}`, 96)
+  const reply = await posted(channel, `message-${crypto.randomUUID()}`, 2, { threadRootId: expired })
+  await chatEvent(channel, 'agent.event', 99, agentUpdate({ sessionUpdate: 'session_started', sessionId: 'session-1' }))
+  await chatEvent(channel, 'agent.event', 99, agentUpdate({ sessionUpdate: 'agent_message_chunk' }))
+  await chatEvent(channel, 'chat.renamed', 99, { name: 'Renamed' })
+  await onPlan('starter')
+
+  await runHistoryJob()
+
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([hidden, reply])
+  expect([
+    ...(await sql`
+      select type, coalesce(payload->'event'->'update'->>'sessionUpdate', '') as "update" from events
+      where workspace_id = ${acme} and chat_id = ${channel} order by seq`),
+  ]).toEqual([
+    { type: 'message.posted', update: '' },
+    { type: 'message.posted', update: '' },
+    { type: 'agent.event', update: 'session_started' },
+    { type: 'chat.renamed', update: '' },
+  ])
+  expect([...(await sql`select id from message_attachments where id = 'attachment-expired'`)]).toEqual([])
+  const [run] = await workspaceEventsOfType('history.expired')
+  expect({ type: run?.type, actorId: run?.actorId, messages: run?.payload.messages }).toEqual({
+    type: 'history.expired',
+    actorId: 'history.retention',
+    messages: 1,
+  })
+  expect(run?.payload.attachments).toBe(1)
+  expect([
+    ...(await sql`select state, run_at > now() + interval '23 hours' as "isTomorrow" from jobs
+      where workspace_id = ${acme} and type = ${historyJobType}`),
+  ]).toEqual([{ state: 'queued', isTomorrow: true }])
+
+  const projected = await messagesOfChat(channel)
+  await zeroDrizzle(schema, database).transaction((tx) => rebuildMessages(tx, { workspaceId: acme, chatId: channel }))
+  expect(await messagesOfChat(channel)).toEqual(projected)
+})
+
+test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const expired = await posted(channel, `message-${crypto.randomUUID()}`, 120)
+  await onPlan('starter')
+  await sql`update workspaces set suspended_at = now() where workspace_id = ${acme}`
+  const runsBefore = (await workspaceEventsOfType('history.expired')).length
+
+  await runHistoryJob()
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([expired])
+  expect(await workspaceEventsOfType('history.expired')).toHaveLength(runsBefore)
+
+  await sql`update workspaces set suspended_at = null where workspace_id = ${acme}`
+  await runHistoryJob()
+  expect(await messagesOfChat(channel)).toEqual([])
+  expect(await workspaceEventsOfType('history.expired')).toHaveLength(runsBefore + 1)
+})
+
+test('only an Admin chooses the history period, on Enterprise or without a plan; Starter and Team keep theirs, and a change is audited', async () => {
+  const historyOf = async (userId: string, body?: object) => {
+    const response = await asMember(userId, body ? 'POST' : 'GET', '/api/history', body)
+    return { status: response.status, body: JSON.parse(response.body) }
+  }
+  expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: null, isChoosable: true } })
+  expect(await historyOf(bob, { periodDays: 30 })).toEqual({
+    status: 403,
+    body: {
+      error: 'missing_workspace_permission',
+      message: 'Your workspace role does not allow this: Change how long chat history is kept',
+    },
+  })
+  expect(await historyOf(alice, { periodDays: 45 })).toEqual({
+    status: 400,
+    body: {
+      error: 'history_period_not_valid',
+      message: 'History is kept for 30 or 90 days, 1, 2, 5 or 7 years, or without limit',
+    },
+  })
+  expect(await historyOf(alice, { periodDays: 30 })).toEqual({
+    status: 200,
+    body: { periodDays: 30, isChoosable: true },
+  })
+  expect(await workspaceEventsOfType('history.period_changed')).toEqual([
+    { type: 'history.period_changed', actorId: alice, payload: { periodDays: 30 } },
+  ])
+
+  await onPlan('starter')
+  expect(await historyOf(alice)).toEqual({ status: 200, body: { periodDays: 90, isChoosable: false } })
+  expect(await historyOf(alice, { periodDays: 365 })).toEqual({
+    status: 409,
+    body: {
+      error: 'history_period_set_by_plan',
+      message: 'This plan sets how long history is kept: only Enterprise lets an Admin choose',
+    },
+  })
+  await onPlan('team')
+  expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: null, isChoosable: false } })
+  await onPlan('enterprise')
+  expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: 30, isChoosable: true } })
+})

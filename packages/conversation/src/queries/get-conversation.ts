@@ -45,6 +45,7 @@ export type ConversationMessage = Readonly<{
   attachments: readonly Attachment[]
   step: AgentStep | null
   replyToId: MessageId | null
+  isOriginalHidden: boolean
   isOnViewersPrompt: boolean
   canEdit: boolean
   isQueued: boolean
@@ -88,6 +89,7 @@ export type ConversationItem =
 
 export type Conversation = Readonly<{
   title: string
+  createdAt: number
   type: ChatRow['type']
   model: string | null
   reasoningEffort: ChatRow['reasoningEffort']
@@ -461,6 +463,9 @@ export const getConversation =
           : null,
       }
     }
+    const isOriginalHidden = ({ kind, replyToId, threadRootId }: MessageRow) =>
+      (threadRootId !== null && !chatMessageById.has(threadRootId)) ||
+      (kind !== 'member' && replyToId !== null && !chatMessageById.has(replyToId))
     const conversationMessageOf = (message: (typeof chatMessages)[number]): ConversationMessage => {
       const step = message.step && withServerNames(message.step as StoredStep)
       const replies = repliesByRootId.get(message.id) ?? []
@@ -475,6 +480,7 @@ export const getConversation =
         attachments: message.attachments,
         step,
         replyToId: message.replyToId,
+        isOriginalHidden: isOriginalHidden(message),
         isOnViewersPrompt: message.replyToId !== null && chatMessageById.get(message.replyToId)?.authorId === viewerId,
         canEdit: canPost && isChangeableBy(message, viewerId) && (isChannel || isQueued(message)),
         isQueued: isQueued(message),
@@ -500,7 +506,9 @@ export const getConversation =
           step.answeredBy && { answeredByName: memberName(step.answeredBy as MemberId) }),
       }
     }
-    const flowMessages = chatMessages.filter((message) => message.threadRootId === null)
+    const flowMessages = chatMessages.filter(
+      (message) => message.threadRootId === null || !chatMessageById.has(message.threadRootId),
+    )
     const lastReadSeq =
       snapshot.readMarkers.find(
         (marker) => marker.workspaceId === workspaceId && marker.chatId === chatId && marker.memberId === viewerId,
@@ -518,6 +526,7 @@ export const getConversation =
     const activeLoopCard = loopCard && isActiveLoop(loopCard.step as DevLoopStep) ? loopCard : undefined
     return {
       title: chat.name,
+      createdAt: chat.createdAt,
       type: chat.type,
       model: chat.model,
       reasoningEffort: chat.reasoningEffort,

@@ -1,5 +1,14 @@
 import type { Job, Transact } from '@spyria/db/zero-queries'
-import { chatId, log, type MemberId, type MessageId, memberId, messageId, type WorkspaceId } from '@spyria/kernel'
+import {
+  chatId,
+  historyJobType,
+  log,
+  type MemberId,
+  type MessageId,
+  memberId,
+  messageId,
+  type WorkspaceId,
+} from '@spyria/kernel'
 import { z } from 'zod/mini'
 import type {
   AgentChat,
@@ -20,6 +29,7 @@ import {
 import { devLoopJobTypes } from '../domain/dev-loop.ts'
 import type { BudgetPeriod } from '../domain/model-call-failures.ts'
 import type { WorkspaceRead } from '../domain/workspace-reads.ts'
+import { createPostgresExpiringHistoryTransactor } from '../integrations/postgres-history.ts'
 import { createRuntimeAgentRuntimes, type SandboxProvider } from '../integrations/runtime-agent-runtimes.ts'
 import { type AgentLlm, createSpyriaAgentClient } from '../integrations/spyria-agent-client.ts'
 import { workspaceJobTypes } from '../integrations/workspace-jobs.ts'
@@ -38,6 +48,7 @@ import { callDevLoopTool, devLoopToolsOf } from '../operations/call-dev-loop-too
 import { callGitHubTool } from '../operations/call-github-tool.ts'
 import { callSpyriaTool } from '../operations/call-spyria-tool.ts'
 import { awaitTask, checkTask, delegateTask } from '../operations/delegate-task.ts'
+import { expireHistory } from '../operations/expire-history.ts'
 import { forwardToAgent } from '../operations/forward-to-agent.ts'
 import { runGitAction } from '../operations/git-actions.ts'
 import { githubToolPolicy, readGitHubToolsInChat } from '../operations/github-access.ts'
@@ -67,6 +78,12 @@ import { interruptAgent } from '../operations/stop-agent.ts'
 import { watchMemberBrowser } from '../operations/watch-browser.ts'
 
 type AgentJob = Omit<Job, 'transact'>
+
+export const historyJobs = {
+  [historyJobType]: async ({ workspaceId, transact }: Pick<Job, 'workspaceId' | 'transact'>) => {
+    await expireHistory({ transactor: createPostgresExpiringHistoryTransactor(transact, workspaceId) })
+  },
+}
 
 const id = z.string().check(z.minLength(1))
 const promptPayload = z.object({ messageId: z.pipe(id, z.transform(messageId)) })

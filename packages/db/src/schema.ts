@@ -144,6 +144,7 @@ export type ChatRow = {
   contextTokens: number | null
   contextWindow: number | null
   toolServersOff: readonly string[]
+  createdAt: number
 }
 export type MessageRow = {
   id: MessageId

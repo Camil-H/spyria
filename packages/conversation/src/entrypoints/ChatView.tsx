@@ -19,6 +19,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { isAnswerableBy } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
+import { chatHistoryNoticeOf } from '../domain/history.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
 import { getMentionableNames } from '../queries/get-mentionable-names.ts'
@@ -35,6 +36,7 @@ import {
   ChatMediaContext,
   ChatNameContext,
   type ComposerQuote,
+  HistoryPeriodContext,
   LinkedMessageContext,
   LoadedRemoteImagesContext,
   MentionNamesContext,
@@ -45,6 +47,7 @@ import {
 } from './providers.tsx'
 import { RunsOnChip, SessionChip } from './SessionChip.tsx'
 import { type FindRequest, findRequestKey, useFindInChat } from './useFindInChat.ts'
+import { useHistorySetting } from './useHistorySetting.ts'
 import { useLiveMessages, withLiveMessages } from './useLiveMessages.ts'
 
 const DevLoopCard = lazy(() => import('./DevLoopCard.tsx'))
@@ -123,6 +126,7 @@ export const ChatView = ({
       ? (conversation?.runsOnChoices ?? null)
       : null
   const commands = useConversationCommands()
+  const { setting: historySetting } = useHistorySetting(workspaceId)
   const navigate = useNavigate()
   const join = useGuardedAction()
   const isChoosingRunsOn = conversation?.type === 'runtime' && conversation.isOwner && conversation.runsOn === null
@@ -301,19 +305,31 @@ export const ChatView = ({
                   <MentionNamesContext value={mentionNames}>
                     <ChatNameContext value={conversation.title}>
                       <div ref={setMessagesElement} className="flex min-h-0 flex-1 flex-col">
-                        <MessageList
-                          conversation={conversation}
-                          items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
-                          isComplete={chatMessages.isComplete}
-                          onLoadEarlier={
-                            chatMessages.isComplete && chatMessages.hasEarlier ? chatMessages.loadEarlier : undefined
-                          }
-                          onStop={
-                            conversation.canConfigure ? () => commands.stopAgent({ workspaceId, chatId }) : undefined
-                          }
-                          forkAction={conversation.isOwner ? undefined : forkAction}
-                          findTargetId={findTargetId}
-                        />
+                        <HistoryPeriodContext value={historySetting?.periodDays ?? null}>
+                          <MessageList
+                            conversation={conversation}
+                            items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
+                            isComplete={chatMessages.isComplete}
+                            onLoadEarlier={
+                              chatMessages.isComplete && chatMessages.hasEarlier ? chatMessages.loadEarlier : undefined
+                            }
+                            onStop={
+                              conversation.canConfigure ? () => commands.stopAgent({ workspaceId, chatId }) : undefined
+                            }
+                            forkAction={conversation.isOwner ? undefined : forkAction}
+                            findTargetId={findTargetId}
+                            historyNotice={
+                              historySetting
+                                ? chatHistoryNoticeOf({
+                                    periodDays: historySetting.periodDays,
+                                    chatCreatedAt: conversation.createdAt,
+                                    hasMessages: conversation.items.length > 0,
+                                    now: Date.now(),
+                                  })
+                                : null
+                            }
+                          />
+                        </HistoryPeriodContext>
                       </div>
                     </ChatNameContext>
                   </MentionNamesContext>

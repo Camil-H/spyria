@@ -156,3 +156,13 @@ export const PromptPickedUp = errorKind(
   ConversationError,
 )
 export const BrowserUnavailable = errorKind('browser_unavailable', (reason: string) => reason, ConversationError)
+export const HistoryPeriodNotValid = errorKind(
+  'history_period_not_valid',
+  () => 'History is kept for 30 or 90 days, 1, 2, 5 or 7 years, or without limit',
+  ConversationError,
+)
+export const HistoryPeriodSetByPlan = errorKind(
+  'history_period_set_by_plan',
+  () => 'This plan sets how long history is kept: only Enterprise lets an Admin choose',
+  ConversationError,
+)

@@ -52,3 +52,57 @@ test('every synced query either takes no arguments or validates them before it b
   ).toEqual([])
   expect(outcomes.filter(([, outcome]) => outcome === 'validates its arguments').length).toBeGreaterThan(0)
 })
+
+type AstNode = {
+  table: string
+  where?: AstCondition
+  related?: readonly { subquery: AstNode }[]
+}
+type AstCondition = {
+  type: string
+  op?: string
+  left?: { name?: string }
+  right?: { value?: unknown }
+  conditions?: readonly AstCondition[]
+  related?: { subquery: AstNode }
+}
+
+const historySince = 1_700_000_000_000
+const sampleArgumentsByQuery: Record<string, object> = {
+  chatMessages: { chatId: 'chat-probe', limit: 50, since: 0 },
+  chatEarlierRoot: { chatId: 'chat-probe', before: 1 },
+  searchMessages: { text: 'probe' },
+  chatPinnedSteps: { chatId: 'chat-probe' },
+  chatOwnPrompt: { chatId: 'chat-probe' },
+  chatBrowserPages: { chatId: 'chat-probe' },
+  chatUsage: { chatId: 'chat-probe' },
+  monthUsage: { month: '2026-12' },
+}
+const subqueriesOf = (condition: AstCondition | undefined): AstNode[] => [
+  ...(condition?.related ? [condition.related.subquery] : []),
+  ...(condition?.conditions ?? []).flatMap(subqueriesOf),
+]
+const nodesOf = (node: AstNode): AstNode[] => [
+  node,
+  ...subqueriesOf(node.where).flatMap(nodesOf),
+  ...(node.related ?? []).flatMap(({ subquery }) => nodesOf(subquery)),
+]
+const isKeptCondition = ({ type, op, left, right }: AstCondition) =>
+  type === 'simple' && left?.name === 'createdAt' && op === '>=' && right?.value === historySince
+const keepsHistory = ({ where }: AstNode) =>
+  where !== undefined &&
+  (isKeptCondition(where) || (where.type === 'and' && (where.conditions ?? []).some(isKeptCondition)))
+
+test('every synced query, and every subquery in it, that reads messages keeps to the history period', () => {
+  const unkept = Object.entries(queries).flatMap(([name, query]) => {
+    if (typeof query === 'string') return []
+    const built = query.fn({
+      ctx: { ...probeContext, historySince },
+      args: sampleArgumentsByQuery[name],
+    } as never) as unknown as { ast: AstNode }
+    return nodesOf(built.ast)
+      .filter((node) => node.table === 'messages' && !keepsHistory(node))
+      .map(() => name)
+  })
+  expect(unkept).toEqual([])
+})

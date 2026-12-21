@@ -1,7 +1,7 @@
 import { type ChatId, can, type MemberId, type MessageId, requireChatPermission } from '@spyria/kernel'
 import type { RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
-import { MessageDeleted, RuntimeOnlyFromChannel } from '../domain/errors.ts'
+import { MessageDeleted, MessageNotFound, RuntimeOnlyFromChannel } from '../domain/errors.ts'
 import { chatNameFrom } from '../domain/message-body.ts'
 import { channelThreadHeaderOf } from '../domain/seed-message.ts'
 import { seedRuntimeChat } from './seed-runtime-chat.ts'
@@ -15,7 +15,8 @@ export const startRuntimeFromMessage = (
 ) =>
   transactor.run(async (unitOfWork) => {
     const { messages, chats } = unitOfWork
-    const source = await messages.get(messageId)
+    const source = await messages.findKept(messageId)
+    if (!source) throw new MessageNotFound(messageId)
     await requireChatPermission(chats, source.chatId, memberId, 'chat.read')
     if (source.status === 'deleted') throw new MessageDeleted()
     const sourceChat = await chats.get(source.chatId)

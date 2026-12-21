@@ -60,6 +60,7 @@ const chat = (
   contextTokens: null,
   contextWindow: null,
   toolServersOff: [],
+  createdAt: 0,
 })
 const participant = (chat: string, memberId: MemberId, roleId: string, project: ProjectId | null = null) => ({
   workspaceId: acme,

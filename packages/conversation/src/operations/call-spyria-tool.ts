@@ -213,7 +213,7 @@ const postMessage = async (
     const prompterName = await members.displayNameOf(memberId)
     if (!can(permissions, 'chat.post')) return refused(readOnlyChannelRefusalOf(prompterName))
     if (channel.archived) return refused(closedChannelRefusal)
-    if (post.threadRootId && !isThreadRootOf(post.chatId, await messages.find(post.threadRootId)))
+    if (post.threadRootId && !isThreadRootOf(post.chatId, await messages.findKept(post.threadRootId)))
       return refused(noThreadRefusal)
     const limited = limitedBy(limitMessage)
     if (limited) return refused(limited)

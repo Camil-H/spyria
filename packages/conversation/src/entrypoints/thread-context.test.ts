@@ -13,6 +13,7 @@ const messageOf = (message: Partial<ConversationMessage>): ConversationMessage =
   attachments: [],
   step: null,
   replyToId: null,
+  isOriginalHidden: false,
   canEdit: false,
   isQueued: false,
   isDeleted: false,

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gte } from 'drizzle-orm'
 import {
   chatParticipants,
   chatRoles,
@@ -51,12 +51,6 @@ const crossTenantWrites = {
     database.insert(messages).values(message({ chatId: 'chat-welcome' })),
   'a message authored by a non-member of the workspace': () =>
     database.insert(messages).values(message({ authorId: 'member-bob' })),
-  'a reply to a message of another workspace': () =>
-    database.insert(messages).values(message({ replyToId: 'message-welcome-1' })),
-  'a thread reply to a message of another workspace': () =>
-    database.insert(messages).values(message({ threadRootId: 'message-welcome-1' })),
-  'a reply quoting a message of another workspace': () =>
-    database.insert(messages).values(message({ quotedMessageId: 'message-welcome-1' })),
   'a thread read marker on a message of another workspace': () =>
     database.insert(threadReadMarkers).values({
       workspaceId: 'workspace-globex',
@@ -184,4 +178,64 @@ test('an event changes only to blank the body and drop the attachments of a dele
   expect(await refusalOf(redaction('message-deleted'))).toBe('accepted')
   expect(await payloadOf('message-deleted')).toEqual({ kind: 'member', ...blanked })
   expect(await payloadOf('message-live')).toEqual({ kind: 'member', body: 'hunter2', attachments })
+})
+
+test('an event is deleted as expired history only when its message was posted before its workspace’s period plus 7 days, in a transaction naming that workspace', async () => {
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at) values
+      ('workspace-acme', 'starter', now()), ('workspace-globex', 'starter', now())`
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3_600_000)
+  const posted = async (workspaceId: string, chatId: string, id: string, seq: number, days: number) => {
+    await database.insert(messages).values(message({ workspaceId, chatId, id, seq, createdAt: daysAgo(days) }))
+    await database
+      .insert(events)
+      .values(
+        event({ workspaceId, chatId, id, seq, payload: { kind: 'member', body: 'Hello' }, createdAt: daysAgo(days) }),
+      )
+  }
+  await posted('workspace-acme', 'chat-welcome', 'message-expired', 300, 98)
+  await posted('workspace-acme', 'chat-welcome', 'message-hidden', 301, 95)
+  await posted('workspace-globex', 'chat-general', 'message-globex-expired', 302, 98)
+  await database.insert(events).values(
+    event({
+      id: 'event-recent-edit',
+      seq: 303,
+      type: 'message.edited',
+      payload: { messageId: 'message-expired', body: 'Edited' },
+      createdAt: daysAgo(2),
+    }),
+  )
+  await database
+    .insert(events)
+    .values(event({ id: 'event-old-rename', seq: 304, type: 'chat.renamed', payload: {}, createdAt: daysAgo(200) }))
+  const expiring = (naming: string | null, id: string) =>
+    database.$client.begin(async (sql) => {
+      if (naming) await sql`select set_config('spyria.expiring_history', ${naming}, true)`
+      await sql`delete from events where id = ${id}`
+    })
+  const eventIds = async () =>
+    (await database.select({ id: events.id }).from(events).where(gte(events.seq, 300))).map(({ id }) => id).toSorted()
+  const deleteRejected = { code: 'P0001', message: 'events are append-only: DELETE rejected' }
+
+  expect(await refusalOf(expiring('workspace-acme', 'message-hidden'))).toMatchObject(deleteRejected)
+  expect(await refusalOf(expiring(null, 'message-expired'))).toMatchObject(deleteRejected)
+  expect(await refusalOf(expiring('workspace-acme', 'message-globex-expired'))).toMatchObject(deleteRejected)
+  expect(await refusalOf(expiring('workspace-acme', 'event-old-rename'))).toMatchObject(deleteRejected)
+  await database.$client`update workspace_plans set plan = 'team' where workspace_id = 'workspace-acme'`
+  expect(await refusalOf(expiring('workspace-acme', 'message-expired'))).toMatchObject(deleteRejected)
+  await database.$client`update workspace_plans set plan = 'starter' where workspace_id = 'workspace-acme'`
+  await database.$client`update workspaces set suspended_at = now() where workspace_id = 'workspace-acme'`
+  expect(await refusalOf(expiring('workspace-acme', 'message-expired'))).toMatchObject(deleteRejected)
+  await database.$client`update workspaces set suspended_at = null where workspace_id = 'workspace-acme'`
+  expect(await eventIds()).toEqual([
+    'event-old-rename',
+    'event-recent-edit',
+    'message-expired',
+    'message-globex-expired',
+    'message-hidden',
+  ])
+
+  expect(await refusalOf(expiring('workspace-acme', 'event-recent-edit'))).toBe('accepted')
+  expect(await refusalOf(expiring('workspace-acme', 'message-expired'))).toBe('accepted')
+  expect(await eventIds()).toEqual(['event-old-rename', 'message-globex-expired', 'message-hidden'])
 })

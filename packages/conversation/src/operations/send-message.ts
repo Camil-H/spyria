@@ -38,8 +38,10 @@ export const sendMessage = (
     await requireChatPermission(unitOfWork.chats, chatId, authorId, 'chat.post')
     requireOpenChat(chat)
     limitMessage?.(chat.type === 'runtime')
-    const threadRoot = threadRootId ? threadRootOf(chat, chatId, await unitOfWork.messages.find(threadRootId)) : null
-    const quoted = quotedMessageId ? quotedMessageOf(chatId, await unitOfWork.messages.find(quotedMessageId)) : null
+    const threadRoot = threadRootId
+      ? threadRootOf(chat, chatId, await unitOfWork.messages.findKept(threadRootId))
+      : null
+    const quoted = quotedMessageId ? quotedMessageOf(chatId, await unitOfWork.messages.findKept(quotedMessageId)) : null
     if (chat.type === 'runtime' && chat.localSession === null)
       throw new RunsOnNotChosen(runsOnWaitingNoticeOf(chat.ownerId ? await members.displayNameOf(chat.ownerId) : ''))
     if (chat.type === 'runtime' && !chat.localSession && !(await members.hasLlmCredential(authorId)))

@@ -1,11 +1,12 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { type BillingProvider, createBillingJobs } from '@spyria/billing/server'
+import { historyJobs } from '@spyria/conversation/server'
 import type { Database } from '@spyria/db/postgres'
 import { jobTypesOfDeletedWorkspaces, jobTypesOfSuspendedWorkspaces } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import type { Job, Transact } from '@spyria/db/zero-queries'
-import { errorSummaryOf, log, type WorkspaceId, workspaceId } from '@spyria/kernel'
+import { errorSummaryOf, historyJobType, log, type WorkspaceId, workspaceId } from '@spyria/kernel'
 import { type createLlmGateway, createProfileJobs } from '@spyria/profile/server'
 import {
   type CreatedHostSettings,
@@ -66,7 +67,7 @@ export const retryDelayOf = (
       )
     : attempt * retryDelayMilliseconds
 
-const isOneQueuedJobType = (type: string) => type.endsWith('.sweep') || type === 'usage.sync'
+const isOneQueuedJobType = (type: string) => type.endsWith('.sweep') || type === 'usage.sync' || type === historyJobType
 const abandonedJobError = 'The server stopped while running this job'
 const queuedJobsChannel = 'jobs_queued'
 const uniqueViolation = '23505'
@@ -128,6 +129,7 @@ export const startJobWorker = (
     ...(llmGateway && createProfileJobs(llmGateway, toolListChangesOf(database).announceToolListChange)),
     ...(usageLogs && createUsageJobs(usageLogs)),
     ...auditJobs,
+    ...historyJobs,
     ...createWorkspaceJobs({ cleanupPollMilliseconds, failedCleanupRetryMilliseconds }),
     ...createBillingJobs({
       provider: billingProvider,

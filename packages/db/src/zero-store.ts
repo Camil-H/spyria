@@ -323,7 +323,7 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
     ownerId: ownerUserId,
   }))
   const chatsOf = mappedRows(
-    ({ ownerKind, ownerUserId, ownerServiceIdentityId, mode, createdAt, ...chat }: ZeroRows['chats'][number]) => ({
+    ({ ownerKind, ownerUserId, ownerServiceIdentityId, mode, ...chat }: ZeroRows['chats'][number]) => ({
       ...chat,
       subagentPolicy: chat.subagentPolicy ?? 'auto',
       harness: chat.harness ?? null,

@@ -49,6 +49,7 @@ export {
   type PullRequestChecks,
   type ReviewThread,
 } from './domain/github-tools.ts'
+export { historyPath } from './domain/history.ts'
 export {
   genericModelCallNoticeOf,
   type ModelCallFailure,
@@ -98,11 +99,13 @@ export { chatFileDownloadsPath } from './domain/workspace-downloads.ts'
 export { isWorkspaceRead } from './domain/workspace-reads.ts'
 export type { AgentStream, ConversationCommands } from './entrypoints/commands.ts'
 export {
+  historyPeriodFromRequest,
+  historySinceFor,
   mediaResponseOf,
   questionAnswerOf,
   uploadAttachmentFromRequest,
 } from './entrypoints/endpoints.ts'
-export { createAgentHandlers } from './entrypoints/jobs.ts'
+export { createAgentHandlers, historyJobs } from './entrypoints/jobs.ts'
 export { conversationMutators } from './entrypoints/mutators.ts'
 export { createGatewaySessionClassifier } from './integrations/gateway-session-classifier.ts'
 export {
@@ -115,6 +118,7 @@ export {
   commandOutputPathOf,
   createHttpChatCommands,
 } from './integrations/http-chats.ts'
+export { createHttpHistoryCommands } from './integrations/http-history.ts'
 export { rebuildMessages } from './integrations/postgres-message-projection.ts'
 export { type AgentLlm, createSpyriaAgentClient } from './integrations/spyria-agent-client.ts'
 export { createStoreDraftRepository } from './integrations/store-draft-repository.ts'

@@ -15,6 +15,7 @@ const messageOf = (id: string, kind: ConversationMessage['kind'], replyToId: typ
     attachments: [],
     step: null,
     replyToId,
+    isOriginalHidden: false,
     canEdit: false,
     isQueued: false,
     isDeleted: false,

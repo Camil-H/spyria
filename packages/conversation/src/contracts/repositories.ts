@@ -32,6 +32,7 @@ export type MessageRepository = {
   record(change: MessageChange): Promise<void>
   project(message: Message, seq: number): Promise<void>
   find(messageId: MessageId): Promise<Message | undefined>
+  findKept(messageId: MessageId): Promise<Message | undefined>
   setStep(messageId: MessageId, step: StoredStep): Promise<void>
   replies(promptId: MessageId): Promise<Message[]>
   openTaskSteps(promptId: MessageId): Promise<{ id: string; step: StoredStep }[]>

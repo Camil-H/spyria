@@ -4,6 +4,7 @@ import { IterationCw, Reply } from 'lucide-react'
 import { type ReactNode, type Ref, Suspense, use, useEffect, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router'
 import { isDevLoopPrompt } from '../domain/dev-loop.ts'
+import { originalGoneNoticeOf } from '../domain/history.ts'
 import { isUnreachableSessionNotice } from '../domain/session-routing.ts'
 import type { ConversationMessage } from '../queries/get-conversation.ts'
 import { AgentStep } from './AgentStep.tsx'
@@ -18,6 +19,7 @@ import { MessageActions } from './MessageActions.tsx'
 import { linkedMessageParam } from './message-link.ts'
 import {
   ChatNameContext,
+  HistoryPeriodContext,
   LinkedMessageContext,
   MentionNamesContext,
   QuoteContext,
@@ -95,6 +97,13 @@ const QuotedMessage = ({ quote }: { quote: NonNullable<ConversationMessage['quot
       <span>an earlier message</span>
     )}
   </Link>
+)
+
+const OriginalGone = () => (
+  <p className="mt-1 flex items-center gap-1.5 border-l-2 border-line pl-2 text-xs text-muted italic">
+    <Reply aria-hidden size={12} className="shrink-0" />
+    {originalGoneNoticeOf(use(HistoryPeriodContext))}
+  </p>
 )
 
 const Thread = ({ root, isInitiallyOpen }: { root: ThreadRoot; isInitiallyOpen: boolean }) => {
@@ -187,6 +196,7 @@ export const MessageItem = ({
               {message.isEdited && !message.isDeleted && <span className="text-xs text-muted">(edited)</span>}
               {message.isQueued && <span className="text-xs text-muted">Queued</span>}
             </div>
+            {message.isOriginalHidden && <OriginalGone />}
             {message.quote && !message.isDeleted && <QuotedMessage quote={message.quote} />}
             {mode === 'edit' ? (
               <EditMessageForm messageId={message.id} initialText={message.body} onClose={close} />

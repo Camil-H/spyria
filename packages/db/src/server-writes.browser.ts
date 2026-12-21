@@ -38,6 +38,10 @@ export const keepDeletedMessageText = skippedOnClient
 export const redactDeletedMessageEvents = skippedOnClient
 export const copySentAttachments = skippedOnClient
 export const sentAttachmentOf = skippedOnClient
+export const historyPeriodDaysOf = async () => null
+export const historySettingOf = skippedOnClient
+export const lockHistorySetting = skippedOnClient
+export const setHistoryDays = skippedOnClient
 export const setRuntimeHostSecretHash = skippedOnClient
 export const lockRuntimeHost = skippedOnClient
 export const findRuntimeHostBySecretHash = skippedOnClient
