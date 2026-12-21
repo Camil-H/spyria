@@ -166,9 +166,11 @@ test('a guest’s turn answers only tool and session methods, so resources, prom
   expect((await mcpCall(host, token, rpcOf('ping'))).result).toEqual({})
 
   await promptedBy(chatId, alice)
-  expect(JSON.parse((await mcpCall(host, token, rpcOf('resources/list'))).body).error.message).toBe(
-    'resources not supported',
-  )
+  expect(JSON.parse((await mcpCall(host, token, rpcOf('resources/list'))).body)).toEqual({
+    jsonrpc: '2.0',
+    id: 7,
+    result: { resources: [] },
+  })
   const callsBefore = fakeMcp.records.length
   expect(JSON.parse((await mcpCall(host, token, `[${lookup}]`)).body)).toEqual({ ...notFound, id: null })
   expect(fakeMcp.records.slice(callsBefore)).toEqual([])

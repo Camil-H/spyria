@@ -1,5 +1,6 @@
 type Grant = { user: string; clientId: string }
 
+const serverProtocolVersion = '2025-11-25'
 const randomToken = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '')}`
 const sha256Base64Url = async (text: string) =>
   Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('base64url')
@@ -68,7 +69,11 @@ export const createFakeMcp = () => {
     if (message.method === 'tools/call') records.push({ tool: message.params.name, user })
     const result =
       message.method === 'initialize'
-        ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } }
+        ? {
+            protocolVersion: serverProtocolVersion,
+            capabilities: { tools: {} },
+            serverInfo: { name: 'fake', version: '1' },
+          }
         : message.method === 'tools/list'
           ? { tools: isShared ? sharedTools : [whoamiTool] }
           : message.method === 'tools/call'

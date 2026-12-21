@@ -324,7 +324,7 @@ export const startZeroCache = async ({
   return { url, exited, stop, logPath }
 }
 
-const gatewayImage = 'maximhq/bifrost:v2.3.2@sha256:f5b18826349fe9e1c402c10d19f1cbb5567a3c800ad928580d07f72e69106ec7'
+const gatewayImage = 'maximhq/bifrost:v2.9.2@sha256:1d0a243bf1d1c3e52c4673e0b8a0fca937774c3172e46023d1b5865cde76352e'
 export const testGatewayAdmin = { user: 'spyria-test', password: 'spyria-test-gateway-password' }
 const gatewayProviders = ['openai', 'anthropic', 'mistral', 'typesafe', 'openrouter', 'gemini', 'xai']
 const openAiCompatibleProviders = ['zai', 'meta']
