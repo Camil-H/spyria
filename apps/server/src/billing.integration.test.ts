@@ -649,15 +649,38 @@ test('an Admin whose only workspace is erased keeps their account and its trial 
 const renewalSeatsOfAcme = (subscriptionId: string) =>
   fakeStripe.renewals.filter((renewal) => renewal.subscriptionId === subscriptionId).at(-1)?.seats
 
-test('deleting a Team workspace keeps its subscription through the grace period, then cancels it without refund before the workspace is erased', async () => {
-  const subscriptionId = await startTeam({ isPaid: true })
+const aliceInGlobex = { workspaceId: globex, userId: alice }
+
+const checkoutInGlobex = async () => {
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at) values (${globex}, 'starter', now())
+    on conflict (workspace_id) do update set plan = excluded.plan`
+  const response = await billed.request(billingCheckoutPath, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${await sessionTokenOf(database, globex, alice)}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ offer: 'team-monthly' }),
+  })
+  expect(response.status).toBe(200)
+}
+
+const subscriptionOfGlobex = async () =>
+  (
+    await database.$client<{ plan: string; subscriptionId: string | null }[]>`
+      select plan, provider_subscription_id as "subscriptionId" from workspace_plans where workspace_id = ${globex}`
+  )[0]
+
+const deleteGlobex = async () =>
   expect(
-    await requestMutation(billed, database, aliceInAcme, 'workspace.deleteWorkspace', {
-      workspaceId: acme,
+    await requestMutation(billed, database, aliceInGlobex, 'workspace.deleteWorkspace', {
+      workspaceId: globex,
       confirmation: 'DELETE',
     }),
   ).toEqual(succeeded)
-  expect(fakeStripe.cancellations).toEqual([])
+
+const eraseGlobexWithItsCleanup = async () => {
   const worker = startJobWorker(database, {
     pollIntervalMilliseconds: 5,
     cleanupPollMilliseconds: 20,
@@ -665,13 +688,23 @@ test('deleting a Team workspace keeps its subscription through the grace period,
     billingProvider: fakeStripe.provider,
   })
   try {
-    await purgeWorkspaceNow(database, acme)
+    await purgeWorkspaceNow(database, globex)
     await waitFor(
-      async () => (await database.$client`select 1 from workspaces where workspace_id = ${acme}`).length === 0,
+      async () => (await database.$client`select 1 from workspaces where workspace_id = ${globex}`).length === 0,
     )
   } finally {
     await worker.stop()
   }
+}
+
+test('deleting a Team workspace keeps its subscription through the grace period, then cancels it without refund before the workspace is erased', async () => {
+  await checkoutInGlobex()
+  const subscriptionId = fakeStripe.completeCheckout()
+  fakeStripe.pay(subscriptionId)
+  expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  await deleteGlobex()
+  expect(fakeStripe.cancellations).toEqual([])
+  await eraseGlobexWithItsCleanup()
   expect(fakeStripe.cancellations).toEqual([{ subscriptionId, refund: false }])
 })
 
@@ -759,27 +792,13 @@ test('members who join while a trial checkout is open buy nothing, and the seats
 })
 
 test('a checkout completed while the workspace waits to be deleted is recorded, so the erasure cancels it', async () => {
-  await startCheckout()
-  await database.$client`
-    update workspaces set deleted_at = now(), purge_at = now() + interval '7 days' where workspace_id = ${acme}`
+  await checkoutInGlobex()
+  await deleteGlobex()
   const subscriptionId = fakeStripe.completeCheckout()
   expect((await fakeStripe.deliver(billed, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
-  expect(await planOfAcme()).toMatchObject({ plan: 'team', subscriptionId })
-  expect(await queuedJobsOf(billingJobTypes.cancelForDeletion)).toBe(0)
-  const worker = startJobWorker(database, {
-    pollIntervalMilliseconds: 5,
-    cleanupPollMilliseconds: 20,
-    llmGateway,
-    billingProvider: fakeStripe.provider,
-  })
-  try {
-    await purgeWorkspaceNow(database, acme)
-    await waitFor(
-      async () => (await database.$client`select 1 from workspaces where workspace_id = ${acme}`).length === 0,
-    )
-  } finally {
-    await worker.stop()
-  }
+  expect(await subscriptionOfGlobex()).toEqual({ plan: 'team', subscriptionId })
+  expect(fakeStripe.cancellations).toEqual([])
+  await eraseGlobexWithItsCleanup()
   expect(fakeStripe.cancellations).toEqual([{ subscriptionId, refund: false }])
 })
 
