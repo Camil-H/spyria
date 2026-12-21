@@ -38,6 +38,7 @@ const rejectionOf = async (promise: Promise<unknown>) => {
   throw new Error('The promise was expected to reject')
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+const watchedByAFocusedApp = { closedGraceMilliseconds: 10, reachCheckMilliseconds: 5, isAppFocused: () => true }
 
 test('a blocked sign-in window is refused with what to do, and the app never leaves its page', async () => {
   opening(null)
@@ -66,14 +67,14 @@ test('the window goes to the provider and the sign-in ends once its callback pag
 test('a window closed before the sign-in finished ends the wait once the member is back, after the callback had time to speak', async () => {
   const signInWindow = fakeWindow()
   opening(signInWindow)
-  const stillOpen = signInThroughWindow(channelName, async () => ({ authorizeUrl }), { closedGraceMilliseconds: 10 })
+  const stillOpen = signInThroughWindow(channelName, async () => ({ authorizeUrl }), watchedByAFocusedApp)
   await settled()
   dispatchEvent(new Event('focus'))
   await settled()
   finishSignIn()
   expect(await stillOpen).toEqual({ authorizeUrl })
 
-  const closing = signInThroughWindow(channelName, async () => ({ authorizeUrl }), { closedGraceMilliseconds: 10 })
+  const closing = signInThroughWindow(channelName, async () => ({ authorizeUrl }), watchedByAFocusedApp)
   await settled()
   signInWindow.closed = true
   dispatchEvent(new Event('focus'))
@@ -85,10 +86,31 @@ test('a window closed before the sign-in finished ends the wait once the member 
 test('a callback that speaks as the window closes still counts as finished', async () => {
   const signInWindow = fakeWindow()
   opening(signInWindow)
-  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl }), { closedGraceMilliseconds: 50 })
+  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl }), {
+    ...watchedByAFocusedApp,
+    closedGraceMilliseconds: 50,
+  })
   await settled()
   signInWindow.closed = true
   dispatchEvent(new Event('focus'))
+  finishSignIn()
+  expect(await signingIn).toEqual({ authorizeUrl })
+})
+
+test('a window the provider cut off while the member was in it, as Stripe does, keeps waiting for its callback', async () => {
+  const signInWindow = fakeWindow()
+  opening(signInWindow)
+  let isAppFocused = false
+  const signingIn = signInThroughWindow(channelName, async () => ({ authorizeUrl }), {
+    ...watchedByAFocusedApp,
+    isAppFocused: () => isAppFocused,
+  })
+  await settled()
+  signInWindow.closed = true
+  await settled()
+  isAppFocused = true
+  dispatchEvent(new Event('focus'))
+  await settled()
   finishSignIn()
   expect(await signingIn).toEqual({ authorizeUrl })
 })
