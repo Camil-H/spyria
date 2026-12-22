@@ -381,6 +381,7 @@ export const openZeroStore = async <Store extends { whenLoaded: (workspace: Work
     sessions: Awaited<ReturnType<typeof zeroSessionsOf>>
     renew: (workspace: WorkspaceId) => Promise<Awaited<ReturnType<typeof zeroSessionsOf>>[number] | undefined>
     cacheURL: string
+    billing: 'off'
     kvStore: 'mem'
     storageKeyPrefix: string
     mutators: typeof zeroStoreMutators
@@ -393,6 +394,7 @@ export const openZeroStore = async <Store extends { whenLoaded: (workspace: Work
     sessions: await zeroSessionsOf(viewerId, workspaceIds),
     renew: async (workspace) => (await zeroSessionsOf(viewerId, [workspace]))[0],
     cacheURL: (await openedTestApp()).zeroCacheUrl,
+    billing: 'off',
     kvStore: 'mem',
     storageKeyPrefix: `${crypto.randomUUID()}:`,
     mutators: zeroStoreMutators,

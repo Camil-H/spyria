@@ -74,6 +74,9 @@ export const createPostgresExpiringHistoryTransactor = (
         )[0]?.count ?? 0
       await query(`select set_config('spyria.expiring_history', $1, true)`)
       return work({
+        keepHistoryAfterBillingChange: async () => {
+          await query('select keep_history_after_billing_change($1)')
+        },
         deleteExpiredMessages: async (limit) => {
           const [cutoff] = await query<{ before: Date | null }>(`select history_deleted_before($1) as before`)
           const before = cutoff?.before ? new Date(cutoff.before) : null
@@ -129,12 +132,12 @@ export const createPostgresExpiringHistoryTransactor = (
                limit $2)`,
             [limit],
           ),
-        recordExpired: ({ before, messages, attachments }) =>
+        recordExpired: ({ before, messages, attachments, agentEvents }) =>
           appendWorkspaceEvent(tx, {
             workspaceId,
             type: 'history.expired',
             actor: systemActor(historyRunActorId),
-            payload: { before: before.toISOString(), messages, attachments },
+            payload: { before: before.toISOString(), messages, attachments, agentEvents },
           }).then(() => undefined),
         scheduleNextRun: async (delayMilliseconds) => {
           await query(

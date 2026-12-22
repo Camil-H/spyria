@@ -101,10 +101,16 @@ const agentUpdate = (update: object) => ({
   replyToId: null,
   event: { id: `conversation-${crypto.randomUUID()}:1`, kind: 'ACPUpdate', timestamp: '', update },
 })
-const runHistoryJob = (on: Database = database) =>
+const historyJobRunOn = (on: Database) =>
   zeroDrizzle(schema, on).transaction((tx) =>
     historyJobs[historyJobType]({ workspaceId: workspaceId(acme), transact: (work) => work(tx) }),
   )
+const seeBilling = (billing: 'off' | 'stripe') =>
+  sql`update workspaces set history_billing = ${billing} where workspace_id = ${acme}`
+const runHistoryJob = async (on: Database = database) => {
+  await seeBilling(on === billedDatabase ? 'stripe' : 'off')
+  return historyJobRunOn(on)
+}
 const workspaceEventsOfType = async (type: string) =>
   (await workspaceEventsOf(database)).filter((event) => event.type === type)
 const idsOf = (rows: readonly unknown[]) => rows.map((row) => (row as { id: string }).id).toSorted()
@@ -506,6 +512,32 @@ test('with billing off, a plan set for the workspace changes nothing: a message 
 
   await runHistoryJob(billedDatabase)
   expect(await messagesOfChat(channel)).toEqual([])
+})
+
+test('turning billing on keeps for 7 days the history a plan now shortens, then the daily job deletes it, and turning it off starts no grace', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
+  await keepFor(null)
+  await changePlan('starter')
+  await endHistoryGrace()
+  await seeBilling('off')
+  const historyOfAcme = async () =>
+    (
+      await sql<{ billing: string; isInGrace: boolean }[]>`
+        select history_billing as billing, history_grace_ends_at > now() as "isInGrace"
+        from workspaces where workspace_id = ${acme}`
+    )[0]
+
+  await historyJobRunOn(billedDatabase)
+  expect(await historyOfAcme()).toEqual({ billing: 'stripe', isInGrace: true })
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old])
+
+  await endHistoryGrace()
+  await historyJobRunOn(billedDatabase)
+  expect(await messagesOfChat(channel)).toEqual([])
+
+  await historyJobRunOn(database)
+  expect(await historyOfAcme()).toEqual({ billing: 'off', isInGrace: false })
 })
 
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {

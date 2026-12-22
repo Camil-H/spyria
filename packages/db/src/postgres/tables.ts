@@ -104,9 +104,11 @@ export const workspaces = table(
     historyDays: integer(),
     historyGraceDays: integer(),
     historyGraceEndsAt: instant(),
+    historyBilling: text().$type<'off' | 'stripe'>(),
   },
   (table) => [
     check('workspaces_history_days', sql`${table.historyDays} in (${sql.raw(chosenHistoryDays.join(', '))})`),
+    check('workspaces_history_billing', sql`${table.historyBilling} in ('off', 'stripe')`),
   ],
 )
 

@@ -20,6 +20,9 @@ const historyOf = ({
   const transactor: ExpiringHistoryTransactor = {
     run: (work) =>
       work({
+        keepHistoryAfterBillingChange: async () => {
+          calls.push('kept history after a billing change')
+        },
         deleteExpiredMessages: async (limit) => {
           const messages = Math.min(limit, messagesLeft)
           messagesLeft -= messages
@@ -43,19 +46,26 @@ const historyOf = ({
   return { transactor, calls }
 }
 
-test('a run deletes in batches until one comes back short, records what it deleted once, and runs again tomorrow', async () => {
+test('a run first keeps history over a billing change, deletes in batches until one comes back short, records what it deleted once, and runs again tomorrow', async () => {
   const { transactor, calls } = historyOf({ expiredMessages: 5, expiredAgentEvents: 4 })
-  expect(await expireHistory({ transactor }, 2)).toEqual({ messages: 5, attachments: 10 })
+  expect(await expireHistory({ transactor }, 2)).toEqual({ messages: 5, attachments: 10, agentEvents: 4 })
   expect(calls).toEqual([
+    'kept history after a billing change',
     'messages 2',
     'messages 2',
     'messages 1',
     'agent events 2',
     'agent events 2',
     'agent events 0',
-    `recorded ${JSON.stringify({ messages: 5, attachments: 10, before })}`,
+    `recorded ${JSON.stringify({ messages: 5, attachments: 10, agentEvents: 4, before })}`,
     `next run in ${historyRunIntervalMilliseconds}`,
   ])
+})
+
+test('a run that deletes only agent events records it', async () => {
+  const { transactor, calls } = historyOf({ expiredMessages: 0, expiredAgentEvents: 3 })
+  await expireHistory({ transactor }, 2)
+  expect(calls.at(-2)).toBe(`recorded ${JSON.stringify({ messages: 0, attachments: 0, agentEvents: 3, before })}`)
 })
 
 test.each([
@@ -64,5 +74,10 @@ test.each([
 ])('a run with %s records nothing and still runs again tomorrow', async (_, history) => {
   const { transactor, calls } = historyOf(history)
   await expireHistory({ transactor }, 2)
-  expect(calls).toEqual(['messages 0', 'agent events 0', `next run in ${historyRunIntervalMilliseconds}`])
+  expect(calls).toEqual([
+    'kept history after a billing change',
+    'messages 0',
+    'agent events 0',
+    `next run in ${historyRunIntervalMilliseconds}`,
+  ])
 })

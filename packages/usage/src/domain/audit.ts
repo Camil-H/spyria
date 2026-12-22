@@ -126,7 +126,7 @@ const actionByKind: Record<string, string> = {
   'browser.changed': 'Changed the browser settings',
   'browser.visited': 'Visited a page in a browser',
   'history.period_changed': 'Changed how long chat history is kept',
-  'history.expired': 'Deleted messages older than the history period',
+  'history.expired': 'Deleted history older than the history period',
 }
 
 export type AuditRecord = {

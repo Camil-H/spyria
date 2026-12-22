@@ -1,10 +1,13 @@
 import type { ExpiringHistoryTransactor } from '../contracts/history.ts'
-import { historyBatchSize, historyRunIntervalMilliseconds } from '../domain/history.ts'
+import { type ExpiredHistory, historyBatchSize, historyRunIntervalMilliseconds } from '../domain/history.ts'
 
 type Dependencies = { transactor: ExpiringHistoryTransactor }
 
+const isAnythingExpired = (expired: ExpiredHistory) => expired.messages > 0 || expired.agentEvents > 0
+
 export const expireHistory = async ({ transactor }: Dependencies, batchSize = historyBatchSize) => {
-  const expired = { messages: 0, attachments: 0 }
+  await transactor.run((history) => history.keepHistoryAfterBillingChange())
+  const expired = { messages: 0, attachments: 0, agentEvents: 0 }
   let before: Date | null = null
   let deletedCount = 0
   do {
@@ -14,10 +17,12 @@ export const expireHistory = async ({ transactor }: Dependencies, batchSize = hi
     expired.attachments += batch.attachments
     deletedCount = batch.messages
   } while (deletedCount === batchSize)
-  do deletedCount = await transactor.run((history) => history.deleteExpiredAgentEvents(batchSize))
-  while (deletedCount === batchSize)
+  do {
+    deletedCount = await transactor.run((history) => history.deleteExpiredAgentEvents(batchSize))
+    expired.agentEvents += deletedCount
+  } while (deletedCount === batchSize)
   await transactor.run(async (history) => {
-    if (before && expired.messages > 0) await history.recordExpired({ ...expired, before })
+    if (before && isAnythingExpired(expired)) await history.recordExpired({ ...expired, before })
     await history.scheduleNextRun(historyRunIntervalMilliseconds)
   })
   return expired

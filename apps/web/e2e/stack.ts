@@ -365,6 +365,7 @@ export const test = base.extend<TestOptions, { workerStack: WorkerStack }>({
           sessions: [await barrierSession()],
           renew: barrierSession,
           cacheURL: zeroCache.url,
+          billing: 'stripe',
           kvStore: 'mem',
         })
         const waitForEpoch = async (epoch: string) => {

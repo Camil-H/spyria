@@ -9,7 +9,7 @@ import { HistoryPeriodNotValid, HistoryPeriodSetByPlan } from './errors.ts'
 
 export type HistoryPlan = 'starter' | 'team' | 'enterprise' | null
 export type HistorySetting = Readonly<{ periodDays: number | null; isChoosable: boolean }>
-export type ExpiredHistory = Readonly<{ messages: number; attachments: number }>
+export type ExpiredHistory = Readonly<{ messages: number; attachments: number; agentEvents: number }>
 
 export const historyRunActorId = 'history.retention'
 export const historyBatchSize = 500

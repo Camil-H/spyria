@@ -25,6 +25,7 @@ const storeOn = (items: Map<string, string>) =>
     sessions: [],
     renew: async () => undefined,
     cacheURL: 'http://localhost:1',
+    billing: 'off',
     draftStorage: storageOf(items),
   })
 const draftIn = (workspace: string, text: string) => ({
@@ -236,6 +237,7 @@ test('a workspace whose zero-cache answers nothing reports every materialized qu
     sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
     renew: async () => undefined,
     cacheURL: 'http://localhost:1',
+    billing: 'off',
     kvStore: 'mem',
   })
   const { cacheURL, workspaces } = store.diagnostics()
@@ -257,6 +259,7 @@ test('a workspace whose zero-cache answers nothing reads as not connected, as do
     sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
     renew: async () => undefined,
     cacheURL: 'http://localhost:1',
+    billing: 'off',
     kvStore: 'mem',
   })
   expect(store.isConnected(workspaceId('workspace-acme'))).toBe(false)

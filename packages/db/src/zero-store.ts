@@ -13,7 +13,7 @@ import {
 } from '@spyria/kernel'
 import type { DraftRow, MessageRow, Snapshot } from './schema.ts'
 import { type Schema, schema } from './zero.ts'
-import { queries } from './zero-queries.ts'
+import { queries, type ZeroContext } from './zero-queries.ts'
 
 type TableName = keyof Schema['tables']
 type ZeroRows = { [Table in TableName]: readonly Row<Schema['tables'][Table]>[] }
@@ -44,6 +44,7 @@ type ZeroStoreOptions = {
   sessions: readonly WorkspaceSession[]
   renew: (workspaceId: WorkspaceId) => Promise<WorkspaceSession | undefined>
   cacheURL: string
+  billing: 'off' | 'stripe'
   kvStore?: 'mem' | 'idb'
   logLevel?: 'debug' | 'info' | 'warn' | 'error'
   storageKeyPrefix?: string
@@ -464,6 +465,7 @@ export const createZeroStore = ({
   sessions,
   renew,
   cacheURL,
+  billing,
   kvStore,
   logLevel,
   storageKeyPrefix = '',
@@ -579,7 +581,7 @@ export const createZeroStore = ({
       schema,
       userID: memberId,
       auth: token,
-      context: { userId: memberId, workspaceId },
+      context: { userId: memberId, workspaceId, billing } satisfies ZeroContext as ZeroContext,
       storageKey: `${storageKeyPrefix}${workspaceId}`,
       kvStore,
       logLevel,

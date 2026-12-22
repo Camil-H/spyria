@@ -142,3 +142,17 @@ test('the browser, passing the history date it reads, builds the chat messages t
     )
   }
 })
+
+const workspacePlansWhereOf = (ctx: ZeroContext) =>
+  (queries.workspacePlans.fn({ ctx, args: undefined } as never) as never as { ast: { where: unknown } }).ast.where
+
+test('the browser and the server sync the plans of the workspace with billing on, and none with billing off', () => {
+  expect(workspacePlansWhereOf({ ...probeContext, billing: 'stripe' })).toEqual({
+    type: 'simple',
+    left: { type: 'column', name: 'workspaceId' },
+    right: { type: 'literal', value: probeContext.workspaceId },
+    op: '=',
+  })
+  for (const billing of ['off', undefined] as const)
+    expect(workspacePlansWhereOf({ ...probeContext, billing })).toEqual({ type: 'or', conditions: [] })
+})

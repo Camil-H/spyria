@@ -38,7 +38,7 @@ import {
   type WorkspaceCommands,
   workspaceMutators,
 } from '@spyria/workspace/server'
-import { logOut, renew, signInWithPopup, submitInPopup } from './auth.ts'
+import { logOut, renew, sharedAuthMode, signInWithPopup, submitInPopup } from './auth.ts'
 
 const zeroCacheURL = new URL(import.meta.env.VITE_ZERO_URL ?? 'http://localhost:4848', location.origin).href
 const testStack =
@@ -173,6 +173,7 @@ export const createApp = async (
     sessions,
     renew,
     cacheURL: testStack?.zeroCacheURL ?? zeroCacheURL,
+    billing: (await sharedAuthMode()).billing,
     logLevel: testStack && 'debug',
     mutators: {
       ...workspaceMutators,

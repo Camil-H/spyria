@@ -193,7 +193,7 @@ export const queries = defineQueries({
   }),
   workspacePlans: defineQuery(({ ctx }) => {
     const plans = zql.workspacePlans.where('workspaceId', ctx.workspaceId)
-    return ctx.billing === 'off' ? plans.where('plan', 'IS', null) : plans
+    return ctx.billing === 'stripe' ? plans : plans.where(({ or }) => or())
   }),
   memberships: defineQuery(({ ctx }) => visibleTo(ctx.userId)(zql.memberships.where('workspaceId', ctx.workspaceId))),
   workspaceRoles: defineQuery(({ ctx }) => zql.workspaceRoles.where('workspaceId', ctx.workspaceId)),
