@@ -111,6 +111,8 @@ export const caseVariantsOf = (text: string) => {
 }
 
 const kept = (message: Query<'messages', Schema>) => message.where('hidden', false)
+export const inChatFlow = (message: Query<'messages', Schema>) =>
+  message.where(({ or, cmp }) => or(cmp('threadRootId', 'IS', null), cmp('originalHidden', true)))
 const messagesOf = (ctx: ZeroContext, chatId: string) =>
   kept(zql.messages.where('workspaceId', ctx.workspaceId).where('chatId', chatId)).whereExists(
     'chat',
@@ -213,10 +215,9 @@ export const queries = defineQueries({
   ),
   latestMessages: defineQuery(({ ctx }) =>
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId)).related('messages', (message) =>
-      kept(message)
+      inChatFlow(kept(message))
         .where('kind', 'IN', ['member', 'agent'])
         .where('deletedAt', 'IS', null)
-        .where('threadRootId', 'IS', null)
         .where(({ or, cmp }) => or(cmp('authorId', 'IS', null), cmp('authorId', '!=', ctx.userId)))
         .orderBy('seq', 'desc')
         .limit(1),

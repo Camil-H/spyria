@@ -145,7 +145,7 @@ const rootsSeenBy = async (viewerId: string, chatId: string) =>
     return { id, threadReplies: idsOf(threadReplies) }
   })
 
-test('with a 90-day period, a message older than it reaches no member, search or agent tool, its newer reply comes without it, and a period without limit shows it again', async () => {
+test('with a 90-day period, a message older than it reaches no member, search or agent tool, its newer reply comes without it, to members, agents and the chat list alike, and a period without limit shows it again', async () => {
   const word = `wombat${crypto.randomUUID().slice(0, 8)}`
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 100, { body: `The ${word} launch` })
@@ -173,6 +173,10 @@ test('with a 90-day period, a message older than it reaches no member, search or
   const read = await call('read_public_chat', { chatId: channel })
   expect(read).toContain('recap')
   expect(read).not.toContain('launch')
+  expect(read).toContain(`[${reply}]`)
+  const store = await openZeroStore(createZeroStore, bob, [acme])
+  const chatListLatest = () => idsOf(store.read().latestMessages.filter((message) => message.chatId === channel))
+  await waitFor(() => Bun.deepEquals(chatListLatest(), [reply]))
 
   await keepFor(null)
   expect(await rootsSeenBy(bob, channel)).toEqual([
@@ -451,6 +455,32 @@ test('a pull request card changed while the daily job waits for its chat stays, 
       ({ type }) => type,
     ),
   ).toEqual(['message.posted', 'message.step_changed'])
+})
+
+test('marking hidden history waits for a writer holding the chat before taking any of its messages, so a change to an old message while a run marks it lands without a deadlock', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
+  await sql`update workspaces set history_days = 90 where workspace_id = ${acme}`
+
+  let marking: Promise<unknown> | undefined
+  await sql.begin(async (holder) => {
+    await holder`select 1 from chats where workspace_id = ${acme} and id = ${channel} for update`
+    let isMarkingSettled = false
+    marking = markHiddenHistory().finally(() => {
+      isMarkingSettled = true
+    })
+    await waitFor(async () => isMarkingSettled || (await waitingOnLock(database)))
+    expect(isMarkingSettled).toBe(false)
+    await holder`update messages set body = 'Changed while the run waits' where workspace_id = ${acme} and id = ${old}`
+  })
+  await marking
+
+  expect([...(await sql`select body, hidden from messages where workspace_id = ${acme} and id = ${old}`)]).toEqual([
+    { body: 'Changed while the run waits', hidden: true },
+  ])
+  expect([
+    ...(await sql`select has_hidden_history as "hasHiddenHistory" from chats where workspace_id = ${acme} and id = ${channel}`),
+  ]).toEqual([{ hasHiddenHistory: true }])
 })
 
 test('after the daily job deletes a chat’s newest events, a new message is numbered after them, so members who had read them see it as unread', async () => {

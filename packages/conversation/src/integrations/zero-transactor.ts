@@ -47,6 +47,7 @@ import type { Message as MessageRow, Schema } from '@spyria/db/zero'
 import {
   caseVariantsOf,
   chatPermissionsOf,
+  inChatFlow,
   isOwnerRemoved,
   likeEscaped,
   readableBy,
@@ -616,7 +617,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         if (beforeId && !before) return undefined
         const inPart = threadRootId
           ? inChat.where(({ or, cmp }) => or(cmp('id', threadRootId), cmp('threadRootId', threadRootId)))
-          : inChat.where('threadRootId', 'IS', null)
+          : inChatFlow(inChat)
         const rows = await tx.run(
           (before ? inPart.where('seq', '<', before.seq) : inPart)
             .orderBy('seq', 'desc')

@@ -256,24 +256,35 @@ CREATE FUNCTION "mark_history_hidden"(workspace text, batch integer) RETURNS int
 DECLARE
   kept_since timestamptz := history_kept_since(workspace);
   original_kept_since timestamptz := coalesce(kept_since, 'epoch'::timestamptz + interval '1 millisecond');
+  changing_ids text[];
   marked integer;
 BEGIN
-  WITH changing AS (
-    (SELECT id FROM messages WHERE workspace_id = workspace AND NOT hidden AND history_dated_at < kept_since LIMIT batch)
-    UNION
-    (SELECT id FROM messages WHERE workspace_id = workspace AND hidden
-      AND (kept_since IS NULL OR history_dated_at >= kept_since) LIMIT batch)
-    UNION
-    (SELECT id FROM messages WHERE workspace_id = workspace AND NOT original_hidden
-      AND original_created_at < original_kept_since LIMIT batch)
-    UNION
-    (SELECT id FROM messages WHERE workspace_id = workspace AND original_hidden
-      AND original_created_at >= original_kept_since LIMIT batch)
-  ), marked_rows AS (
+  SELECT array_agg(id ORDER BY id) INTO changing_ids FROM (
+    SELECT id FROM (
+      (SELECT id FROM messages WHERE workspace_id = workspace AND NOT hidden AND history_dated_at < kept_since LIMIT batch)
+      UNION
+      (SELECT id FROM messages WHERE workspace_id = workspace AND hidden
+        AND (kept_since IS NULL OR history_dated_at >= kept_since) LIMIT batch)
+      UNION
+      (SELECT id FROM messages WHERE workspace_id = workspace AND NOT original_hidden
+        AND original_created_at < original_kept_since LIMIT batch)
+      UNION
+      (SELECT id FROM messages WHERE workspace_id = workspace AND original_hidden
+        AND original_created_at >= original_kept_since LIMIT batch)
+    ) candidates ORDER BY id LIMIT batch
+  ) changing;
+  IF changing_ids IS NULL THEN
+    RETURN 0;
+  END IF;
+  PERFORM 1 FROM chats
+  WHERE workspace_id = workspace
+    AND id IN (SELECT chat_id FROM messages WHERE workspace_id = workspace AND id = ANY(changing_ids))
+  ORDER BY id FOR UPDATE;
+  WITH marked_rows AS (
     UPDATE messages SET
       hidden = is_history_hidden(history_dated_at, kept_since),
       original_hidden = is_original_history_hidden(original_created_at, kept_since)
-    WHERE workspace_id = workspace AND id IN (SELECT id FROM changing ORDER BY id LIMIT batch)
+    WHERE workspace_id = workspace AND id = ANY(changing_ids)
     RETURNING 1
   )
   SELECT count(*)::int INTO marked FROM marked_rows;
