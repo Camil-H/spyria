@@ -29,14 +29,6 @@ const callBack = (state: string | null = null) => {
   callbackPage.postMessage({ state, connected: true })
   callbackPage.close()
 }
-const rejectionOf = async (promise: Promise<unknown>) => {
-  try {
-    await promise
-  } catch (error) {
-    return error as Error
-  }
-  throw new Error('The promise was expected to reject')
-}
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
 const quickly = { outOfSightGraceMilliseconds: 10, abandonedMilliseconds: 60_000 }
 const outOfSightOnReturn = (signInWindow: ReturnType<typeof fakeWindow>) => {
@@ -54,14 +46,14 @@ const watchingWindow = () => {
 test('a blocked sign-in window is refused with what to do, and the app never leaves its page', async () => {
   opening(null)
   let isStarted = false
-  const refusal = await rejectionOf(
-    signInThroughWindow(channelName, async () => {
-      isStarted = true
-      return { authorizeUrl }
-    }),
+  const refusal = signInThroughWindow(channelName, async () => {
+    isStarted = true
+    return { authorizeUrl }
+  })
+  await expect(refusal).rejects.toBeInstanceOf(SignInWindowBlocked)
+  await expect(refusal).rejects.toThrow(
+    new Error('Your browser blocked the sign-in window. Allow pop-ups for Spyria, then try again.'),
   )
-  expect(refusal).toBeInstanceOf(SignInWindowBlocked)
-  expect(refusal.message).toBe('Your browser blocked the sign-in window. Allow pop-ups for Spyria, then try again.')
   expect(isStarted).toBe(false)
 })
 
@@ -83,9 +75,10 @@ test('a window closed before it reached the provider ends the wait once the memb
   outOfSightOnReturn(signInWindow)
   await settled()
   serverAnswer.resolve({ authorizeUrl })
-  const refusal = await rejectionOf(closing)
-  expect(refusal).toBeInstanceOf(SignInWindowClosed)
-  expect(refusal.message).toBe('The sign-in window was closed before the sign-in finished. Try again.')
+  await expect(closing).rejects.toBeInstanceOf(SignInWindowClosed)
+  await expect(closing).rejects.toThrow(
+    new Error('The sign-in window was closed before the sign-in finished. Try again.'),
+  )
 })
 
 test('a window out of sight at the provider, as Stripe makes it, tells the member and keeps waiting for its callback', async () => {
@@ -128,7 +121,7 @@ test('a window out of sight that never calls back ends as closed once the sign-i
   })
   await settled()
   outOfSightOnReturn(signInWindow)
-  expect(await rejectionOf(signingIn)).toBeInstanceOf(SignInWindowClosed)
+  await expect(signingIn).rejects.toBeInstanceOf(SignInWindowClosed)
 })
 
 test('only the callback of its own sign-in ends the wait, so another tab finishing its sign-in changes nothing here', async () => {
@@ -156,7 +149,7 @@ test('a sign-in started again replaces the one waiting, without closing the wind
   const first = signInThroughWindow(channelName, async () => ({ authorizeUrl: `${authorizeUrl}?first` }))
   await settled()
   const second = signInThroughWindow(channelName, async () => ({ authorizeUrl: `${authorizeUrl}?second` }))
-  expect(await rejectionOf(first)).toBeInstanceOf(SignInReplaced)
+  await expect(first).rejects.toBeInstanceOf(SignInReplaced)
   expect(signInWindow.closed).toBe(false)
   await settled()
   expect(signInWindow.location.href).toBe(`${authorizeUrl}?second`)
@@ -172,7 +165,7 @@ test('a sign-in replaced while the server still answers it never takes the share
   const second = signInThroughWindow(channelName, async () => ({ authorizeUrl: `${authorizeUrl}?second` }))
   await settled()
   firstAnswer.resolve({ authorizeUrl: `${authorizeUrl}?first` })
-  expect(await rejectionOf(first)).toBeInstanceOf(SignInReplaced)
+  await expect(first).rejects.toBeInstanceOf(SignInReplaced)
   expect(signInWindow.location.href).toBe(`${authorizeUrl}?second`)
   callBack()
   expect(await second).toEqual({ authorizeUrl: `${authorizeUrl}?second` })
@@ -182,12 +175,10 @@ test('a sign-in the server refuses closes its window and passes the refusal on',
   const signInWindow = fakeWindow()
   opening(signInWindow)
   const refusal = new Error('refused')
-  expect(
-    await rejectionOf(
-      signInThroughWindow(channelName, async () => {
-        throw refusal
-      }),
-    ),
-  ).toBe(refusal)
+  await expect(
+    signInThroughWindow(channelName, async () => {
+      throw refusal
+    }),
+  ).rejects.toBe(refusal)
   expect(signInWindow.closed).toBe(true)
 })

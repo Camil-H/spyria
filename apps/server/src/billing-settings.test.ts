@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { billingAdaptersOf } from './billing-settings.ts'
-import { rejectionOf } from './testing/testing.ts'
 
 const environment = {
   SPYRIA_STRIPE_SECRET_KEY: 'sk_test',
@@ -89,9 +88,9 @@ test('the server refuses to start while a Team or runtime hour price is missing,
     [replaced('team-yearly', { currency: 'eur' }), 'usd, eur'],
   ] as const
   for (const [prices, named] of refusals) {
-    const refusal = await rejectionOf(startWith(prices))
-    expect(refusal).toBeInstanceOf(Error)
-    expect((refusal as Error).message).toContain(named)
+    const refusal = startWith(prices)
+    await expect(refusal).rejects.toBeInstanceOf(Error)
+    await expect(refusal).rejects.toThrow(named)
   }
 })
 

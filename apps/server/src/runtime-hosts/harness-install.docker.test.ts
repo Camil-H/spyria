@@ -3,7 +3,7 @@ import { createTestDatabase, databaseDropTimeoutMilliseconds } from '@spyria/db/
 import { readSpyriaAgentImage } from '../spyria-agent-image.ts'
 import { startDockerTestHost } from '../testing/docker-runtime-host.ts'
 import { pinnedPackagesOf, startFakeNpmRegistry } from '../testing/harnesses.ts'
-import { acme, rejectionOf, waitFor } from '../testing/testing.ts'
+import { acme, waitFor } from '../testing/testing.ts'
 
 const docker = (...args: string[]) => Bun.spawnSync(['docker', ...args], { stderr: 'pipe' })
 const dockerText = (...args: string[]) =>
@@ -62,7 +62,7 @@ test('a personal host installs a harness from the configured registry into its v
   ).toContain('read-only')
 
   const failed = gateway.sandboxProvider.installHarness({ ...runtime, harness: 'codex' })
-  expect((await rejectionOf(failed)).message).toMatch(
+  await expect(failed).rejects.toThrow(
     /^code E404\n404 Not Found - GET http:\/\/host\.docker\.internal:\d+\/@\w+%2fcodex/,
   )
   expect(await gateway.sandboxProvider.hasHarness({ ...runtime, harness: 'codex' })).toBe(false)

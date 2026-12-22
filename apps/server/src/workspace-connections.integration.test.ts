@@ -33,7 +33,6 @@ import {
   openSharedTestApp,
   openZeroStore,
   promptedBy,
-  rejectionOf,
   rpcOf,
   runtimeTurn,
   sessionTokenOf,
@@ -889,7 +888,7 @@ test('a gateway sync whose tool grant the gateway refuses fails, so the job work
       isLastAttempt: false,
       transact: (work) => zeroDrizzle(schema, database).transaction(work),
     })
-    expect(String(await rejectionOf(sync))).toContain('The gateway answered PUT')
+    await expect(sync).rejects.toThrow('The gateway answered PUT')
   } finally {
     void refusingGateway.stop(true)
     await setCrmAccess('member', 'write')

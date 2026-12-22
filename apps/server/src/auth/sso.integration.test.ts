@@ -15,7 +15,6 @@ import {
   globex,
   lee,
   queryWith,
-  rejectionOf,
   sessionTokenOf,
   testAuthSettings,
   testSetupToken,
@@ -1148,8 +1147,10 @@ test('the server refuses to start when workspaces sign in through an app of this
     values ('wayne', 'google', 'https://accounts.google.com', 'spyria-google', '', true, now())`
   const google = { clientId: 'spyria-google', clientSecret: 'secret' }
   expect(await assertInstanceAppsConfigured(database, { google })).toBeUndefined()
-  expect((await rejectionOf(assertInstanceAppsConfigured(database, {}))).message).toBe(
-    'Workspaces sign in through apps of this deployment that are not configured: google (1 workspace). Set SPYRIA_GOOGLE_CLIENT_*, SPYRIA_MICROSOFT_CLIENT_* or SPYRIA_OIDC_* again.',
+  await expect(assertInstanceAppsConfigured(database, {})).rejects.toThrow(
+    new Error(
+      'Workspaces sign in through apps of this deployment that are not configured: google (1 workspace). Set SPYRIA_GOOGLE_CLIENT_*, SPYRIA_MICROSOFT_CLIENT_* or SPYRIA_OIDC_* again.',
+    ),
   )
   await addWorkspace('wonka')
   await database.$client`
@@ -1162,8 +1163,10 @@ test('the server refuses to start when workspaces sign in through an app of this
   }
   expect(await assertInstanceAppsConfigured(database, { google, oidc })).toBeUndefined()
   for (const instanceApps of [{ google }, { google, oidc: { ...oidc, issuer: 'https://idp.elsewhere.example' } }])
-    expect((await rejectionOf(assertInstanceAppsConfigured(database, instanceApps))).message).toBe(
-      'Workspaces sign in through apps of this deployment that are not configured: oidc (1 workspace). Set SPYRIA_GOOGLE_CLIENT_*, SPYRIA_MICROSOFT_CLIENT_* or SPYRIA_OIDC_* again.',
+    await expect(assertInstanceAppsConfigured(database, instanceApps)).rejects.toThrow(
+      new Error(
+        'Workspaces sign in through apps of this deployment that are not configured: oidc (1 workspace). Set SPYRIA_GOOGLE_CLIENT_*, SPYRIA_MICROSOFT_CLIENT_* or SPYRIA_OIDC_* again.',
+      ),
     )
   await database.$client`delete from workspace_sso where workspace_id = 'wonka'`
   await database.$client`update workspaces set deleted_at = now(), purge_at = now() + interval '7 days' where workspace_id = 'wayne'`

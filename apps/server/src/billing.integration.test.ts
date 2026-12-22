@@ -28,7 +28,6 @@ import {
   globex,
   llmGatewayAt,
   openSharedTestApp,
-  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -597,9 +596,7 @@ test('a seat purchase Stripe refuses leaves the purchases sent before it marked 
     },
     hostsOf: () => ({ stopCreated: async () => undefined, removeCreated: async () => undefined }),
   })
-  expect(await rejectionOf(refusingSecond[billingJobTypes.sendSeats]({ workspaceId: acme, transact }))).toBeInstanceOf(
-    Error,
-  )
+  await expect(refusingSecond[billingJobTypes.sendSeats]({ workspaceId: acme, transact })).rejects.toBeInstanceOf(Error)
   const purchases = await seatPurchasesOfAcme()
   expect(purchases.map(({ sentAt }) => sentAt !== null)).toEqual([true, false])
   expect(fakeStripe.seatCharges).toHaveLength(1)

@@ -16,7 +16,6 @@ import {
   failedWith,
   issueTestSession,
   lee,
-  rejectionOf,
   succeeded,
   waitFor,
   waitingOnLock,
@@ -462,7 +461,7 @@ test('GitHub enforces token permissions: branches need contents read; a refusal 
     repositories: ['app'],
     permissions: { metadata: 'read' },
   })
-  expect(await rejectionOf(api.branches(metadataOnly, 'acme/app'))).toMatchObject({
+  await expect(api.branches(metadataOnly, 'acme/app')).rejects.toMatchObject({
     status: 403,
     message: 'Resource not accessible by integration (403)',
   })

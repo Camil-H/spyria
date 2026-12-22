@@ -6,7 +6,7 @@ This guide takes you from a fresh clone to a running Spyria on your machine: the
 
 | Tool | Version | Why |
 |---|---|---|
-| Bun | 1.4.4 | Runs the server, the scripts and the tests. It is the version of the Dockerfiles: `agent:build` compiles spyria-agent with it and the docker tests run on it. |
+| Bun | 1.5.0 | Runs the server, the scripts and the tests. It is the version of the Dockerfiles: `agent:build` compiles spyria-agent with it and the docker tests run on it. |
 | Node | 24 | zero-cache and Vite run on it (`engines` in `package.json` allows `>=24 <25`). |
 | Docker | with Compose | Runs the dev stack (Postgres, Dex, zero-cache, the gateway) and, later, runtimes. |
 

@@ -1,4 +1,4 @@
-export type AzRunner = (azArguments: string[]) => { exitCode: number; output: string }
+export type AzRunner = (azArguments: string[]) => { exitCode: number | null; output: string }
 
 export const runAz: AzRunner = (azArguments) => {
   const result = Bun.spawnSync(['az', ...azArguments], { stdout: 'pipe', stderr: 'pipe' })

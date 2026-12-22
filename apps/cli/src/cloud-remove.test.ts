@@ -8,8 +8,6 @@ import type { Clock } from './cloud-https.ts'
 import { removeCloud, type Tofu } from './cloud-remove.ts'
 import { parseFlags } from './flags.ts'
 
-const rejectionOf = (promise: Promise<unknown>) => promise.catch((error: unknown) => error)
-
 const root = mkdtempSync(join(tmpdir(), 'spyria-remove-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
@@ -224,8 +222,9 @@ test('a final backup kept by an earlier removal is deleted by a later one only o
   const deployment = deploymentOf('aws', [])
   const cloud = cloudOf({ read: awsAnswers({ Versions: null, DeleteMarkers: null }) })
   const tools = { runner: cloud.runner, tofuIn: async () => deployment.tofu, clock: fakeClock() }
-  const unattended = await rejectionOf(removeCloud(flagsOf(deployment.folder, '--unattended'), 'aws', tools))
-  expect(String(unattended)).toContain('Nothing was removed: pass --yes')
+  await expect(removeCloud(flagsOf(deployment.folder, '--unattended'), 'aws', tools)).rejects.toThrow(
+    'Nothing was removed: pass --yes',
+  )
   expect(cloud.ran).toEqual([snapshotLookup])
   const questions: string[] = []
   const output = await printedBy(() =>
@@ -251,14 +250,13 @@ test('a final backup kept by an earlier removal is deleted by a later one only o
 test('a state bucket that cannot be read stops remove and keeps the backend file, so a run again finds the state', async () => {
   const deployment = deploymentOf('aws', awsResources, awsBackend)
   const cloud = cloudOf({ read: awsAnswers(undefined) })
-  const failure = await rejectionOf(
+  await expect(
     removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', {
       runner: cloud.runner,
       tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
-  )
-  expect(String(failure)).toContain('Reading the state bucket spyria-state-123-eu-west-1 failed')
+  ).rejects.toThrow('Reading the state bucket spyria-state-123-eu-west-1 failed')
   expect(cloud.ran.filter((line) => line.startsWith('aws s3api delete'))).toEqual([])
   expect(existsSync(join(deployment.folder, 'state.tf.json'))).toBe(true)
   expect(existsSync(join(deployment.folder, '.terraform'))).toBe(true)
@@ -361,14 +359,13 @@ test('on Google Cloud, addresses Google still holds after the wait stop remove w
       return undefined
     },
   })
-  const failure = await rejectionOf(
+  await expect(
     removeCloud(flagsOf(deployment.folder, '--yes', '--keep-backups'), 'gcp', {
       runner: cloud.runner,
       tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
-  )
-  expect(String(failure)).toContain('run spyria remove --cloud gcp again later; it picks up from here')
+  ).rejects.toThrow('run spyria remove --cloud gcp again later; it picks up from here')
   expect(cloud.ran[0]).toContain('--no-deletion-protection --retain-backups-on-delete --final-backup')
   expect(deployment.state().map((left) => left.type)).toEqual([
     'google_project_service',
@@ -454,27 +451,25 @@ test("on Azure, remove unbinds the certificate in the deployment's subscription 
 test('on Azure, a binding that cannot be read stops remove before destroying, instead of failing on the bound certificate', async () => {
   const deployment = deploymentOf('azure', azureResources, azureBackend)
   const cloud = cloudOf()
-  const failure = await rejectionOf(
+  await expect(
     removeCloud(flagsOf(deployment.folder, '--yes'), 'azure', {
       runner: cloud.runner,
       tofuIn: async () => deployment.tofu,
       clock: fakeClock(),
     }),
-  )
-  expect(String(failure)).toContain('Reading the binding of spyria.example.com failed')
+  ).rejects.toThrow('Reading the binding of spyria.example.com failed')
   expect(deployment.tofuRuns).toEqual(['init -input=false'])
 })
 
 test('Azure refuses --keep-backups before touching anything, since it deletes the backups of a deleted database', async () => {
   const deployment = deploymentOf('azure', azureResources, azureBackend)
   const cloud = cloudOf()
-  const failure = await rejectionOf(
+  await expect(
     removeCloud(flagsOf(deployment.folder, '--keep-backups'), 'azure', {
       runner: cloud.runner,
       tofuIn: async () => deployment.tofu,
     }),
-  )
-  expect(String(failure)).toContain('Azure deletes the backups of a deleted database')
+  ).rejects.toThrow('Azure deletes the backups of a deleted database')
   expect(deployment.tofuRuns).toEqual([])
   expect(cloud.ran).toEqual([])
 })
@@ -483,12 +478,12 @@ test('nothing is removed without the hostname typed back, or without --yes when 
   const deployment = deploymentOf('aws', awsResources, awsBackend)
   const cloud = cloudOf()
   const tools = { runner: cloud.runner, tofuIn: async () => deployment.tofu }
-  const wrongAnswer = await rejectionOf(
-    removeCloud(flagsOf(deployment.folder), 'aws', { ...tools, answerTo: () => 'spyria' }),
+  await expect(removeCloud(flagsOf(deployment.folder), 'aws', { ...tools, answerTo: () => 'spyria' })).rejects.toThrow(
+    'Nothing was removed: the answer was not the hostname',
   )
-  const unattended = await rejectionOf(removeCloud(flagsOf(deployment.folder, '--unattended'), 'aws', tools))
-  expect(String(wrongAnswer)).toContain('Nothing was removed: the answer was not the hostname')
-  expect(String(unattended)).toContain('Nothing was removed: pass --yes')
+  await expect(removeCloud(flagsOf(deployment.folder, '--unattended'), 'aws', tools)).rejects.toThrow(
+    'Nothing was removed: pass --yes',
+  )
   expect(deployment.tofuRuns).toEqual(['init -input=false', 'init -input=false'])
   expect(cloud.ran).toEqual([])
 })
@@ -496,13 +491,12 @@ test('nothing is removed without the hostname typed back, or without --yes when 
 test('remove refuses a folder setup did not make for that cloud', async () => {
   const deployment = deploymentOf('gcp', googleResources, googleBackend)
   const cloud = cloudOf()
-  const failure = await rejectionOf(
+  await expect(
     removeCloud(flagsOf(deployment.folder, '--yes'), 'aws', {
       runner: cloud.runner,
       tofuIn: async () => deployment.tofu,
     }),
-  )
-  expect(String(failure)).toContain('holds no Spyria on AWS: pass --folder')
+  ).rejects.toThrow('holds no Spyria on AWS: pass --folder')
   expect(deployment.tofuRuns).toEqual([])
 })
 
@@ -578,14 +572,13 @@ test('on AWS, with no host created, remove stops Spyria and terminates nothing; 
 
   const lingering = deploymentOf('aws', awsServing)
   const stuck = cloudOf({ read: (line) => (line === awsCreatedHostLookup ? '["i-0a1"]' : undefined) })
-  const failure = await rejectionOf(
+  await expect(
     removeCloud(flagsOf(lingering.folder, '--yes'), 'aws', {
       runner: stuck.runner,
       tofuIn: async () => lingering.tofu,
       clock: fakeClock(),
     }),
-  )
-  expect(String(failure)).toContain(
+  ).rejects.toThrow(
     'The runtime hosts Spyria created are not all gone yet: run spyria remove --cloud aws again later; it picks up from here',
   )
   expect(lingering.tofuRuns).toEqual(['init -input=false'])

@@ -4,7 +4,7 @@ import { harnesses } from '@spyria/kernel'
 import { readSpyriaAgentImage } from '../spyria-agent-image.ts'
 import { startDockerTestHost } from '../testing/docker-runtime-host.ts'
 import { requireTestHarnesses, testHarnessesVolume } from '../testing/harnesses.ts'
-import { acme, rejectionOf, waitFor } from '../testing/testing.ts'
+import { acme, waitFor } from '../testing/testing.ts'
 
 const docker = (...args: string[]) => Bun.spawnSync(['docker', ...args], { stderr: 'pipe' })
 const dockerText = (...args: string[]) =>
@@ -100,23 +100,21 @@ test("a real spyria-host --personal runs Spyria's image with the credentials vol
   expect(written.stderr.toString()).toBe('')
 
   expect(dockerText('exec', containerName, 'cat', '/home/spyria/.claude/.credentials.json')).toBe(credentialsFile)
-  const download = await rejectionOf(
+  await expect(
     transport.fetch({
       method: 'GET',
       path: '/api/file/download?path=/home/spyria/.claude/.credentials.json',
       headers,
     }),
-  )
-  expect(download.message).toContain('refused')
-  const command = await rejectionOf(
+  ).rejects.toThrow('refused')
+  await expect(
     transport.fetch({
       method: 'POST',
       path: '/api/bash/execute_bash_command',
       headers,
       body: JSON.stringify({ command: 'cat /home/spyria/.claude/.credentials.json' }),
     }),
-  )
-  expect(command.message).toContain('refused')
+  ).rejects.toThrow('refused')
 
   await gateway.sandboxProvider.remove(runtime)
   expect(dockerText('volume', 'ls', '-q', '--filter', `name=^${prefix}cred-claude-code$`)).toBe(

@@ -33,7 +33,6 @@ import {
   failedWith,
   globex,
   openSharedTestApp,
-  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -613,7 +612,7 @@ test('removing a created host deletes its machine with its runtimes, fails its j
   expect((await hostRow(hostId)).removed_at).not.toBeNull()
   expect(await queuedReconciles(hostId)).toBe(1)
   fakeCloud.refuse('remove', 'EC2 TerminateInstances answered 503: Unavailable')
-  await rejectionOf(reconcile(hostId, { isLastAttempt: true }))
+  await expect(reconcile(hostId, { isLastAttempt: true })).rejects.toThrow()
   expect(fakeCloud.states.get(hostId)).toBe('running')
   fakeCloud.allow('remove')
   await reconcile(hostId)
