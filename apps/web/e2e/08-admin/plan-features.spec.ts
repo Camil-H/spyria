@@ -46,4 +46,42 @@ test.describe('Plan features', () => {
       'mailto:sales@example.com',
     )
   })
+
+  test('As an Admin of a workspace that fell from Enterprise to Team, I keep audit records forever again, and the log records it', {
+    tag: ['@spec-53'],
+  }, async ({ page, workerStack }) => {
+    await workerStack.database.$client`
+      insert into audit_settings (workspace_id, retention_days) values ('workspace-acme', 30)
+      on conflict (workspace_id) do update set retention_days = 30`
+    await putAcmeOn(workerStack, 'team')
+    await page.goto('/')
+    await openSettings(page, 'Audit log')
+    const auditLog = mainOf(page).getByRole('region', { name: 'Audit log' })
+    const keepForever = auditLog.getByRole('button', { name: 'Keep audit records forever' })
+    await expect(auditLog).toContainText('Audit records are kept: 30 days')
+    await expect(auditLog.getByRole('form', { name: 'Retention' })).toHaveCount(0)
+    await expect(auditLog.getByRole('note').filter({ hasText: 'Choosing how long audit records are kept' })).toHaveText(
+      'Choosing how long audit records are kept: Enterprise Plan feature. Upgrade.',
+    )
+
+    await keepForever.click()
+    await expect(auditLog).toContainText('Audit records are kept: Forever')
+    await expect(keepForever).toHaveCount(0)
+    await expect(auditLog.getByRole('list', { name: 'Audit records' }).getByRole('listitem').first()).toContainText(
+      /Alice\s*Changed how long audit records are kept\s*Forever/,
+    )
+    await expect
+      .poll(
+        async () =>
+          (
+            await workerStack.database.$client<{ days: number | null }[]>`
+              select retention_days as days from audit_settings where workspace_id = 'workspace-acme'`
+          )[0]?.days,
+      )
+      .toBeNull()
+
+    await page.reload()
+    await expect(auditLog).toContainText('Audit records are kept: Forever')
+    await expect(keepForever).toHaveCount(0)
+  })
 })
