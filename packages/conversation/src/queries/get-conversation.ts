@@ -29,6 +29,7 @@ import { toolServerNamerOf } from '../domain/agent-steps.ts'
 import type { Attachment } from '../domain/attachments.ts'
 import { stillRunningOf, taskReportOf } from '../domain/delegation.ts'
 import { type DevLoopStep, isActiveLoop, isDevLoopPrompt, movedCardLabelOf } from '../domain/dev-loop.ts'
+import { isInChatFlow } from '../domain/history.ts'
 import { authorNameOf, isAgentActivity, isChangeableBy, isFrozen, quotableKinds } from '../domain/message.ts'
 import type { PullRequestStep } from '../domain/pull-requests.ts'
 import { isQueuedPrompt } from '../domain/queued-prompts.ts'
@@ -504,9 +505,7 @@ export const getConversation =
           step.answeredBy && { answeredByName: memberName(step.answeredBy as MemberId) }),
       }
     }
-    const flowMessages = chatMessages.filter(
-      (message) => message.threadRootId === null || message.originalHidden === true,
-    )
+    const flowMessages = chatMessages.filter(isInChatFlow)
     const lastReadSeq =
       snapshot.readMarkers.find(
         (marker) => marker.workspaceId === workspaceId && marker.chatId === chatId && marker.memberId === viewerId,

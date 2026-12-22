@@ -1,5 +1,6 @@
 import type { Snapshot } from '@spyria/db'
 import type { ChatId, MemberId, MessageId, WorkspaceId } from '@spyria/kernel'
+import { isInChatFlow } from '../domain/history.ts'
 
 const unreadChatKeysBySnapshot = new WeakMap<Snapshot, { memberId: MemberId; chatKeys: ReadonlySet<string> }>()
 
@@ -30,7 +31,7 @@ const unreadChatKeysOf = (snapshot: Snapshot, memberId: MemberId) => {
       message.kind !== 'step' &&
       message.kind !== 'notice' &&
       message.deletedAt === null &&
-      message.threadRootId === null &&
+      isInChatFlow(message) &&
       message.authorId !== memberId
     )
       chatKeys.add(chatKey)

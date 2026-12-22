@@ -64,6 +64,12 @@ test.each([
     1,
     false,
   ],
+  [
+    'a reply whose original is hidden shows on its own in the chat, so it makes the chat unread',
+    [{ ...messageOf(2, bob), threadRootId: messageId('message-1'), originalHidden: true }],
+    1,
+    true,
+  ],
 ])('%s', (_, threadOrderedMessages, lastReadSeq, isUnread) => {
   expect(unreadFor(threadOrderedMessages, lastReadSeq)).toBe(isUnread)
 })

@@ -65,3 +65,6 @@ export const chatHistoryNoticeOf = ({
 }
 
 export const historyPath = '/api/history'
+
+export const isInChatFlow = (message: { threadRootId: string | null; originalHidden?: boolean }) =>
+  message.threadRootId === null || message.originalHidden === true
