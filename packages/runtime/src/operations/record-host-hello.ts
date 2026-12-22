@@ -50,6 +50,9 @@ export const recordHostHello = async (
   const tokenHash = await hashSecret(token)
   return transactor.run(async (unitOfWork): Promise<HelloOutcome> => {
     const { runtimeHosts, runtimes, warmRuntimes, jobs, planLimits } = unitOfWork
+    const workspaceId = await runtimeHosts.workspaceOfSecretHash('token', tokenHash)
+    if (!workspaceId) throw new HostNotRegistered()
+    const plan = await planLimits.lock(workspaceId)
     const host = (await runtimeHosts.findBySecretHash('token', tokenHash))?.host
     if (!host) throw new HostNotRegistered()
     if (host.removedAt !== null) throw removalRefusalOf(host)
@@ -61,7 +64,7 @@ export const recordHostHello = async (
     }
     const refusal = declarationRefusalOf(host, personal)
     if (refusal) throw refusal
-    const planRefusal = planRefusalOfPairing(host, await planLimits.lock(host.workspaceId))
+    const planRefusal = planRefusalOfPairing(host, plan)
     if (planRefusal) return { refusal: planRefusal }
     const connected = { workspaceId: host.workspaceId, hostId: host.id }
     const awaitsUpdate = outcome === 'awaits_update'

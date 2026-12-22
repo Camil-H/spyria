@@ -1,5 +1,7 @@
 import type { MemberId, Transactor, WorkspacePermission } from '@spyria/kernel'
 import type { PlanBilling } from '../domain/plan-billing.ts'
+import type { HostSize } from '../domain/plans.ts'
+import type { SizeFigures } from '../domain/runtime-hours.ts'
 import type { ProviderInvoice } from '../domain/subscription.ts'
 
 export type { PlanBilling }
@@ -44,6 +46,26 @@ export type BillingLedger = {
   isBeingErased(): Promise<boolean>
   removeKeptHostsAt(deadline: Date): Promise<void>
   sweepLater(): Promise<void>
+  readPlan(): Promise<PlanBilling | undefined>
+  teamHostSecondsUntilNow(from: Date, until: Date): Promise<SizeFigures>
+  lastTeamHostSecond(): Promise<Date | null>
+  lastRuntimeReportDay(): Promise<Date | null>
+  lastMeterEventSentAt(): Promise<Date | null>
+  reportedRuntimeSeconds(from: Date, before: Date): Promise<SizeFigures>
+  recordRuntimeReport(report: RuntimeReport, now: Date): Promise<void>
+  nextUnsentRuntimeReport(scope: {
+    after: RuntimeReport | undefined
+    attemptedSince: Date
+  }): Promise<RuntimeReport | undefined>
+  markRuntimeReportAttempted(report: RuntimeReport, now: Date): Promise<{ isFirstAttempt: boolean }>
+  clearRuntimeReportAttempt(report: RuntimeReport): Promise<void>
+  markRuntimeReportSent(report: RuntimeReport, now: Date): Promise<void>
+  settleUnconfirmedRuntimeReports(attemptedBefore: Date, now: Date): Promise<readonly RuntimeReport[]>
+  sendRuntimeReportsLater(delayMilliseconds: number): Promise<void>
+  hasUnsentRuntimeReports(): Promise<boolean>
+  startUsageSubscriptionLater(): Promise<void>
 }
+
+export type RuntimeReport = Readonly<{ day: Date; size: HostSize; seconds: number }>
 
 export type BillingTransactor = Transactor<BillingLedger>

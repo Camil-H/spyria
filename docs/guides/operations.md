@@ -175,6 +175,7 @@ spyria compose exec server bun apps/server/src/operator-cli.ts workspace:purge <
 Good to know:
 - After deletion, nothing new starts for the workspace; runtimes still starting are removed a few minutes later. Hosts stay connected until the erase is done.
 - If a cleanup job keeps failing (for example a host stays offline), the erase waits so no keys stay in the gateway. It logs `workspace.purge_blocked` and retries hourly; bring the host back and it goes through.
+- With billing on, the erase also waits while Stripe refuses a report of the workspace's runtime hours (for example a meter archived in Stripe), so its subscriptions are not canceled before those hours are billed. It logs `billing.runtime_reports_refused`; fix the meter in Stripe and it goes through. A report whose answer from Stripe was lost is sent again for 23 hours, then logged as `billing.runtime_report_unconfirmed` instead of sent a third time: check that meter's events in Stripe for that workspace and day. `--abandon-failed-cleanup` erases anyway and leaves both subscriptions open in Stripe: cancel them there.
 - `--abandon-failed-cleanup` erases anyway: it drops cleanup jobs that failed or await a retry after failing (not running ones, nor ones that never failed) and prints what is left behind.
 - A restore is refused once the erase has started.
 - The workspace's verified domains stay reserved until the erase: no other workspace can claim them, but they no longer route sign-ins or block invitations elsewhere. A restore brings them back as they were.

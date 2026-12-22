@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import type { Transact } from '@spyria/db/zero-queries'
+import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
 import {
   createRuntimeTransactor,
   ensureRuntimeRunning,
@@ -28,10 +28,11 @@ export const createRuntimeAgentRuntimes = (
   transact: Transact,
   provider: SandboxProvider,
   placement: RuntimePlacement = {},
+  billing: ZeroContext['billing'] = 'off',
 ): AgentRuntimes => {
   const inTransaction = <Result>(
     work: (dependencies: { transactor: ReturnType<typeof createRuntimeTransactor> }) => Promise<Result>,
-  ) => transact((tx) => work({ transactor: createRuntimeTransactor(tx) }))
+  ) => transact((tx) => work({ transactor: createRuntimeTransactor(tx, billing) }))
   const accessOf = (chat: AgentChat) => inTransaction((dependencies) => readAgentAccess(dependencies, chat))
   const endpointFrom = ({ sandbox, apiKeyId, conversationId }: NonNullable<Awaited<ReturnType<typeof accessOf>>>) => ({
     sandbox,
@@ -52,7 +53,10 @@ export const createRuntimeAgentRuntimes = (
         throw error
       })
       if (!runtime) return { state: 'archived' }
-      if (runtime.isHostStarting) return { state: 'host_starting' }
+      if (runtime.hostWake === 'starting') return { state: 'host_starting' }
+      if (runtime.hostWake === 'hours_used_up') return { state: 'hours_used_up', reason: 'limit' }
+      if (runtime.hostWake === 'trial_hours_used_up') return { state: 'hours_used_up', reason: 'trial' }
+      if (runtime.hostWake === 'unpaid_hours_used_up') return { state: 'hours_used_up', reason: 'unpaid' }
       if (isAwaitingHost(runtime)) return { state: 'host_offline' }
       if (['creating', 'starting', 'installing', 'stopping', 'removing'].includes(runtime.state))
         return { state: 'starting' }

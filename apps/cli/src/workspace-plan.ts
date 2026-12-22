@@ -30,7 +30,7 @@ export const workspacePlanRequestOf = ({ positionals, values, switches }: Flags)
   if (switches.has('runtime-hours')) throw new Error(hoursUsage)
   const hours = values['runtime-hours']
   if (hours !== undefined && planName !== 'enterprise')
-    throw new Error('--runtime-hours is for enterprise only: Team gets the hours of its seats')
+    throw new Error('--runtime-hours is for enterprise only: Team includes the hours of each size this Spyria sets')
   return {
     workspaceId,
     plan: planName,

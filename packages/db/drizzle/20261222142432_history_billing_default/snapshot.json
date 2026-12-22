@@ -1,8 +1,8 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "75fdddaa-ced0-4a26-a17d-6f2b348b7847",
-  "prevIds": ["98055417-feba-41fa-856b-0c62e3bde460"],
+  "id": "28c55ec6-f8a6-4343-bfea-6867504a5feb",
+  "prevIds": ["53861d5e-c2ba-4ce9-86b3-e755fb01d362"],
   "ddl": [
     {
       "isRlsEnabled": false,
@@ -240,6 +240,12 @@
     },
     {
       "isRlsEnabled": false,
+      "name": "runtime_usage_reports",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
       "name": "runtimes",
       "entityType": "tables",
       "schema": "public"
@@ -343,6 +349,12 @@
     {
       "isRlsEnabled": false,
       "name": "workspace_onboarding",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "workspace_plan_changes",
       "entityType": "tables",
       "schema": "public"
     },
@@ -4417,6 +4429,97 @@
       "name": "workspace_id",
       "entityType": "columns",
       "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "day",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "size",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "seconds",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "reported_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "attempted_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "sent_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "workspace_id",
+      "entityType": "columns",
+      "schema": "public",
       "table": "runtimes"
     },
     {
@@ -6042,6 +6145,45 @@
       "name": "workspace_id",
       "entityType": "columns",
       "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "changed_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "plan",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "workspace_id",
+      "entityType": "columns",
+      "schema": "public",
       "table": "workspace_plans"
     },
     {
@@ -6222,6 +6364,84 @@
       "generated": null,
       "identity": null,
       "name": "fell_to_starter_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "runtime_offer",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'default'",
+      "generated": null,
+      "identity": null,
+      "name": "runtime_limit",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "runtime_limit_amount",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "usage_subscription_id",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "is_usage_subscription_past_due",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "ended_usage_subscription_id",
       "entityType": "columns",
       "schema": "public",
       "table": "workspace_plans"
@@ -6621,7 +6841,7 @@
       "typeSchema": null,
       "notNull": false,
       "dimensions": 0,
-      "default": null,
+      "default": "current_billing()",
       "generated": null,
       "identity": null,
       "name": "history_billing",
@@ -9059,6 +9279,19 @@
     },
     {
       "nameExplicit": false,
+      "columns": ["workspace_id"],
+      "schemaTo": "public",
+      "tableTo": "workspaces",
+      "columnsTo": ["workspace_id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "name": "runtime_usage_reports_workspace_id_workspaces_workspace_id_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "nameExplicit": false,
       "columns": ["workspace_id", "chat_id"],
       "schemaTo": "public",
       "tableTo": "chats",
@@ -9329,6 +9562,19 @@
       "entityType": "fks",
       "schema": "public",
       "table": "workspace_onboarding"
+    },
+    {
+      "nameExplicit": false,
+      "columns": ["workspace_id"],
+      "schemaTo": "public",
+      "tableTo": "workspaces",
+      "columnsTo": ["workspace_id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "name": "workspace_plan_changes_OVOV1tuDmxTC_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "workspace_plan_changes"
     },
     {
       "nameExplicit": false,
@@ -9673,6 +9919,14 @@
       "table": "runtime_origins"
     },
     {
+      "columns": ["workspace_id", "day", "size"],
+      "nameExplicit": false,
+      "name": "runtime_usage_reports_pkey",
+      "entityType": "pks",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
       "columns": ["workspace_id", "id"],
       "nameExplicit": false,
       "name": "runtimes_pkey",
@@ -9783,6 +10037,14 @@
       "entityType": "pks",
       "schema": "public",
       "table": "workspace_onboarding"
+    },
+    {
+      "columns": ["workspace_id", "changed_at"],
+      "nameExplicit": false,
+      "name": "workspace_plan_changes_pkey",
+      "entityType": "pks",
+      "schema": "public",
+      "table": "workspace_plan_changes"
     },
     {
       "columns": ["workspace_id", "role_id", "permission"],
@@ -10091,6 +10353,20 @@
       "table": "role_budgets"
     },
     {
+      "value": "\"size\" in ('small', 'medium', 'large')",
+      "name": "runtime_usage_reports_size",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
+      "value": "\"seconds\" >= 0",
+      "name": "runtime_usage_reports_seconds",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "runtime_usage_reports"
+    },
+    {
       "value": "\"seats\" > 0 and \"seats_after\" >= \"seats\"",
       "name": "seat_purchases_seats",
       "entityType": "checks",
@@ -10141,6 +10417,13 @@
     },
     {
       "value": "\"plan\" in ('starter', 'team', 'enterprise')",
+      "name": "workspace_plan_changes_plan",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "value": "\"plan\" in ('starter', 'team', 'enterprise')",
       "name": "workspace_plans_plan",
       "entityType": "checks",
       "schema": "public",
@@ -10170,6 +10453,13 @@
     {
       "value": "\"seats_paid\" >= 0 and (\"seats_at_renewal\" is null or \"seats_at_renewal\" >= 0)",
       "name": "workspace_plans_seats",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "value": "\"runtime_limit\" in ('default', 'amount', 'none') and (\"runtime_limit\" = 'amount') = (\"runtime_limit_amount\" is not null) and (\"runtime_limit_amount\" is null or \"runtime_limit_amount\" >= 0)",
+      "name": "workspace_plans_runtime_limit",
       "entityType": "checks",
       "schema": "public",
       "table": "workspace_plans"

@@ -799,7 +799,7 @@ test('a plan that is not known, or runtime hours outside Enterprise, are refused
     [undefined, 'The plan is one of starter, team, enterprise'],
     [
       { plan: 'team', includedRuntimeHours: hours },
-      'Only Enterprise takes included runtime hours: Team has the hours of its seats',
+      'Only Enterprise takes included runtime hours: Team has the hours its plan includes',
     ],
     [
       { plan: 'enterprise', includedRuntimeHours: { small: 400, medium: 100 } },

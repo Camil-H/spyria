@@ -7,7 +7,9 @@ import {
   isIdleStopDue,
   isOfflineWhileRunning,
   isReconcileDue,
+  isRunningOnUsedUpHours,
   isRunningUnpaired,
+  isWantedRunning,
   unpairedFailure,
   wanting,
   withMachineState,
@@ -35,6 +37,13 @@ const reconciledWhen = (
 const stopIfIdle = (dependencies: Dependencies, input: Input, listed: CreatedHost) =>
   reconciledWhen(dependencies, input, listed, async (host, { runtimes }) =>
     isIdleStopDue(host, await runtimes.lockOnHost(input.workspaceId, host.id), input.now)
+      ? wanting(host, 'stopped')
+      : undefined,
+  )
+
+const stopIfHoursUsedUp = (dependencies: Dependencies, input: Input, listed: CreatedHost) =>
+  reconciledWhen(dependencies, input, listed, async (host, { planLimits }) =>
+    isRunningOnUsedUpHours(host, await planLimits.usedUpHostSizes(input.workspaceId, input.now))
       ? wanting(host, 'stopped')
       : undefined,
   )
@@ -74,6 +83,7 @@ export const settleCreatedHosts = async (dependencies: Dependencies, input: Inpu
   )
   for (const host of createdHosts.filter(isCreatedHost)) {
     if (isIdleStopDue(host, [], input.now)) await stopIfIdle(dependencies, input, host)
+    if (isWantedRunning(host)) await stopIfHoursUsedUp(dependencies, input, host)
     if (isRunningUnpaired(host, input.now)) await deleteIfUnpaired(dependencies, input, host)
     if (isOfflineWhileRunning(host, input.now)) await recordStoppedOutsideSpyria(dependencies, input, host)
     if (isReconcileDue(host, input.now)) await reconcileIfDue(dependencies, input, host)

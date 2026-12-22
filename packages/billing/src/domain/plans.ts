@@ -39,7 +39,7 @@ export const workspacePlanFrom = (value: unknown): WorkspacePlan => {
   if (includedRuntimeHours === undefined || includedRuntimeHours === null)
     return { plan: name, includedRuntimeHours: null }
   if (name !== 'enterprise')
-    throw new PlanNotValid('Only Enterprise takes included runtime hours: Team has the hours of its seats')
+    throw new PlanNotValid('Only Enterprise takes included runtime hours: Team has the hours its plan includes')
   return { plan: name, includedRuntimeHours: includedRuntimeHoursOf(includedRuntimeHours) }
 }
 

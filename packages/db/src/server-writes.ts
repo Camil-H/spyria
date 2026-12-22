@@ -12,7 +12,7 @@ import {
   reachableModelsOf,
   storedActorOf,
 } from '@spyria/kernel'
-import type { IncludedRuntimeHours, WarmRuntimeState, WorkspacePlanName } from './schema.ts'
+import type { IncludedRuntimeHours, MachineSize, WarmRuntimeState, WorkspacePlanName } from './schema.ts'
 
 const onServer = async <Row = unknown>(tx: Transaction, statement: string, parameters: unknown[]) =>
   (tx.location === 'server' ? [...(await tx.dbTransaction.query(statement, parameters))] : []) as Row[]
@@ -184,13 +184,13 @@ export const lockWorkspacePlanName = async (tx: Transaction, workspaceId: string
     )
   )?.plan
 
-export const saveWorkspacePlan = (
+export const saveWorkspacePlan = async (
   tx: Transaction,
   workspaceId: string,
   { plan, includedRuntimeHours }: { plan: WorkspacePlanName; includedRuntimeHours: IncludedRuntimeHours | null },
   selfServeCreatorId: string | null,
-) =>
-  onServer(
+) => {
+  await onServer(
     tx,
     `insert into workspace_plans (workspace_id, plan, included_runtime_hours, self_serve_creator_id, changed_at)
      values ($1, $2, $3::jsonb, $4, now())
@@ -203,6 +203,8 @@ export const saveWorkspacePlan = (
       selfServeCreatorId,
     ],
   )
+  await recordWorkspacePlanChange(tx, workspaceId)
+}
 
 export const hasStarterCreatedBy = async (tx: Transaction, creatorId: string) =>
   (
@@ -362,6 +364,15 @@ export const expireRuntimeHostClaims = (tx: Transaction, workspaceId: string, no
      where workspace_id = $1 and status = 'waiting' and claim_expires_at <= to_timestamp($2::double precision / 1000)`,
     [workspaceId, now],
   )
+
+export const workspaceOfRuntimeHostSecretHash = async (tx: Transaction, secret: RuntimeHostSecret, hash: string) =>
+  (
+    await firstOnServer<{ workspaceId: string }>(
+      tx,
+      `select workspace_id as "workspaceId" from runtime_hosts where ${secretHashColumns[secret]} = $1`,
+      [hash],
+    )
+  )?.workspaceId
 
 export const findRuntimeHostBySecretHash = (tx: Transaction, secret: RuntimeHostSecret, hash: string) =>
   firstOnServer<RuntimeHostKey & { claimed: boolean }>(
@@ -561,6 +572,70 @@ export const createdHostHoursOf = (tx: Transaction, workspaceId: string, from: D
     from.toISOString(),
     to.toISOString(),
   ])
+
+const teamRunsStatement = `
+  with counted_until as (
+    select least($3::timestamptz, now()) as until
+  ), plan_spans as (
+    select plan, changed_at as span_start,
+      coalesce(lead(changed_at) over (order by changed_at), 'infinity'::timestamptz) as span_end
+    from workspace_plan_changes where workspace_id = $1
+  ), team_runs as (
+    select period.size,
+      greatest(period.started_at, span.span_start, $2::timestamptz) as run_start,
+      least(coalesce(period.stopped_at, counted.until), span.span_end, counted.until) as run_end
+    from created_host_periods period
+    join plan_spans span on span.plan = 'team'
+    cross join counted_until counted
+    where period.workspace_id = $1 and period.started_at < counted.until
+      and coalesce(period.stopped_at, counted.until) > $2::timestamptz
+  )`
+
+export const teamHostSecondsOf = (tx: Transaction, workspaceId: string, from: Date, until: Date) =>
+  onServer<{ size: MachineSize; seconds: number }>(
+    tx,
+    `${teamRunsStatement}
+    select size, floor(sum(extract(epoch from run_end - run_start)))::int as seconds
+    from team_runs where run_end > run_start group by size`,
+    [workspaceId, from.toISOString(), until.toISOString()],
+  )
+
+export const lastTeamHostSecondOf = async (tx: Transaction, workspaceId: string) => {
+  const [last] = await onServer<{ at: number | null }>(
+    tx,
+    `${teamRunsStatement}
+    select (extract(epoch from max(run_end)) * 1000)::float8 as at from team_runs where run_end > run_start`,
+    [workspaceId, '-infinity', 'infinity'],
+  )
+  return last?.at == null ? null : new Date(last.at)
+}
+
+export const lockNextUnsentRuntimeReport = (
+  tx: Transaction,
+  workspaceId: string,
+  { after, attemptedSince }: { after: { day: Date; size: string } | undefined; attemptedSince: Date },
+) =>
+  firstOnServer<{ day: number; size: MachineSize; seconds: number }>(
+    tx,
+    `select (extract(epoch from day) * 1000)::float8 as day, size, seconds from runtime_usage_reports
+      where workspace_id = $1 and sent_at is null and (attempted_at is null or attempted_at > $4::timestamptz)
+        and ($2::timestamptz is null or (day, size) > ($2::timestamptz, $3::text))
+      order by day, size limit 1 for update skip locked`,
+    [workspaceId, after?.day.toISOString() ?? null, after?.size ?? null, attemptedSince.toISOString()],
+  )
+
+export const recordWorkspacePlanChange = (tx: Transaction, workspaceId: string) =>
+  onServer(
+    tx,
+    `with latest as (
+        select plan, changed_at from workspace_plan_changes where workspace_id = $1 order by changed_at desc limit 1)
+      insert into workspace_plan_changes (workspace_id, changed_at, plan)
+      select workspace_id,
+        greatest(clock_timestamp(), (select changed_at from latest) + interval '1 microsecond'), plan
+      from workspace_plans
+      where workspace_id = $1 and plan is distinct from (select plan from latest)`,
+    [workspaceId],
+  )
 
 const serverOnlyRuntimeColumns = {
   llmTokenHash: 'llm_token_hash',
@@ -1241,11 +1316,13 @@ export const workspaceTablesInPurgeOrder = [
   'usage_sync_marks',
   'workspace_events',
   'workspace_onboarding',
+  'runtime_usage_reports',
   'seat_purchases',
   'billing_invoices',
   'billing_events',
   'billing_customers',
   'trial_claims',
+  'workspace_plan_changes',
   'workspace_plans',
   'workspaces',
 ] as const

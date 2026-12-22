@@ -240,6 +240,7 @@ export const tfVariablesFrom = (text: string): TfVariables =>
   )
 
 const stringOf = (value: TfValue | undefined) => (typeof value === 'string' ? value : '')
+const numberTextOf = (value: TfValue | undefined) => (typeof value === 'number' ? String(value) : stringOf(value))
 
 const optionalAnswerOf =
   (asker: ReturnType<typeof askerOf>, existing: TfVariables) =>
@@ -275,6 +276,13 @@ const billingVariablesOf = (
         webhookSecret: stringOf(existing.stripe_webhook_secret),
         teamMonthlyLookupKey: stringOf(existing.stripe_team_monthly_lookup_key),
         teamYearlyLookupKey: stringOf(existing.stripe_team_yearly_lookup_key),
+        runtimeSmallLookupKey: stringOf(existing.stripe_runtime_small_lookup_key),
+        runtimeMediumLookupKey: stringOf(existing.stripe_runtime_medium_lookup_key),
+        runtimeLargeLookupKey: stringOf(existing.stripe_runtime_large_lookup_key),
+        runtimeHoursSmall: numberTextOf(existing.runtime_hours_small),
+        runtimeHoursMedium: numberTextOf(existing.runtime_hours_medium),
+        runtimeHoursLarge: numberTextOf(existing.runtime_hours_large),
+        runtimeTrialDays: numberTextOf(existing.runtime_trial_days),
       },
     },
   )
@@ -284,6 +292,13 @@ const billingVariablesOf = (
     stripe_webhook_secret: stripeBilling?.webhookSecret ?? '',
     stripe_team_monthly_lookup_key: stripeBilling?.teamMonthlyLookupKey ?? '',
     stripe_team_yearly_lookup_key: stripeBilling?.teamYearlyLookupKey ?? '',
+    stripe_runtime_small_lookup_key: stripeBilling?.runtimeSmallLookupKey ?? '',
+    stripe_runtime_medium_lookup_key: stripeBilling?.runtimeMediumLookupKey ?? '',
+    stripe_runtime_large_lookup_key: stripeBilling?.runtimeLargeLookupKey ?? '',
+    runtime_hours_small: stripeBilling?.runtimeHoursSmall ?? '',
+    runtime_hours_medium: stripeBilling?.runtimeHoursMedium ?? '',
+    runtime_hours_large: stripeBilling?.runtimeHoursLarge ?? '',
+    runtime_trial_days: stripeBilling?.runtimeTrialDays ?? '',
   }
 }
 

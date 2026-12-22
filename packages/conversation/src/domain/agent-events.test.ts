@@ -68,6 +68,21 @@ test('a runtime waiting on a host that is online but too old reads as needing an
   expect(waitingNotices).toContain(agentNotices.machineNeedsUpdate)
 })
 
+test('a runtime whose host size used up its hours says why and who can change it, in the trial and after it, and waits', () => {
+  expect(notReadyNoticeOf({ state: 'hours_used_up', reason: 'limit' }, false)).toBe(
+    "This workspace used this month's runtime hours and its limit on extra hours. An Admin can raise the limit in Workspace settings › Plan and billing.",
+  )
+  expect(notReadyNoticeOf({ state: 'hours_used_up', reason: 'trial' }, false)).toBe(
+    'This workspace used the runtime hours of its Team trial. More come with the first paid month: an Admin can see them in Workspace settings › Plan and billing.',
+  )
+  expect(waitingNotices).toContain(agentNotices.runtimeHoursUsedUp)
+  expect(notReadyNoticeOf({ state: 'hours_used_up', reason: 'unpaid' }, false)).toBe(
+    "This workspace used this month's runtime hours, and its extra hours are paused until the last invoice of extra hours is paid. An Admin can pay it from Workspace settings › Plan and billing.",
+  )
+  expect(waitingNotices).toContain(agentNotices.trialRuntimeHoursUsedUp)
+  expect(waitingNotices).toContain(agentNotices.unpaidRuntimeHoursUsedUp)
+})
+
 test('a prompt that waited an hour has outlived its wait, which counts unavailability and not a new session; the expiry notice answers it', () => {
   const sentAt = new Date('2026-10-28T09:00:00Z')
   expect(hasOutlivedWait({ createdAt: sentAt }, Date.parse('2026-10-28T09:59:59Z'))).toBe(false)

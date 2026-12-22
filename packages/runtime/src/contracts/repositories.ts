@@ -1,5 +1,5 @@
 import type { ChatId, HarnessId, MemberId, RuntimeHostId, RuntimeId, WarmPool, WorkspaceId } from '@spyria/kernel'
-import type { MachineSize } from '../domain/created-host.ts'
+import type { MachineSize, UsedUpHostSizes } from '../domain/created-host.ts'
 import type { HostLoad, IdleCutoffs, Runtime } from '../domain/runtime.ts'
 import type { RuntimeHost, RuntimeHostLimits } from '../domain/runtime-host.ts'
 import type { ClaimScope, SetupSnapshotScope, WarmRuntime } from '../domain/warm-runtime.ts'
@@ -13,6 +13,7 @@ export type RuntimeHostRepository = {
   find(workspaceId: WorkspaceId, hostId: RuntimeHostId): Promise<RuntimeHost | undefined>
   save(host: RuntimeHost): Promise<void>
   setSecretHash(host: RuntimeHost, secret: HostSecret, hash: string | null): Promise<void>
+  workspaceOfSecretHash(secret: HostSecret, hash: string): Promise<WorkspaceId | undefined>
   findBySecretHash(secret: HostSecret, hash: string): Promise<{ host: RuntimeHost; claimed: boolean } | undefined>
   lockLoads(workspaceId: WorkspaceId, chatId: ChatId): Promise<HostLoad[]>
   lockWorkspaceLoads(workspaceId: WorkspaceId): Promise<HostLoad[]>
@@ -26,6 +27,7 @@ export type RuntimeHostRepository = {
 
 export type PlanLimits = {
   lock(workspaceId: WorkspaceId): Promise<RuntimeHostLimits>
+  usedUpHostSizes(workspaceId: WorkspaceId, now: number): Promise<UsedUpHostSizes>
 }
 
 export type WorkspaceSettings = {

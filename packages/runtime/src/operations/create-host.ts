@@ -8,7 +8,7 @@ import {
 import type { CreatedHostSettings } from '../contracts/machine-cloud.ts'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import { hashSecret, installHostClaimLifetimeMilliseconds } from '../domain/claim.ts'
-import { assertBelowLimit, type MachineSize, machineFieldsOf } from '../domain/created-host.ts'
+import { assertBelowLimit, type MachineSize, machineFieldsOf, requireHoursLeft } from '../domain/created-host.ts'
 import { CreatedHostsOff } from '../domain/errors.ts'
 import { HostName } from '../domain/host-name.ts'
 import { requireRuntimeHostsOnPlan, waitingHostOf } from '../domain/runtime-host.ts'
@@ -48,6 +48,7 @@ export const createHost = async (
   await transactor.run(async ({ runtimeHosts, workspaces, jobs, planLimits }) => {
     await workspaces.lock(workspaceId)
     requireRuntimeHostsOnPlan(await planLimits.lock(workspaceId))
+    requireHoursLeft(size, await planLimits.usedUpHostSizes(workspaceId, now))
     assertBelowLimit(await runtimeHosts.listCreated(workspaceId), createdHosts.createdHostLimit)
     await runtimeHosts.add(host)
     await runtimeHosts.setSecretHash(host, 'claimCode', claimCodeHash)

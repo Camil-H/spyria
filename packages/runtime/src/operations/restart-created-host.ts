@@ -1,7 +1,7 @@
 import type { RuntimeHostId, WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import { requirePermissionIn } from '@spyria/kernel'
 import type { RuntimeTransactor } from '../contracts/transactor.ts'
-import { canRestartNow, createdHostOf, wanting } from '../domain/created-host.ts'
+import { canRestartNow, createdHostOf, requireHoursLeft, sizeAtStartOf, wanting } from '../domain/created-host.ts'
 import { RestartRefused } from '../domain/errors.ts'
 import { assertNotRemoved } from '../domain/runtime-host.ts'
 import { reconcileLater } from './reconcile-later.ts'
@@ -14,10 +14,11 @@ type Input = {
 }
 
 export const restartCreatedHost = ({ transactor }: { transactor: RuntimeTransactor }, input: Input) =>
-  transactor.run(async ({ runtimeHosts, runtimes, jobs }) => {
+  transactor.run(async ({ runtimeHosts, runtimes, jobs, planLimits }) => {
     requirePermissionIn(input.permissions, 'runtimes.manage')
     const host = createdHostOf(assertNotRemoved(await runtimeHosts.get(input.workspaceId, input.hostId)))
     if (!canRestartNow(host, await runtimes.lockOnHost(input.workspaceId, host.id))) throw new RestartRefused()
+    requireHoursLeft(sizeAtStartOf(host), await planLimits.usedUpHostSizes(input.workspaceId, input.now))
     await runtimeHosts.save(wanting(host, 'restarted'))
     await reconcileLater(jobs, host)
   })
