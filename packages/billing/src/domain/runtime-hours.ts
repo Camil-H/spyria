@@ -89,7 +89,7 @@ export const runtimeMonthOf = ({
     allowanceSeconds: allowance[size],
     usedSeconds: usedSeconds[size],
     extraSeconds: extra[size],
-    extraCost: (extra[size] / secondsPerHour) * offer.pricePerHour[size],
+    extraCost: Math.round((extra[size] * offer.pricePerHour[size]) / secondsPerHour),
   }))
   const extraCost = sizes.reduce((total, size) => total + size.extraCost, 0)
   const defaultLimit = monthlyAllowancePriceOf(offer)

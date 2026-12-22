@@ -1,15 +1,12 @@
+import { minorUnitDigitsOf } from '../domain/currencies.ts'
 import type { Offer } from '../domain/offers.ts'
 
-const fractionDigitsOf = (currency: string) =>
-  new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).resolvedOptions()
-    .maximumFractionDigits ?? 2
+export const smallestAmountOf = (currency: string) => 10 ** -minorUnitDigitsOf(currency)
 
-export const smallestAmountOf = (currency: string) => 10 ** -fractionDigitsOf(currency)
-
-export const majorUnitsOf = (amount: number, currency: string) => amount / 10 ** fractionDigitsOf(currency)
+export const majorUnitsOf = (amount: number, currency: string) => amount / 10 ** minorUnitDigitsOf(currency)
 
 export const minorUnitsOf = (amount: string, currency: string) =>
-  Math.round(Number(amount) * 10 ** fractionDigitsOf(currency))
+  Math.round(Number(amount) * 10 ** minorUnitDigitsOf(currency))
 
 export const costLabelOf = (amount: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(

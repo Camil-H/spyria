@@ -40,14 +40,15 @@ test("each size's monthly allowance is the plan's fixed hours of that size, in s
   ).toEqual({ small: hour, medium: 0, large: 1 })
 })
 
-test('the extra hours of each size cost its own hourly price, counted by the second', () => {
-  const month = monthOf({ small: 30 * hour + 1, medium: 13 * hour })
+test('the extra hours of each size cost its own hourly price, counted by the second and rounded to the smallest unit of the currency', () => {
+  const month = monthOf({ small: 30 * hour + 72, medium: 13 * hour })
   expect(month.sizes).toEqual([
-    { size: 'small', allowanceSeconds: 30 * hour, usedSeconds: 30 * hour + 1, extraSeconds: 1, extraCost: 50 / hour },
+    { size: 'small', allowanceSeconds: 30 * hour, usedSeconds: 30 * hour + 72, extraSeconds: 72, extraCost: 1 },
     { size: 'medium', allowanceSeconds: 12 * hour, usedSeconds: 13 * hour, extraSeconds: hour, extraCost: 200 },
     { size: 'large', allowanceSeconds: 1.5 * hour, usedSeconds: 0, extraSeconds: 0, extraCost: 0 },
   ])
-  expect(month.extraCost).toBeCloseTo(200 + 50 / hour, 10)
+  expect(month.extraCost).toBe(201)
+  expect(monthOf({ small: 30 * hour + 1 }).extraCost).toBe(0)
 })
 
 test("the default limit is the price of the month's allowance of every size", () => {

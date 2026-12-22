@@ -75,7 +75,7 @@ type RuntimeMeter = Readonly<{ priceId: string; eventName: string; customerKey: 
 const isRefusal = (status: number) => status >= 400 && status < 500 && status !== 409 && status !== 429
 
 const pricePerHourOf = (price: StripeMeteredPrice) =>
-  (Number(price.unit_amount_decimal ?? 0) / (price.transform_quantity?.divide_by ?? 1)) * secondsPerHour
+  Math.round((Number(price.unit_amount_decimal ?? 0) * secondsPerHour) / (price.transform_quantity?.divide_by ?? 1))
 
 const subscriptionFrom = (subscription: StripeSubscription): ProviderSubscription => {
   const [item] = subscription.items.data
