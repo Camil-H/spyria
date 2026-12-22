@@ -11,7 +11,7 @@ export {
   workspaceSpendFromRequest,
   workspaceSpendTrendFromRequest,
 } from './entrypoints/endpoints.ts'
-export { auditJobs, createUsageJobs, syncUsageNow } from './entrypoints/jobs.ts'
+export { auditJobs, createUsageJobs, createUsageSyncWaker, syncUsageNow } from './entrypoints/jobs.ts'
 export { createBifrostUsageLogs } from './integrations/bifrost-usage-logs.ts'
 export {
   auditCsvPath,

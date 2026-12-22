@@ -4,7 +4,7 @@ import { createDatabase } from '@spyria/db/postgres'
 import { databaseUrlOf, testGatewayAdmin } from '@spyria/db/testing'
 import { schema } from '@spyria/db/zero'
 import { type WorkspaceId, workspaceId } from '@spyria/kernel'
-import { createBifrostUsageLogs, createUsageJobs, syncUsageNow } from '@spyria/usage/server'
+import { createBifrostUsageLogs, createUsageJobs, createUsageSyncWaker, syncUsageNow } from '@spyria/usage/server'
 import {
   acme,
   addLlmKey,
@@ -51,7 +51,7 @@ const callsOfOneTest = () => {
     })
   }
   const landed = () => gatewayLogsOf(gateway, `metadata_run=${run}&metadata_test=${testLabel}`, callsMade)
-  return { headersOfOneMoreCall, modelCall, landed }
+  return { headersOfOneMoreCall, modelCall, landed, testLabel }
 }
 const startSyncWindowBeforeNow = () =>
   database.$client`update usage_sync_marks set logs_since = now() - interval '1 minute' where workspace_id = ${acme}`
@@ -191,6 +191,47 @@ test('with the gateway down the sync changes nothing and the job reschedules its
   expect([
     ...(await database.$client`select state from jobs where workspace_id = ${acme} and type = 'usage.sync'`),
   ]).toEqual([{ state: 'queued' }])
+})
+
+test('after a sync that reads no call the next one waits a minute, a turn brings it back within 10 seconds, and a sync that reads calls or runs during a quiet turn keeps 10 seconds, unless that turn runs on a member’s own machine', async () => {
+  const { modelCall, landed, testLabel } = callsOfOneTest()
+  const job = createUsageJobs(
+    createBifrostUsageLogs({ url: gateway.url, ...gatewayAdmin, labels: { run, test: testLabel } }),
+  )['usage.sync']
+  const nextSyncInSeconds = async () => {
+    const [queued] = await database.$client<{ seconds: number }[]>`
+      select extract(epoch from run_at - now())::float as seconds from jobs
+      where workspace_id = ${acme} and type = 'usage.sync' and state = 'queued'`
+    return queued?.seconds
+  }
+  const runSyncJob = async () => {
+    await database.$client`delete from jobs where workspace_id = ${acme} and type = 'usage.sync'`
+    await job?.({ workspaceId: workspaceId(acme), transact })
+  }
+  await startSyncWindowBeforeNow()
+  await runSyncJob()
+  expect(await nextSyncInSeconds()).toBeWithin(50, 61)
+  await createUsageSyncWaker(transact)(acme)
+  expect(await nextSyncInSeconds()).toBeWithin(0, 11)
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = 'usage.sync'`
+  await createUsageSyncWaker(transact)(acme)
+  expect(await nextSyncInSeconds()).toBeWithin(0, 11)
+
+  await startSyncWindowBeforeNow()
+  await modelCall({ ...research, prompter: alice })
+  await landed()
+  await runSyncJob()
+  expect(await nextSyncInSeconds()).toBeWithin(0, 11)
+
+  await database.$client`update usage_sync_marks set logs_since = now() where workspace_id = ${acme}`
+  await database.$client`update chats set agent_turn_message_id = 'prompt-quiet-turn' where workspace_id = ${acme} and id = ${research.chat}`
+  await runSyncJob()
+  expect(await nextSyncInSeconds()).toBeWithin(0, 11)
+  await database.$client`update chats set local_session = true where workspace_id = ${acme} and id = ${research.chat}`
+  await runSyncJob()
+  await database.$client`
+    update chats set agent_turn_message_id = null, local_session = false where workspace_id = ${acme} and id = ${research.chat}`
+  expect(await nextSyncInSeconds()).toBeWithin(50, 61)
 })
 
 test('the sync pages through the gateway logs by time and records every call once', async () => {

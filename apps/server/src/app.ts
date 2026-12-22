@@ -211,6 +211,8 @@ import { webAppResponse } from './web-app.ts'
 import { createZeroForwarding, isWebSocketUpgrade, type WatchZeroSession, zeroPathPrefix } from './zero-forwarding.ts'
 
 const healthCheckMilliseconds = 2000
+const isPassingHealthCheck = (route: string, status: number) =>
+  (route === '/health' || route.startsWith('/health/')) && status < 400
 const passesWithinTimeout = (check: () => Promise<boolean>) =>
   Promise.race([check().catch(() => false), Bun.sleep(healthCheckMilliseconds).then(() => false)])
 const questionIdPattern = /^[\w-]{1,64}$/
@@ -480,6 +482,7 @@ export const createApp = ({
           const status = context.res.status
           span.updateName(`${method} ${route}`)
           span.setAttributes({ 'http.route': route, 'http.response.status_code': status })
+          if (isPassingHealthCheck(route, status)) return
           log.info({
             event: 'http.request',
             body: 'Request handled',

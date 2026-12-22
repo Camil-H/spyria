@@ -222,6 +222,10 @@ resource "google_cloud_run_v2_service" "server" {
         value = module.settings.gateway_environment.PGSSLROOTCERT
       }
       env {
+        name  = "LOG_LEVEL"
+        value = module.settings.gateway_environment.LOG_LEVEL
+      }
+      env {
         name  = "SPYRIA_SECRETS_DIGEST"
         value = local.secrets_digest.SPYRIA_SECRETS_DIGEST
       }

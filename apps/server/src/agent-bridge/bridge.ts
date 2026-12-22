@@ -25,7 +25,7 @@ import { schema } from '@spyria/db/zero'
 import { chatPermissionsOf, type Transact, type ZeroContext, zql } from '@spyria/db/zero-queries'
 import { can, chatId, DomainError, log, type MemberId, type MessageId, messageId, workspaceId } from '@spyria/kernel'
 import type { SandboxProvider } from '@spyria/runtime/server'
-import { createBudgetGuard } from '@spyria/usage/server'
+import { createBudgetGuard, createUsageSyncWaker } from '@spyria/usage/server'
 import type { ServerWebSocket } from 'bun'
 import { upgradeWebSocket } from 'hono/bun'
 import type { WSContext } from 'hono/ws'
@@ -179,6 +179,16 @@ export const createAgentBridge = ({
     }
     const transact: Transact = (work) => zeroDrizzle(schema, database).transaction(work)
     const usedUpBudgetOf = createBudgetGuard(transact)
+    const wakeUsageSync = createUsageSyncWaker(transact)
+    const wakeUsageSyncFor = (chat: AgentChat) =>
+      wakeUsageSync(chat.workspaceId).catch((error) =>
+        log.warn({
+          event: 'usage.sync_wake_failed',
+          body: 'The usage sync could not be brought forward for a turn',
+          attributes: { 'workspace.id': chat.workspaceId },
+          error,
+        }),
+      )
     const handlers = createAgentHandlers({
       transact,
       sandboxProvider,
@@ -193,8 +203,10 @@ export const createAgentBridge = ({
       checkouts: repositoryCheckoutsOf?.(database),
       deployment,
       usedUpBudgetPeriodOf: usedUpBudgetOf,
-      onTurnPrompter: (chat, prompter) =>
-        toolListChangesOf(database).announcePrompter(chat.workspaceId, chat.chatId, prompter),
+      onTurnPrompter: (chat, prompter) => {
+        void wakeUsageSyncFor(chat)
+        toolListChangesOf(database).announcePrompter(chat.workspaceId, chat.chatId, prompter)
+      },
       eventSockets: {
         showQuestion: (chat, frame) => {
           shownQuestions.set(

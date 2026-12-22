@@ -138,7 +138,7 @@ test('a production server given a secret both in its environment and in a file r
   expect(printed).not.toContain('production-test-other-secrets-key')
 })
 
-test('a correct production environment starts without fakes, reports its health with zero-cache and the gateway, stays live for the platform while they are down, and stops on SIGTERM', async () => {
+test('a correct production environment starts without fakes, reports its health with zero-cache and the gateway, stays live for the platform while they are down, logs only failed health checks, and stops on SIGTERM', async () => {
   const server = startServer(productionEnvironment)
   await waitForHealth(server)
   expect((await fetch(`${serverUrl}/fake-llm/v1/models`)).status).toBe(404)
@@ -154,4 +154,14 @@ test('a correct production environment starts without fakes, reports its health 
   server.kill('SIGTERM')
   expect(await server.exited).toBe(0)
   expect(performance.now() - stoppingAt).toBeLessThan(10_000)
+  const loggedHealthChecks = (await new Response(server.stdout).text())
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line))
+    .filter((line) => line['event.name'] === 'http.request' && String(line['url.path']).startsWith('/health'))
+    .map((line) => [line['url.path'], line['http.response.status_code']])
+  expect(loggedHealthChecks).toEqual([
+    ['/health', 503],
+    ['/health', 503],
+  ])
 })

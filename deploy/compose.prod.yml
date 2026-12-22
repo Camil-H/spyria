@@ -120,6 +120,7 @@ services:
       ZERO_REPLICA_FILE: /data/spyria-replica.db
       ZERO_ADMIN_PASSWORD: ${SPYRIA_ZERO_ADMIN_PASSWORD}
       ZERO_ENABLE_TELEMETRY: false
+      ZERO_LOG_LEVEL: warn
     volumes:
       - zero-data:/data
     restart: unless-stopped
@@ -162,6 +163,7 @@ services:
       BIFROST_ADMIN_PASSWORD: ${SPYRIA_GATEWAY_ADMIN_PASSWORD}
       BIFROST_DB_PASSWORD: ${SPYRIA_GATEWAY_DB_PASSWORD}
       SPYRIA_GATEWAY_OAUTH_BASE: ${SPYRIA_APP_ORIGIN}/gateway-oauth
+      LOG_LEVEL: warn
     volumes:
       - gateway-data:/app/data
       - ./bifrost.json:/app/data/config.json:ro

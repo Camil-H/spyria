@@ -197,6 +197,7 @@ output "zero_environment" {
     ZERO_PORT               = "4848"
     ZERO_REPLICA_FILE       = var.zero_replica_file
     ZERO_ENABLE_TELEMETRY   = "false"
+    ZERO_LOG_LEVEL          = "warn"
     NODE_EXTRA_CA_CERTS     = local.database_ca_file
   }
 }
@@ -213,6 +214,7 @@ output "gateway_environment" {
   value = {
     SPYRIA_GATEWAY_OAUTH_BASE = "${local.origin}/gateway-oauth"
     PGSSLROOTCERT             = local.database_ca_file
+    LOG_LEVEL                 = "warn"
     BIFROST_CONFIG = jsonencode(merge(jsondecode(file("${path.module}/bifrost.json")), {
       config_store = { enabled = true, type = "postgres", config = local.gateway_store }
       logs_store   = { enabled = true, type = "postgres", config = local.gateway_store }
