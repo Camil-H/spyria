@@ -4,14 +4,13 @@ import { formatClockTime, iconButtonClass, useNotify } from '@spyria/ui'
 import { ChevronsDownUp, ChevronsUpDown, FileDiff, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { branchStatusOf, changeGroupsOf, commitsOf } from '../domain/workspace.ts'
-import { getPublishing } from '../queries/get-publishing.ts'
+import { branchStatusOf, changeGroupsOf } from '../domain/workspace.ts'
+import { getDevBranch } from '../queries/get-dev-branch.ts'
 import { BranchStatusLine } from './BranchStatusLine.tsx'
 import { EmptyState } from './EmptyState.tsx'
 import { FileDiffList } from './FileDiffList.tsx'
-import { GitActions } from './GitActions.tsx'
-import { PublishActions } from './PublishActions.tsx'
 import type { TabProps } from './TabProps.ts'
+import { UpdateFromBase } from './UpdateFromBase.tsx'
 import { emptyClass, moreCommitsNotice } from './ui.ts'
 import { useFileExpansion } from './useFileExpansion.ts'
 import { useWorkspaceReading } from './useWorkspaceReading.ts'
@@ -19,7 +18,7 @@ import { WorkspaceStatus } from './WorkspaceStatus.tsx'
 
 const ChangesTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
   const { memberId } = useSession()
-  const { workingBranch, baseBranch } = useQuery(getPublishing, workspaceId, chatId, memberId)
+  const { workingBranch, baseBranch } = useQuery(getDevBranch, workspaceId, chatId, memberId)
   const changesReading = useWorkspaceReading(workspaceId, chatId, 'changes')
   const commitsReading = useWorkspaceReading(workspaceId, chatId, 'commits')
   const statusReading = useWorkspaceReading(workspaceId, chatId, 'status')
@@ -54,22 +53,12 @@ const ChangesTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
       {workingBranch && baseBranch && (
         <BranchStatusLine workingBranch={workingBranch} baseBranch={baseBranch} status={status} />
       )}
-      <PublishActions
-        workspaceId={workspaceId}
-        chatId={chatId}
-        actionsSlot={actionsSlot}
-        status={status}
-        commitSubjects={commitsOf(commits?.log).map(({ subject }) => subject)}
-        onPublished={statusReading.refresh}
-        onOutcome={notify}
-      />
       {baseBranch && (
-        <GitActions
+        <UpdateFromBase
           workspaceId={workspaceId}
           chatId={chatId}
           actionsSlot={actionsSlot}
           baseBranch={baseBranch}
-          status={status}
           onChanged={refresh}
           onOutcome={notify}
         />

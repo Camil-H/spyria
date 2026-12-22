@@ -40,7 +40,7 @@ test.describe('Branch actions', () => {
     await page.goto('/')
   })
 
-  test('As a chat owner, I commit with a message under my name: Changes lists it, and the status line shows nothing uncommitted and one commit ahead of the pushed branch', {
+  test('As a chat owner, I see the agent’s commits under my name in Changes, and the status line follows its push and its next commit', {
     tag: ['@spec-43', '@smoke'],
   }, async ({ page, agentScript }) => {
     await configureGitHubApp(page)
@@ -60,48 +60,34 @@ test.describe('Branch actions', () => {
     await expect(commits).toHaveCount(1)
     await expect(commits.first()).toContainText('Fix the totals')
     await expect(commits.first()).toContainText(/alice-martin · \d\d:\d\d/)
-    await expect(headerButtonOf(page, 'Commit')).toBeDisabled()
-    await expect(headerButtonOf(page, 'Commit')).toHaveAttribute('title', 'Nothing to commit')
-    await expect(headerButtonOf(page, 'Push')).toBeEnabled()
 
-    await headerButtonOf(page, 'Push').click()
-    await expect(toastOf(page).getByRole('status')).toContainText(/^Pushed spyria\/commit-totals-/)
+    await runAgent(page, agentScript, chatId, [{ tool: 'push_branch' }], 'Pushed the branch.')
+    await headerButtonOf(page, 'Refresh').click()
     await expect(statusLine).toContainText('Pushed branch up to date')
     await expect(statusLine).toContainText('Last push')
-    await expect(headerButtonOf(page, 'Push')).toBeDisabled()
-    await expect(headerButtonOf(page, 'Push')).toHaveAttribute('title', 'Nothing to push')
     await runAgent(page, agentScript, chatId, [appEdit(2, 3)], 'Raised the total.')
     await expect(statusLine).toContainText('1 file uncommitted')
-    await expect(headerButtonOf(page, 'Commit')).toBeEnabled()
-    await expect(headerButtonOf(page, 'Push')).toBeDisabled()
 
-    await headerButtonOf(page, 'Commit').click()
-    const form = tabPanelOf(page).getByRole('form', { name: 'Commit changes' })
-    await expect(form.getByRole('button', { name: 'Commit' })).toBeDisabled()
-    await form.getByLabel('Commit message').fill('Raise the total')
-    await form.getByRole('button', { name: 'Commit' }).click()
-    await expect(
-      toastOf(page)
-        .getByRole('status')
-        .filter({ hasText: /^Committed [0-9a-f]{7}$/ }),
-    ).toBeVisible()
-    await expect(form).toHaveCount(0)
+    await runAgent(
+      page,
+      agentScript,
+      chatId,
+      [{ command: "git add -A && git commit -qm 'Raise the total'" }],
+      'Committed the total.',
+    )
     await expect(statusLine).toContainText('No uncommitted files')
     await expect(statusLine).toContainText('1 ahead of the pushed branch')
     await expect(statusLine).toContainText('2 ahead of main')
-    await expect(headerButtonOf(page, 'Push')).toBeEnabled()
-    await expect(headerButtonOf(page, 'Commit')).toBeDisabled()
-
     await expect(commits).toHaveCount(2)
     await expect(commits.first()).toContainText('Raise the total')
     await expect(commits.first()).toContainText(/alice-martin · \d\d:\d\d/)
   })
 
-  test('As a chat owner, I see a toast confirm Refresh that fades on its own unless I hover it, and a refused Push stays until I dismiss it', {
+  test('As a chat owner, I see a toast confirm Refresh that fades on its own unless I hover it, and a refused Update from base stays until I dismiss it', {
     tag: ['@spec-43'],
   }, async ({ page, agentScript }) => {
     await configureGitHubApp(page)
-    await devChatWithCommit(page, agentScript, 'Toast totals')
+    const chatId = await devChatWithCommit(page, agentScript, 'Toast totals')
     await headerButtonOf(page, 'Refresh').click()
     const refreshed = toastOf(page).getByRole('status').filter({ hasText: 'Changes refreshed' })
     await refreshed.hover()
@@ -110,9 +96,10 @@ test.describe('Branch actions', () => {
     await page.mouse.move(0, 0)
     await expect(refreshed).toHaveCount(0, { timeout: 10_000 })
 
-    await headerButtonOf(page, 'Push').click()
+    await runAgent(page, agentScript, chatId, [appEdit(2, 3)], 'Raised the total.')
+    await headerButtonOf(page, 'Update from base').click()
     const refusal = toastOf(page).getByRole('alert')
-    await expect(refusal).toHaveText('Connect your GitHub account in your profile to push')
+    await expect(refusal).toHaveText('Commit the uncommitted changes before updating from base')
     await refusal.getByRole('button', { name: 'Dismiss' }).click()
     await expect(refusal).toHaveCount(0)
   })
@@ -169,19 +156,18 @@ test.describe('Branch actions', () => {
     await expect(toastOf(page).getByRole('status').filter({ hasText: 'Asked the agent' })).toBeVisible()
   })
 
-  test('As a prompter, I see the status line and the diff but neither Commit nor Update from base', {
+  test('As a prompter, I see the status line and the diff but no Update from base', {
     tag: ['@spec-43'],
   }, async ({ page, browser, agentScript, workerStack }) => {
     await configureGitHubApp(page)
     const chatId = await devChatWithCommit(page, agentScript, 'Prompter totals')
-    await expect(headerButtonOf(page, 'Commit')).toBeVisible()
+    await expect(headerButtonOf(page, 'Update from base')).toBeVisible()
     await addParticipant(workerStack, chatId, 'member-bob', 'prompter')
     const bobPage = await openPageAs(browser, workerStack, 'member-bob')
     await openChat(bobPage, 'Prompter totals')
     await panelTabOf(bobPage, 'Changes').click()
     await expect(statusLineOf(bobPage)).toContainText('1 ahead of main')
     await expect(diffOf(bobPage, 'src/app.ts')).toBeVisible()
-    await expect(headerButtonOf(bobPage, 'Commit')).toHaveCount(0)
     await expect(headerButtonOf(bobPage, 'Update from base')).toHaveCount(0)
     await expect(headerButtonOf(bobPage, 'Refresh')).toBeVisible()
   })

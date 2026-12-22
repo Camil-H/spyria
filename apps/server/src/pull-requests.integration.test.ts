@@ -21,7 +21,6 @@ const {
 } = await startGitHubStack({ routing: true })
 const { app, database } = stack
 const webhookSecret = 'whsec-pull-requests-0123'
-const noGitHubAccount = 'Connect your GitHub account in your profile to push'
 const githubReadTools = [
   'fetch_branch',
   'read_repository',
@@ -32,8 +31,15 @@ const githubReadTools = [
 ]
 const allGitHubTools = ['push_branch', 'open_pull_request', 'update_pull_request', ...githubReadTools]
 
-const publish = (userId: string, chat: ChatId, action: string, draft: object = {}) =>
-  request(userId, 'POST', `/api/chats/${chat}/publish/${action}`, draft)
+const toolResultsOf = (replies: { step?: unknown }[]) =>
+  replies.flatMap(({ step }) => {
+    const toolStep = step as { type?: string; name?: string; result?: string } | undefined
+    return toolStep?.type === 'tool' ? [{ name: toolStep.name, result: toolStep.result }] : []
+  })
+const agentCalls = async (chat: ChatId, tool: string, input: Record<string, unknown> = {}) => {
+  stack.setFakeLlmScript({ steps: [{ tool, arguments: input }], text: 'Done.' })
+  return String(toolResultsOf(await promptAndWait(chat, `Use ${tool}`))[0]?.result)
+}
 const githubToolsOf = async (userId: string, chat: ChatId) =>
   (await request(userId, 'GET', `/api/chats/${chat}/github-tools`)).body.tools
 const setMemberGitHubLevel = async (level: string | null) =>
@@ -102,7 +108,7 @@ const pullRequestNumberIn = (text: string) => Number(/#(\d+)/.exec(text)?.[1])
 const fakePullRequestOf = (authorToken: string, number: number) =>
   fakeGitHub.pullRequests.find((known) => known.authorToken === authorToken && known.number === number)
 
-test('a member whose GitHub access allows it pushes and opens a pull request with their own GitHub token passed only to git, as the Changes panel’s check shows; a member with Read, a reader and a member without GitHub are refused', async () => {
+test('the agent pushes and opens a pull request with the prompter’s own GitHub token passed only to git, and the GitHub tools a member sees follow their access: a member with Read gets the read tools, a reader none', async () => {
   for (const member of [alice, bob]) await disconnectGitHub(member)
   fakeGitHub.pullRequests.splice(0)
   const { relay, launches } = await stack.agentHost('Pull request host', { routesModelCalls: true })
@@ -114,49 +120,27 @@ test('a member whose GitHub access allows it pushes and opens a pull request wit
   })
   const workspace = await committedWorkspace(id)
 
-  expect(await publish(alice, id, 'push')).toEqual({
-    status: 403,
-    body: { isRefused: true, text: noGitHubAccount },
-  })
   const aliceToken = await connectGitHub(alice)
   expect(await githubToolsOf(alice, id)).toEqual(allGitHubTools)
   expect(await githubToolsOf(lee, id)).toEqual([])
-  expect(await publish(lee, id, 'push')).toEqual({
-    status: 403,
-    body: { isRefused: true, text: 'Lee cannot post in this chat' },
-  })
   try {
     await setMemberGitHubLevel('read')
     expect(await githubToolsOf(bob, id)).toEqual(githubReadTools)
-    for (const [action, tool] of [
-      ['push', 'push_branch'],
-      ['pull_request', 'open_pull_request'],
-    ] as const)
-      expect(await publish(bob, id, action)).toEqual({
-        status: 403,
-        body: { isRefused: true, text: `Bob's access to GitHub does not include ${tool} in this chat` },
-      })
   } finally {
     await setMemberGitHubLevel(null)
   }
   expect(await githubToolsOf(bob, id)).toEqual(allGitHubTools)
-  expect(await publish(bob, id, 'push')).toEqual({ status: 403, body: { isRefused: true, text: noGitHubAccount } })
   expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual([])
 
-  expect(await publish(alice, id, 'push')).toEqual({
-    status: 200,
-    body: { isRefused: false, text: `Pushed ${branch}` },
-  })
+  expect(await agentCalls(id, 'push_branch')).toBe(`Pushed ${branch}`)
   expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual(['Fix the totals'])
   expect([
-    ...(await database.$client`select actor, payload->>'branch' as branch from events where chat_id = ${id} and type = 'branch.pushed'`),
-  ]).toEqual([{ actor: alice, branch }])
+    ...(await database.$client`select actor, on_behalf_of as "onBehalfOf", payload->>'branch' as branch from events where chat_id = ${id} and type = 'branch.pushed'`),
+  ]).toEqual([{ actor: id, onBehalfOf: alice, branch }])
   expect(await cardOf(id)).toBeUndefined()
-  const opened = await publish(alice, id, 'pull_request', { title: 'Fix the totals', body: 'Totals now add up.' })
-  expect(opened).toEqual({
-    status: 200,
-    body: { isRefused: false, text: `Opened pull request #1: ${fakeGitHub.urls.webUrl}/acme/app/pull/1` },
-  })
+  expect(await agentCalls(id, 'open_pull_request', { title: 'Fix the totals', body: 'Totals now add up.' })).toBe(
+    `Opened pull request #1: ${fakeGitHub.urls.webUrl}/acme/app/pull/1`,
+  )
   expect(fakeGitHub.pullRequests).toEqual([
     {
       repository: 'acme/app',
@@ -187,19 +171,19 @@ test('a member whose GitHub access allows it pushes and opens a pull request wit
     },
   })
   const [posted] = await database.$client`
-    select actor, payload from events where chat_id = ${id} and type = 'message.posted' and payload->>'kind' = 'step'`
-  expect(posted).toMatchObject({ actor: alice, payload: { step: { type: 'pull_request', number: 1 } } })
+    select actor, payload from events where chat_id = ${id} and type = 'message.posted' and payload->>'kind' = 'step' and payload->'step'->>'type' = 'pull_request'`
+  expect(posted).toMatchObject({ actor: id, payload: { step: { type: 'pull_request', number: 1 } } })
 
   writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 3\n')
   gitIn(workspace, 'commit', '-qam', 'Address the review')
-  expect((await publish(alice, id, 'pull_request')).body.text).toBe(
+  expect(await agentCalls(id, 'open_pull_request', { title: 'Fix the totals' })).toBe(
     `Pushed ${branch} to pull request #1 (2 commits): ${fakeGitHub.urls.webUrl}/acme/app/pull/1`,
   )
   expect(fakeGitHub.pullRequests).toHaveLength(1)
   expect((await cardOf(id))?.step.commits).toBe(2)
-  const [changed] =
-    await database.$client`select actor, payload from events where chat_id = ${id} and type = 'message.step_changed'`
-  expect(changed).toMatchObject({ actor: alice, payload: { step: { commits: 2 } } })
+  const [changed] = await database.$client`
+    select actor, payload from events where chat_id = ${id} and type = 'message.step_changed' and payload->'step'->>'type' = 'pull_request'`
+  expect(changed).toMatchObject({ actor: id, payload: { step: { commits: 2 } } })
 
   expect(relay.requests.some(({ path }) => path === '/api/workspace/bundle')).toBe(true)
   expect(JSON.stringify(relay.requests)).not.toContain(aliceToken)
@@ -229,10 +213,7 @@ test('the server pushes the runtime’s bundle itself: a hostile git config in t
   for (const config of [join(workspace, '.git/config'), join(workspace, '..', '.gitconfig')])
     writeFileSync(config, `${existsSync(config) ? readFileSync(config, 'utf8') : ''}${hostileConfig}`)
   try {
-    expect(await publish(alice, id, 'push')).toEqual({
-      status: 200,
-      body: { isRefused: false, text: `Pushed ${branch}` },
-    })
+    expect(await agentCalls(id, 'push_branch')).toBe(`Pushed ${branch}`)
     expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual(['Fix the totals'])
     expect(hostileRequests).toEqual([])
     expect(existsSync(helperOutput)).toBe(false)
@@ -335,8 +316,8 @@ test('a signed webhook updates the card’s checks; a bad signature, a duplicate
   const { id, branch } = await newDevChat()
   await committedWorkspace(id)
   await connectGitHub(alice)
-  const opened = await publish(alice, id, 'pull_request', { title: 'Webhook totals', body: '' })
-  const number = pullRequestNumberIn(opened.body.text)
+  const opened = await agentCalls(id, 'open_pull_request', { title: 'Webhook totals', body: '' })
+  const number = pullRequestNumberIn(opened)
   const headSha = fakeGitHub.branchHeadOf('acme/app', branch)
   const repository = { full_name: 'acme/app' }
   const suite = (conclusion: string) => ({
@@ -377,8 +358,8 @@ test('a pull request card untouched for longer than the workspace history period
   const { id, branch } = await newDevChat()
   const workspace = await committedWorkspace(id)
   await connectGitHub(alice)
-  const opened = await publish(alice, id, 'pull_request', { title: 'Old card', body: '' })
-  const number = pullRequestNumberIn(opened.body.text)
+  const opened = await agentCalls(id, 'open_pull_request', { title: 'Old card', body: '' })
+  const number = pullRequestNumberIn(opened)
   await database.$client`
     update messages set created_at = now() - interval '40 days' where chat_id = ${id} and step->>'type' = 'pull_request'`
   const markHiddenHistory = () => database.$client`select mark_history_hidden('workspace-acme', 1000)`
@@ -393,7 +374,7 @@ test('a pull request card untouched for longer than the workspace history period
         where chat_id = ${id} and step->>'type' = 'pull_request'`),
     ]
     expect(await isCardRecent()).toEqual([{ isRecent: false, hidden: true }])
-    expect(await publish(alice, id, 'push')).toMatchObject({ status: 200, body: { isRefused: false } })
+    expect(await agentCalls(id, 'push_branch')).toStartWith(`Pushed ${branch} to pull request #${number}`)
     expect(await isCardRecent()).toEqual([{ isRecent: true, hidden: false }])
     const suite = {
       action: 'completed',
@@ -418,8 +399,8 @@ test('webhooks arriving together all land, and one GitHub sends again after a fa
   const { id, branch } = await newDevChat()
   await committedWorkspace(id)
   await connectGitHub(alice)
-  const opened = await publish(alice, id, 'pull_request', { title: 'Racing totals', body: '' })
-  const number = pullRequestNumberIn(opened.body.text)
+  const opened = await agentCalls(id, 'open_pull_request', { title: 'Racing totals', body: '' })
+  const number = pullRequestNumberIn(opened)
   const headSha = fakeGitHub.branchHeadOf('acme/app', branch)
   const repository = { full_name: 'acme/app' }
   const stepOf = async () => (await cardOf(id))?.step
@@ -454,12 +435,6 @@ test('webhooks arriving together all land, and one GitHub sends again after a fa
   expect((await stepOf()).comments).toMatchObject([{ id: 51, body: 'Comment 51' }])
 })
 
-const toolResultsOf = (replies: { step?: unknown }[]) =>
-  replies.flatMap(({ step }) => {
-    const toolStep = step as { type?: string; name?: string; result?: string } | undefined
-    return toolStep?.type === 'tool' ? [{ name: toolStep.name, result: toolStep.result }] : []
-  })
-
 test('the agent changes the title and description of the open pull request and the card follows; with no open pull request, or for a prompter whose GitHub access is Read, the change is refused', async () => {
   const { host } = await stack.agentHost('Pull request update host', { routesModelCalls: true })
   const { id } = await newDevChat()
@@ -469,9 +444,9 @@ test('the agent changes the title and description of the open pull request and t
   expect(toolResultsOf(await promptAndWait(id, 'Retitle the pull request'))).toEqual([
     { name: 'update_pull_request', result: 'This chat has no open pull request: open one first' },
   ])
-  const opened = await publish(alice, id, 'pull_request', { title: 'Fix totals', body: 'First draft' })
-  expect(opened.status).toBe(200)
-  const number = pullRequestNumberIn(opened.body.text)
+  const opened = await agentCalls(id, 'open_pull_request', { title: 'Fix totals', body: 'First draft' })
+  expect(opened).toStartWith('Opened pull request #')
+  const number = pullRequestNumberIn(opened)
   stack.setFakeLlmScript({
     steps: [{ tool: 'update_pull_request', arguments: { title: 'Fix the totals', body: 'Totals now add up.' } }],
     text: 'Updated.',
@@ -487,6 +462,7 @@ test('the agent changes the title and description of the open pull request and t
   expect(fakeGitHub.apiRequests).toContain(`PATCH /repos/acme/app/pulls/${number}`)
   expect((await toolCallRows(id)).map(({ tool, read_only, status }) => ({ tool, read_only, status }))).toEqual([
     { tool: 'update_pull_request', read_only: false, status: 'refused' },
+    { tool: 'open_pull_request', read_only: false, status: 'succeeded' },
     { tool: 'update_pull_request', read_only: false, status: 'succeeded' },
   ])
 
@@ -507,9 +483,9 @@ test('any prompter’s agent reads review threads and issues of the chat’s rep
   const { id } = await newDevChat()
   await committedWorkspace(id)
   await connectGitHub(alice)
-  const opened = await publish(alice, id, 'pull_request', { title: 'Reviewed totals' })
-  expect(opened.status).toBe(200)
-  const number = pullRequestNumberIn(opened.body.text)
+  const opened = await agentCalls(id, 'open_pull_request', { title: 'Reviewed totals' })
+  expect(opened).toStartWith('Opened pull request #')
+  const number = pullRequestNumberIn(opened)
   fakeGitHub.reviewThreads.push(
     {
       repository: 'acme/app',
@@ -610,6 +586,7 @@ test('any prompter’s agent reads review threads and issues of the chat’s rep
       status,
     })),
   ).toEqual([
+    { prompter_id: alice, tool: 'open_pull_request', read_only: false, status: 'succeeded' },
     { prompter_id: alice, tool: 'read_review_threads', read_only: true, status: 'succeeded' },
     { prompter_id: alice, tool: 'list_issues', read_only: true, status: 'succeeded' },
     { prompter_id: alice, tool: 'read_issue', read_only: true, status: 'succeeded' },
@@ -649,9 +626,9 @@ test('any prompter’s agent reads the checks of a pull request’s head with re
   const { id, branch } = await newDevChat()
   await committedWorkspace(id)
   await connectGitHub(alice)
-  const opened = await publish(alice, id, 'pull_request', { title: 'Checked totals' })
-  expect(opened.status).toBe(200)
-  const number = pullRequestNumberIn(opened.body.text)
+  const opened = await agentCalls(id, 'open_pull_request', { title: 'Checked totals' })
+  expect(opened).toStartWith('Opened pull request #')
+  const number = pullRequestNumberIn(opened)
   const headSha = fakeGitHub.branchHeadOf('acme/app', branch)
   const firstRunId = fakeGitHub.checkRuns.length + 1
   const run = { repository: 'acme/app', headSha, annotations: [] }
@@ -736,7 +713,10 @@ test('any prompter’s agent reads the checks of a pull request’s head with re
       read_only,
       status,
     })),
-  ).toEqual([{ prompter_id: alice, tool: 'read_checks', read_only: true, status: 'succeeded' }])
+  ).toEqual([
+    { prompter_id: alice, tool: 'open_pull_request', read_only: false, status: 'succeeded' },
+    { prompter_id: alice, tool: 'read_checks', read_only: true, status: 'succeeded' },
+  ])
 
   const guest = await guestTurnOn(host, 'spyria/guest-checks')
   expect(await guestToolCall(host, guest.token, 'read_checks', { number })).toMatchObject({ isError: false })

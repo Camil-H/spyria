@@ -370,7 +370,7 @@ const environmentIn = (file: string) =>
       .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
   )
 
-test('what the setup installs reaches the agent, the checks and the commit hooks: the well-known tool directories, SPYRIA_PATH, SPYRIA_ENV and the package caches', async () => {
+test('what the setup installs reaches the agent and the checks: the well-known tool directories, SPYRIA_PATH, SPYRIA_ENV and the package caches', async () => {
   const url = bareRepository('tools', {
     '.spyria/setup.sh': [
       'mkdir -p "$HOME/.local/bin" tools',
@@ -380,8 +380,6 @@ test('what the setup installs reaches the agent, the checks and the commit hooks
       'echo "$PWD/tools" >> "$SPYRIA_PATH"',
       'echo "GREETING=hello from setup" >> "$SPYRIA_ENV"',
       'local-tool > setup-saw.txt',
-      `printf '#!/bin/sh\\nlocal-tool > hook-saw.txt\\n' > .git/hooks/pre-commit`,
-      'chmod +x .git/hooks/pre-commit',
     ].join('\n'),
   })
   const cache = join(directory, 'tools-cache')
@@ -412,11 +410,6 @@ test('what the setup installs reaches the agent, the checks and the commit hooks
   expect((await finished()).results).toEqual([
     { name: 'Tools', command, exitCode: 0, output: 'from-local-bin\nfrom-spyria-path\nhello from setup' },
   ])
-
-  writeFileSync(join(workingDirectory, 'change.txt'), 'changed')
-  const author = { name: 'Alice', email: 'alice@example.com' }
-  expect((await call('POST', '/api/workspace/commit', { message: 'Change', author })).status).toBe(200)
-  expect(readFileSync(join(workingDirectory, 'hook-saw.txt'), 'utf8')).toBe('from-local-bin\n')
 })
 
 test('while the setup script runs, a model switch is kept for the agent’s start, a restart has nothing to restart, and the conversation created again answers at once', async () => {

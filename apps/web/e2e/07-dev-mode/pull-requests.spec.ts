@@ -13,18 +13,15 @@ import {
   messageItemsOf,
   openPrompterWithKey,
   type Page,
-  panelTabOf,
+  runAgent,
   sendMessage,
   serverUrl,
-  tabPanelOf,
   test,
-  toastOf,
 } from './fixtures'
 
 const webhookSecret = 'e2e-webhook-secret'
 const cardOf = (page: Page) => messageItemsOf(page).getByRole('region', { name: 'Pull request #1' })
 const chipOf = (page: Page, state: string) => mainOf(page).getByRole('link', { name: `PR #1 · ${state}` })
-const pushButtonOf = (page: Page) => tabPanelOf(page).getByRole('button', { name: 'Push', exact: true })
 
 const headShaOf = async (workerStack: WorkerStack, chatId: string) => {
   const [{ git_branch: branch } = {}] = await workerStack.database
@@ -49,21 +46,16 @@ const sendWebhook = async (workerStack: WorkerStack, event: string, payload: obj
   })
   return response.status
 }
-const openPullRequest = async (page: Page) => {
-  await panelTabOf(page, 'Changes').click()
-  await expect(tabPanelOf(page).getByRole('button', { name: /^src\/app\.ts/ })).toBeVisible()
-  await tabPanelOf(page).getByRole('button', { name: 'Open pull request' }).click()
-  const form = tabPanelOf(page).getByRole('form', { name: 'Open pull request' })
-  await expect(form.getByLabel('Description')).toHaveValue('- Fix the totals')
-  await form.getByLabel('Title').fill('Fix the totals')
-  await form.getByRole('button', { name: 'Create pull request' }).click()
+const openPullRequest = async (page: Page, agentScript: AgentScript, chatId: string) => {
+  const opening = { tool: 'open_pull_request', arguments: { title: 'Fix the totals', body: '- Fix the totals' } }
+  await runAgent(page, agentScript, chatId, [opening], 'Opened the pull request.')
   await expect(cardOf(page)).toBeVisible()
 }
 const openedPullRequest = async (page: Page, agentScript: AgentScript, workerStack: WorkerStack, name: string) => {
   await configureGitHubApp(page)
   await connectGitHub(page)
   const chatId = await devChatWithCommit(page, agentScript, name)
-  await openPullRequest(page)
+  await openPullRequest(page, agentScript, chatId)
   return { chatId, headSha: await headShaOf(workerStack, chatId) }
 }
 const reviewWithComments = async (workerStack: WorkerStack, headSha: string) => {
@@ -95,16 +87,14 @@ test.describe('Pull requests', () => {
     await page.goto('/')
   })
 
-  test('As a chat owner, I push the agent’s commit and open a pull request: the card and the header chip show it', {
+  test('As a chat owner, my agent pushes its commit and opens a pull request: the card and the header chip show it', {
     tag: ['@spec-41', '@smoke'],
   }, async ({ page, agentScript }) => {
     await configureGitHubApp(page)
     await connectGitHub(page)
-    await devChatWithCommit(page, agentScript, 'Publish totals')
-    await panelTabOf(page, 'Changes').click()
-    await pushButtonOf(page).click()
-    await expect(toastOf(page).getByRole('status')).toContainText(/^Pushed spyria\/publish-totals-/)
-    await openPullRequest(page)
+    const chatId = await devChatWithCommit(page, agentScript, 'Publish totals')
+    await runAgent(page, agentScript, chatId, [{ tool: 'push_branch' }], 'Pushed the branch.')
+    await openPullRequest(page, agentScript, chatId)
     const card = cardOf(page)
     await expect(card).toContainText('Fix the totals')
     await expect(card).toContainText('#1')
@@ -116,10 +106,9 @@ test.describe('Pull requests', () => {
       /\/pull\/1\/files$/,
     )
     await expect(chipOf(page, 'open')).toBeVisible()
-    await expect(tabPanelOf(page).getByRole('button', { name: 'Open pull request' })).toHaveCount(0)
   })
 
-  test('As a prompter without a GitHub account, my agent’s push asks me, and only me, to connect GitHub, and once my role reads GitHub only I have no Push or Open pull request', {
+  test('As a prompter without a GitHub account, my agent’s push asks me, and only me, to connect GitHub', {
     tag: ['@spec-41'],
   }, async ({ page, browser, agentScript, workerStack }) => {
     await configureGitHubApp(page)
@@ -137,25 +126,6 @@ test.describe('Pull requests', () => {
       await expect(messageItemsOf(page).getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
     })
 
-    await test.step('offers me Push, which asks me to connect my own account, not the owner’s', async () => {
-      await panelTabOf(bobPage, 'Changes').click()
-      await expect(tabPanelOf(bobPage).getByRole('button', { name: /^src\/app\.ts/ })).toBeVisible()
-      await pushButtonOf(bobPage).click()
-      await expect(toastOf(bobPage).getByRole('alert')).toHaveText(
-        'Connect your GitHub account in your profile to push',
-      )
-    })
-
-    await test.step('once my role reads GitHub only, I have no Push or Open pull request', async () => {
-      await workerStack.database.$client`
-        insert into connection_access (workspace_id, connection_id, role_id, level, tool_changes)
-        values ('workspace-acme', 'github', 'member', 'read', '{}')`
-      await bobPage.reload()
-      await panelTabOf(bobPage, 'Changes').click()
-      await expect(tabPanelOf(bobPage).getByRole('button', { name: /^src\/app\.ts/ })).toBeVisible()
-      await expect(pushButtonOf(bobPage)).toHaveCount(0)
-      await expect(tabPanelOf(bobPage).getByRole('button', { name: 'Open pull request' })).toHaveCount(0)
-    })
     await bobPage.context().close()
   })
 
@@ -198,7 +168,7 @@ test.describe('Pull requests', () => {
     await expect(chipOf(page, 'merged')).toBeVisible()
   })
 
-  test('As a chat owner, I address review comments: the agent is prompted with both, and after its edit I push and the card counts the new commit', {
+  test('As a chat owner, I address review comments: the agent is prompted with both, and after its edit its push makes the card count the new commit', {
     tag: ['@spec-41'],
   }, async ({ page, agentScript, workerStack }) => {
     const { chatId, headSha } = await openedPullRequest(page, agentScript, workerStack, 'Reviewed totals')
@@ -209,6 +179,7 @@ test.describe('Pull requests', () => {
           edit: { path: 'src/app.ts', oldText: 'export const total = 2\n', newText: 'export const invoiceTotal = 2\n' },
         },
         { command: commitCommand('Address the review') },
+        { tool: 'push_branch' },
       ],
       text: 'Addressed the review.',
     })
@@ -221,9 +192,6 @@ test.describe('Pull requests', () => {
     ])
     await expect(messageContaining(page, 'Addressed the review.')).toHaveCount(1)
     await finished(page)
-    await panelTabOf(page, 'Changes').click()
-    await pushButtonOf(page).click()
-    await expect(toastOf(page).getByRole('status')).toContainText('to pull request #1 (2 commits)')
     await expect(cardOf(page)).toContainText('2 commits')
   })
 })

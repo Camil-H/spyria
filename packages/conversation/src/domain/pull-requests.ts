@@ -31,7 +31,6 @@ const closedStates: PullRequestStep['state'][] = ['merged', 'closed']
 export const isOpenPullRequest = (step: PullRequestStep) => !closedStates.includes(step.state)
 export type PublishAction = 'push' | 'pull_request'
 
-export const noGitHubConnection = 'Connect your GitHub account in your profile to push'
 export const noPublisher = 'Pushing needs the GitHub account of a member'
 export const githubConnectionNoticeOf = (memberName: string) => `${memberName} needs to connect GitHub`
 export const cannotPostRefusalOf = (memberName: string) => `${memberName} cannot post in this chat`

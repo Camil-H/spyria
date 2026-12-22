@@ -304,25 +304,6 @@ const authorEnvironmentOf = (author: unknown) => {
   return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email }
 }
 
-export const commitOf = async (
-  root: string,
-  { message, author }: { message?: unknown; author?: unknown },
-  env: Record<string, string>,
-) => {
-  const authorEnvironment = authorEnvironmentOf(author)
-  if (typeof message !== 'string' || !authorEnvironment) return { failure: 'The commit request is not valid' }
-  if (!message.trim()) return { failure: 'Write a commit message' }
-  await gitBytes(root, ['add', '--all'], env)
-  if ((await gitBytes(root, ['diff', '--cached', '--quiet'], env)).isDone)
-    return { failure: 'There is nothing to commit' }
-  const committed = await gitBytes(root, ['commit', '--quiet', '-m', message.trim()], {
-    ...env,
-    ...authorEnvironment,
-  })
-  if (!committed.isDone) return { failure: `The commit failed: ${committed.errors.trim()}` }
-  return { sha: (await git(root, ['rev-parse', 'HEAD'], env)).trim() }
-}
-
 type FetchedBranch = { branch: string; head: string; bundle: string }
 
 const fetchedBranchOf = ({ branch, head, bundle }: { branch?: unknown; head?: unknown; bundle?: unknown }) =>

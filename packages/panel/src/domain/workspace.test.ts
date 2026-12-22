@@ -13,8 +13,6 @@ import {
   type FileChange,
   fileChangesOf,
   fileKindOf,
-  hasNothingToCommit,
-  hasNothingToPush,
   isCollapsedByDefault,
   isPreviewable,
   lineNumberDigitsOf,
@@ -320,20 +318,6 @@ test('the side-by-side line number columns fit the widest line number, at least 
       lineOf('added', 'added', null, 100001),
     ]),
   ).toBe(6)
-})
-
-test('there is nothing to commit with no uncommitted file, and nothing to push with no commit ahead of the pushed branch, or of the base before a first push; an unknown status allows both', () => {
-  const statusOf = (reading: object) => branchStatusOf({ isLive: true, ...reading })
-  expect(hasNothingToCommit(statusOf({ uncommitted: 0 }))).toBe(true)
-  expect(hasNothingToCommit(statusOf({ uncommitted: 2 }))).toBe(false)
-  expect(hasNothingToPush(statusOf({ aheadOfBase: 2, aheadOfPushed: 0, behindPushed: 0 }))).toBe(true)
-  expect(hasNothingToPush(statusOf({ aheadOfBase: 2, aheadOfPushed: 1, behindPushed: 0 }))).toBe(false)
-  expect(hasNothingToPush(statusOf({ aheadOfBase: 0, uncommitted: 3 }))).toBe(true)
-  expect(hasNothingToPush(statusOf({ aheadOfBase: 1 }))).toBe(false)
-  for (const unknown of [branchStatusOf(undefined), branchStatusOf({ isLive: false })]) {
-    expect(hasNothingToCommit(unknown)).toBe(false)
-    expect(hasNothingToPush(unknown)).toBe(false)
-  }
 })
 
 test('a file shows as an image, a video, a sound or a PDF from its extension, anything else as text or a download', () => {

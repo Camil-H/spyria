@@ -15,7 +15,6 @@ import { MessageBody } from '../domain/message-body.ts'
 import {
   githubConnectionNoticeOf,
   isOpenPullRequest,
-  noGitHubConnection,
   noPublisher,
   type PublishAction,
   type PullRequestDraft,
@@ -101,7 +100,7 @@ const pushAndRecord = async (
       ? agentClient.bundleBranch(endpoint, branch, prerequisite)
       : { failure: 'The runtime is asleep: wake it, then push again' }
   })
-  if (!pushed) return refused(actor.kind === 'member' ? noGitHubConnection : githubConnectionNoticeOf(publisherName))
+  if (!pushed) return refused(githubConnectionNoticeOf(publisherName))
   if (pushed.failure) return refused(pushed.failure)
   await transactor.run(({ chats }) =>
     chats.recordPush({ chatId: chat.chatId, actor, branch: pushed.branch, head: pushed.head ?? null }),

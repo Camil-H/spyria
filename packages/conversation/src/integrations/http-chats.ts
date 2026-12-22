@@ -2,7 +2,6 @@ import { type ChatId, httpFailureMessageOf, refusalOf, type WorkspaceId } from '
 import { type Attachment, chatAttachmentsPathOf, isChatAttachmentPath } from '../domain/attachments.ts'
 import { browserDownloadsPath } from '../domain/browser-tools.ts'
 import type { GitAction, GitActionOutcome } from '../domain/git-actions.ts'
-import type { PublishAction, PullRequestDraft } from '../domain/pull-requests.ts'
 import { chatFileDownloadsPath } from '../domain/workspace-downloads.ts'
 import type { WorkspaceRead, WorkspaceReading } from '../domain/workspace-reads.ts'
 
@@ -10,7 +9,6 @@ export const commandOutputPathOf = (chatId: string, stepId: string) => `/api/cha
 export const chatRoutingPathOf = (chatId: string) => `/api/chats/${chatId}/routing`
 export const chatQuestionPathOf = (chatId: string, questionId: string) => `/api/chats/${chatId}/questions/${questionId}`
 export const chatWorkspacePathOf = (chatId: string, read: string) => `/api/chats/${chatId}/workspace/${read}`
-export const chatPublishPathOf = (chatId: string, action: string) => `/api/chats/${chatId}/publish/${action}`
 export const chatGitPathOf = (chatId: string, action: string) => `/api/chats/${chatId}/git/${action}`
 export const chatGitHubToolsPathOf = (chatId: string) => `/api/chats/${chatId}/github-tools`
 
@@ -109,16 +107,6 @@ export const createHttpChatCommands = (
     if (!response.ok) throw await refusalFrom(response)
     return (await response.json()) as WorkspaceReading
   },
-  publishBranch: async ({
-    workspaceId,
-    chatId,
-    action,
-    draft,
-  }: ChatInput & { action: PublishAction; draft: PullRequestDraft }) => {
-    const response = await postAsMember(workspaceId, chatPublishPathOf(chatId, action), JSON.stringify(draft))
-    const { text } = (await response.json().catch(() => ({}))) as { text?: string }
-    return { isRefused: !response.ok, text: text ?? httpFailureMessageOf(response.status) }
-  },
   githubToolsInChat: async ({ workspaceId, chatId }: ChatInput) => {
     const response = await getAsMember(workspaceId, chatGitHubToolsPathOf(chatId))
     if (!response.ok) throw await refusalFrom(response)
@@ -128,9 +116,8 @@ export const createHttpChatCommands = (
     workspaceId,
     chatId,
     action,
-    message,
-  }: ChatInput & { action: GitAction; message: string }): Promise<GitActionOutcome> => {
-    const response = await postAsMember(workspaceId, chatGitPathOf(chatId, action), JSON.stringify({ message }))
+  }: ChatInput & { action: GitAction }): Promise<GitActionOutcome> => {
+    const response = await postAsMember(workspaceId, chatGitPathOf(chatId, action))
     const outcome = (await response.json().catch(() => ({}))) as Partial<GitActionOutcome>
     return { ...outcome, isRefused: !response.ok, text: outcome.text ?? httpFailureMessageOf(response.status) }
   },

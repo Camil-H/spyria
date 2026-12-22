@@ -405,31 +405,6 @@ test('the status counts commits against the base and the pushed head, uncommitte
     expect((await call('POST', '/api/workspace/pushed', { head })).status).toBe(422)
 })
 
-test('a commit records every uncommitted change with the given author; an empty message, nothing to commit or a bad author is refused', async () => {
-  const copy = workingCopyOf('commit', source)
-  const { call } = started({ workspaceDirectory: copy })
-  expect((await call('POST', '/api/workspace/commit', { message: 'Nothing', author })).body).toEqual({
-    error: 'There is nothing to commit',
-  })
-  write(copy, { 'src/app.ts': 'export const total = 4\n', 'docs/new.md': 'new\n' })
-  expect((await call('POST', '/api/workspace/commit', { message: '  ', author })).body).toEqual({
-    error: 'Write a commit message',
-  })
-  for (const request of [
-    { message: 'Bad', author: { name: 'Alice', email: 'alice@example.com>\nevil' } },
-    { message: 'Bad', author: { name: 'Alice' } },
-    { message: 42, author },
-  ])
-    expect(await call('POST', '/api/workspace/commit', request)).toEqual({
-      status: 422,
-      body: { error: 'The commit request is not valid' },
-    })
-  const committed = await call('POST', '/api/workspace/commit', { message: 'Raise the total\n', author })
-  expect(committed).toEqual({ status: 200, body: { sha: revisionOf(copy, 'HEAD') } })
-  expect(outputOf(copy, 'log', '-1', '--format=%s|%an|%ae|%cn')).toBe('Raise the total|Alice|alice@example.com|Alice\n')
-  expect(outputOf(copy, 'status', '--porcelain')).toBe('')
-})
-
 test('an update fetches the base from a thin bundle into refs/spyria/base only and merges it with a merge commit', async () => {
   const upstream = workingCopyOf('upstream-merge', source)
   git(upstream, 'checkout', '-q', 'main')
@@ -526,6 +501,7 @@ test('an update refuses a bundle carrying other refs, a mismatched head and inva
     { base: 'main', head: 'HEAD', bundle: '', author },
     { base: 'main', head, author },
     { base: 'main', head, bundle: '', author: { name: 'Alice', email: '' } },
+    { base: 'main', head, bundle: '', author: { name: 'Alice', email: 'alice@example.com>\nevil' } },
   ])
     expect(await call('POST', '/api/workspace/merge', request)).toEqual({
       status: 422,

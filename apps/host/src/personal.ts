@@ -12,7 +12,7 @@ const allowedRequests = [
   ),
   new RegExp(`^WS /sockets/events/${conversationId}(\\?after=\\d+)?$`),
   /^GET \/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)(\?[\w%=&.~+-]*)?$/,
-  /^POST \/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/,
+  /^POST \/api\/workspace\/(bundle|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/,
 ]
 const downloadChunkBytes = 4 * 1024 * 1024
 const secretOverlapBytes = 4096

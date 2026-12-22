@@ -99,7 +99,7 @@ export type RepositoryCheckout = Readonly<{
   author?: GitAuthor
   setupCommand?: string
 }>
-type WorkspaceAction = 'commit' | 'fetch' | 'merge' | 'pushed' | 'repository' | 'screenshot' | 'checks'
+type WorkspaceAction = 'fetch' | 'merge' | 'pushed' | 'repository' | 'screenshot' | 'checks'
 type BranchBundle = Readonly<{ bundle: string } | { failure: string }>
 export type BundleOf = (branch: string, prerequisite: string | null) => Promise<BranchBundle>
 export type GitAuthor = Readonly<{ name: string; email: string }>

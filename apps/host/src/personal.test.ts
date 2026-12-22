@@ -279,7 +279,6 @@ test.each([
   ['GET', '/api/workspace/status?base=main'],
   ['GET', '/api/workspace/checks'],
   ['POST', '/api/workspace/bundle'],
-  ['POST', '/api/workspace/commit'],
   ['POST', '/api/workspace/fetch'],
   ['POST', '/api/workspace/merge'],
   ['POST', '/api/workspace/pushed'],
