@@ -1,5 +1,5 @@
 import type { Transaction } from '@rocicorp/zero'
-import { lockPlanLimitsIn } from '@spyria/billing/published'
+import { lockPlanLimitsIn, usedUpHostSizesIn } from '@spyria/billing/published'
 import {
   closeCreatedHostPeriod,
   deleteWarmRuntime,
@@ -25,6 +25,7 @@ import {
   setServerOnlyRuntimeValue,
   updateWarmRuntime,
   type WarmRuntimeRow,
+  workspaceOfRuntimeHostSecretHash,
 } from '@spyria/db/server-writes'
 import type { RuntimeHost as RuntimeHostRow, Runtime as RuntimeRow } from '@spyria/db/zero'
 import {
@@ -117,6 +118,10 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
       },
       setSecretHash: async (host, secret, hash) => {
         await setRuntimeHostSecretHash(tx, host, secret, hash)
+      },
+      workspaceOfSecretHash: async (secret, hash) => {
+        const found = await workspaceOfRuntimeHostSecretHash(tx, secret, hash)
+        return found === undefined ? undefined : workspaceId(found)
       },
       findBySecretHash: async (secret, hash) => {
         const located = await findRuntimeHostBySecretHash(tx, secret, hash)
@@ -287,10 +292,13 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
     },
     planLimits: {
       lock: (workspaceId) => lockPlanLimitsIn(tx, workspaceId, billing),
+      usedUpHostSizes: (workspaceId, now) => usedUpHostSizesIn(tx, workspaceId, billing, new Date(now)),
     },
   }
   return transactorOver(tx, unitOfWork)
 }
 
-export const createTransactingZeroTransactor = (transact: Transact): RuntimeTransactor =>
-  transactingTransactor(transact, (tx) => createZeroTransactor(tx))
+export const createTransactingZeroTransactor = (
+  transact: Transact,
+  billing: ZeroContext['billing'] = 'off',
+): RuntimeTransactor => transactingTransactor(transact, (tx) => createZeroTransactor(tx, billing))

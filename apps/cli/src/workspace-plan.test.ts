@@ -63,7 +63,7 @@ test('runtime hours are three whole numbers, for enterprise only', () => {
     )
   expect(() =>
     workspacePlanRequestOf(parseFlags(['workspace-plan', 'w-umbrella', 'team', '--runtime-hours', '1,1,1'])),
-  ).toThrow('--runtime-hours is for enterprise only: Team gets the hours of its seats')
+  ).toThrow('--runtime-hours is for enterprise only: Team includes the hours of each size this Spyria sets')
 })
 
 test('setting a plan sends the workspace name with the plan, and says why the server refused it', async () => {

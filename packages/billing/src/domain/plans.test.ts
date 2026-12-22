@@ -33,7 +33,7 @@ test('a plan that is not known, or hours outside Enterprise, are refused with th
     })
   expect(refusalOf({ plan: 'team', includedRuntimeHours: { small: 1, medium: 1, large: 1 } })).toEqual({
     code: 'plan_not_valid',
-    message: 'Only Enterprise takes included runtime hours: Team has the hours of its seats',
+    message: 'Only Enterprise takes included runtime hours: Team has the hours its plan includes',
   })
 })
 

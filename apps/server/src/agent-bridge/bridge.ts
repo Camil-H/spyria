@@ -59,6 +59,7 @@ export const createAgentBridge = ({
   reopenDelayMilliseconds = 1000,
   repositoryCheckoutsOf,
   deployment,
+  billing,
 }: {
   sandboxProvider: SandboxProvider
   llm?: AgentLlm
@@ -71,6 +72,7 @@ export const createAgentBridge = ({
   reopenDelayMilliseconds?: number
   repositoryCheckoutsOf?: (database: Database) => RepositoryCheckouts
   deployment?: string
+  billing?: ZeroContext['billing']
 }) => {
   const turnSpans = new Map<string, { span: Span; startedAt: number }>()
   const turnContextOf = (workspace: string, promptId: string) => {
@@ -187,6 +189,7 @@ export const createAgentBridge = ({
       devLoopPollMilliseconds,
       approvalWindowMilliseconds,
       spyriaAgentImage,
+      billing,
       checkouts: repositoryCheckoutsOf?.(database),
       deployment,
       usedUpBudgetPeriodOf: usedUpBudgetOf,

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, spyOn } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
+import type { Billing } from '@spyria/billing/server'
 import { conversationMutators } from '@spyria/conversation/server'
 import { acme, alice, bob, lee } from '@spyria/db'
 import { type Database, events, jobs, resetDatabase } from '@spyria/db/postgres'
@@ -655,6 +656,7 @@ export const startAgentStack = async ({
   github,
   gatewayUrlOf,
   secretsKeyring = testSecretsKeyring,
+  billing,
 }: {
   routing?: boolean
   llm?: Parameters<typeof createAgentBridge>[0]['llm']
@@ -666,6 +668,7 @@ export const startAgentStack = async ({
   github?: GitHubDependencies
   gatewayUrlOf?: () => string
   secretsKeyring?: SecretsKeyring
+  billing?: Billing
 } = {}) => {
   const testApp = await openSharedTestApp()
   const { database, llmGateway } = testApp
@@ -692,6 +695,7 @@ export const startAgentStack = async ({
     sessionClassifierOf: routing ? sessionClassifierOf(llmGateway, { timeoutMilliseconds: 300 }) : undefined,
     reopenDelayMilliseconds: 50,
     repositoryCheckoutsOf: github && ((checkoutDatabase) => createGitHubCheckouts(checkoutDatabase, github)),
+    billing,
   })
   const app = createApp({
     database,
@@ -711,6 +715,7 @@ export const startAgentStack = async ({
     maximumCleanupRetryDelayMilliseconds: 400,
     sandboxProvider: runtimeHosts.sandboxProvider,
     agentBridge,
+    billing,
   })
   const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port: Number(server.port), database })
   const browserSockets: WebSocket[] = []

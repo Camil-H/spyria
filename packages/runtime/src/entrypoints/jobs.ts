@@ -1,4 +1,4 @@
-import type { Job } from '@spyria/db/zero-queries'
+import type { Job, ZeroContext } from '@spyria/db/zero-queries'
 import { runtimeHostId, runtimeId } from '@spyria/kernel'
 import { z } from 'zod/mini'
 import type { CreatedHostSettings } from '../contracts/machine-cloud.ts'
@@ -29,15 +29,17 @@ export const createRuntimeJobs = (
     repositories,
     warmCheckMilliseconds,
     createdHosts,
+    billing = 'off',
   }: {
     currentImage?: string
     repositories?: RepositoryAccess
     warmCheckMilliseconds?: number
     createdHosts?: CreatedHostSettings
+    billing?: ZeroContext['billing']
   } = {},
 ) => {
   const dependenciesOf = (transact: Job['transact']) => ({
-    transactor: createTransactingZeroTransactor(transact),
+    transactor: createTransactingZeroTransactor(transact, billing),
     provider,
     currentImage,
     repositories,
@@ -66,12 +68,12 @@ export const createRuntimeJobs = (
       provider.remove({ workspaceId, ...discardPayload.parse(payload) }),
     [runtimeJobTypes.sweep]: ({ workspaceId, transact }: Job) =>
       sweepRuntimes(
-        { transactor: createTransactingZeroTransactor(transact), createdHosts },
+        { transactor: createTransactingZeroTransactor(transact, billing), createdHosts },
         { workspaceId, now: Date.now() },
       ),
     [machineReconcileJobType]: ({ workspaceId, payload, isLastAttempt, transact }: Job) =>
       reconcileMachine(
-        { transactor: createTransactingZeroTransactor(transact), createdHosts },
+        { transactor: createTransactingZeroTransactor(transact, billing), createdHosts },
         { workspaceId, ...machinePayload.parse(payload), now: Date.now(), isLastAttempt },
       ),
     [runtimeJobTypes.warm]: ({ workspaceId, transact }: Job) =>

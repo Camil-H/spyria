@@ -1,14 +1,31 @@
 import type { Transaction } from '@rocicorp/zero'
-import { enqueueJob, lockWorkspacePlanName } from '@spyria/db/server-writes'
+import {
+  enqueueJob,
+  lastTeamHostSecondOf,
+  lockNextUnsentRuntimeReport,
+  lockWorkspacePlanName,
+  recordWorkspacePlanChange,
+  teamHostSecondsOf,
+} from '@spyria/db/server-writes'
 import { externalGuestRoleId, memberId, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
-import type { BillingLedger, BillingTransactor, PlanBilling, SeatPurchase } from '../contracts/billing-ledger.ts'
+import type {
+  BillingLedger,
+  BillingTransactor,
+  PlanBilling,
+  RuntimeReport,
+  SeatPurchase,
+} from '../contracts/billing-ledger.ts'
 import {
   billingActorId,
   billingJobTypes,
   graceDeadlineSerialKey,
   keptHostsSerialKey,
+  runtimeReportsSerialKey,
   sendSeatsSerialKey,
+  usageSubscriptionSerialKey,
 } from '../domain/jobs.ts'
+import type { HostSize } from '../domain/plans.ts'
+import type { RuntimeLimit, RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
 
 const sweepIntervalMilliseconds = 24 * 60 * 60 * 1000
 const epochOf = (column: string, name: string) => `(extract(epoch from ${column}) * 1000)::float8 as "${name}"`
@@ -26,14 +43,20 @@ const planStatement = `
     provider_subscription_id as "subscriptionId", seats_paid as "seatsPaid", seats_at_renewal as "seatsAtRenewal",
     ${epochOf('trial_ends_at', 'trialEndsAt')}, ${epochOf('current_period_start', 'currentPeriodStart')},
     ${epochOf('current_period_end', 'currentPeriodEnd')}, ${epochOf('grace_ends_at', 'graceEndsAt')},
-    ${epochOf('fell_to_starter_at', 'fellToStarterAt')}
+    ${epochOf('fell_to_starter_at', 'fellToStarterAt')}, runtime_offer as "runtimeOffer",
+    runtime_limit as "runtimeLimitKind", runtime_limit_amount as "runtimeLimitAmount",
+    usage_subscription_id as "usageSubscriptionId",
+    is_usage_subscription_past_due as "isUsageSubscriptionPastDue",
+    ended_usage_subscription_id as "endedUsageSubscriptionId"
   from workspace_plans where workspace_id = $1`
 
 const savePlanStatement = `
   update workspace_plans set plan = $2, subscription_status = $3, billing_interval = $4,
     provider_subscription_id = $5, trial_ends_at = $6::timestamptz, current_period_start = $7::timestamptz,
     current_period_end = $8::timestamptz, seats_paid = $9, seats_at_renewal = $10, grace_ends_at = $11::timestamptz,
-    fell_to_starter_at = $12::timestamptz,
+    fell_to_starter_at = $12::timestamptz, runtime_offer = $13::jsonb, runtime_limit = $14, runtime_limit_amount = $15,
+    usage_subscription_id = $16, is_usage_subscription_past_due = $17,
+    ended_usage_subscription_id = $18,
     changed_at = case when plan = $2 then changed_at else now() end
   where workspace_id = $1`
 
@@ -79,9 +102,12 @@ const endGuestAccessStatement = `
 
 type PlanRow = Omit<
   PlanBilling,
-  'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt'
-> &
-  Record<'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt', number | null>
+  'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt' | 'runtimeLimit'
+> & {
+  runtimeLimitKind: RuntimeLimit['kind']
+  runtimeLimitAmount: number | null
+  runtimeOffer: RuntimeOffer | null
+} & Record<'trialEndsAt' | 'currentPeriodStart' | 'currentPeriodEnd' | 'graceEndsAt' | 'fellToStarterAt', number | null>
 
 type PurchaseRow = Omit<SeatPurchase, 'purchasedAt' | 'proratedFrom'> & { purchasedAt: number; proratedFrom: number }
 
@@ -92,6 +118,28 @@ const purchaseOf = (row: PurchaseRow): SeatPurchase => ({
   purchasedAt: new Date(row.purchasedAt),
   proratedFrom: new Date(row.proratedFrom),
 })
+
+const runtimeLimitOf = (kind: RuntimeLimit['kind'], amount: number | null): RuntimeLimit =>
+  kind === 'amount' && amount !== null ? { kind, amount } : { kind: kind === 'none' ? 'none' : 'default' }
+
+const planOf = ({ runtimeLimitKind, runtimeLimitAmount, ...row }: PlanRow): PlanBilling => ({
+  ...row,
+  runtimeLimit: runtimeLimitOf(runtimeLimitKind, runtimeLimitAmount),
+  trialEndsAt: dateOf(row.trialEndsAt),
+  currentPeriodStart: dateOf(row.currentPeriodStart),
+  currentPeriodEnd: dateOf(row.currentPeriodEnd),
+  graceEndsAt: dateOf(row.graceEndsAt),
+  fellToStarterAt: dateOf(row.fellToStarterAt),
+})
+
+const sizeFiguresOf = (rows: readonly { size: HostSize; seconds: number }[]): SizeFigures => {
+  const secondsOf = (size: HostSize) => rows.find((row) => row.size === size)?.seconds ?? 0
+  return { small: secondsOf('small'), medium: secondsOf('medium'), large: secondsOf('large') }
+}
+
+type ReportRow = { day: number; size: HostSize; seconds: number }
+
+const reportOf = (row: ReportRow): RuntimeReport => ({ day: new Date(row.day), size: row.size, seconds: row.seconds })
 
 const isoOf = (instant: Date | null) => instant?.toISOString() ?? null
 
@@ -124,16 +172,11 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     lockPlan: async () => {
       await lockWorkspacePlanName(tx, workspaceId)
       const [row] = await query<PlanRow>(planStatement)
-      return (
-        row && {
-          ...row,
-          trialEndsAt: dateOf(row.trialEndsAt),
-          currentPeriodStart: dateOf(row.currentPeriodStart),
-          currentPeriodEnd: dateOf(row.currentPeriodEnd),
-          graceEndsAt: dateOf(row.graceEndsAt),
-          fellToStarterAt: dateOf(row.fellToStarterAt),
-        }
-      )
+      return row && planOf(row)
+    },
+    readPlan: async () => {
+      const [row] = await query<PlanRow>(planStatement)
+      return row && planOf(row)
     },
     savePlan: async (plan) => {
       await query(savePlanStatement, [
@@ -148,7 +191,14 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         plan.seatsAtRenewal,
         isoOf(plan.graceEndsAt),
         isoOf(plan.fellToStarterAt),
+        plan.runtimeOffer === null ? null : JSON.stringify(plan.runtimeOffer),
+        plan.runtimeLimit.kind,
+        plan.runtimeLimit.kind === 'amount' ? plan.runtimeLimit.amount : null,
+        plan.usageSubscriptionId,
+        plan.isUsageSubscriptionPastDue,
+        plan.endedUsageSubscriptionId,
       ])
+      await recordWorkspacePlanChange(tx, workspaceId)
     },
     customerId: async () =>
       (
@@ -270,6 +320,84 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     cancelSubscriptionLater: () => enqueue(billingJobTypes.cancelForDeletion, 0),
     removeKeptHostsAt: (deadline) => enqueueAt(billingJobTypes.removeKeptHosts, deadline, keptHostsSerialKey),
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
+    startUsageSubscriptionLater: () => enqueue(billingJobTypes.usageSubscription, 0, usageSubscriptionSerialKey),
+    teamHostSecondsUntilNow: async (from, until) =>
+      sizeFiguresOf(await teamHostSecondsOf(tx, workspaceId, from, until)),
+    lastTeamHostSecond: () => lastTeamHostSecondOf(tx, workspaceId),
+    lastRuntimeReportDay: async () =>
+      dateOf(
+        (
+          await query<{ day: number | null }>(
+            `select ${epochOf('max(day)', 'day')} from runtime_usage_reports where workspace_id = $1`,
+          )
+        )[0]?.day ?? null,
+      ),
+    lastMeterEventSentAt: async () =>
+      dateOf(
+        (
+          await query<{ sentAt: number | null }>(
+            `select ${epochOf('max(sent_at)', 'sentAt')} from runtime_usage_reports
+             where workspace_id = $1 and seconds > 0`,
+          )
+        )[0]?.sentAt ?? null,
+      ),
+    reportedRuntimeSeconds: async (from, before) =>
+      sizeFiguresOf(
+        await query<{ size: HostSize; seconds: number }>(
+          `select size, sum(seconds)::int as seconds from runtime_usage_reports
+           where workspace_id = $1 and day >= $2::timestamptz and day < $3::timestamptz group by size`,
+          [from.toISOString(), before.toISOString()],
+        ),
+      ),
+    recordRuntimeReport: async ({ day, size, seconds }, now) => {
+      await query(
+        `insert into runtime_usage_reports (workspace_id, day, size, seconds, reported_at, sent_at)
+         values ($1, $2::timestamptz, $3, $4::int, $5::timestamptz, case when $4::int = 0 then $5::timestamptz end)
+         on conflict do nothing`,
+        [day.toISOString(), size, seconds, now.toISOString()],
+      )
+    },
+    nextUnsentRuntimeReport: async ({ after, attemptedSince }) => {
+      const report = await lockNextUnsentRuntimeReport(tx, workspaceId, { after, attemptedSince })
+      return report && { day: new Date(report.day), size: report.size, seconds: report.seconds }
+    },
+    markRuntimeReportAttempted: async ({ day, size }, now) => {
+      const [attempt] = await query<{ isFirstAttempt: boolean }>(
+        `update runtime_usage_reports set attempted_at = coalesce(attempted_at, $4::timestamptz)
+         where workspace_id = $1 and day = $2::timestamptz and size = $3
+         returning attempted_at = $4::timestamptz as "isFirstAttempt"`,
+        [day.toISOString(), size, now.toISOString()],
+      )
+      return { isFirstAttempt: attempt?.isFirstAttempt ?? false }
+    },
+    clearRuntimeReportAttempt: async ({ day, size }) => {
+      await query(
+        `update runtime_usage_reports set attempted_at = null
+         where workspace_id = $1 and day = $2::timestamptz and size = $3 and sent_at is null`,
+        [day.toISOString(), size],
+      )
+    },
+    settleUnconfirmedRuntimeReports: async (attemptedBefore, now) =>
+      (
+        await query<ReportRow>(
+          `update runtime_usage_reports set sent_at = $3::timestamptz
+           where workspace_id = $1 and sent_at is null and attempted_at <= $2::timestamptz
+           returning ${epochOf('day', 'day')}, size, seconds`,
+          [attemptedBefore.toISOString(), now.toISOString()],
+        )
+      ).map(reportOf),
+    sendRuntimeReportsLater: (delayMilliseconds) =>
+      enqueue(billingJobTypes.sendRuntimeReports, delayMilliseconds, runtimeReportsSerialKey),
+    markRuntimeReportSent: async ({ day, size }, now) => {
+      await query(
+        `update runtime_usage_reports set sent_at = $4::timestamptz
+         where workspace_id = $1 and day = $2::timestamptz and size = $3`,
+        [day.toISOString(), size, now.toISOString()],
+      )
+    },
+    hasUnsentRuntimeReports: async () =>
+      (await query('select 1 from runtime_usage_reports where workspace_id = $1 and sent_at is null limit 1')).length >
+      0,
   }
 }
 

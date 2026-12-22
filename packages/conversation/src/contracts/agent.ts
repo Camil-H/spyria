@@ -55,6 +55,7 @@ export type RuntimeReadiness =
   | { state: 'starting' }
   | { state: 'host_offline' }
   | { state: 'host_starting' }
+  | { state: 'hours_used_up'; reason: 'limit' | 'trial' | 'unpaid' }
   | { state: 'archived' }
   | { state: 'failed'; failure: string | null }
 

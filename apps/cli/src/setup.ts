@@ -57,6 +57,8 @@ const setupFlags = new Set([
   ...['folder', 'name', 'port', 'hostname', 'https', 'host', 'no-host', 'version', 'images', 'no-start', 'unattended'],
   ...['google-client-id', 'microsoft-client-id', 'oidc-issuer', 'oidc-client-id', 'mail-from', 'organizations'],
   ...['billing', 'stripe-team-monthly-lookup-key', 'stripe-team-yearly-lookup-key'],
+  ...['stripe-runtime-small-lookup-key', 'stripe-runtime-medium-lookup-key', 'stripe-runtime-large-lookup-key'],
+  ...['runtime-hours-small', 'runtime-hours-medium', 'runtime-hours-large', 'runtime-trial-days'],
 ])
 
 const assertSetupFlags = (flags: Flags) => {
@@ -290,6 +292,13 @@ export const setup = async (
       webhookSecret: existing.SPYRIA_STRIPE_WEBHOOK_SECRET,
       teamMonthlyLookupKey: existing.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY,
       teamYearlyLookupKey: existing.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY,
+      runtimeSmallLookupKey: existing.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY,
+      runtimeMediumLookupKey: existing.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY,
+      runtimeLargeLookupKey: existing.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY,
+      runtimeHoursSmall: existing.SPYRIA_RUNTIME_HOURS_SMALL,
+      runtimeHoursMedium: existing.SPYRIA_RUNTIME_HOURS_MEDIUM,
+      runtimeHoursLarge: existing.SPYRIA_RUNTIME_HOURS_LARGE,
+      runtimeTrialDays: existing.SPYRIA_RUNTIME_TRIAL_DAYS,
     },
   })
   const runsHost = runsHostOf(flags, existing.COMPOSE_PROFILES)

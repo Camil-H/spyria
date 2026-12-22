@@ -15,6 +15,7 @@ import type { BillingView, PlanBillingView } from '../domain/billing-view.ts'
 import { dateLabelOf, priceLabelOf, seatsLabelOf, starterStopsText } from './format.ts'
 import { PaymentFailedNotice } from './PaymentFailedNotice.tsx'
 import { useBillingCommands } from './providers.tsx'
+import { RuntimeHoursSection } from './RuntimeHoursSection.tsx'
 
 const planTitleOf = ({ plan, interval }: PlanBillingView) => {
   if (plan === 'starter') return 'Free'
@@ -181,6 +182,9 @@ export const PlanAndBillingSection = ({ workspaceId }: { workspaceId: WorkspaceI
           {plan.hasBillingAccount && <PortalRow workspaceId={workspaceId} />}
         </div>
       </LabelledSection>
+      {plan.runtimeHours && (
+        <RuntimeHoursSection workspaceId={workspaceId} month={plan.runtimeHours} onChange={setView} />
+      )}
       {isTeam && (
         <LabelledSection title="If the workspace moves to the free plan">
           <p className="text-sm text-muted">

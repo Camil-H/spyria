@@ -202,7 +202,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       },
       resume: async () => {
         if (!(await resumeWorkspaceRow(tx, context.workspaceId))) return false
-        await wakeKeptOnCreatedHostsOnServer(tx, context.workspaceId)
+        await wakeKeptOnCreatedHostsOnServer(tx, context.workspaceId, context.billing)
         return true
       },
     },

@@ -103,6 +103,64 @@ variable "stripe_team_yearly_lookup_key" {
   default     = ""
 }
 
+variable "stripe_runtime_small_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly metered price of an hour of a small runtime in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_runtime_medium_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly metered price of an hour of a medium runtime in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_runtime_large_lookup_key" {
+  description = "With billing = stripe, the lookup key of the monthly metered price of an hour of a large runtime in Stripe"
+  type        = string
+  default     = ""
+}
+
+variable "runtime_hours_small" {
+  description = "With billing = stripe, the hours of a small runtime a Team workspace includes each month, such as 40 or 7.5"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_hours_small == "" || can(regex("^[0-9]+([.][0-9]+)?$", var.runtime_hours_small))
+    error_message = "runtime_hours_small is a number of hours from 0, such as 40 or 7.5."
+  }
+}
+
+variable "runtime_hours_medium" {
+  description = "With billing = stripe, the hours of a medium runtime a Team workspace includes each month, such as 40 or 7.5"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_hours_medium == "" || can(regex("^[0-9]+([.][0-9]+)?$", var.runtime_hours_medium))
+    error_message = "runtime_hours_medium is a number of hours from 0, such as 40 or 7.5."
+  }
+}
+
+variable "runtime_hours_large" {
+  description = "With billing = stripe, the hours of a large runtime a Team workspace includes each month, such as 40 or 7.5"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_hours_large == "" || can(regex("^[0-9]+([.][0-9]+)?$", var.runtime_hours_large))
+    error_message = "runtime_hours_large is a number of hours from 0, such as 40 or 7.5."
+  }
+}
+
+variable "runtime_trial_days" {
+  description = "With billing = stripe, the days of the monthly hours of each size the Team trial includes, a whole number from 0; empty gives 7"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.runtime_trial_days == "" || can(regex("^[0-9]+$", var.runtime_trial_days))
+    error_message = "runtime_trial_days is a whole number of days from 0, such as 7."
+  }
+}
+
 variable "stripe_webhook_secret" {
   description = "With billing = stripe, the signing secret (whsec_) of the Stripe webhook endpoint at https://<hostname>/api/billing/webhook"
   type        = string
@@ -116,8 +174,8 @@ variable "stripe_secret_key" {
   default     = ""
   sensitive   = true
   validation {
-    condition     = var.billing != "stripe" || (nonsensitive(var.stripe_secret_key != "") && nonsensitive(var.stripe_webhook_secret != "") && var.stripe_team_monthly_lookup_key != "" && var.stripe_team_yearly_lookup_key != "")
-    error_message = "billing = stripe needs stripe_secret_key, stripe_webhook_secret, stripe_team_monthly_lookup_key and stripe_team_yearly_lookup_key: the server refuses to start otherwise."
+    condition     = var.billing != "stripe" || (nonsensitive(var.stripe_secret_key != "") && nonsensitive(var.stripe_webhook_secret != "") && var.stripe_team_monthly_lookup_key != "" && var.stripe_team_yearly_lookup_key != "" && var.stripe_runtime_small_lookup_key != "" && var.stripe_runtime_medium_lookup_key != "" && var.stripe_runtime_large_lookup_key != "" && var.runtime_hours_small != "" && var.runtime_hours_medium != "" && var.runtime_hours_large != "")
+    error_message = "billing = stripe needs stripe_secret_key, stripe_webhook_secret, the lookup keys stripe_team_monthly_lookup_key, stripe_team_yearly_lookup_key, stripe_runtime_small_lookup_key, stripe_runtime_medium_lookup_key and stripe_runtime_large_lookup_key, and runtime_hours_small, runtime_hours_medium and runtime_hours_large: the server refuses to start otherwise."
   }
 }
 

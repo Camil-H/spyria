@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { type PlanBilling, projectionOf } from './plan-billing.ts'
+import { type PlanBilling, projectionOf, usageSubscriptionKeyOf, withUsageSubscriptionEnded } from './plan-billing.ts'
 import type { ProviderSubscription } from './subscription.ts'
 
 const now = new Date('2026-12-21T10:00:00Z')
@@ -18,6 +18,11 @@ const starter: PlanBilling = {
   seatsAtRenewal: null,
   graceEndsAt: null,
   fellToStarterAt: null,
+  runtimeOffer: null,
+  runtimeLimit: { kind: 'default' },
+  usageSubscriptionId: null,
+  isUsageSubscriptionPastDue: false,
+  endedUsageSubscriptionId: null,
 }
 
 const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSubscription => ({
@@ -25,6 +30,7 @@ const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSu
   customerId: 'cus_1',
   workspaceId: 'workspace-acme',
   trialAddress: 'alice@acme.test',
+  isUsageOnly: false,
   providerStatus: 'trialing',
   interval: 'month',
   seats: 3,
@@ -58,6 +64,11 @@ test('a trialing subscription puts a Starter workspace on Team in trial, with th
       seatsAtRenewal: null,
       graceEndsAt: null,
       fellToStarterAt: null,
+      runtimeOffer: null,
+      runtimeLimit: { kind: 'default' },
+      usageSubscriptionId: null,
+      isUsageSubscriptionPastDue: false,
+      endedUsageSubscriptionId: null,
     },
   })
 })
@@ -140,4 +151,47 @@ test('a new subscription after a canceled one puts the workspace back on Team', 
 
 test('an Enterprise workspace is set by the operator and never projected from a subscription', () => {
   expect(projectionOf({ ...starter, plan: 'enterprise' }, subscription(), now)).toEqual({ kind: 'ignored' })
+})
+
+test('a projection keeps the runtime offer, the limit an Admin set and the usage subscription, also once it falls to Starter', () => {
+  const runtimeOffer = {
+    includedHours: { small: 40, medium: 10, large: 2 },
+    trialDays: 7,
+    pricePerHour: { small: 5, medium: 20, large: 80 },
+    currency: 'usd',
+  }
+  const team = {
+    ...projectedPlanOf(starter, subscription({ providerStatus: 'active' })).plan,
+    runtimeOffer,
+    runtimeLimit: { kind: 'amount' as const, amount: 2500 },
+    usageSubscriptionId: 'sub_usage',
+    isUsageSubscriptionPastDue: true,
+  }
+  const kept = {
+    runtimeOffer,
+    runtimeLimit: { kind: 'amount', amount: 2500 },
+    usageSubscriptionId: 'sub_usage',
+    isUsageSubscriptionPastDue: true,
+  }
+  expect(projectedPlanOf(team, subscription({ providerStatus: 'past_due' })).plan).toMatchObject(kept)
+  expect(projectedPlanOf(team, subscription({ providerStatus: 'canceled' })).plan).toMatchObject({
+    plan: 'starter',
+    ...kept,
+  })
+})
+
+test('each subscription of extra hours that replaces an ended one is created under its own key, and a past-due pause outlives the one that ended unpaid', () => {
+  const team = { ...starter, plan: 'team' as const, subscriptionId: 'sub_team' }
+  const first = { ...team, usageSubscriptionId: 'sub_usage_1', isUsageSubscriptionPastDue: true }
+  expect(usageSubscriptionKeyOf(team, 'sub_team')).toBe('usage-subscription-sub_team')
+  const ended = withUsageSubscriptionEnded(first)
+  expect(ended).toMatchObject({
+    usageSubscriptionId: null,
+    isUsageSubscriptionPastDue: true,
+    endedUsageSubscriptionId: 'sub_usage_1',
+  })
+  expect(usageSubscriptionKeyOf(ended, 'sub_team')).toBe('usage-subscription-sub_team-after-sub_usage_1')
+  const second = withUsageSubscriptionEnded({ ...ended, usageSubscriptionId: 'sub_usage_2' })
+  expect(usageSubscriptionKeyOf(second, 'sub_team')).toBe('usage-subscription-sub_team-after-sub_usage_2')
+  expect(withUsageSubscriptionEnded(second).endedUsageSubscriptionId).toBe('sub_usage_2')
 })

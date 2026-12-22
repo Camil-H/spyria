@@ -1,6 +1,7 @@
 import { refusalOf, type WorkspaceId } from '@spyria/kernel'
 import type { BillingView } from '../domain/billing-view.ts'
 import type { OfferName } from '../domain/offers.ts'
+import type { RuntimeLimit } from '../domain/runtime-hours.ts'
 
 export const billingPath = '/api/billing'
 export const billingCheckoutPath = `${billingPath}/checkout`
@@ -9,6 +10,7 @@ export const billingSeatsPath = `${billingPath}/seats`
 export const billingRenewalSeatsPath = `${billingPath}/renewal-seats`
 export const billingSeatPurchaseDismissalPath = `${billingPath}/seat-purchases/dismiss`
 export const billingSeatNoticePath = `${billingPath}/seat-notice`
+export const billingRuntimeLimitPath = `${billingPath}/runtime-limit`
 export const billingWebhookPath = `${billingPath}/webhook`
 
 type PostAsMember = (workspaceId: WorkspaceId, path: string, body?: string) => Promise<Response>
@@ -33,6 +35,8 @@ export const createHttpBillingCommands = (postAsMember: PostAsMember, getAsMembe
     bodyOf<BillingView>(await postAsMember(workspaceId, billingSeatsPath, JSON.stringify({ seats }))),
   setSeatsAtRenewal: async ({ workspaceId, seats }: { workspaceId: WorkspaceId; seats: number }) =>
     bodyOf<BillingView>(await postAsMember(workspaceId, billingRenewalSeatsPath, JSON.stringify({ seats }))),
+  setRuntimeLimit: async ({ workspaceId, limit }: { workspaceId: WorkspaceId; limit: RuntimeLimit }) =>
+    bodyOf<BillingView>(await postAsMember(workspaceId, billingRuntimeLimitPath, JSON.stringify({ limit }))),
   dismissSeatPurchase: async ({ workspaceId, purchaseId }: { workspaceId: WorkspaceId; purchaseId: string }) =>
     bodyOf<BillingView>(
       await postAsMember(workspaceId, billingSeatPurchaseDismissalPath, JSON.stringify({ purchaseId })),

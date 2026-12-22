@@ -107,6 +107,7 @@ const agentBridge = createAgentBridge({
   sessionClassifierOf: sessionClassifierOf(llmGateway),
   repositoryCheckoutsOf: (checkoutDatabase) => createGitHubCheckouts(checkoutDatabase, github),
   deployment,
+  billing,
 })
 const accountOidcIssuer = authMode === 'sso' ? process.env.SPYRIA_OIDC_ISSUER : undefined
 const instanceSignInApps = {
@@ -172,6 +173,7 @@ const jobWorker = startJobWorker(database, {
   usageLogs: createBifrostUsageLogs(gatewaySettings),
   createdHosts,
   billingProvider,
+  billing,
 })
 const enqueueMissingSweeps = () =>
   enqueueSweeps(database).catch((error) =>

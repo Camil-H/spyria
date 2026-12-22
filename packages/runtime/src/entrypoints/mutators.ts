@@ -1,4 +1,5 @@
 import { defineMutator, defineMutators, type Transaction } from '@rocicorp/zero'
+import type { ZeroContext } from '@spyria/db/zero-queries'
 import { type ChatId, type MemberId, runtimeHostId, type WorkspaceId } from '@spyria/kernel'
 import { z } from 'zod/mini'
 import { idleStopMinuteChoices, machineSizes } from '../domain/created-host.ts'
@@ -55,14 +56,14 @@ export const runtimeMutators = defineMutators({
     startCreatedHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await startCreatedHost(
-        { transactor: createZeroTransactor(tx) },
+        { transactor: createZeroTransactor(tx, ctx.billing) },
         { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
       )
     }),
     restartCreatedHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await restartCreatedHost(
-        { transactor: createZeroTransactor(tx) },
+        { transactor: createZeroTransactor(tx, ctx.billing) },
         { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
       )
     }),
@@ -118,6 +119,11 @@ export const removeCreatedHostsOnServer = async (tx: Transaction, workspaceId: W
     await removeCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId, Date.now())
 }
 
-export const wakeKeptOnCreatedHostsOnServer = async (tx: Transaction, workspaceId: WorkspaceId) => {
-  if (tx.location === 'server') await wakeKeptOnCreatedHosts({ transactor: createZeroTransactor(tx) }, workspaceId)
+export const wakeKeptOnCreatedHostsOnServer = async (
+  tx: Transaction,
+  workspaceId: WorkspaceId,
+  billing: ZeroContext['billing'],
+) => {
+  if (tx.location === 'server')
+    await wakeKeptOnCreatedHosts({ transactor: createZeroTransactor(tx, billing) }, { workspaceId, now: Date.now() })
 }

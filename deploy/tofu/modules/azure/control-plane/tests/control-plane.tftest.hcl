@@ -494,21 +494,28 @@ run "billing_is_off_unless_the_setup_turned_it_on" {
 run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its_keys_as_secrets_the_upgrade_job_reads_too" {
   command = apply
   variables {
-    secret_admin_object_ids        = ["00000000-0000-0000-0000-000000000002"]
-    organizations                  = "several"
-    billing                        = "stripe"
-    stripe_secret_key              = "sk_test_stripe-secret"
-    stripe_webhook_secret          = "whsec_stripe-signing"
-    stripe_team_monthly_lookup_key = "spyria-team-monthly"
-    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+    secret_admin_object_ids          = ["00000000-0000-0000-0000-000000000002"]
+    organizations                    = "several"
+    billing                          = "stripe"
+    stripe_secret_key                = "sk_test_stripe-secret"
+    stripe_webhook_secret            = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key   = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key    = "spyria-team-yearly"
+    stripe_runtime_small_lookup_key  = "spyria-runtime-small"
+    stripe_runtime_medium_lookup_key = "spyria-runtime-medium"
+    stripe_runtime_large_lookup_key  = "spyria-runtime-large"
+    runtime_hours_small              = "40"
+    runtime_hours_medium             = "20"
+    runtime_hours_large              = "7.5"
+    runtime_trial_days               = "14"
     upgrade = {
       backend   = { resource_group_name = "spyria-state", storage_account_name = "spyriastate", container_name = "tofu-state", key = "spyria.tfstate", subscription_id = "00000000-0000-0000-0000-000000000000" }
       variables = { hostname = "spyria.example.com", billing = "stripe" }
     }
   }
   assert {
-    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly"
-    error_message = "The server gets billing and the lookup keys of the Team prices as settings"
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY == "spyria-runtime-small" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY == "spyria-runtime-medium" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY == "spyria-runtime-large" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_SMALL == "40" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_MEDIUM == "20" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_LARGE == "7.5" && module.settings.server_environment.SPYRIA_RUNTIME_TRIAL_DAYS == "14"
+    error_message = "The server gets billing, the lookup keys of the Team and runtime prices and the hours of each size a Team workspace includes and its trial days as settings"
   }
   assert {
     condition     = contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_STRIPE_SECRET_KEY") && contains(keys(azurerm_key_vault_secret.setting), "SPYRIA_STRIPE_WEBHOOK_SECRET")
@@ -531,12 +538,18 @@ run "billing_is_off_or_stripe" {
 run "billing_through_stripe_needs_several_organizations" {
   command = plan
   variables {
-    organizations                  = "one"
-    billing                        = "stripe"
-    stripe_secret_key              = "sk_test_stripe-secret"
-    stripe_webhook_secret          = "whsec_stripe-signing"
-    stripe_team_monthly_lookup_key = "spyria-team-monthly"
-    stripe_team_yearly_lookup_key  = "spyria-team-yearly"
+    organizations                    = "one"
+    billing                          = "stripe"
+    stripe_secret_key                = "sk_test_stripe-secret"
+    stripe_webhook_secret            = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key   = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key    = "spyria-team-yearly"
+    stripe_runtime_small_lookup_key  = "spyria-runtime-small"
+    stripe_runtime_medium_lookup_key = "spyria-runtime-medium"
+    stripe_runtime_large_lookup_key  = "spyria-runtime-large"
+    runtime_hours_small              = "40"
+    runtime_hours_medium             = "20"
+    runtime_hours_large              = "7.5"
   }
   expect_failures = [var.billing]
 }
@@ -549,4 +562,37 @@ run "billing_through_stripe_needs_its_secret_key_webhook_secret_and_both_lookup_
     stripe_team_monthly_lookup_key = "spyria-team-monthly"
   }
   expect_failures = [var.stripe_secret_key]
+}
+
+run "billing_through_stripe_needs_the_lookup_keys_of_the_runtime_prices_and_the_hours_a_team_workspace_includes" {
+  command = plan
+  variables {
+    organizations                   = "several"
+    billing                         = "stripe"
+    stripe_secret_key               = "sk_test_stripe-secret"
+    stripe_webhook_secret           = "whsec_stripe-signing"
+    stripe_team_monthly_lookup_key  = "spyria-team-monthly"
+    stripe_team_yearly_lookup_key   = "spyria-team-yearly"
+    stripe_runtime_small_lookup_key = "spyria-runtime-small"
+    runtime_hours_small             = "40"
+  }
+  expect_failures = [var.stripe_secret_key]
+}
+
+run "the_hours_a_team_workspace_includes_are_a_number_from_0" {
+  command = plan
+  variables {
+    runtime_hours_small  = "forty"
+    runtime_hours_medium = "-2"
+    runtime_hours_large  = "7,5"
+  }
+  expect_failures = [var.runtime_hours_small, var.runtime_hours_medium, var.runtime_hours_large]
+}
+
+run "the_trial_days_are_a_whole_number_from_0" {
+  command = plan
+  variables {
+    runtime_trial_days = "1.5"
+  }
+  expect_failures = [var.runtime_trial_days]
 }

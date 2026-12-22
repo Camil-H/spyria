@@ -1,5 +1,6 @@
 import type { Offer } from './offers.ts'
 import type { WorkspacePlanName } from './plans.ts'
+import type { RuntimeMonth } from './runtime-hours.ts'
 import type { BillingInterval, SubscriptionStatus } from './subscription.ts'
 
 export type SeatPurchaseNoticeView = Readonly<{
@@ -22,6 +23,7 @@ export type PlanBillingView = Readonly<{
   hasBillingAccount: boolean
   purchases: readonly SeatPurchaseNoticeView[]
   offers: readonly Offer[]
+  runtimeHours: RuntimeMonth | null
 }>
 
 export type BillingView = Readonly<{ billing: 'off' | 'stripe'; plan: PlanBillingView | null }>

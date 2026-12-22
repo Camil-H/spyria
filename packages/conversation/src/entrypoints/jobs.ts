@@ -1,4 +1,4 @@
-import type { Job, Transact } from '@spyria/db/zero-queries'
+import type { Job, Transact, ZeroContext } from '@spyria/db/zero-queries'
 import { chatId, log, type MemberId, type MessageId, memberId, messageId, type WorkspaceId } from '@spyria/kernel'
 import { z } from 'zod/mini'
 import type {
@@ -104,6 +104,7 @@ export const createAgentHandlers = ({
   deployment,
   usedUpBudgetPeriodOf,
   onTurnPrompter,
+  billing,
 }: {
   transact: Transact
   sandboxProvider: SandboxProvider
@@ -119,8 +120,9 @@ export const createAgentHandlers = ({
   deployment?: string
   usedUpBudgetPeriodOf?: (workspaceId: WorkspaceId, memberId: MemberId) => Promise<BudgetPeriod | null>
   onTurnPrompter?: (chat: AgentChat, prompterId: MemberId) => void
+  billing?: ZeroContext['billing']
 }) => {
-  const runtimes = createRuntimeAgentRuntimes(transact, sandboxProvider, { spyriaAgentImage })
+  const runtimes = createRuntimeAgentRuntimes(transact, sandboxProvider, { spyriaAgentImage }, billing)
   const agentClient = createSpyriaAgentClient()
   const transactorOf = (id: WorkspaceId) => createTransactingZeroTransactor(transact, id)
   const dependenciesOf = (id: WorkspaceId) => ({

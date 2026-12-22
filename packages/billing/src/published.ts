@@ -4,4 +4,5 @@ export {
   lockPlanLimitsIn,
   releaseSeatIn,
   takeSeatIn,
+  usedUpHostSizesIn,
 } from './entrypoints/endpoints.ts'
