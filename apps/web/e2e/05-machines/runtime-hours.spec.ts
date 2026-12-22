@@ -9,6 +9,7 @@ test.describe('Runtime hours', () => {
   test.afterEach(async ({ workerStack }) => {
     const sql = workerStack.database.$client
     await sql`delete from created_host_periods where workspace_id = 'workspace-acme' and host_id = ${hostId}`
+    await sql`delete from runtime_hosts where workspace_id = 'workspace-acme' and id = ${hostId}`
     await sql`delete from workspace_plan_changes where workspace_id = 'workspace-acme'`
     await sql`
       insert into workspace_plans (workspace_id, plan, changed_at) values ('workspace-acme', 'starter', now())
@@ -39,6 +40,11 @@ test.describe('Runtime hours', () => {
         current_period_start = excluded.current_period_start, current_period_end = excluded.current_period_end,
         seats_paid = excluded.seats_paid, runtime_offer = excluded.runtime_offer, runtime_limit = excluded.runtime_limit,
         runtime_limit_amount = excluded.runtime_limit_amount`
+    await sql`
+      insert into runtime_hosts (workspace_id, id, name, status, running_runtimes, created_by, created_at,
+        machine_state, machine_desired_state, machine_size, idle_stop_minutes, machine_state_changed_at)
+      values ('workspace-acme', ${hostId}, 'Team host', 'offline', 0, 'member-alice', now() - interval '1 hour',
+        'stopped', 'stopped', 'small', 60, now() - interval '1 minute')`
     await sql`delete from workspace_plan_changes where workspace_id = 'workspace-acme'`
     await sql`
       insert into workspace_plan_changes (workspace_id, changed_at, plan)

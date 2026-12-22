@@ -189,7 +189,7 @@ test('As an Admin on Team, past the allowance and my limit no host of that size 
   expect(await setLimit({ kind: 'amount', amount: 50 }, bob)).toMatchObject({ status: 403 })
   expect(await setLimit({ kind: 'amount', amount: 50 })).toMatchObject({ status: 200 })
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '71 seconds', '1 second')
 
   expect(await runtimeHoursOfAcme()).toMatchObject({
     isTrial: false,
@@ -234,7 +234,7 @@ test('As an Admin, a size with hours left still starts while another size is use
   await startTeam({ isPaid: true })
   expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
   const small = await stoppedHost('small')
-  await ranFor(small, 'small', '70 seconds', '0 seconds')
+  await ranFor(small, 'small', '71 seconds', '1 second')
   expect(
     await requestAs(alice, 'POST', '/api/runtime-hosts/created', {
       name: 'Medium',
@@ -366,7 +366,7 @@ test('when the workspace is erased, the hours it ran since the last daily report
   await runBillingJob(billingJobTypes.usageSubscription)
   const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '71 seconds', '1 second')
   const today = new Date(new Date().setUTCHours(0, 0, 0, 0))
 
   const firstRun = await runBillingJob(billingJobTypes.cancelForDeletion)
@@ -391,7 +391,7 @@ test('with billing off, the hours of a Team plan kept from when billing was on a
   await startTeam({ isPaid: true })
   expect(await setLimit({ kind: 'amount', amount: 0 })).toMatchObject({ status: 200 })
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '71 seconds', '1 second')
   expect(await ensure('stripe')).toMatchObject({ hostWake: 'hours_used_up' })
 
   expect(await ensure('off')).toMatchObject({ hostWake: 'starting' })
@@ -439,7 +439,7 @@ test('when a workspace that left Team is erased, only the seconds a run spent on
   const subscriptionId = await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '130 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '131 seconds', '1 second')
   fakeStripe.cancel(subscriptionId)
   await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
   await database.$client`
@@ -483,7 +483,7 @@ test('when the workspace is erased and Stripe refuses a meter event, its subscri
   await runBillingJob(billingJobTypes.usageSubscription)
   const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '71 seconds', '1 second')
   fakeStripe.failRuntimeReportsOf('small')
 
   expect(await rejectionOf(runBillingJob(billingJobTypes.cancelForDeletion))).toBeInstanceOf(RuntimeReportsRefused)
@@ -638,7 +638,7 @@ test('As an Admin, while the invoice of extra hours is past due each size stops 
   const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
   expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 200 })
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '71 seconds', '1 second')
 
   fakeStripe.failPayment(usageSubscriptionId)
   await fakeStripe.deliver(app, 'invoice.payment_failed', usageSubscriptionId)
