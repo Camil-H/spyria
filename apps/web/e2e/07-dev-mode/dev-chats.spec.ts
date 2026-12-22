@@ -62,7 +62,7 @@ test.describe('Dev chats', () => {
     await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Fix totals', exact: true })).toBeVisible()
     await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
     await forkDialog.getByRole('radio', { name: 'Use a branch' }).check()
-    await expect(forkDialog.getByLabel('Branch')).toHaveValue('release')
+    await expect(forkDialog.getByLabel('Branch', { exact: true })).toHaveValue('release')
     await expect(forkDialog.getByRole('option', { name: 'main' })).toHaveCount(0)
     await forked()
     await expect(branchOf(page)).toHaveText('release')
