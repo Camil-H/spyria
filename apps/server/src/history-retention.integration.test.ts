@@ -21,6 +21,7 @@ import {
   succeeded,
   textOf,
   waitFor,
+  waitingOnLock,
   workspaceEventsOf,
 } from './testing/testing.ts'
 
@@ -317,6 +318,60 @@ test('the daily job deletes a pull request card untouched for 100 days, and the 
 
   expect(await messagesOfChat(chat)).toEqual([])
   expect(await pullRequestEntries()).toEqual(before)
+})
+
+test('a pull request card changed while the daily job waits for its chat stays, and the rest of the batch is deleted', async () => {
+  const chat = await newChat()
+  const expired = await posted(chat, `message-${crypto.randomUUID()}`, 100)
+  const card = `message-${crypto.randomUUID()}`
+  const step = (state: string) => ({
+    type: 'pull_request',
+    repository: 'acme/history',
+    number: 7,
+    url: 'https://github.test/acme/history/pull/7',
+    title: 'Totals',
+    state,
+    headSha: 'abc',
+    commits: 1,
+    checks: {},
+    review: null,
+    comments: [],
+  })
+  await sql`
+    insert into events (workspace_id, chat_id, id, seq, type, actor, actor_kind, payload, created_at)
+    values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'message.posted', ${alice}, 'member',
+      ${JSON.stringify({ kind: 'step', body: 'pull_request', replyToId: null, step: step('open') })}::jsonb,
+      ${daysAgo(110)}::timestamptz)`
+  await sql`
+    insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
+    values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'step', ${alice}, 'pull_request',
+      ${JSON.stringify(step('open'))}::jsonb, ${daysAgo(110)}::timestamptz)`
+  await onPlan('starter')
+
+  let job: Promise<unknown> | undefined
+  await sql.begin(async (holder) => {
+    await holder`select 1 from chats where workspace_id = ${acme} and id = ${chat} for update`
+    job = runHistoryJob()
+    await waitFor(() => waitingOnLock(database))
+    await holder`
+      insert into events (workspace_id, chat_id, id, seq, type, payload)
+      values (${acme}, ${chat}, ${`event-${crypto.randomUUID()}`}, ${nextSeqOf(chat)}, 'message.step_changed',
+        ${JSON.stringify({ messageId: card, step: step('merged') })}::jsonb)`
+    await holder`
+      update messages set step = ${JSON.stringify(step('merged'))}::jsonb
+      where workspace_id = ${acme} and id = ${card}`
+  })
+  await job
+
+  expect((await messagesOfChat(chat)).map((message) => message.id)).toEqual([card])
+  expect(
+    (await sql`select id from events where workspace_id = ${acme} and chat_id = ${chat} and id = ${expired}`).length,
+  ).toBe(0)
+  expect(
+    (await sql`select type from events where workspace_id = ${acme} and chat_id = ${chat} order by seq`).map(
+      ({ type }) => type,
+    ),
+  ).toEqual(['message.posted', 'message.step_changed'])
 })
 
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {
