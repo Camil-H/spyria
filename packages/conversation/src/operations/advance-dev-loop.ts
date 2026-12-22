@@ -240,8 +240,8 @@ const isOpenPullRequestConflicting = async ({ transactor, checkouts }: Dependenc
 }
 
 const updateFromBase = (dependencies: Dependencies, loop: Loop, isLastAttempt: boolean) =>
-  runGitAction(dependencies, { chat: chatOf(loop), memberId: loop.ownerId, action: 'update', message: '' }).catch(
-    (error: unknown) => updateFailureOf(error, isLastAttempt),
+  runGitAction(dependencies, { chat: chatOf(loop), memberId: loop.ownerId, action: 'update' }).catch((error: unknown) =>
+    updateFailureOf(error, isLastAttempt),
   )
 
 const resolveConflict = async (dependencies: Dependencies, job: LoopJob, loop: Loop, isLastAttempt: boolean) => {

@@ -59,9 +59,6 @@ export {
 export {
   checkStateOf,
   checksOf,
-  noGitHubConnection,
-  type PublishAction,
-  type PullRequestDraft,
   type PullRequestStep,
   type ReviewComment,
 } from './domain/pull-requests.ts'
@@ -110,7 +107,6 @@ export { createGatewaySessionClassifier } from './integrations/gateway-session-c
 export {
   chatGitHubToolsPathOf,
   chatGitPathOf,
-  chatPublishPathOf,
   chatQuestionPathOf,
   chatRoutingPathOf,
   chatWorkspacePathOf,

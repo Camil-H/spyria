@@ -370,7 +370,7 @@ const environmentIn = (file: string) =>
       .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
   )
 
-test('what the setup installs reaches the agent, the checks and the commit hooks: the well-known tool directories, SPYRIA_PATH, SPYRIA_ENV and the package caches', async () => {
+test('what the setup installs reaches the agent, the checks and the merge hooks: the well-known tool directories, SPYRIA_PATH, SPYRIA_ENV and the package caches', async () => {
   const url = bareRepository('tools', {
     '.spyria/setup.sh': [
       'mkdir -p "$HOME/.local/bin" tools',
@@ -380,8 +380,10 @@ test('what the setup installs reaches the agent, the checks and the commit hooks
       'echo "$PWD/tools" >> "$SPYRIA_PATH"',
       'echo "GREETING=hello from setup" >> "$SPYRIA_ENV"',
       'local-tool > setup-saw.txt',
-      `printf '#!/bin/sh\\nlocal-tool > hook-saw.txt\\n' > .git/hooks/pre-commit`,
-      'chmod +x .git/hooks/pre-commit',
+      `printf '#!/bin/sh\\nlocal-tool > hook-saw.txt\\n' > .git/hooks/pre-merge-commit`,
+      'chmod +x .git/hooks/pre-merge-commit',
+      'mkdir -p .git/info',
+      `printf 'tools/\\nsetup-saw.txt\\nhook-saw.txt\\n' >> .git/info/exclude`,
     ].join('\n'),
   })
   const cache = join(directory, 'tools-cache')
@@ -413,9 +415,20 @@ test('what the setup installs reaches the agent, the checks and the commit hooks
     { name: 'Tools', command, exitCode: 0, output: 'from-local-bin\nfrom-spyria-path\nhello from setup' },
   ])
 
-  writeFileSync(join(workingDirectory, 'change.txt'), 'changed')
+  const source = join(directory, 'tools-source')
+  const revisionOf = (revision: string) =>
+    Bun.spawnSync(['git', 'rev-parse', revision], { cwd: source }).stdout.toString().trim()
+  const previousBase = revisionOf('main')
+  writeFileSync(join(source, 'base.md'), 'base\n')
+  git(source, 'add', '.')
+  git(source, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'Base')
+  const bundleFile = join(directory, 'tools-base.bundle')
+  git(source, 'bundle', 'create', bundleFile, 'refs/heads/main', `^${previousBase}`)
+  const bundle = readFileSync(bundleFile).toString('base64')
   const author = { name: 'Alice', email: 'alice@example.com' }
-  expect((await call('POST', '/api/workspace/commit', { message: 'Change', author })).status).toBe(200)
+  expect(
+    await call('POST', '/api/workspace/merge', { base: 'main', head: revisionOf('main'), bundle, author }),
+  ).toEqual({ status: 200, body: { isUpToDate: false } })
   expect(readFileSync(join(workingDirectory, 'hook-saw.txt'), 'utf8')).toBe('from-local-bin\n')
 })
 

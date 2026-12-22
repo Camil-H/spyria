@@ -43,7 +43,6 @@ import {
   bundleOf,
   changesOf,
   commitLogOf,
-  commitOf,
   fetchOf,
   fileOf,
   mediaOf,
@@ -157,10 +156,9 @@ const conversationRoute =
 const socketRoute = /^\/sockets\/events\/([\w-]+)$/
 const workspaceRoute = /^\/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)$/
 const branchReads = { changes: changesOf, commits: commitLogOf, status: statusOf }
-const workspaceActions = { bundle: bundleOf, commit: commitOf, fetch: fetchOf, merge: mergeOf, pushed: pushedOf }
-const actionsRunningHooks = ['commit', 'merge']
+const workspaceActions = { bundle: bundleOf, fetch: fetchOf, merge: mergeOf, pushed: pushedOf }
 const workspaceActionRoute =
-  /^\/api\/workspace\/(bundle|commit|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/
+  /^\/api\/workspace\/(bundle|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/
 const setupToolCallId = 'spyria-setup'
 const setupCallOf = (command: string) => ({ toolCallId: setupToolCallId, title: command, kind: 'execute' })
 const setupStartOf = (command: string) => ({
@@ -1198,7 +1196,7 @@ export const startAgent = ({
       const acted = await actions[workspaceAction as keyof typeof actions](
         workspaceDirectory,
         await request.json(),
-        actionsRunningHooks.includes(workspaceAction) ? toolEnvironmentWith({}) : inheritedEnvironmentOf(),
+        workspaceAction === 'merge' ? toolEnvironmentWith({}) : inheritedEnvironmentOf(),
       )
       return 'failure' in acted ? Response.json({ error: acted.failure }, { status: 422 }) : Response.json(acted)
     }

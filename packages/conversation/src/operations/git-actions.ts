@@ -13,16 +13,10 @@ import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.
 import type { AgentDependencies } from './agent-turn.ts'
 
 type Dependencies = Required<Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>>
-type Input = { chat: AgentChat; memberId: MemberId; action: GitAction; message: string }
-type Acting = { chat: AgentChat; endpoint: AgentEndpoint; author: GitAuthor; baseBranch: string; message: string }
+type Input = { chat: AgentChat; memberId: MemberId; action: GitAction }
+type Acting = { chat: AgentChat; endpoint: AgentEndpoint; author: GitAuthor; baseBranch: string }
 
 const refused = (text: string): GitActionOutcome => ({ isRefused: true, text })
-
-const commit = async ({ agentClient }: Dependencies, { endpoint, author, message }: Acting) => {
-  const committed = await agentClient.actOnWorkspace(endpoint, 'commit', { message, author })
-  if ('failure' in committed) return refused(String(committed.failure))
-  return { isRefused: false, text: `Committed ${String(committed.sha).slice(0, 7)}` }
-}
 
 const update = async ({ agentClient, checkouts }: Dependencies, { chat, endpoint, author, baseBranch }: Acting) => {
   const status = await agentClient.readWorkspace(endpoint, agentWorkspacePathOf('status', '', baseBranch))
@@ -38,11 +32,11 @@ const update = async ({ agentClient, checkouts }: Dependencies, { chat, endpoint
   }
 }
 
-const acts = { commit, update }
+const acts = { update }
 
 export const runGitAction = async (
   dependencies: Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>,
-  { chat, memberId, action, message }: Input,
+  { chat, memberId, action }: Input,
 ): Promise<GitActionOutcome> => {
   const { transactor, runtimes, checkouts } = dependencies
   const { ownerId, ownerName, isOwnerRemoved, baseBranch, isTurnRunning } = await transactor.run(
@@ -63,7 +57,7 @@ export const runGitAction = async (
   if (!endpoint) return refused(asleepRefusal)
   try {
     const author = (await checkouts.authorOf(chat, ownerId)) ?? noReplyAuthorOf(ownerName, ownerId)
-    return await acts[action]({ ...dependencies, checkouts }, { chat, endpoint, author, baseBranch, message })
+    return await acts[action]({ ...dependencies, checkouts }, { chat, endpoint, author, baseBranch })
   } catch (error) {
     if (error instanceof DomainError) return refused(error.message)
     throw error

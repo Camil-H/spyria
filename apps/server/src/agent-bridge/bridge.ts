@@ -537,7 +537,6 @@ export const createAgentBridge = ({
       readWorkspace: handlers.readWorkspace,
       readRuntimeMedia: handlers.readRuntimeMedia,
       downloadWorkspaceFiles: handlers.downloadWorkspaceFiles,
-      publishBranch: handlers.publishBranch,
       callGitHubTool: handlers.callGitHubTool,
       githubToolsInChat: handlers.githubToolsInChat,
       githubToolPolicy: handlers.githubToolPolicy,

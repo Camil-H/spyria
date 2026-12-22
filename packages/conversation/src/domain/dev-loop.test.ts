@@ -332,7 +332,7 @@ test('each start of the gates is a new round, from the latest prompt; after the 
 })
 
 test('an update from base that throws hands over with a typed error’s own reason, and with any other error only on the job’s last attempt', () => {
-  const refusal = new DomainError('forbidden', 'Only Alice can commit or update the branch in this chat')
+  const refusal = new DomainError('forbidden', 'Only Alice can update the branch in this chat')
   expect(updateFailureOf(refusal, false)).toEqual({ isRefused: true, text: refusal.message })
   const unexpected = new Error('connection terminated')
   expect(() => updateFailureOf(unexpected, false)).toThrow('connection terminated')

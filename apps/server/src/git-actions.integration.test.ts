@@ -16,13 +16,14 @@ const {
   connectGitHub,
   disconnectGitHub,
   newDevChat: newGitHubDevChat,
+  promptAndWait,
   runtimeWorkspaceOf,
 } = await startGitHubStack({ routing: true })
 const { database } = stack
-const ownerOnly = 'Only Alice can commit or update the branch in this chat'
+const ownerOnly = 'Only Alice can update the branch in this chat'
 
-const gitAction = (userId: string, chat: ChatId, action: string, message = '') =>
-  request(userId, 'POST', `/api/chats/${chat}/git/${action}`, { message })
+const gitAction = (userId: string, chat: ChatId, action: string) =>
+  request(userId, 'POST', `/api/chats/${chat}/git/${action}`)
 const statusOf = async (userId: string, chat: ChatId) =>
   (await request(userId, 'GET', `/api/chats/${chat}/workspace/status?path=`)).body
 await configureGitHubApp('whsec-git-actions-0123')
@@ -43,53 +44,44 @@ const agentCommit = (workspace: string, total: number) => {
   gitIn(workspace, 'commit', '-qam', `Set the total to ${total}`)
 }
 
-test('only the owner commits and updates from base; prompters and editors are refused, as is a commit with nothing to commit; the author comes from GitHub, else Spyria', async () => {
-  await stack.agentHost('Git roles host')
+test('only the owner updates from base; prompters and editors are refused, as are the actions it no longer offers; the merge author comes from GitHub, else Spyria, and the status counts the agent’s pushes', async () => {
+  await stack.agentHost('Git roles host', { routesModelCalls: true })
   await disconnectGitHub(alice)
-  const { id, branch } = await newDevChat(baseBranchOf('roles'), [
+  const baseBranch = baseBranchOf('roles')
+  const { id, branch } = await newDevChat(baseBranch, [
     { memberId: bob, roleId: 'prompter' },
     { memberId: lee, roleId: 'editor' },
   ])
   const { workspace } = await runtimeWorkspaceOf(id)
-  writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 2\n')
+  agentCommit(workspace, 2)
+  fakeGitHub.commitToBranch('acme/app', { branch: baseBranch, files: { 'docs/next.md': 'next\n' }, message: 'Next' })
   for (const guest of [bob, lee])
-    for (const action of ['commit', 'update'])
-      expect(await gitAction(guest, id, action, 'Guest commit')).toEqual({
-        status: 403,
-        body: { isRefused: true, text: ownerOnly },
-      })
-  expect(gitIn(workspace, 'log', '-1', '--format=%s')).toBe('Start roles\n')
-  expect((await gitAction(alice, id, 'push')).status).toBe(400)
+    expect(await gitAction(guest, id, 'update')).toEqual({ status: 403, body: { isRefused: true, text: ownerOnly } })
+  expect(gitIn(workspace, 'log', '-1', '--format=%s')).toBe('Set the total to 2\n')
+  for (const action of ['commit', 'push']) expect((await gitAction(alice, id, action)).status).toBe(400)
 
-  const committed = await gitAction(alice, id, 'commit', 'Raise the total')
-  expect(committed.status).toBe(200)
-  expect(committed.body.text).toMatch(/^Committed [0-9a-f]{7}$/)
-  expect(gitIn(workspace, 'log', '-1', '--format=%s|%an|%ae')).toBe(
-    `Raise the total|Alice|${alice}@users.noreply.spyria\n`,
-  )
-  expect(await gitAction(alice, id, 'commit', 'Again')).toEqual({
-    status: 403,
-    body: { isRefused: true, text: 'There is nothing to commit' },
+  expect(await gitAction(alice, id, 'update')).toEqual({
+    status: 200,
+    body: { isRefused: false, text: `Merged ${baseBranch}` },
   })
+  expect(gitIn(workspace, 'log', '-1', '--format=%an|%ae')).toBe(`Alice|${alice}@users.noreply.spyria\n`)
 
   await connectGitHub(alice)
-  expect((await request(alice, 'POST', `/api/chats/${id}/publish/push`, {})).body.text).toBe(`Pushed ${branch}`)
-  expect(await statusOf(bob, id)).toMatchObject({ isLive: true, aheadOfBase: 1, aheadOfPushed: 0, uncommitted: 0 })
-  writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 3\n')
+  stack.setFakeLlmScript({ steps: [{ tool: 'push_branch', arguments: {} }], text: 'Pushed.' })
+  await promptAndWait(id, 'Push the branch')
+  expect(fakeGitHub.branchHeadOf('acme/app', branch)).toBe(gitIn(workspace, 'rev-parse', 'HEAD').trim())
+  expect(await statusOf(bob, id)).toMatchObject({ isLive: true, aheadOfBase: 2, aheadOfPushed: 0, uncommitted: 0 })
   writeFileSync(join(workspace, 'notes.md'), 'notes\n')
-  expect(await statusOf(lee, id)).toMatchObject({ uncommitted: 2 })
-  expect((await gitAction(alice, id, 'commit', 'Name the total')).status).toBe(200)
-  expect(gitIn(workspace, 'log', '-1', '--format=%s|%an|%ae')).toBe(
-    'Name the total|alice-martin|1001+alice-martin@users.noreply.github.com\n',
-  )
+  expect(await statusOf(lee, id)).toMatchObject({ uncommitted: 1 })
+  agentCommit(workspace, 3)
   const status = await statusOf(bob, id)
   expect(status).toMatchObject({
     isLive: true,
-    aheadOfBase: 2,
+    aheadOfBase: 3,
     behindBase: 0,
     aheadOfPushed: 1,
     behindPushed: 0,
-    uncommitted: 0,
+    uncommitted: 1,
   })
   expect(Date.now() - Date.parse(status.pushedAt)).toBeLessThan(60_000)
 })
@@ -113,22 +105,20 @@ test('the agent commits as the owner’s GitHub account, set when the runtime st
   const second = await newDevChat(baseBranchOf('author-second'))
   const { workspace } = await runtimeWorkspaceOf(second.id)
   expect(agentCommitAuthorIn(workspace)).toBe(`${githubAuthor}|${githubAuthor}\n`)
-  writeFileSync(join(workspace, 'notes.md'), 'notes\n')
-  expect((await gitAction(alice, second.id, 'commit', 'Add notes')).status).toBe(200)
+  expect((await gitAction(alice, second.id, 'update')).status).toBe(200)
   expect(fakeGitHub.apiRequests.filter((call) => call === 'GET /user').length).toBe(userReadsBefore)
 })
 
-test('commit and update are refused while an agent turn runs and while the runtime sleeps', async () => {
+test('update from base is refused while an agent turn runs and while the runtime sleeps', async () => {
   const { host, relay } = await stack.agentHost('Git busy host')
   const { id } = await newDevChat(baseBranchOf('busy'))
   const { promptId, workspace } = await runtimeWorkspaceOf(id)
   writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 2\n')
   await database.$client`update chats set agent_turn_message_id = ${promptId} where id = ${id}`
-  for (const action of ['commit', 'update'])
-    expect(await gitAction(alice, id, action, 'Busy')).toEqual({
-      status: 403,
-      body: { isRefused: true, text: 'The agent is working: wait for its turn to end' },
-    })
+  expect(await gitAction(alice, id, 'update')).toEqual({
+    status: 403,
+    body: { isRefused: true, text: 'The agent is working: wait for its turn to end' },
+  })
   await database.$client`update chats set agent_turn_message_id = null where id = ${id}`
 
   const runtime = await stack.runtimeOf(id)
@@ -138,11 +128,10 @@ test('commit and update are refused while an agent turn runs and while the runti
     relay.containerAgent.stopped(container)
   }
   await database.$client`update runtimes set state = 'stopped', state_changed_at = now() where chat_id = ${id}`
-  for (const action of ['commit', 'update'])
-    expect(await gitAction(alice, id, action, 'Asleep')).toEqual({
-      status: 403,
-      body: { isRefused: true, text: 'The runtime is asleep: wake it first' },
-    })
+  expect(await gitAction(alice, id, 'update')).toEqual({
+    status: 403,
+    body: { isRefused: true, text: 'The runtime is asleep: wake it first' },
+  })
   expect(gitIn(workspace, 'status', '--porcelain')).toBe(' M src/app.ts\n')
   expect((await stack.runtimeOf(id)).state).toBe('stopped')
 })

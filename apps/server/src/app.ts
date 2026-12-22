@@ -35,7 +35,6 @@ import {
   chatGitHubToolsPathOf,
   chatGitPathOf,
   chatMediaPathOf,
-  chatPublishPathOf,
   chatQuestionPathOf,
   chatRoutingPathOf,
   chatWorkspacePathOf,
@@ -52,7 +51,6 @@ import {
   isWorkspaceRead,
   mediaResponseOf,
   openBrowserDownload,
-  type PublishAction,
   questionAnswerOf,
   uploadAttachmentFromRequest,
 } from '@spyria/conversation/server'
@@ -66,7 +64,6 @@ import {
   integrationActor,
   log,
   MissingChatPermission,
-  memberActor,
   messageId,
   type RuntimeHostId,
   workspaceId as toWorkspaceId,
@@ -864,17 +861,6 @@ export const createApp = ({
         }),
       )
     })
-    .post(chatPublishPathOf(':chatId', ':action{push|pull_request}'), async (context) => {
-      const { title, body } = ((await context.req.json().catch(() => null)) ?? {}) as Record<string, unknown>
-      const { workspaceId, userId } = context.get('zeroContext')
-      const { isRefused, text } = await agentBridge.forDatabase(context.get('database')).publishBranch({
-        chat: { workspaceId, chatId: chatId(context.req.param('chatId') ?? '') },
-        actor: memberActor(userId),
-        action: context.req.param('action') as PublishAction,
-        draft: { title: typeof title === 'string' ? title : '', body: typeof body === 'string' ? body : '' },
-      })
-      return context.json({ isRefused, text }, isRefused ? 403 : 200)
-    })
     .get(chatGitHubToolsPathOf(':chatId'), async (context) => {
       const { workspaceId, userId } = context.get('zeroContext')
       const tools = await agentBridge
@@ -885,13 +871,11 @@ export const createApp = ({
     .post(chatGitPathOf(':chatId', ':action'), async (context) => {
       const action = context.req.param('action') ?? ''
       if (!isGitAction(action)) return context.json({ error: 'invalid_action' }, 400)
-      const { message } = ((await context.req.json().catch(() => null)) ?? {}) as Record<string, unknown>
       const { workspaceId, userId } = context.get('zeroContext')
       const outcome = await agentBridge.forDatabase(context.get('database')).runGitAction({
         chat: { workspaceId, chatId: chatId(context.req.param('chatId') ?? '') },
         memberId: userId,
         action,
-        message: typeof message === 'string' ? message : '',
       })
       return context.json(outcome, outcome.isRefused ? 403 : 200)
     })
