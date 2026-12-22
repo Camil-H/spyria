@@ -372,7 +372,7 @@ test('a signed webhook updates the card’s checks; a bad signature, a duplicate
   expect(stepChanges[0]?.count).toBe(1)
 })
 
-test('a pull request card older than the workspace history period still follows pushes and webhooks', async () => {
+test('a pull request card untouched for longer than the workspace history period still follows pushes and webhooks, and a push brings it back into the chat', async () => {
   await stack.agentHost('Old card host', { routesModelCalls: true })
   const { id, branch } = await newDevChat()
   const workspace = await committedWorkspace(id)
@@ -385,7 +385,14 @@ test('a pull request card older than the workspace history period still follows 
   try {
     writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 3\n')
     gitIn(workspace, 'commit', '-qam', 'Fix the totals again')
+    const isCardRecent = async () => [
+      ...(await database.$client`
+        select history_dated_at > now() - interval '1 day' as "isRecent" from messages
+        where chat_id = ${id} and step->>'type' = 'pull_request'`),
+    ]
+    expect(await isCardRecent()).toEqual([{ isRecent: false }])
     expect(await publish(alice, id, 'push')).toMatchObject({ status: 200, body: { isRefused: false } })
+    expect(await isCardRecent()).toEqual([{ isRecent: true }])
     const suite = {
       action: 'completed',
       repository: { full_name: 'acme/app' },

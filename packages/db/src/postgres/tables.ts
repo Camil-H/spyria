@@ -685,6 +685,7 @@ export const messages = table(
     deletedAt: instant(),
     pickedUpAt: instant(),
     originalCreatedAt: instant(),
+    historyDatedAt: instant().notNull().default(sql`now()`),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
@@ -695,7 +696,7 @@ export const messages = table(
     index().on(table.workspaceId, table.threadRootId),
     index().on(table.workspaceId, table.quotedMessageId),
     index().on(table.workspaceId, table.chatId, table.seq.asc().nullsFirst()),
-    index('messages_created_at_index').on(table.workspaceId, table.createdAt),
+    index('messages_history_dated_at_index').on(table.workspaceId, table.historyDatedAt),
     index('messages_id_index').on(table.id),
     index('messages_pull_request_index')
       .on(table.workspaceId, sql`(${table.step} ->> 'repository')`, sql`(${table.step} ->> 'number')`)

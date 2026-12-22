@@ -60,8 +60,8 @@ export const createPostgresExpiringHistoryTransactor = (
           const before = cutoff?.before ? new Date(cutoff.before) : null
           if (!before) return { before, messages: 0, attachments: 0 }
           const expired = await query<{ id: string; chatId: string }>(
-            `select id, chat_id as "chatId" from messages where workspace_id = $1 and created_at < history_deleted_before($1)
-             order by created_at, id limit $2`,
+            `select id, chat_id as "chatId" from messages where workspace_id = $1 and history_dated_at < history_deleted_before($1)
+             order by history_dated_at, id limit $2`,
             [limit],
           )
           if (expired.length === 0) return { before, messages: 0, attachments: 0 }

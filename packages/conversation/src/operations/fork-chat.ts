@@ -30,8 +30,9 @@ export const forkChat = (
       quoted: await unitOfWork.messages.history(sourceChatId),
       keepsBranch,
     })
-    const card =
+    const latestCard =
       keepsBranch && source.baseBranch !== null ? await unitOfWork.messages.pullRequestCard(sourceChatId) : undefined
+    const card = latestCard && (await unitOfWork.messages.findKept(latestCard.id))
     if (card?.step?.type !== 'pull_request' || !isOpenPullRequest(card.step)) return
     await unitOfWork.messages.record({
       type: 'message.posted',

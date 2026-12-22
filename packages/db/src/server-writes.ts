@@ -1161,7 +1161,7 @@ export const sentAttachmentOf = (tx: Transaction, workspaceId: string, chatId: s
     tx,
     `select ${attachmentColumns}, content from message_attachments
      where workspace_id = $1 and chat_id = $2 and id = $3 and message_id in (
-       select id from messages where workspace_id = $1 and created_at >= ${historyKeptSince('$1')})`,
+       select id from messages where workspace_id = $1 and history_dated_at >= ${historyKeptSince('$1')})`,
     [workspaceId, chatId, id],
   )
 

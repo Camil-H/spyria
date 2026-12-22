@@ -130,7 +130,7 @@ const toMessage = ({ seq, attachments, deletedAt, ...row }: MessageRow): Message
 const withoutStatus = ({ status, ...message }: Message) => message
 
 const conversationMessages = (since: number) => (messages: Query<'messages', Schema>) =>
-  messages.where('kind', 'IN', ['member', 'agent']).where('deletedAt', 'IS', null).where('createdAt', '>=', since)
+  messages.where('kind', 'IN', ['member', 'agent']).where('deletedAt', 'IS', null).where('historyDatedAt', '>=', since)
 
 const toPublicChatMessage = (row: MessageRow, threadReplies: number): PublicChatMessage => ({
   id: messageId(row.id),
@@ -279,6 +279,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     ...withoutStatus(inContextWorkspace(message)),
     body: message.status === 'deleted' ? '' : message.body,
     createdAt: message.createdAt.getTime(),
+    historyDatedAt: message.createdAt.getTime(),
     editedAt: timeOrNull(message.editedAt),
     pickedUpAt: timeOrNull(message.pickedUpAt),
     deletedAt: message.status === 'deleted' ? message.deletedAt.getTime() : null,
@@ -292,9 +293,9 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       },
       lockKept: async (id) => {
         await lockChat(tx, contextWorkspaceId, (await getMessage(id)).chatId)
-        const message = await getMessage(id)
-        if (message.createdAt.getTime() < (await historySince())) throw new MessageNotFound(id)
-        return message
+        const row = await messageRow(id)
+        if (!row || (row.historyDatedAt ?? row.createdAt) < (await historySince())) throw new MessageNotFound(id)
+        return toMessage(row)
       },
       record: async (change) => {
         const row = rowOf(change.message)
@@ -327,7 +328,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       },
       findKept: async (id) => {
         const row = await messageRow(id)
-        return row && row.createdAt >= (await historySince()) ? toMessage(row) : undefined
+        return row && (row.historyDatedAt ?? row.createdAt) >= (await historySince()) ? toMessage(row) : undefined
       },
       setStep: (id, step) => tx.mutate.messages.update({ workspaceId: contextWorkspaceId, id, step }),
       replies: async (promptId) => (await tx.run(repliesTo(promptId).orderBy('seq', 'asc'))).map(toMessage),
@@ -339,7 +340,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               .where('workspaceId', contextWorkspaceId)
               .where('chatId', id)
               .where(({ or, cmp }) => or(cmp('id', rootId), cmp('threadRootId', rootId)))
-              .where('createdAt', '>=', await historySince())
+              .where('historyDatedAt', '>=', await historySince())
               .orderBy('seq', 'asc'),
           )
         ).map(toMessage),
@@ -358,6 +359,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               deletedAt: timeOrNull(deletedAt),
               pickedUpAt: timeOrNull(pickedUpAt),
               originalCreatedAt: null,
+              historyDatedAt: createdAt.getTime(),
             }),
           )
       },
@@ -374,7 +376,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
             memberMessages
               .where('replyToId', 'IS NOT', null)
               .where('deletedAt', 'IS', null)
-              .where('createdAt', '>=', await historySince())
+              .where('historyDatedAt', '>=', await historySince())
               .one(),
           ),
           tx.run(memberMessages.where('replyToId', 'IS', null).where('deletedAt', 'IS', null).one()),

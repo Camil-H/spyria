@@ -88,7 +88,7 @@ const nodesOf = (node: AstNode): AstNode[] => [
   ...(node.related ?? []).flatMap(({ subquery }) => nodesOf(subquery)),
 ]
 const isKeptCondition = ({ type, op, left, right }: AstCondition) =>
-  type === 'simple' && left?.name === 'createdAt' && op === '>=' && right?.value === historySince
+  type === 'simple' && left?.name === 'historyDatedAt' && op === '>=' && right?.value === historySince
 const keepsHistory = ({ where }: AstNode) =>
   where !== undefined &&
   (isKeptCondition(where) || (where.type === 'and' && (where.conditions ?? []).some(isKeptCondition)))

@@ -114,7 +114,7 @@ export const caseVariantsOf = (text: string) => {
 const keptSinceOf = (ctx: ZeroContext, browserHistorySince?: number) =>
   (ctx.historySince === undefined ? browserHistorySince : ctx.historySince) ?? 0
 const keptBy = (ctx: ZeroContext, browserHistorySince?: number) => (message: Query<'messages', Schema>) =>
-  message.where('createdAt', '>=', keptSinceOf(ctx, browserHistorySince))
+  message.where('historyDatedAt', '>=', keptSinceOf(ctx, browserHistorySince))
 const messagesOf = (ctx: ZeroContext, chatId: string, browserHistorySince?: number) =>
   keptBy(
     ctx,

@@ -37,4 +37,5 @@ Each workspace keeps its messages for a period ([decision 0054](../decisions/005
 
 - A message older than the period is hidden: it leaves every member's chats and search, and no agent reads it through a tool, a fork or a thread. A chat that began before the period shows "Messages older than 90 days are hidden" above its oldest message, with the workspace's period, and a reply whose original is hidden says "The original message is older than 90 days".
 - Seven days later the message is deleted, with its edits and attachments. Upgrading, or choosing a longer period, within those 7 days shows it again. Chats stay, with their names and members, and the audit log keeps its own records.
+- A pull request card counts from its last change, not from when the pull request was opened: a pull request still being pushed to or reviewed keeps its card, however old.
 - Nothing is deleted while the workspace is suspended.

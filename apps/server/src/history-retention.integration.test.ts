@@ -18,6 +18,7 @@ import {
   openZeroStore,
   rpcOf,
   runtimeTurn,
+  succeeded,
   textOf,
   waitFor,
   workspaceEventsOf,
@@ -221,6 +222,51 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
     { id: reply, threadReplies: [] },
     { id: hidden, threadReplies: [] },
   ])
+})
+
+test('on Starter, a pull request card is dated by its last change: one changed 3 days ago stays, is copied into a fork and survives the daily job, while one untouched for 100 days is left out of a fork', async () => {
+  const chat = await newChat()
+  await sql`update chats set repository = 'acme/app', base_branch = 'main', git_branch = 'spyria/old' where id = ${chat}`
+  const card = `message-${crypto.randomUUID()}`
+  const step = {
+    type: 'pull_request',
+    repository: 'acme/app',
+    number: 7,
+    url: 'https://github.test/acme/app/pull/7',
+    title: 'Old work',
+    state: 'open',
+    headSha: 'abc',
+    commits: 1,
+    checks: {},
+    review: null,
+    comments: [],
+  }
+  await chatEvent(chat, 'message.posted', 100, { kind: 'step', body: 'pull_request', replyToId: null, step })
+  await sql`
+    insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
+    values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'step', ${alice}, 'pull_request', ${JSON.stringify(step)}::jsonb,
+      ${daysAgo(100)}::timestamptz)`
+  await onPlan('starter')
+  const cardsInFork = async () => {
+    const forked = `chat-${crypto.randomUUID()}`
+    expect(
+      await resultOf(aliceInAcme, 'conversation.forkChat', {
+        workspaceId: acme,
+        id: `message-${crypto.randomUUID()}`,
+        chatId: forked,
+        sourceChatId: chat,
+        keepsBranch: true,
+      }),
+    ).toEqual(succeeded)
+    return (await messagesOfChat(forked)).filter((message) => message.body === 'pull_request').length
+  }
+
+  expect(await cardsInFork()).toBe(0)
+  await chatEvent(chat, 'message.step_changed', 3, { messageId: card, step: { ...step, commits: 2 } })
+  await sql`update messages set step = ${JSON.stringify({ ...step, commits: 2 })}::jsonb where id = ${card}`
+  expect(await cardsInFork()).toBe(1)
+  await runHistoryJob()
+  expect((await messagesOfChat(chat)).map((message) => message.id)).toEqual([card])
 })
 
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {
