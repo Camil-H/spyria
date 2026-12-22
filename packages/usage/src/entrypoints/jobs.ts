@@ -26,9 +26,11 @@ export const syncUsageNow = async (logs: GatewayUsageLogs, { workspaceId, transa
 
 export const createUsageJobs = (logs: GatewayUsageLogs) => ({
   [usageJobTypes.sync]: async (job: UsageJob) => {
+    const ledger = createPostgresUsageLedger(job.transact)
     let nextSyncDelay = usageSync.intervalMilliseconds
     try {
-      nextSyncDelay = nextSyncDelayOf(await syncUsageNow(logs, job))
+      const run = await syncUsageNow(logs, job)
+      nextSyncDelay = nextSyncDelayOf({ ...run, hasRunningTurn: await ledger.hasRunningTurn(job.workspaceId) })
     } catch (error) {
       log.error({
         event: 'usage.sync_failed',
@@ -37,7 +39,7 @@ export const createUsageJobs = (logs: GatewayUsageLogs) => ({
         error,
       })
     } finally {
-      await createPostgresUsageLedger(job.transact).scheduleNextSync(job.workspaceId, nextSyncDelay)
+      await ledger.scheduleNextSync(job.workspaceId, nextSyncDelay)
     }
   },
 })

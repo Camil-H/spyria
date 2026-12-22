@@ -17,4 +17,5 @@ export type UsageLedger = {
   ): Promise<boolean>
   scheduleNextSync(workspaceId: WorkspaceId, delayMilliseconds: number): Promise<void>
   bringNextSyncWithin(workspaceId: WorkspaceId, delayMilliseconds: number): Promise<void>
+  hasRunningTurn(workspaceId: WorkspaceId): Promise<boolean>
 }

@@ -42,8 +42,18 @@ export const usageSync = {
   pagesPerRun: 20,
 }
 
-export const nextSyncDelayOf = ({ callsRead, hasPendingCalls }: { callsRead: number; hasPendingCalls: boolean }) =>
-  callsRead === 0 && !hasPendingCalls ? usageSync.idleIntervalMilliseconds : usageSync.intervalMilliseconds
+export const nextSyncDelayOf = ({
+  callsRead,
+  hasPendingCalls,
+  hasRunningTurn,
+}: {
+  callsRead: number
+  hasPendingCalls: boolean
+  hasRunningTurn: boolean
+}) =>
+  callsRead === 0 && !hasPendingCalls && !hasRunningTurn
+    ? usageSync.idleIntervalMilliseconds
+    : usageSync.intervalMilliseconds
 
 const noUsage: UsageTotals = { tokens: 0, costMicros: 0, calls: 0 }
 

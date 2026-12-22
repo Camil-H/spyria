@@ -37,8 +37,10 @@ test('a full page moves the page cursor to the millisecond of its last log, or p
   })
 })
 
-test('the next sync waits the idle interval only after a run that read no call and holds none pending', () => {
-  expect(nextSyncDelayOf({ callsRead: 0, hasPendingCalls: false })).toBe(usageSync.idleIntervalMilliseconds)
-  expect(nextSyncDelayOf({ callsRead: 1, hasPendingCalls: false })).toBe(usageSync.intervalMilliseconds)
-  expect(nextSyncDelayOf({ callsRead: 0, hasPendingCalls: true })).toBe(usageSync.intervalMilliseconds)
+test('the next sync waits the idle interval only after a run that read no call, holds none pending and saw no turn running', () => {
+  const quiet = { callsRead: 0, hasPendingCalls: false, hasRunningTurn: false }
+  expect(nextSyncDelayOf(quiet)).toBe(usageSync.idleIntervalMilliseconds)
+  expect(nextSyncDelayOf({ ...quiet, callsRead: 1 })).toBe(usageSync.intervalMilliseconds)
+  expect(nextSyncDelayOf({ ...quiet, hasPendingCalls: true })).toBe(usageSync.intervalMilliseconds)
+  expect(nextSyncDelayOf({ ...quiet, hasRunningTurn: true })).toBe(usageSync.intervalMilliseconds)
 })

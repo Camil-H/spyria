@@ -71,4 +71,12 @@ export const createPostgresUsageLedger = (transact: Transact): UsageLedger => ({
         [workspaceId, usageJobTypes.sync, delayMilliseconds],
       )
     }),
+  hasRunningTurn: (workspaceId: WorkspaceId) =>
+    transact(async (tx) => {
+      const running = await tx.dbTransaction.query(
+        'select 1 from chats where workspace_id = $1 and agent_turn_message_id is not null limit 1',
+        [workspaceId],
+      )
+      return [...running].length > 0
+    }),
 })
