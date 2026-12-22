@@ -139,8 +139,9 @@ export const sessionTokenOf = async (database: Database, workspaceId: string, us
   (await issueTestSession(database, workspaceId, userId)).token
 
 export const waitFor = async (isDone: () => boolean | Promise<boolean>, timeoutMilliseconds = 10_000) => {
+  const timedOutWhereAwaited = new Error(`The condition was not met within ${timeoutMilliseconds / 1000} s`)
   for (const deadline = Date.now() + timeoutMilliseconds; !(await isDone()); await sleep(10))
-    if (Date.now() > deadline) throw new Error(`The condition was not met within ${timeoutMilliseconds / 1000} s`)
+    if (Date.now() > deadline) throw timedOutWhereAwaited
 }
 
 export const rejectionOf = async (promise: Promise<unknown>) => {
