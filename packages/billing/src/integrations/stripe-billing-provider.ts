@@ -1,5 +1,5 @@
 import type { BillingProvider } from '../contracts/billing-provider.ts'
-import { BillingProviderFailed, OffersMissing, RuntimePricesMissing } from '../domain/errors.ts'
+import { BillingProviderFailed, MeterEventRefused, OffersMissing, RuntimePricesMissing } from '../domain/errors.ts'
 import { type Offer, offerNames } from '../domain/offers.ts'
 import { type HostSize, hostSizes } from '../domain/plans.ts'
 import type { RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
@@ -72,6 +72,8 @@ type StripeMeter = {
 
 type RuntimeMeter = Readonly<{ priceId: string; eventName: string; customerKey: string; valueKey: string }>
 
+const isRefusal = (status: number) => status >= 400 && status < 500 && status !== 409 && status !== 429
+
 const pricePerHourOf = (price: StripeMeteredPrice) =>
   (Number(price.unit_amount_decimal ?? 0) / (price.transform_quantity?.divide_by ?? 1)) * secondsPerHour
 
@@ -119,6 +121,7 @@ export const createStripeBillingProvider = (
     path: string,
     parameters: Parameters = {},
     idempotencyKey?: string,
+    refusal?: () => Error,
   ) => {
     const form = stripeFormOf(parameters)
     const response = await fetchStripe(`${origin}${path}${method === 'POST' ? '' : `?${form}`}`, {
@@ -131,7 +134,7 @@ export const createStripeBillingProvider = (
       },
       ...(method === 'POST' && { body: form }),
     })
-    if (!response.ok) throw new BillingProviderFailed()
+    if (!response.ok) throw refusal && isRefusal(response.status) ? refusal() : new BillingProviderFailed()
     return (await response.json()) as Body
   }
   const retrieveSubscription = (subscriptionId: string) =>
@@ -252,12 +255,18 @@ export const createStripeBillingProvider = (
     },
     reportRuntimeUsage: async ({ customerId, size, seconds, at, identifier }) => {
       const meter = (await runtimeOf()).meters[size]
-      await request('POST', '/v1/billing/meter_events', {
-        event_name: meter.eventName,
-        identifier,
-        timestamp: Math.floor(at.getTime() / 1000),
-        payload: { [meter.customerKey]: customerId, [meter.valueKey]: String(seconds) },
-      })
+      await request(
+        'POST',
+        '/v1/billing/meter_events',
+        {
+          event_name: meter.eventName,
+          identifier,
+          timestamp: Math.floor(at.getTime() / 1000),
+          payload: { [meter.customerKey]: customerId, [meter.valueKey]: String(seconds) },
+        },
+        undefined,
+        () => new MeterEventRefused(),
+      )
     },
     createCustomer: async ({ workspaceId, name, email }) =>
       (

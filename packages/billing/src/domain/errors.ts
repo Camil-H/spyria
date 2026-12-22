@@ -68,6 +68,11 @@ export const RuntimePricesMissing = errorKind(
     `Stripe has no active metered price with a meter for the lookup key ${lookupKeys.join(', ')}: set the lookup key on the runtime hour prices in Stripe, with a meter that sums the seconds, or correct the setting`,
   BillingError,
 )
+export const MeterEventRefused = errorKind(
+  'meter_event_refused',
+  () => 'Stripe refused this meter event, so it did not count it',
+  BillingError,
+)
 export const RuntimeReportsRefused = errorKind(
   'runtime_reports_refused',
   (refused: number) =>

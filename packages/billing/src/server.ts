@@ -9,6 +9,7 @@ export type { WorkspaceHosts } from './contracts/workspace-hosts.ts'
 export { type Billing, billingOf, billingRefusalOf } from './domain/billing.ts'
 export {
   FreeWorkspaceAlreadyCreated,
+  MeterEventRefused,
   OffersMissing,
   PlanNotValid,
   RuntimePricesMissing,

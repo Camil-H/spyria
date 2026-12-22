@@ -10,6 +10,7 @@ import {
   type RuntimeOffer,
   RuntimeReportsRefused,
 } from '@spyria/billing/server'
+import { saveWorkspacePlan } from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import type { Job } from '@spyria/db/zero-queries'
 import { chatId, defaultDeployment } from '@spyria/kernel'
@@ -513,4 +514,122 @@ test('As an Admin, Restart now is refused for a host whose size used its hours a
     ),
   )
   expect(await hostRow(hostId)).toMatchObject({ machineState: 'running', machineDesiredState: 'running' })
+})
+
+const yesterdaysSmallRun = async () => {
+  const hostId = await stoppedHost()
+  await database.$client`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
+}
+const queuedReportSends = () =>
+  database.$client`
+    select 1 from jobs where workspace_id = ${acme} and type = ${billingJobTypes.sendRuntimeReports} and state = 'queued'`
+
+test('a meter event whose answer was lost is sent again within the hour with the same identifier, so Stripe counts it once', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  await yesterdaysSmallRun()
+
+  fakeStripe.failRuntimeReportsOf('small', 'lost')
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  expect(await queuedReportSends()).toHaveLength(1)
+
+  fakeStripe.failRuntimeReportsOf(null)
+  await runBillingJob(billingJobTypes.sendRuntimeReports)
+  const [first, second] = fakeStripe.runtimeReportSends
+  expect(fakeStripe.runtimeReportSends).toHaveLength(2)
+  expect(second?.identifier).toBe(first?.identifier ?? '')
+  expect(fakeStripe.runtimeReports).toHaveLength(1)
+})
+
+test('a meter event whose answer was lost is not sent again once Stripe would count it twice, and the job logs it for the operator', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  await yesterdaysSmallRun()
+  fakeStripe.failRuntimeReportsOf('small', 'lost')
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+
+  await database.$client`
+    update runtime_usage_reports set attempted_at = attempted_at - interval '24 hours' where workspace_id = ${acme}`
+  fakeStripe.failRuntimeReportsOf(null)
+  await runBillingJob(billingJobTypes.sendRuntimeReports)
+  expect(fakeStripe.runtimeReportSends).toHaveLength(1)
+  const unsent = await database.$client`
+    select 1 from runtime_usage_reports where workspace_id = ${acme} and sent_at is null`
+  expect(unsent).toHaveLength(0)
+})
+
+test('a meter event Stripe refuses is retried every hour for as long as it refuses, since Stripe never counted it', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  await yesterdaysSmallRun()
+  fakeStripe.failRuntimeReportsOf('small')
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sendRuntimeReports))).toBeInstanceOf(RuntimeReportsRefused)
+  expect(await queuedReportSends()).toHaveLength(1)
+  const resendable = await database.$client`
+    select 1 from runtime_usage_reports where workspace_id = ${acme} and sent_at is null and attempted_at is null`
+  expect(resendable).toHaveLength(1)
+
+  fakeStripe.failRuntimeReportsOf(null)
+  await runBillingJob(billingJobTypes.sendRuntimeReports)
+  expect(fakeStripe.runtimeReports.map(({ size }) => size)).toEqual(['small'])
+})
+
+test('when an Admin cancels the subscription of extra hours in Stripe, the next one is created so extra hours stay billed', async () => {
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+
+  fakeStripe.cancel(usageSubscriptionId)
+  expect((await fakeStripe.deliver(app, 'customer.subscription.deleted', usageSubscriptionId)).body.outcome).toBe(
+    'applied',
+  )
+  await runBillingJob(billingJobTypes.usageSubscription)
+  expect(fakeStripe.usageSubscriptions).toHaveLength(2)
+  const [plan] = await database.$client<{ usageSubscriptionId: string | null }[]>`
+    select usage_subscription_id as "usageSubscriptionId" from workspace_plans where workspace_id = ${acme}`
+  expect(plan?.usageSubscriptionId).toBe(fakeStripe.usageSubscriptions[1]?.id ?? '')
+})
+
+test('As an Admin, while the invoice of extra hours is past due each size stops at its included hours whatever the limit, and paying it lifts that', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 200 })
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+
+  fakeStripe.failPayment(usageSubscriptionId)
+  await fakeStripe.deliver(app, 'invoice.payment_failed', usageSubscriptionId)
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: true, limitAmount: 0, usedUpSizes: ['small'] })
+  expect(await ensure()).toMatchObject({ failure: 'no_host', hostWake: 'hours_used_up' })
+
+  fakeStripe.pay(usageSubscriptionId)
+  await fakeStripe.deliver(app, 'invoice.paid', usageSubscriptionId)
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: false, limitAmount: null, usedUpSizes: [] })
+})
+
+test('a change of plan whose transaction started before another committed is recorded after it, so the history ends on the current plan', async () => {
+  const started = Promise.withResolvers<void>()
+  const proceed = Promise.withResolvers<void>()
+  const earlier = transact(async (tx) => {
+    await tx.dbTransaction.query('select now()', [])
+    started.resolve()
+    await proceed.promise
+    await saveWorkspacePlan(tx, acme, { plan: 'team', includedRuntimeHours: null }, null)
+  })
+  await started.promise
+  await transact((tx) => saveWorkspacePlan(tx, acme, { plan: 'enterprise', includedRuntimeHours: null }, null))
+  proceed.resolve()
+  await earlier
+
+  const changes = await database.$client<{ plan: string }[]>`
+    select plan from workspace_plan_changes where workspace_id = ${acme} order by changed_at`
+  expect(changes.map(({ plan }) => plan)).toEqual(['starter', 'enterprise', 'team'])
 })

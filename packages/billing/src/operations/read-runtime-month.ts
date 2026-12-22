@@ -10,5 +10,6 @@ export const readRuntimeMonth = async (ledger: BillingLedger, plan: PlanBilling 
     usedSeconds: await ledger.teamHostSeconds(trialStart ?? monthStartOf(now), now),
     limit: plan.runtimeLimit,
     trialStart,
+    isExtraPaused: plan.isUsageSubscriptionPastDue,
   })
 }

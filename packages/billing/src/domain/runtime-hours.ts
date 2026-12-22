@@ -23,6 +23,7 @@ export type RuntimeSizeMonth = Readonly<{
 
 export type RuntimeMonth = Readonly<{
   isTrial: boolean
+  isExtraPaused: boolean
   trialDays: number
   currency: string
   sizes: readonly RuntimeSizeMonth[]
@@ -38,6 +39,8 @@ const dayMilliseconds = 24 * 60 * 60 * 1000
 const mostLimitAmount = 100_000_000
 const mostCatchUpDays = 31
 export const meterSettleMilliseconds = 60 * 60 * 1000
+export const meterResendMilliseconds = 23 * 60 * 60 * 1000
+export const runtimeReportsRetryMilliseconds = 60 * 60 * 1000
 
 export const noSeconds: SizeFigures = { small: 0, medium: 0, large: 0 }
 
@@ -70,11 +73,13 @@ export const runtimeMonthOf = ({
   usedSeconds,
   limit,
   trialStart,
+  isExtraPaused,
 }: {
   offer: RuntimeOffer
   usedSeconds: SizeFigures
   limit: RuntimeLimit
   trialStart: Date | null
+  isExtraPaused: boolean
 }): RuntimeMonth => {
   const isTrial = trialStart !== null
   const allowance = allowanceSecondsOf(offer, trialStart)
@@ -88,10 +93,12 @@ export const runtimeMonthOf = ({
   }))
   const extraCost = sizes.reduce((total, size) => total + size.extraCost, 0)
   const defaultLimit = monthlyAllowancePriceOf(offer)
-  const limitAmount = isTrial ? 0 : limit.kind === 'none' ? null : limit.kind === 'amount' ? limit.amount : defaultLimit
+  const limitAmount =
+    isTrial || isExtraPaused ? 0 : limit.kind === 'none' ? null : limit.kind === 'amount' ? limit.amount : defaultLimit
   const isLimitReached = limitAmount !== null && extraCost >= limitAmount
   return {
     isTrial,
+    isExtraPaused,
     trialDays: offer.trialDays,
     currency: offer.currency,
     sizes,

@@ -3,6 +3,7 @@ import {
   billingWebhookPath,
   type CheckoutRequest,
   createStripeEventVerifier,
+  MeterEventRefused,
   type Offer,
   type ProviderInvoice,
   type ProviderSubscription,
@@ -53,6 +54,7 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
   const runtimeReports: RuntimeUsageReport[] = []
   const runtimeReportSends: RuntimeUsageReport[] = []
   let failingRuntimeSize: RuntimeUsageReport['size'] | null = null
+  let runtimeFailure: 'refused' | 'lost' = 'refused'
   let declinesCharges = false
   let runtimeOffer = fakeRuntimeOffer
   const subscriptionNamed = (subscriptionId: string) => {
@@ -98,9 +100,11 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       return usage.id
     },
     reportRuntimeUsage: async (report) => {
-      if (report.size === failingRuntimeSize) throw new Error('The fake Stripe refused this meter event')
+      if (report.size === failingRuntimeSize && runtimeFailure === 'refused') throw new MeterEventRefused()
       runtimeReportSends.push(report)
       if (!runtimeReports.some((known) => known.identifier === report.identifier)) runtimeReports.push(report)
+      if (report.size === failingRuntimeSize)
+        throw new Error('The fake Stripe took this meter event but its answer was lost')
     },
     createCustomer: async ({ workspaceId, email }) => {
       const customer = { id: nextId('cus'), workspaceId, email }
@@ -195,8 +199,9 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
     usageSubscriptions,
     runtimeReports,
     runtimeReportSends,
-    failRuntimeReportsOf: (size: RuntimeUsageReport['size'] | null) => {
+    failRuntimeReportsOf: (size: RuntimeUsageReport['size'] | null, failure: 'refused' | 'lost' = 'refused') => {
       failingRuntimeSize = size
+      runtimeFailure = failure
     },
     completeCheckout,
     failPayment,

@@ -60,6 +60,7 @@ const LimitForm = ({
       <span className="flex flex-wrap items-center gap-2">
         <input
           type="number"
+          required
           min={0}
           step="0.01"
           aria-label={`Limit in ${month.currency.toUpperCase()}`}
@@ -119,6 +120,12 @@ export const RuntimeHoursSection = ({
         <SettingRow title="Monthly limit on extra hours" description={limitDescriptionOf(month)}>
           <LimitForm workspaceId={workspaceId} month={month} onChange={onChange} />
         </SettingRow>
+      )}
+      {month.isExtraPaused && (
+        <SettingRow
+          title="Extra hours paused"
+          description="The last invoice of extra hours is not paid. Until it is, each size stops at its included hours, whatever the limit."
+        />
       )}
     </div>
     <p className="text-sm text-muted">

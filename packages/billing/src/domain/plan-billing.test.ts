@@ -21,6 +21,7 @@ const starter: PlanBilling = {
   runtimeOffer: null,
   runtimeLimit: { kind: 'default' },
   usageSubscriptionId: null,
+  isUsageSubscriptionPastDue: false,
 }
 
 const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSubscription => ({
@@ -65,6 +66,7 @@ test('a trialing subscription puts a Starter workspace on Team in trial, with th
       runtimeOffer: null,
       runtimeLimit: { kind: 'default' },
       usageSubscriptionId: null,
+      isUsageSubscriptionPastDue: false,
     },
   })
 })
@@ -161,8 +163,14 @@ test('a projection keeps the runtime offer, the limit an Admin set and the usage
     runtimeOffer,
     runtimeLimit: { kind: 'amount' as const, amount: 2500 },
     usageSubscriptionId: 'sub_usage',
+    isUsageSubscriptionPastDue: true,
   }
-  const kept = { runtimeOffer, runtimeLimit: { kind: 'amount', amount: 2500 }, usageSubscriptionId: 'sub_usage' }
+  const kept = {
+    runtimeOffer,
+    runtimeLimit: { kind: 'amount', amount: 2500 },
+    usageSubscriptionId: 'sub_usage',
+    isUsageSubscriptionPastDue: true,
+  }
   expect(projectedPlanOf(team, subscription({ providerStatus: 'past_due' })).plan).toMatchObject(kept)
   expect(projectedPlanOf(team, subscription({ providerStatus: 'canceled' })).plan).toMatchObject({
     plan: 'starter',

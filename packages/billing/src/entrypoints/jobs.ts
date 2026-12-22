@@ -1,12 +1,12 @@
 import type { ServerTransaction } from '@rocicorp/zero'
 import type { Job } from '@spyria/db/zero-queries'
 import { log, type WorkspaceId } from '@spyria/kernel'
-import type { RuntimeReport } from '../contracts/billing-ledger.ts'
+import type { BillingTransactor, RuntimeReport } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
 import type { WorkspaceHosts } from '../contracts/workspace-hosts.ts'
 import { RuntimeReportsRefused } from '../domain/errors.ts'
 import { billingJobTypes } from '../domain/jobs.ts'
-import { lastFinishedDayOf } from '../domain/runtime-hours.ts'
+import { lastFinishedDayOf, runtimeReportsRetryMilliseconds } from '../domain/runtime-hours.ts'
 import { startOfUtcDay } from '../domain/seats.ts'
 import { createPostgresBillingTransactor } from '../integrations/postgres-billing-ledger.ts'
 import { cancelDeletedWorkspaceSubscription } from '../operations/cancel-deleted-workspace-subscription.ts'
@@ -17,6 +17,7 @@ import { recordRuntimeUsage } from '../operations/record-runtime-usage.ts'
 import { sendNextRuntimeReport } from '../operations/send-runtime-report.ts'
 import { sendNextSeatPurchase } from '../operations/send-seat-purchases.ts'
 import { removeKeptHosts, stopStarterHosts } from '../operations/settle-starter-hosts.ts'
+import { settleUnconfirmedRuntimeReports } from '../operations/settle-unconfirmed-runtime-reports.ts'
 import { startUsageSubscription } from '../operations/start-usage-subscription.ts'
 
 type BillingJob = Pick<Job, 'workspaceId' | 'transact'>
@@ -42,12 +43,32 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
       return recordRuntimeUsage({ transactor: transactorIn(tx, workspaceId) }, { lastDay: lastFinishedDayOf(now), now })
     },
   ]
+  const logUnconfirmed = (job: BillingJob, reports: readonly RuntimeReport[]) => {
+    for (const report of reports)
+      log.error({
+        event: 'billing.runtime_report_unconfirmed',
+        body: 'Stripe may not have counted this runtime usage report and a resend would count it twice: check the meter events in Stripe',
+        attributes: {
+          'workspace.id': job.workspaceId,
+          'billing.report_day': report.day.toISOString().slice(0, 10),
+          'billing.host_size': report.size,
+          'billing.seconds': report.seconds,
+        },
+      })
+  }
   const sendRuntimeReports = async (job: BillingJob, refusalOutcome: string) => {
     if (!provider) return
-    const sendAfter = (after?: RuntimeReport) =>
-      job.transact((tx) =>
-        sendNextRuntimeReport({ transactor: transactorIn(tx, job.workspaceId), provider }, { now: new Date(), after }),
-      )
+    const now = new Date()
+    logUnconfirmed(
+      job,
+      await job.transact((tx) =>
+        settleUnconfirmedRuntimeReports({ transactor: transactorIn(tx, job.workspaceId) }, { now }),
+      ),
+    )
+    const transactor: BillingTransactor = {
+      run: (work) => job.transact((tx) => transactorIn(tx, job.workspaceId).run(work)),
+    }
+    const sendAfter = (after?: RuntimeReport) => sendNextRuntimeReport({ transactor, provider }, { now, after })
     const refusals: unknown[] = []
     for (let sent = await sendAfter(); sent.outcome !== 'none'; sent = await sendAfter(sent.report))
       if (sent.outcome === 'refused') refusals.push(sent.error)
@@ -58,6 +79,11 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
       attributes: { 'workspace.id': job.workspaceId, 'billing.refused_reports': refusals.length },
       error: refusals[0],
     })
+    await job.transact((tx) =>
+      transactorIn(tx, job.workspaceId).run((ledger) =>
+        ledger.sendRuntimeReportsLater(runtimeReportsRetryMilliseconds),
+      ),
+    )
     throw new RuntimeReportsRefused(refusals.length)
   }
   const closeUsageSubscription = withProvider(({ tx, provider }, { workspaceId }) =>
@@ -94,6 +120,10 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
         ),
       )
     },
+    [billingJobTypes.sendRuntimeReports]: async (job: BillingJob) => {
+      await sendRuntimeReports(job, 'they are sent again in an hour')
+      await closeUsageSubscription(job)
+    },
     [billingJobTypes.usageSubscription]: withProvider(({ tx, provider }, { workspaceId }) =>
       startUsageSubscription({ transactor: transactorIn(tx, workspaceId), provider }),
     ),
@@ -112,7 +142,7 @@ export const createBillingJobs = ({ provider, hostsOf }: { provider?: BillingPro
       try {
         await sendSeatPurchases(job)
         for (const work of sweptWork) await withProvider(work)(job)
-        await sendRuntimeReports(job, 'they are sent again at the next sweep')
+        await sendRuntimeReports(job, 'they are sent again in an hour')
         await closeUsageSubscription(job)
       } finally {
         await job.transact((tx) =>

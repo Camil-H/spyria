@@ -29,6 +29,7 @@ const monthOf = (
     usedSeconds: { ...noSeconds, ...usedSeconds },
     limit: { kind: 'default' },
     trialStart: null,
+    isExtraPaused: false,
     ...overrides,
   })
 
@@ -70,6 +71,12 @@ test('a limit of zero stops each size at its allowance, so a size with no includ
   expect(monthOf({ small: 30 * hour }, zero).usedUpSizes).toEqual(['small'])
   const noLarge = { ...offer, includedHours: { ...offer.includedHours, large: 0 } }
   expect(monthOf({}, { ...zero, offer: noLarge }).usedUpSizes).toEqual(['large'])
+})
+
+test('while the invoice of extra hours is past due, each size stops at its allowance whatever the limit', () => {
+  const paused = { limit: { kind: 'none' }, isExtraPaused: true } as const
+  expect(monthOf({ small: 30 * hour - 1 }, paused)).toMatchObject({ isExtraPaused: true, usedUpSizes: [] })
+  expect(monthOf({ small: 30 * hour + hour }, paused)).toMatchObject({ limitAmount: 0, usedUpSizes: ['small'] })
 })
 
 test('the trial caps each size at its trial days of included hours, 7 by default, with no extra billed whatever the limit', () => {

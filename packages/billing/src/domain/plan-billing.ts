@@ -25,6 +25,7 @@ export type PlanBilling = Readonly<{
   runtimeOffer: RuntimeOffer | null
   runtimeLimit: RuntimeLimit
   usageSubscriptionId: string | null
+  isUsageSubscriptionPastDue: boolean
 }>
 
 export type Projection =
@@ -73,6 +74,7 @@ export const projectionOf = (current: PlanBilling, subscription: ProviderSubscri
       runtimeOffer: current.runtimeOffer,
       runtimeLimit: current.runtimeLimit,
       usageSubscriptionId: current.usageSubscriptionId,
+      isUsageSubscriptionPastDue: current.isUsageSubscriptionPastDue,
     },
   }
 }

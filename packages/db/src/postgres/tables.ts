@@ -300,6 +300,7 @@ export const workspacePlans = table(
     runtimeLimit: text().$type<RuntimeLimitKind>().notNull().default('default'),
     runtimeLimitAmount: integer(),
     usageSubscriptionId: text(),
+    isUsageSubscriptionPastDue: boolean().notNull().default(false),
   },
   (table) => [
     index().on(table.selfServeCreatorId).where(sql`${table.selfServeCreatorId} is not null`),
@@ -349,6 +350,7 @@ export const runtimeUsageReports = table(
     size: text().$type<MachineSize>().notNull(),
     seconds: integer().notNull(),
     reportedAt: instant().notNull(),
+    attemptedAt: instant(),
     sentAt: instant(),
   },
   (table) => [

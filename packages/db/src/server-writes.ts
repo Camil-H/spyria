@@ -565,11 +565,13 @@ export const lastTeamHostSecondOf = async (tx: Transaction, workspaceId: string)
 export const recordWorkspacePlanChange = (tx: Transaction, workspaceId: string) =>
   onServer(
     tx,
-    `insert into workspace_plan_changes (workspace_id, changed_at, plan)
-      select workspace_id, now(), plan from workspace_plans
-      where workspace_id = $1 and plan is distinct from (
-        select plan from workspace_plan_changes where workspace_id = $1 order by changed_at desc limit 1)
-      on conflict (workspace_id, changed_at) do update set plan = excluded.plan`,
+    `with latest as (
+        select plan, changed_at from workspace_plan_changes where workspace_id = $1 order by changed_at desc limit 1)
+      insert into workspace_plan_changes (workspace_id, changed_at, plan)
+      select workspace_id,
+        greatest(clock_timestamp(), (select changed_at from latest) + interval '1 microsecond'), plan
+      from workspace_plans
+      where workspace_id = $1 and plan is distinct from (select plan from latest)`,
     [workspaceId],
   )
 
