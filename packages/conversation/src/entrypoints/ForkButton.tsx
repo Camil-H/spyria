@@ -1,4 +1,3 @@
-import { Content, Item, Root, Trigger } from '@radix-ui/react-dropdown-menu'
 import {
   Content as TooltipContent,
   Portal as TooltipPortal,
@@ -6,74 +5,141 @@ import {
   Trigger as TooltipTrigger,
 } from '@radix-ui/react-tooltip'
 import {
+  buttonClass,
+  Dialog,
   ErrorMessage,
+  fieldClass,
   focusRing,
   iconButtonClass,
-  menuContentClass,
-  menuItemClass,
+  labelClass,
+  SegmentedChoice,
   Spinner,
   tooltipClass,
   useGuardedAction,
 } from '@spyria/ui'
 import { GitFork } from 'lucide-react'
+import { type SubmitEvent, useState } from 'react'
 
-export type ForkAction = { branch: string | null; fork: (keepsBranch: boolean) => Promise<unknown> }
+export type ForkAction = {
+  branch: string | null
+  baseBranch: string | null
+  listBranches: () => Promise<string[]>
+  fork: (workingBranch: string | null) => Promise<unknown>
+}
 
+type BranchChoice = 'new' | 'existing'
+
+const forkLabel = 'Fork into my session'
+const branchQuestion = 'Which branch does your fork work on?'
 const chipClass = `flex w-fit items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`
 
-export const ForkButton = ({ action: { branch, fork }, isIcon = false }: { action: ForkAction; isIcon?: boolean }) => {
+const ForkDialog = ({
+  action: { branch, baseBranch, listBranches, fork },
+  onClose,
+}: {
+  action: ForkAction
+  onClose: () => void
+}) => {
   const { errorMessage, isPending, run } = useGuardedAction()
-  const label = isPending ? 'Forking…' : 'Fork into my session'
+  const [choice, setChoice] = useState<BranchChoice>('new')
+  const [branches, setBranches] = useState<string[]>()
+  const [chosenBranch, setChosenBranch] = useState('')
+  const [listingFailure, setListingFailure] = useState<string | null>(null)
+  const choose = (chosen: BranchChoice) => {
+    setChoice(chosen)
+    if (chosen === 'new' || branches) return
+    listBranches().then(
+      (listed) => {
+        const usable = listed.filter((name) => name !== baseBranch)
+        setBranches(usable)
+        setChosenBranch(branch && usable.includes(branch) ? branch : (usable[0] ?? ''))
+      },
+      (error: Error) => {
+        setBranches([])
+        setListingFailure(error.message)
+      },
+    )
+  }
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault()
+    run(() => fork(choice === 'new' ? null : chosenBranch))
+  }
+  const isExisting = choice === 'existing'
+  return (
+    <Dialog label={forkLabel} onClose={onClose}>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <p aria-hidden className="text-sm text-muted">
+            {branchQuestion}
+          </p>
+          <SegmentedChoice
+            label={branchQuestion}
+            name="fork-branch"
+            options={['new', 'existing'] as const}
+            labels={{ new: `New branch from ${branch}`, existing: 'Use a branch' }}
+            value={choice}
+            onChange={choose}
+          />
+        </div>
+        {isExisting && (
+          <label className={labelClass}>
+            Branch
+            <select
+              className={fieldClass}
+              value={chosenBranch}
+              disabled={!branches || branches.length === 0}
+              onChange={(event) => setChosenBranch(event.target.value)}
+            >
+              {!branches && <option value="">Loading…</option>}
+              {branches?.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <ErrorMessage message={errorMessage ?? (isExisting ? listingFailure : null)} />
+        <button type="submit" className={buttonClass} disabled={isPending || (isExisting && !chosenBranch)}>
+          {isPending ? 'Forking…' : 'Fork'}
+        </button>
+      </form>
+    </Dialog>
+  )
+}
+
+export const ForkButton = ({ action, isIcon = false }: { action: ForkAction; isIcon?: boolean }) => {
+  const { errorMessage, isPending, run } = useGuardedAction()
+  const [isChoosingBranch, setIsChoosingBranch] = useState(false)
+  const label = isPending ? 'Forking…' : forkLabel
   const button = (
     <button
       type="button"
       aria-label={isIcon ? label : undefined}
       disabled={isPending}
-      onClick={branch === null ? () => run(() => fork(false)) : undefined}
+      onClick={() => (action.branch === null ? run(() => action.fork(null)) : setIsChoosingBranch(true))}
       className={isIcon ? `${iconButtonClass} disabled:cursor-not-allowed disabled:opacity-40` : chipClass}
     >
       {isPending ? <Spinner /> : <GitFork aria-hidden size={isIcon ? 18 : 12} />}
       {!isIcon && label}
     </button>
   )
-  const trigger =
-    branch === null ? (
-      button
-    ) : (
-      <Trigger asChild disabled={isPending}>
-        {button}
-      </Trigger>
-    )
-  const withTooltip = isIcon ? (
-    <TooltipRoot>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipPortal>
-        <TooltipContent sideOffset={6} className={tooltipClass}>
-          {label}
-        </TooltipContent>
-      </TooltipPortal>
-    </TooltipRoot>
-  ) : (
-    trigger
-  )
   return (
     <div className="flex items-center gap-2">
-      {branch === null ? (
-        withTooltip
+      {isIcon ? (
+        <TooltipRoot>
+          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipPortal>
+            <TooltipContent sideOffset={6} className={tooltipClass}>
+              {label}
+            </TooltipContent>
+          </TooltipPortal>
+        </TooltipRoot>
       ) : (
-        <Root>
-          {withTooltip}
-          <Content align="end" className={menuContentClass}>
-            <Item className={menuItemClass} onSelect={() => run(() => fork(true))}>
-              Keep branch {branch}
-            </Item>
-            <Item className={menuItemClass} onSelect={() => run(() => fork(false))}>
-              New branch from {branch}
-            </Item>
-          </Content>
-        </Root>
+        button
       )}
       <ErrorMessage message={errorMessage} />
+      {isChoosingBranch && <ForkDialog action={action} onClose={() => setIsChoosingBranch(false)} />}
     </div>
   )
 }

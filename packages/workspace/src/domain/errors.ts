@@ -152,6 +152,11 @@ export const BranchNotFound = errorKind(
   (repository: string, branch: string) => `${repository} has no branch ${branch}`,
   WorkspaceError,
 )
+export const BranchNotUsable = errorKind(
+  'branch_not_usable',
+  (branch: string) => `A fork cannot work on ${branch}: choose a branch other than the base branch`,
+  WorkspaceError,
+)
 export const InvalidRoleName = errorKind(
   'invalid_role_name',
   () => 'A role name has 1 to 40 characters',

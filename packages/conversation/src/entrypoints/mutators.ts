@@ -138,7 +138,7 @@ export const conversationMutators = defineMutators({
         id,
         chatId: chatIdArgument,
         sourceChatId: chatIdArgument,
-        keepsBranch: z.boolean(),
+        workingBranch: z.nullable(z.string().check(z.maxLength(255))),
       }),
       ({ tx, ctx, args }) =>
         forkChat(

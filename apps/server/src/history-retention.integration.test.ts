@@ -307,7 +307,7 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
 
 test('with a 90-day period, a pull request card is dated by its last change: one changed 3 days ago stays, is copied into a fork and survives the daily job, while one untouched for 100 days is left out of a fork', async () => {
   const chat = await newChat()
-  await sql`update chats set repository = 'acme/app', base_branch = 'main', git_branch = 'spyria/old' where id = ${chat}`
+  await sql`update chats set mode = 'dev', repository = 'acme/app', base_branch = 'main', git_branch = 'spyria/old' where id = ${chat}`
   const card = `message-${crypto.randomUUID()}`
   const step = {
     type: 'pull_request',
@@ -336,7 +336,7 @@ test('with a 90-day period, a pull request card is dated by its last change: one
         id: `message-${crypto.randomUUID()}`,
         chatId: forked,
         sourceChatId: chat,
-        keepsBranch: true,
+        workingBranch: 'spyria/old',
       }),
     ).toEqual(succeeded)
     return (await messagesOfChat(forked)).filter((message) => message.body === 'pull_request').length

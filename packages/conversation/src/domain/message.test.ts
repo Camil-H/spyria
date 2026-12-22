@@ -101,6 +101,7 @@ const channel: ConversationChat = {
   localSession: null,
   repository: null,
   baseBranch: null,
+  gitBranch: null,
   toolServersOff: [],
   isOwnerRemoved: false,
   archived: false,

@@ -473,7 +473,7 @@ test('a fork sends nothing until the forker’s first prompt, which reaches the 
       id: `message-${crypto.randomUUID()}`,
       chatId: fork,
       sourceChatId: source,
-      keepsBranch: false,
+      workingBranch: null,
     }),
   ).toEqual(succeeded)
   expect(await routing(fork, bobInAcme, { runsOn: 'runtime' })).toEqual(succeeded)

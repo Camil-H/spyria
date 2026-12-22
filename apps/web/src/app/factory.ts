@@ -256,6 +256,7 @@ export const createApp = async (
       input.tool === githubServerName ? githubConnection.connectGitHub(input) : toolConnections.connectTool(input),
     startRuntimeFromMessage: mutateIntoNewChat(conversationMutators.conversation.startRuntimeFromMessage),
     forkChat: mutateIntoNewChat(conversationMutators.conversation.forkChat),
+    listBranches: githubCommands.listBranches,
     sendMessage: mutateConfirmed(conversationMutators.conversation.sendMessage),
     inviteMember: mutateConfirmed(conversationMutators.conversation.inviteMember),
     changeMemberRole: mutateConfirmed(conversationMutators.conversation.changeMemberRole),

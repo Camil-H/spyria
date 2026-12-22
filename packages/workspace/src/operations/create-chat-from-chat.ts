@@ -5,17 +5,17 @@ import { requireRepositoryForMember } from '../domain/github.ts'
 import { Name } from '../domain/name.ts'
 
 type Dependencies = { transactor: WorkspaceTransactor }
-type Input = { id: string; sourceChatId: ChatId; name: string; ownerId: MemberId; keepsBranch: boolean }
+type Input = { id: string; sourceChatId: ChatId; name: string; ownerId: MemberId; workingBranch: string | null }
 
 export const createChatFromChat = (
   { transactor }: Dependencies,
-  { id, sourceChatId, name, ownerId, keepsBranch }: Input,
+  { id, sourceChatId, name, ownerId, workingBranch }: Input,
 ) =>
   transactor.run(async (unitOfWork) => {
     const chat = startRuntimeChat(
       await unitOfWork.chats.get(sourceChatId),
       { id: chatId(id), name: Name(name), ownerId },
-      keepsBranch,
+      workingBranch,
     )
     if (chat.repository)
       requireRepositoryForMember(

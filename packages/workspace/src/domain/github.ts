@@ -87,6 +87,15 @@ export const existingBranchOf = (repository: string, branches: readonly string[]
   return trimmed(branch)
 }
 
+const branchNamePattern = /^\w[\w./-]*$/
+const maximumBranchNameLength = 255
+
+export const isUsableBranchName = (branch: string) =>
+  branch.length <= maximumBranchNameLength &&
+  branchNamePattern.test(branch) &&
+  !['..', '//', '/.'].some((sequence) => branch.includes(sequence)) &&
+  !['/', '.', '.lock'].some((ending) => branch.endsWith(ending))
+
 export const workingBranchOf = (chatName: string, chatId: string) => {
   const slug = chatName
     .toLowerCase()

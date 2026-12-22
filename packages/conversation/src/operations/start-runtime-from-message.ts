@@ -32,7 +32,7 @@ export const startRuntimeFromMessage = (
       memberId,
       header: channelThreadHeaderOf(sourceChat.name),
       quoted: thread,
-      keepsBranch: false,
+      workingBranch: null,
     })
     await chats.recordRuntimeOrigin({
       runtimeChatId: chatId,
