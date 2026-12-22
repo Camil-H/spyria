@@ -32,7 +32,8 @@ const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port, database })
 afterEach(async () => {
   await disconnectFakeHosts()
   await sql`delete from workspace_plans where workspace_id = ${acme}`
-  await sql`update workspaces set suspended_at = null, history_days = null where workspace_id = ${acme}`
+  await sql`update workspaces set suspended_at = null, history_days = null, history_grace_days = null, history_grace_ends_at = null
+    where workspace_id = ${acme}`
 })
 afterAll(() => disconnectFakeHosts())
 
@@ -43,9 +44,15 @@ const nextSeqOf = (chatId: string) => {
   seqByChat.set(chatId, seq)
   return seq
 }
-const onPlan = (plan: 'starter' | 'team' | 'enterprise') =>
+const changePlan = (plan: 'starter' | 'team' | 'enterprise') =>
   sql`insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, ${plan}, now())
       on conflict (workspace_id) do update set plan = excluded.plan`
+const endHistoryGrace = () =>
+  sql`update workspaces set history_grace_ends_at = now() - interval '1 second' where workspace_id = ${acme}`
+const onPlan = async (plan: 'starter' | 'team' | 'enterprise') => {
+  await changePlan(plan)
+  await endHistoryGrace()
+}
 const posted = async (
   chatId: string,
   id: string,
@@ -398,6 +405,61 @@ test('after the daily job deletes a chat’s newest events, a new message is num
   const [message] = await messagesOfChat(chat)
   expect(message?.id).toBe(fresh)
   expect(message?.seq).toBeGreaterThan(readUpTo)
+})
+
+test('after a fall from Team to Starter, or an Admin choosing a shorter period, the daily job deletes nothing newly hidden for 7 days, and a longer period within them brings it all back', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 400)
+  const recent = await posted(channel, `message-${crypto.randomUUID()}`, 100)
+  await onPlan('team')
+  await changePlan('starter')
+
+  await runHistoryJob()
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
+  await changePlan('team')
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
+
+  await sql`delete from workspace_plans where workspace_id = ${acme}`
+  expect((await asMember(alice, 'POST', '/api/history', { periodDays: 365 })).status).toBe(200)
+  await endHistoryGrace()
+  expect((await asMember(alice, 'POST', '/api/history', { periodDays: 30 })).status).toBe(200)
+  await runHistoryJob()
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([recent])
+
+  await endHistoryGrace()
+  await runHistoryJob()
+  expect(await messagesOfChat(channel)).toEqual([])
+})
+
+test('the daily job keeps an expired new-session notice and its session_started event, so the chat resumes its latest session', async () => {
+  const chat = await newChat()
+  const sessionEvent = (id: string, sessionId: string, ageDays: number, resumeFailed: boolean) =>
+    sql`
+      insert into events (workspace_id, chat_id, id, seq, type, payload, created_at)
+      values (${acme}, ${chat}, ${id}, ${nextSeqOf(chat)}, 'agent.event',
+        ${JSON.stringify(agentUpdate({ sessionUpdate: 'session_started', sessionId, ...(resumeFailed && { resumeFailed }) }))}::jsonb,
+        ${daysAgo(ageDays)}::timestamptz)`
+  await sessionEvent(`event-${crypto.randomUUID()}`, 'session-older', 120, false)
+  const notice = `event-${crypto.randomUUID()}`
+  await sessionEvent(notice, 'session-latest', 110, true)
+  await sql`
+    insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, created_at)
+    values (${acme}, ${chat}, ${notice}, ${nextSeqOf(chat)}, 'notice', null, 'Starting a new session',
+      ${daysAgo(110)}::timestamptz)`
+  const expired = await posted(chat, `message-${crypto.randomUUID()}`, 105)
+  await onPlan('starter')
+
+  await runHistoryJob()
+
+  expect((await messagesOfChat(chat)).map((message) => message.id)).toEqual([notice])
+  expect(
+    [
+      ...(await sql`
+        select payload->'event'->'update'->>'sessionId' as "sessionId" from events
+        where workspace_id = ${acme} and chat_id = ${chat} order by seq`),
+    ].map(({ sessionId }) => sessionId),
+  ).toEqual(['session-older', 'session-latest'])
+  expect((await sql`select 1 from events where workspace_id = ${acme} and id = ${expired}`).length).toBe(0)
 })
 
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {

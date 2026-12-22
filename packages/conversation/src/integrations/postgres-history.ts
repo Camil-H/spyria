@@ -18,8 +18,9 @@ const messageEventTypes = [
   'message.picked_up',
   'message.requeued',
 ]
-const sessionStateEvent = `coalesce(payload->'event'->'update'->>'sessionUpdate', '') in ('session_started', 'config_option_update')
-  or coalesce(payload->'event'->>'key', '') = 'agent_state'`
+const isExpiringMessage = `history_dated_at < history_deleted_before($1) and not exists(
+  select 1 from events where events.workspace_id = messages.workspace_id and events.id = messages.id
+    and is_session_state_event(events.type, events.payload))`
 
 export const createPostgresHistorySettingsTransactor = (
   transact: Transact,
@@ -78,7 +79,7 @@ export const createPostgresExpiringHistoryTransactor = (
           const before = cutoff?.before ? new Date(cutoff.before) : null
           if (!before) return { before, messages: 0, attachments: 0 }
           const expired = await query<{ id: string; chatId: string }>(
-            `select id, chat_id as "chatId" from messages where workspace_id = $1 and history_dated_at < history_deleted_before($1)
+            `select id, chat_id as "chatId" from messages where workspace_id = $1 and ${isExpiringMessage}
              order by history_dated_at, id limit $2`,
             [limit],
           )
@@ -89,7 +90,7 @@ export const createPostgresExpiringHistoryTransactor = (
           const ids = (
             await query<{ id: string }>(
               `select id from messages where workspace_id = $1 and id = any($2::text[])
-               and history_dated_at < history_deleted_before($1) order by id for update`,
+               and ${isExpiringMessage} order by id for update`,
               [expired.map((row) => row.id)],
             )
           ).map((row) => row.id)
@@ -124,7 +125,7 @@ export const createPostgresExpiringHistoryTransactor = (
           deletedEventCount(
             `delete from events where ctid in (
                select ctid from events where workspace_id = $1 and type = 'agent.event'
-                 and created_at < history_deleted_before($1) and not (${sessionStateEvent})
+                 and created_at < history_deleted_before($1) and not is_session_state_event(type, payload)
                limit $2)`,
             [limit],
           ),

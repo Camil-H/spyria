@@ -102,6 +102,8 @@ export const workspaces = table(
     purgeAt: instant(),
     suspendedAt: instant(),
     historyDays: integer(),
+    historyGraceDays: integer(),
+    historyGraceEndsAt: instant(),
   },
   (table) => [
     check('workspaces_history_days', sql`${table.historyDays} in (${sql.raw(chosenHistoryDays.join(', '))})`),
