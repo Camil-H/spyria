@@ -1,6 +1,6 @@
 import type { BillingLedger, BillingTransactor } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
-import { hasLiveSubscription, type PlanBilling } from '../domain/plan-billing.ts'
+import { hasLiveSubscription, type PlanBilling, withUsageSubscriptionEnded } from '../domain/plan-billing.ts'
 import { meterSettleMilliseconds } from '../domain/runtime-hours.ts'
 import { startOfUtcDay } from '../domain/seats.ts'
 
@@ -20,7 +20,7 @@ export const usageSubscriptionWaitOf = async (ledger: BillingLedger, now: Date) 
 
 export const closeUsageSubscriptionOf = async ({ ledger, provider }: Dependencies, plan: PlanWithUsage) => {
   await provider.cancelSubscription({ subscriptionId: plan.usageSubscriptionId, refund: false, invoiceNow: true })
-  await ledger.savePlan({ ...plan, usageSubscriptionId: null })
+  await ledger.savePlan(withUsageSubscriptionEnded(plan))
 }
 
 const isEveryTeamSecondRecorded = async (ledger: BillingLedger, plan: PlanBilling) => {

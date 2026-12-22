@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "e98027c5-5c55-4088-a357-720a172e2ef2",
+  "id": "fd1dce60-263f-4b5e-be66-e6e270942995",
   "prevIds": ["98055417-feba-41fa-856b-0c62e3bde460"],
   "ddl": [
     {
@@ -6351,6 +6351,19 @@
       "generated": null,
       "identity": null,
       "name": "is_usage_subscription_past_due",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plans"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "ended_usage_subscription_id",
       "entityType": "columns",
       "schema": "public",
       "table": "workspace_plans"

@@ -562,6 +562,26 @@ test('a meter event whose answer was lost is not sent again once Stripe would co
   expect(unsent).toHaveLength(0)
 })
 
+test('a meter event whose answer was lost and that Stripe then refuses is still not sent again once Stripe would count it twice', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  await yesterdaysSmallRun()
+  fakeStripe.failRuntimeReportsOf('small', 'lost')
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  fakeStripe.failRuntimeReportsOf('small', 'refused')
+  expect(await rejectionOf(runBillingJob(billingJobTypes.sendRuntimeReports))).toBeInstanceOf(RuntimeReportsRefused)
+  const attempted = await database.$client`
+    select 1 from runtime_usage_reports where workspace_id = ${acme} and sent_at is null and attempted_at is not null`
+  expect(attempted).toHaveLength(1)
+
+  await database.$client`
+    update runtime_usage_reports set attempted_at = attempted_at - interval '24 hours' where workspace_id = ${acme}`
+  fakeStripe.failRuntimeReportsOf(null)
+  await runBillingJob(billingJobTypes.sendRuntimeReports)
+  expect(fakeStripe.runtimeReportSends).toHaveLength(1)
+})
+
 test('a meter event Stripe refuses is retried every hour for as long as it refuses, since Stripe never counted it', async () => {
   fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })
@@ -591,9 +611,21 @@ test('when an Admin cancels the subscription of extra hours in Stripe, the next 
   )
   await runBillingJob(billingJobTypes.usageSubscription)
   expect(fakeStripe.usageSubscriptions).toHaveLength(2)
-  const [plan] = await database.$client<{ usageSubscriptionId: string | null }[]>`
-    select usage_subscription_id as "usageSubscriptionId" from workspace_plans where workspace_id = ${acme}`
-  expect(plan?.usageSubscriptionId).toBe(fakeStripe.usageSubscriptions[1]?.id ?? '')
+  const usageSubscriptionOfAcme = async () =>
+    (
+      await database.$client<{ usageSubscriptionId: string | null }[]>`
+        select usage_subscription_id as "usageSubscriptionId" from workspace_plans where workspace_id = ${acme}`
+    )[0]?.usageSubscriptionId
+  const secondId = fakeStripe.usageSubscriptions[1]?.id ?? ''
+  expect(secondId).not.toBe(usageSubscriptionId)
+  expect(await usageSubscriptionOfAcme()).toBe(secondId)
+
+  fakeStripe.cancel(secondId)
+  await fakeStripe.deliver(app, 'customer.subscription.deleted', secondId)
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const thirdId = fakeStripe.usageSubscriptions[2]?.id ?? ''
+  expect(new Set([usageSubscriptionId, secondId, thirdId]).size).toBe(3)
+  expect(await usageSubscriptionOfAcme()).toBe(thirdId)
 })
 
 test('As an Admin, while the invoice of extra hours is past due each size stops at its included hours whatever the limit, and paying it lifts that', async () => {

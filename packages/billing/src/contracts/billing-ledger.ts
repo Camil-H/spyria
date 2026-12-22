@@ -57,7 +57,7 @@ export type BillingLedger = {
     after: RuntimeReport | undefined
     attemptedSince: Date
   }): Promise<RuntimeReport | undefined>
-  markRuntimeReportAttempted(report: RuntimeReport, now: Date): Promise<void>
+  markRuntimeReportAttempted(report: RuntimeReport, now: Date): Promise<{ isFirstAttempt: boolean }>
   clearRuntimeReportAttempt(report: RuntimeReport): Promise<void>
   markRuntimeReportSent(report: RuntimeReport, now: Date): Promise<void>
   settleUnconfirmedRuntimeReports(attemptedBefore: Date, now: Date): Promise<readonly RuntimeReport[]>

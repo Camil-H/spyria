@@ -45,7 +45,8 @@ const planStatement = `
     ${epochOf('fell_to_starter_at', 'fellToStarterAt')}, runtime_offer as "runtimeOffer",
     runtime_limit as "runtimeLimitKind", runtime_limit_amount as "runtimeLimitAmount",
     usage_subscription_id as "usageSubscriptionId",
-    is_usage_subscription_past_due as "isUsageSubscriptionPastDue"
+    is_usage_subscription_past_due as "isUsageSubscriptionPastDue",
+    ended_usage_subscription_id as "endedUsageSubscriptionId"
   from workspace_plans where workspace_id = $1`
 
 const savePlanStatement = `
@@ -54,6 +55,7 @@ const savePlanStatement = `
     current_period_end = $8::timestamptz, seats_paid = $9, seats_at_renewal = $10, grace_ends_at = $11::timestamptz,
     fell_to_starter_at = $12::timestamptz, runtime_offer = $13::jsonb, runtime_limit = $14, runtime_limit_amount = $15,
     usage_subscription_id = $16, is_usage_subscription_past_due = $17,
+    ended_usage_subscription_id = $18,
     changed_at = case when plan = $2 then changed_at else now() end
   where workspace_id = $1`
 
@@ -193,6 +195,7 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         plan.runtimeLimit.kind === 'amount' ? plan.runtimeLimit.amount : null,
         plan.usageSubscriptionId,
         plan.isUsageSubscriptionPastDue,
+        plan.endedUsageSubscriptionId,
       ])
       await recordWorkspacePlanChange(tx, workspaceId)
     },
@@ -363,11 +366,13 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
       return report && reportOf(report)
     },
     markRuntimeReportAttempted: async ({ day, size }, now) => {
-      await query(
+      const [attempt] = await query<{ isFirstAttempt: boolean }>(
         `update runtime_usage_reports set attempted_at = coalesce(attempted_at, $4::timestamptz)
-         where workspace_id = $1 and day = $2::timestamptz and size = $3`,
+         where workspace_id = $1 and day = $2::timestamptz and size = $3
+         returning attempted_at = $4::timestamptz as "isFirstAttempt"`,
         [day.toISOString(), size, now.toISOString()],
       )
+      return { isFirstAttempt: attempt?.isFirstAttempt ?? false }
     },
     clearRuntimeReportAttempt: async ({ day, size }) => {
       await query(

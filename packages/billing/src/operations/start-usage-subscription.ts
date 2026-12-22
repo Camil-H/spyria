@@ -1,6 +1,6 @@
 import type { BillingTransactor } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
-import { isPaidTeam } from '../domain/plan-billing.ts'
+import { isPaidTeam, usageSubscriptionKeyOf } from '../domain/plan-billing.ts'
 
 export const startUsageSubscription = ({
   transactor,
@@ -17,7 +17,7 @@ export const startUsageSubscription = ({
       workspaceId: (await ledger.workspace()).id,
       customerId,
       paymentMethodOfSubscription: plan.subscriptionId,
-      idempotencyKey: `usage-subscription-${plan.subscriptionId}`,
+      idempotencyKey: usageSubscriptionKeyOf(plan, plan.subscriptionId),
     })
     await ledger.savePlan({ ...plan, usageSubscriptionId })
   })

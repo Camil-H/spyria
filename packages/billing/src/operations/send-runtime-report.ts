@@ -17,7 +17,7 @@ export const sendNextRuntimeReport = async (
     const report = await ledger.nextUnsentRuntimeReport({ after, attemptedSince })
     const customerId = await ledger.customerId()
     if (!report || !customerId) return undefined
-    await ledger.markRuntimeReportAttempted(report, now)
+    const { isFirstAttempt } = await ledger.markRuntimeReportAttempted(report, now)
     const day = report.day.toISOString().slice(0, 10)
     const usage = {
       customerId,
@@ -26,14 +26,15 @@ export const sendNextRuntimeReport = async (
       at: meterStampOf(report.day, now),
       identifier: `runtime-usage-${(await ledger.workspace()).id}-${day}-${report.size}`,
     }
-    return { report, usage }
+    return { report, usage, isFirstAttempt }
   })
   if (!attempted) return { outcome: 'none' }
-  const { report, usage } = attempted
+  const { report, usage, isFirstAttempt } = attempted
   try {
     await provider.reportRuntimeUsage(usage)
   } catch (error) {
-    if (error instanceof MeterEventRefused) await transactor.run((ledger) => ledger.clearRuntimeReportAttempt(report))
+    if (isFirstAttempt && error instanceof MeterEventRefused)
+      await transactor.run((ledger) => ledger.clearRuntimeReportAttempt(report))
     return { outcome: 'refused', report, error }
   }
   await transactor.run((ledger) => ledger.markRuntimeReportSent(report, now))

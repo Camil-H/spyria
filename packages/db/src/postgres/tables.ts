@@ -301,6 +301,7 @@ export const workspacePlans = table(
     runtimeLimitAmount: integer(),
     usageSubscriptionId: text(),
     isUsageSubscriptionPastDue: boolean().notNull().default(false),
+    endedUsageSubscriptionId: text(),
   },
   (table) => [
     index().on(table.selfServeCreatorId).where(sql`${table.selfServeCreatorId} is not null`),

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { type PlanBilling, projectionOf } from './plan-billing.ts'
+import { type PlanBilling, projectionOf, usageSubscriptionKeyOf, withUsageSubscriptionEnded } from './plan-billing.ts'
 import type { ProviderSubscription } from './subscription.ts'
 
 const now = new Date('2026-12-21T10:00:00Z')
@@ -22,6 +22,7 @@ const starter: PlanBilling = {
   runtimeLimit: { kind: 'default' },
   usageSubscriptionId: null,
   isUsageSubscriptionPastDue: false,
+  endedUsageSubscriptionId: null,
 }
 
 const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSubscription => ({
@@ -67,6 +68,7 @@ test('a trialing subscription puts a Starter workspace on Team in trial, with th
       runtimeLimit: { kind: 'default' },
       usageSubscriptionId: null,
       isUsageSubscriptionPastDue: false,
+      endedUsageSubscriptionId: null,
     },
   })
 })
@@ -176,4 +178,20 @@ test('a projection keeps the runtime offer, the limit an Admin set and the usage
     plan: 'starter',
     ...kept,
   })
+})
+
+test('each subscription of extra hours that replaces an ended one is created under its own key, and the past-due pause ends with it', () => {
+  const team = { ...starter, plan: 'team' as const, subscriptionId: 'sub_team' }
+  const first = { ...team, usageSubscriptionId: 'sub_usage_1', isUsageSubscriptionPastDue: true }
+  expect(usageSubscriptionKeyOf(team, 'sub_team')).toBe('usage-subscription-sub_team')
+  const ended = withUsageSubscriptionEnded(first)
+  expect(ended).toMatchObject({
+    usageSubscriptionId: null,
+    isUsageSubscriptionPastDue: false,
+    endedUsageSubscriptionId: 'sub_usage_1',
+  })
+  expect(usageSubscriptionKeyOf(ended, 'sub_team')).toBe('usage-subscription-sub_team-after-sub_usage_1')
+  const second = withUsageSubscriptionEnded({ ...ended, usageSubscriptionId: 'sub_usage_2' })
+  expect(usageSubscriptionKeyOf(second, 'sub_team')).toBe('usage-subscription-sub_team-after-sub_usage_2')
+  expect(withUsageSubscriptionEnded(second).endedUsageSubscriptionId).toBe('sub_usage_2')
 })

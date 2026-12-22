@@ -26,6 +26,7 @@ export type PlanBilling = Readonly<{
   runtimeLimit: RuntimeLimit
   usageSubscriptionId: string | null
   isUsageSubscriptionPastDue: boolean
+  endedUsageSubscriptionId: string | null
 }>
 
 export type Projection =
@@ -37,6 +38,21 @@ export const hasLiveSubscription = (plan: PlanBilling) => plan.subscriptionId !=
 
 export const isLiveTeam = (plan: PlanBilling | undefined): plan is PlanBilling =>
   plan?.plan === 'team' && hasLiveSubscription(plan)
+
+export const withUsageSubscriptionEnded = (plan: PlanBilling): PlanBilling => ({
+  ...plan,
+  usageSubscriptionId: null,
+  isUsageSubscriptionPastDue: false,
+  endedUsageSubscriptionId: plan.usageSubscriptionId ?? plan.endedUsageSubscriptionId,
+})
+
+export const usageSubscriptionKeyOf = (
+  { endedUsageSubscriptionId }: Pick<PlanBilling, 'endedUsageSubscriptionId'>,
+  teamSubscriptionId: string,
+) =>
+  endedUsageSubscriptionId === null
+    ? `usage-subscription-${teamSubscriptionId}`
+    : `usage-subscription-${teamSubscriptionId}-after-${endedUsageSubscriptionId}`
 
 export const isPaidTeam = (plan: PlanBilling | undefined): plan is PlanBilling =>
   isLiveTeam(plan) && plan.status !== 'trialing'
@@ -75,6 +91,7 @@ export const projectionOf = (current: PlanBilling, subscription: ProviderSubscri
       runtimeLimit: current.runtimeLimit,
       usageSubscriptionId: current.usageSubscriptionId,
       isUsageSubscriptionPastDue: current.isUsageSubscriptionPastDue,
+      endedUsageSubscriptionId: current.endedUsageSubscriptionId,
     },
   }
 }
