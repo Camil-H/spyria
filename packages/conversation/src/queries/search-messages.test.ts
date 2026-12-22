@@ -15,12 +15,13 @@ const hitOf = (hit: Partial<SearchHit>): SearchHit => ({
   ...hit,
 })
 
-test('a search result names its chat and author, the agent a member posted through as Agent from them, the quality gates for their prompt, and points a thread reply at its root', () => {
+test('a search result names its chat and author, the agent a member posted through as Agent from them, the quality gates for their prompt, points a thread reply at its root, and a reply whose root is hidden at the reply itself', () => {
   const results = getSearchResults(
     acme,
     [
       hitOf({}),
       hitOf({ id: 'message-reply', threadRootId: 'message-root', kind: 'agent', authorId: null }),
+      hitOf({ id: 'message-orphan-reply', threadRootId: 'message-expired', originalHidden: true }),
       hitOf({ id: 'message-agent-post', kind: 'agent' }),
       hitOf({ id: 'message-loop-prompt', step: { type: 'dev_loop_prompt' } }),
     ],
@@ -38,6 +39,7 @@ test('a search result names its chat and author, the agent a member posted throu
       snippet: { before: 'The ', match: 'release', after: ' ships on Friday' },
     },
     expect.objectContaining({ messageId: messageId('message-root'), authorName: 'Agent' }),
+    expect.objectContaining({ messageId: messageId('message-orphan-reply') }),
     expect.objectContaining({ messageId: messageId('message-agent-post'), authorName: 'Agent from Alice' }),
     expect.objectContaining({ messageId: messageId('message-loop-prompt'), authorName: 'Quality gates' }),
   ])
