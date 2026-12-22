@@ -562,6 +562,20 @@ export const lastTeamHostSecondOf = async (tx: Transaction, workspaceId: string)
   return last?.at == null ? null : new Date(last.at)
 }
 
+export const lockNextUnsentRuntimeReport = (
+  tx: Transaction,
+  workspaceId: string,
+  { after, attemptedSince }: { after: { day: Date; size: string } | undefined; attemptedSince: Date },
+) =>
+  firstOnServer<{ day: number; size: MachineSize; seconds: number }>(
+    tx,
+    `select (extract(epoch from day) * 1000)::float8 as day, size, seconds from runtime_usage_reports
+      where workspace_id = $1 and sent_at is null and (attempted_at is null or attempted_at > $4::timestamptz)
+        and ($2::timestamptz is null or (day, size) > ($2::timestamptz, $3::text))
+      order by day, size limit 1 for update skip locked`,
+    [workspaceId, after?.day.toISOString() ?? null, after?.size ?? null, attemptedSince.toISOString()],
+  )
+
 export const recordWorkspacePlanChange = (tx: Transaction, workspaceId: string) =>
   onServer(
     tx,

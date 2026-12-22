@@ -35,7 +35,7 @@ test.describe('Runtime hours', () => {
         provider_subscription_id, current_period_start, current_period_end, seats_paid, runtime_offer, runtime_limit,
         runtime_limit_amount)
       values ('workspace-acme', 'team', now(), 'active', 'month', 'sub_e2e_runtime_hours', now() - interval '1 day',
-        now() + interval '29 days', 1, ${sql.json(runtimeOffer)}, 'amount', 0)
+        now() + interval '29 days', 1, ${JSON.stringify(runtimeOffer)}::jsonb, 'amount', 0)
       on conflict (workspace_id) do update set plan = excluded.plan, subscription_status = excluded.subscription_status,
         billing_interval = excluded.billing_interval, provider_subscription_id = excluded.provider_subscription_id,
         current_period_start = excluded.current_period_start, current_period_end = excluded.current_period_end,

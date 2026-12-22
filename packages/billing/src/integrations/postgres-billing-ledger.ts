@@ -2,6 +2,7 @@ import type { Transaction } from '@rocicorp/zero'
 import {
   enqueueJob,
   lastTeamHostSecondOf,
+  lockNextUnsentRuntimeReport,
   lockWorkspacePlanName,
   recordWorkspacePlanChange,
   teamHostSecondsOf,
@@ -356,14 +357,8 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
       )
     },
     nextUnsentRuntimeReport: async ({ after, attemptedSince }) => {
-      const [report] = await query<ReportRow>(
-        `select ${epochOf('day', 'day')}, size, seconds from runtime_usage_reports
-         where workspace_id = $1 and sent_at is null and (attempted_at is null or attempted_at > $4::timestamptz)
-           and ($2::timestamptz is null or (day, size) > ($2::timestamptz, $3::text))
-         order by day, size limit 1 for update skip locked`,
-        [after?.day.toISOString() ?? null, after?.size ?? null, attemptedSince.toISOString()],
-      )
-      return report && reportOf(report)
+      const report = await lockNextUnsentRuntimeReport(tx, workspaceId, { after, attemptedSince })
+      return report && { day: new Date(report.day), size: report.size, seconds: report.seconds }
     },
     markRuntimeReportAttempted: async ({ day, size }, now) => {
       const [attempt] = await query<{ isFirstAttempt: boolean }>(

@@ -113,7 +113,7 @@ const startTeam = async ({ isPaid, startedAt = new Date() }: { isPaid: boolean; 
   if (isPaid) fakeStripe.pay(subscriptionId)
   expect((await fakeStripe.deliver(app, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
   await database.$client`
-    update workspace_plan_changes set changed_at = least(${startedAt}, now() - interval '2 days')
+    update workspace_plan_changes set changed_at = least(${startedAt.toISOString()}::timestamptz, now() - interval '2 days')
     where workspace_id = ${acme} and plan = 'team'`
   return subscriptionId
 }
@@ -303,7 +303,7 @@ test("the daily report sends yesterday's extra hours of each size to that size's
   const hostId = await stoppedHost()
   await database.$client`
     insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10).toISOString()}, ${yesterdayAt(11).toISOString()})`
 
   await runBillingJob(billingJobTypes.sweep)
   const customerId = fakeStripe.customers[0]?.id ?? ''
@@ -455,7 +455,7 @@ test('a meter event Stripe refuses does not hold back the sizes after it, and on
   for (const size of ['small', 'large'])
     await database.$client`
       insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-      values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, ${yesterdayAt(10)}, ${yesterdayAt(11)})`
+      values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, ${yesterdayAt(10).toISOString()}, ${yesterdayAt(11).toISOString()})`
 
   fakeStripe.failRuntimeReportsOf('large')
   expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
@@ -520,7 +520,7 @@ const yesterdaysSmallRun = async () => {
   const hostId = await stoppedHost()
   await database.$client`
     insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10).toISOString()}, ${yesterdayAt(11).toISOString()})`
 }
 const queuedReportSends = () =>
   database.$client`

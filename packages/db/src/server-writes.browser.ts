@@ -106,3 +106,4 @@ export const createdHostHoursOf = async () => []
 export const teamHostSecondsOf = async () => []
 export const lastTeamHostSecondOf = async () => null
 export const recordWorkspacePlanChange = skippedOnClient
+export const lockNextUnsentRuntimeReport = skippedOnClient
