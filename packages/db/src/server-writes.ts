@@ -530,26 +530,30 @@ export const createdHostHoursOf = (tx: Transaction, workspaceId: string, from: D
   ])
 
 const teamRunsStatement = `
-  with plan_spans as (
+  with counted_until as (
+    select least($3::timestamptz, now()) as until
+  ), plan_spans as (
     select plan, changed_at as span_start,
       coalesce(lead(changed_at) over (order by changed_at), 'infinity'::timestamptz) as span_end
     from workspace_plan_changes where workspace_id = $1
   ), team_runs as (
     select period.size,
       greatest(period.started_at, span.span_start, $2::timestamptz) as run_start,
-      least(coalesce(period.stopped_at, $3::timestamptz), span.span_end, $3::timestamptz) as run_end
-    from created_host_periods period join plan_spans span on span.plan = 'team'
-    where period.workspace_id = $1 and period.started_at < $3::timestamptz
-      and coalesce(period.stopped_at, $3::timestamptz) > $2::timestamptz
+      least(coalesce(period.stopped_at, counted.until), span.span_end, counted.until) as run_end
+    from created_host_periods period
+    join plan_spans span on span.plan = 'team'
+    cross join counted_until counted
+    where period.workspace_id = $1 and period.started_at < counted.until
+      and coalesce(period.stopped_at, counted.until) > $2::timestamptz
   )`
 
-export const teamHostSecondsOf = (tx: Transaction, workspaceId: string, from: Date, to: Date) =>
+export const teamHostSecondsOf = (tx: Transaction, workspaceId: string, from: Date, until: Date) =>
   onServer<{ size: MachineSize; seconds: number }>(
     tx,
     `${teamRunsStatement}
     select size, floor(sum(extract(epoch from run_end - run_start)))::int as seconds
     from team_runs where run_end > run_start group by size`,
-    [workspaceId, from.toISOString(), to.toISOString()],
+    [workspaceId, from.toISOString(), until.toISOString()],
   )
 
 export const lastTeamHostSecondOf = async (tx: Transaction, workspaceId: string) => {
@@ -557,7 +561,7 @@ export const lastTeamHostSecondOf = async (tx: Transaction, workspaceId: string)
     tx,
     `${teamRunsStatement}
     select (extract(epoch from max(run_end)) * 1000)::float8 as at from team_runs where run_end > run_start`,
-    [workspaceId, '-infinity', 'now'],
+    [workspaceId, '-infinity', 'infinity'],
   )
   return last?.at == null ? null : new Date(last.at)
 }

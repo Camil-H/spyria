@@ -9,13 +9,11 @@ import {
   runtimeReportDaysOf,
 } from '../domain/runtime-hours.ts'
 
-const earlierOf = (left: Date, right: Date) => (left < right ? left : right)
-
 const recordDay = async (ledger: BillingLedger, offer: RuntimeOffer, { day, now }: { day: Date; now: Date }) => {
   const monthStart = monthStartOf(day)
   const extra = extraSecondsOf(
     allowanceSecondsOf(offer, null),
-    await ledger.teamHostSeconds(monthStart, earlierOf(endOfUtcDay(day), now)),
+    await ledger.teamHostSecondsUntilNow(monthStart, endOfUtcDay(day)),
   )
   const reported = await ledger.reportedRuntimeSeconds(monthStart, day)
   for (const size of hostSizes)

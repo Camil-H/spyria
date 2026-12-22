@@ -47,7 +47,7 @@ export type BillingLedger = {
   removeKeptHostsAt(deadline: Date): Promise<void>
   sweepLater(): Promise<void>
   readPlan(): Promise<PlanBilling | undefined>
-  teamHostSeconds(from: Date, to: Date): Promise<SizeFigures>
+  teamHostSecondsUntilNow(from: Date, until: Date): Promise<SizeFigures>
   lastTeamHostSecond(): Promise<Date | null>
   lastRuntimeReportDay(): Promise<Date | null>
   lastMeterEventSentAt(): Promise<Date | null>

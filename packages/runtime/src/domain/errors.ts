@@ -175,6 +175,12 @@ export const RuntimeHoursUsedUp = errorKind(
     "This workspace used this month's hours of this host size and its limit on extra hours: an Admin can raise the limit in Workspace settings › Plan and billing",
   RuntimeError,
 )
+export const UnpaidRuntimeHoursUsedUp = errorKind(
+  'unpaid_runtime_hours_used_up',
+  () =>
+    "This workspace used this month's hours of this host size, and its extra hours are paused until the last invoice of extra hours is paid: an Admin can pay it from Workspace settings › Plan and billing",
+  RuntimeError,
+)
 export const TrialRuntimeHoursUsedUp = errorKind(
   'trial_runtime_hours_used_up',
   () =>

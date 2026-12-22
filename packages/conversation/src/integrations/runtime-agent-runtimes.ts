@@ -54,8 +54,9 @@ export const createRuntimeAgentRuntimes = (
       })
       if (!runtime) return { state: 'archived' }
       if (runtime.hostWake === 'starting') return { state: 'host_starting' }
-      if (runtime.hostWake === 'hours_used_up' || runtime.hostWake === 'trial_hours_used_up')
-        return { state: 'hours_used_up', isTrial: runtime.hostWake === 'trial_hours_used_up' }
+      if (runtime.hostWake === 'hours_used_up') return { state: 'hours_used_up', reason: 'limit' }
+      if (runtime.hostWake === 'trial_hours_used_up') return { state: 'hours_used_up', reason: 'trial' }
+      if (runtime.hostWake === 'unpaid_hours_used_up') return { state: 'hours_used_up', reason: 'unpaid' }
       if (isAwaitingHost(runtime)) return { state: 'host_offline' }
       if (['creating', 'starting', 'installing', 'stopping', 'removing'].includes(runtime.state))
         return { state: 'starting' }

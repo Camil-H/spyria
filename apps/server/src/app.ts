@@ -266,6 +266,7 @@ const statusByErrorCode: Record<string, number> = {
   runtime_limit_not_valid: 400,
   runtime_hours_used_up: 403,
   trial_runtime_hours_used_up: 403,
+  unpaid_runtime_hours_used_up: 403,
   missing_chat_permission: 403,
   repository_not_allowed: 403,
   github_refused: 422,

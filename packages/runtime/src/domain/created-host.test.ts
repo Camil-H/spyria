@@ -234,26 +234,30 @@ test('machine hours count from the first of the month, in UTC', () => {
 
 test('a host whose size used up its hours is not woken and says whether the trial or the limit ran out, at the size it starts at', () => {
   const stopped = { ...host, machineState: 'stopped', machineDesiredState: 'stopped' } as const
-  expect(hoursUsedUpOf(stopped, { sizes: ['medium'], isTrial: false })).toBeUndefined()
-  expect(hoursUsedUpOf(stopped, { sizes: ['small'], isTrial: false })).toBe('hours_used_up')
-  expect(hoursUsedUpOf(stopped, { sizes: ['small'], isTrial: true })).toBe('trial_hours_used_up')
+  expect(hoursUsedUpOf(stopped, { sizes: ['medium'], reason: 'limit' })).toBeUndefined()
+  expect(hoursUsedUpOf(stopped, { sizes: ['small'], reason: 'limit' })).toBe('hours_used_up')
+  expect(hoursUsedUpOf(stopped, { sizes: ['small'], reason: 'trial' })).toBe('trial_hours_used_up')
   expect(
-    hoursUsedUpOf({ ...stopped, machinePendingSize: 'medium' }, { sizes: ['small'], isTrial: false }),
+    hoursUsedUpOf({ ...stopped, machinePendingSize: 'medium' }, { sizes: ['small'], reason: 'limit' }),
   ).toBeUndefined()
-  expect(() => requireHoursLeft('small', { sizes: ['small'], isTrial: false })).toThrow(
+  expect(() => requireHoursLeft('small', { sizes: ['small'], reason: 'limit' })).toThrow(
     "This workspace used this month's hours of this host size and its limit on extra hours: an Admin can raise the limit in Workspace settings › Plan and billing",
   )
-  expect(() => requireHoursLeft('large', { sizes: ['large'], isTrial: true })).toThrow(
+  expect(() => requireHoursLeft('large', { sizes: ['large'], reason: 'trial' })).toThrow(
     'This workspace used the hours of this host size included in its Team trial: more come with the first paid month',
   )
-  expect(() => requireHoursLeft('large', { sizes: ['small'], isTrial: true })).not.toThrow()
+  expect(hoursUsedUpOf(stopped, { sizes: ['small'], reason: 'unpaid' })).toBe('unpaid_hours_used_up')
+  expect(() => requireHoursLeft('small', { sizes: ['small'], reason: 'unpaid' })).toThrow(
+    "This workspace used this month's hours of this host size, and its extra hours are paused until the last invoice of extra hours is paid: an Admin can pay it from Workspace settings › Plan and billing",
+  )
+  expect(() => requireHoursLeft('large', { sizes: ['small'], reason: 'trial' })).not.toThrow()
 })
 
 test('a running host of a size that used up its hours stops, as when its idle time runs out, even while a chat runs on it', () => {
-  expect(isRunningOnUsedUpHours(host, { sizes: ['small'], isTrial: false })).toBe(true)
-  expect(isRunningOnUsedUpHours(host, { sizes: ['large'], isTrial: false })).toBe(false)
+  expect(isRunningOnUsedUpHours(host, { sizes: ['small'], reason: 'limit' })).toBe(true)
+  expect(isRunningOnUsedUpHours(host, { sizes: ['large'], reason: 'limit' })).toBe(false)
   expect(
-    isRunningOnUsedUpHours({ ...host, machineDesiredState: 'stopped' }, { sizes: ['small'], isTrial: false }),
+    isRunningOnUsedUpHours({ ...host, machineDesiredState: 'stopped' }, { sizes: ['small'], reason: 'limit' }),
   ).toBe(false)
-  expect(isRunningOnUsedUpHours({ ...host, removedAt: now }, { sizes: ['small'], isTrial: false })).toBe(false)
+  expect(isRunningOnUsedUpHours({ ...host, removedAt: now }, { sizes: ['small'], reason: 'limit' })).toBe(false)
 })

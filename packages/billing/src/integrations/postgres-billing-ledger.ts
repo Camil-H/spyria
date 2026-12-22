@@ -321,7 +321,8 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
     removeKeptHostsAt: (deadline) => enqueueAt(billingJobTypes.removeKeptHosts, deadline, keptHostsSerialKey),
     sweepLater: () => enqueue(billingJobTypes.sweep, sweepIntervalMilliseconds),
     startUsageSubscriptionLater: () => enqueue(billingJobTypes.usageSubscription, 0, usageSubscriptionSerialKey),
-    teamHostSeconds: async (from, to) => sizeFiguresOf(await teamHostSecondsOf(tx, workspaceId, from, to)),
+    teamHostSecondsUntilNow: async (from, until) =>
+      sizeFiguresOf(await teamHostSecondsOf(tx, workspaceId, from, until)),
     lastTeamHostSecond: () => lastTeamHostSecondOf(tx, workspaceId),
     lastRuntimeReportDay: async () =>
       dateOf(
