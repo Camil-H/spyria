@@ -13,6 +13,7 @@ export type RuntimeHostRepository = {
   find(workspaceId: WorkspaceId, hostId: RuntimeHostId): Promise<RuntimeHost | undefined>
   save(host: RuntimeHost): Promise<void>
   setSecretHash(host: RuntimeHost, secret: HostSecret, hash: string | null): Promise<void>
+  workspaceOfSecretHash(secret: HostSecret, hash: string): Promise<WorkspaceId | undefined>
   findBySecretHash(secret: HostSecret, hash: string): Promise<{ host: RuntimeHost; claimed: boolean } | undefined>
   lockLoads(workspaceId: WorkspaceId, chatId: ChatId): Promise<HostLoad[]>
   lockWorkspaceLoads(workspaceId: WorkspaceId): Promise<HostLoad[]>

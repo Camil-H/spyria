@@ -327,6 +327,20 @@ export const workspacePlans = table(
   ],
 )
 
+export const workspacePlanChanges = table(
+  'workspace_plan_changes',
+  {
+    ...tenant,
+    changedAt: instant().notNull(),
+    plan: text().$type<WorkspacePlanName>().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.changedAt] }),
+    check('workspace_plan_changes_plan', sql`${table.plan} in ('starter', 'team', 'enterprise')`),
+    foreignKey({ columns: [table.workspaceId], foreignColumns: [workspaces.workspaceId] }),
+  ],
+)
+
 export const runtimeUsageReports = table(
   'runtime_usage_reports',
   {
@@ -1042,7 +1056,6 @@ export const createdHostPeriods = table(
     size: text().$type<MachineSize>().notNull(),
     startedAt: instant().notNull(),
     stoppedAt: instant(),
-    plan: text().$type<WorkspacePlanName>(),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),

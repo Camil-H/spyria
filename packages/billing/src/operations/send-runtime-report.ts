@@ -15,14 +15,15 @@ export const sendNextRuntimeReport = (
     const report = await ledger.nextUnsentRuntimeReport(after)
     const customerId = await ledger.customerId()
     if (!report || !customerId) return { outcome: 'none' }
+    const usage = {
+      customerId,
+      size: report.size,
+      seconds: report.seconds,
+      at: meterStampOf(report.day, now),
+      identifier: `runtime-usage-${(await ledger.workspace()).id}-${report.day.toISOString().slice(0, 10)}-${report.size}`,
+    }
     try {
-      await provider.reportRuntimeUsage({
-        customerId,
-        size: report.size,
-        seconds: report.seconds,
-        at: meterStampOf(report.day, now),
-        identifier: `runtime-usage-${(await ledger.workspace()).id}-${report.day.toISOString().slice(0, 10)}-${report.size}`,
-      })
+      await provider.reportRuntimeUsage(usage)
     } catch (error) {
       return { outcome: 'refused', report, error }
     }

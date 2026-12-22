@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { setTimeout as sleep } from 'node:timers/promises'
 import type { ServerTransaction } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import {
@@ -11,13 +10,6 @@ import {
   type RuntimeOffer,
   RuntimeReportsRefused,
 } from '@spyria/billing/server'
-import {
-  closeCreatedHostPeriod,
-  lockRuntimeHost,
-  lockWorkspacePlanName,
-  openCreatedHostPeriod,
-  restampOpenHostPeriods,
-} from '@spyria/db/server-writes'
 import { schema } from '@spyria/db/zero'
 import type { Job } from '@spyria/db/zero-queries'
 import { chatId, defaultDeployment } from '@spyria/kernel'
@@ -96,6 +88,9 @@ beforeEach(async () => {
   await database.$client`
     insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, 'starter', now())
     on conflict (workspace_id) do update set plan = excluded.plan`
+  await database.$client`delete from workspace_plan_changes where workspace_id = ${acme}`
+  await database.$client`
+    insert into workspace_plan_changes (workspace_id, changed_at, plan) values (${acme}, '2000-01-01', 'starter')`
 })
 afterAll(() => gateway.close())
 
@@ -116,6 +111,9 @@ const startTeam = async ({ isPaid, startedAt = new Date() }: { isPaid: boolean; 
   const subscriptionId = fakeStripe.completeCheckout(undefined, startedAt)
   if (isPaid) fakeStripe.pay(subscriptionId)
   expect((await fakeStripe.deliver(app, 'checkout.session.completed', subscriptionId)).body.outcome).toBe('applied')
+  await database.$client`
+    update workspace_plan_changes set changed_at = least(${startedAt}, now() - interval '2 days')
+    where workspace_id = ${acme} and plan = 'team'`
   return subscriptionId
 }
 
@@ -156,8 +154,8 @@ const hostRow = async (hostId: string) =>
   )[0]
 const ranFor = (hostId: string, size: string, from: string, to: string) =>
   database.$client`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, now() - ${from}::interval, now() - ${to}::interval, 'team')`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, now() - ${from}::interval, now() - ${to}::interval)`
 
 const newRuntimeChat = async () => {
   const id = `chat-${crypto.randomUUID()}`
@@ -303,8 +301,8 @@ test("the daily report sends yesterday's extra hours of each size to that size's
   const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
   const hostId = await stoppedHost()
   await database.$client`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)}, 'team')`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', ${yesterdayAt(10)}, ${yesterdayAt(11)})`
 
   await runBillingJob(billingJobTypes.sweep)
   const customerId = fakeStripe.customers[0]?.id ?? ''
@@ -419,13 +417,12 @@ test('when an operator moves a Team workspace to another plan, the running host 
     await setWorkspacePlanByOperator(database, { workspaceId: acme, confirmedName: 'Acme' }, { plan: 'enterprise' }),
   ).toMatchObject({ status: 'set' })
 
-  const periods = await database.$client<{ plan: string; isOpen: boolean }[]>`
-    select plan, stopped_at is null as "isOpen" from created_host_periods
-    where workspace_id = ${acme} and host_id = ${hostId} order by started_at, stopped_at nulls last`
-  expect([...periods]).toEqual([
-    { plan: 'team', isOpen: false },
-    { plan: 'enterprise', isOpen: true },
-  ])
+  const changes = await database.$client<{ plan: string }[]>`
+    select plan from workspace_plan_changes where workspace_id = ${acme} order by changed_at`
+  expect(changes.map(({ plan }) => plan)).toEqual(['starter', 'team', 'enterprise'])
+  const periods = await database.$client`
+    select 1 from created_host_periods where workspace_id = ${acme} and host_id = ${hostId} and stopped_at is null`
+  expect(periods).toHaveLength(1)
   await runBillingJob(billingJobTypes.sweep)
   await database.$client`
     update runtime_usage_reports set sent_at = sent_at - interval '2 hours' where workspace_id = ${acme}`
@@ -433,17 +430,17 @@ test('when an operator moves a Team workspace to another plan, the running host 
   expect(fakeStripe.cancellations).toEqual([])
 })
 
-test('when a workspace that left Team is erased, only the seconds it ran on Team are reported', async () => {
+test('when a workspace that left Team is erased, only the seconds a run spent on Team are reported', async () => {
   fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   const subscriptionId = await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
   const hostId = await stoppedHost()
-  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  await ranFor(hostId, 'small', '130 seconds', '0 seconds')
   fakeStripe.cancel(subscriptionId)
   await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
   await database.$client`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '60 seconds', now(), 'starter')`
+    update workspace_plan_changes set changed_at = now() - interval '60 seconds'
+    where workspace_id = ${acme} and plan = 'starter' and changed_at > now() - interval '1 hour'`
 
   await runBillingJob(billingJobTypes.cancelForDeletion)
   expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([70 - 10])
@@ -456,8 +453,8 @@ test('a meter event Stripe refuses does not hold back the sizes after it, and on
   const hostId = await stoppedHost()
   for (const size of ['small', 'large'])
     await database.$client`
-      insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
-      values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, ${yesterdayAt(10)}, ${yesterdayAt(11)}, 'team')`
+      insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+      values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, ${yesterdayAt(10)}, ${yesterdayAt(11)})`
 
   fakeStripe.failRuntimeReportsOf('large')
   expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
@@ -476,7 +473,7 @@ test('a meter event Stripe refuses does not hold back the sizes after it, and on
   expect(unsent).toHaveLength(0)
 })
 
-test('when the workspace is erased and Stripe refuses a meter event, both subscriptions are still canceled once the events Stripe took are counted', async () => {
+test('when the workspace is erased and Stripe refuses a meter event, its subscriptions stay open and the job fails until Stripe takes it', async () => {
   fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   const subscriptionId = await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
@@ -485,8 +482,16 @@ test('when the workspace is erased and Stripe refuses a meter event, both subscr
   await ranFor(hostId, 'small', '70 seconds', '0 seconds')
   fakeStripe.failRuntimeReportsOf('small')
 
-  expect(await runBillingJob(billingJobTypes.cancelForDeletion)).toBeUndefined()
+  expect(await rejectionOf(runBillingJob(billingJobTypes.cancelForDeletion))).toBeInstanceOf(RuntimeReportsRefused)
   expect(fakeStripe.runtimeReports).toEqual([])
+  expect(fakeStripe.cancellations).toEqual([])
+
+  fakeStripe.failRuntimeReportsOf(null)
+  await runBillingJob(billingJobTypes.cancelForDeletion)
+  expect(fakeStripe.runtimeReports.map(({ seconds }) => seconds)).toEqual([60])
+  await database.$client`
+    update runtime_usage_reports set sent_at = sent_at - interval '2 hours' where workspace_id = ${acme}`
+  expect(await runBillingJob(billingJobTypes.cancelForDeletion)).toBeUndefined()
   expect(fakeStripe.cancellations).toEqual([
     { subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true },
     { subscriptionId, refund: false },
@@ -508,74 +513,4 @@ test('As an Admin, Restart now is refused for a host whose size used its hours a
     ),
   )
   expect(await hostRow(hostId)).toMatchObject({ machineState: 'running', machineDesiredState: 'running' })
-})
-
-const openPeriodsOf = (hostId: string) =>
-  database.$client<{ plan: string | null }[]>`
-    select plan from created_host_periods where workspace_id = ${acme} and host_id = ${hostId} and stopped_at is null`
-
-const whilePlanChanges = async (plan: 'starter' | 'team', meanwhile: () => Promise<unknown>) => {
-  const changed = Promise.withResolvers<void>()
-  const changing = transact(async (tx) => {
-    await tx.dbTransaction.query('update workspace_plans set plan = $2 where workspace_id = $1', [acme, plan])
-    await restampOpenHostPeriods(tx, acme)
-    changed.resolve()
-    await sleep(300)
-  })
-  await changed.promise
-  const waiting = meanwhile()
-  await changing
-  await waiting
-}
-
-test('a host that starts while the plan changes waits for the change and runs under the new plan', async () => {
-  await startTeam({ isPaid: true })
-  const hostId = await stoppedHost()
-  await whilePlanChanges('starter', () =>
-    transact((tx) =>
-      openCreatedHostPeriod(tx, {
-        workspaceId: acme,
-        id: crypto.randomUUID(),
-        hostId,
-        size: 'small',
-        startedAt: Date.now(),
-      }),
-    ),
-  )
-  expect([...(await openPeriodsOf(hostId))]).toEqual([{ plan: 'starter' }])
-})
-
-test('a host that stops while the plan changes waits for the change and closes the run it reopened', async () => {
-  await startTeam({ isPaid: true })
-  const hostId = await createdHost()
-  await reconcile(hostId)
-  expect([...(await openPeriodsOf(hostId))]).toEqual([{ plan: 'team' }])
-  await whilePlanChanges('starter', () =>
-    transact((tx) => closeCreatedHostPeriod(tx, { workspaceId: acme, id: hostId }, Date.now())),
-  )
-  expect(await openPeriodsOf(hostId)).toHaveLength(0)
-})
-
-test('a host that settles while a plan job stops the hosts waits for the plan instead of deadlocking', async () => {
-  await startTeam({ isPaid: true })
-  const hostId = await createdHost()
-  await reconcile(hostId)
-  const planLocked = Promise.withResolvers<void>()
-  const stoppingHosts = transact(async (tx) => {
-    await lockWorkspacePlanName(tx, acme)
-    planLocked.resolve()
-    await sleep(300)
-    await tx.dbTransaction.query('update runtime_hosts set last_seen_at = now() where workspace_id = $1 and id = $2', [
-      acme,
-      hostId,
-    ])
-  })
-  await planLocked.promise
-  const settling = transact(async (tx) => {
-    await lockRuntimeHost(tx, acme, hostId)
-    await closeCreatedHostPeriod(tx, { workspaceId: acme, id: hostId }, Date.now())
-  })
-  await stoppingHosts
-  await settling
-  expect(await openPeriodsOf(hostId)).toHaveLength(0)
 })

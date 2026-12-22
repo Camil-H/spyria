@@ -25,6 +25,7 @@ import {
   setServerOnlyRuntimeValue,
   updateWarmRuntime,
   type WarmRuntimeRow,
+  workspaceOfRuntimeHostSecretHash,
 } from '@spyria/db/server-writes'
 import type { RuntimeHost as RuntimeHostRow, Runtime as RuntimeRow } from '@spyria/db/zero'
 import {
@@ -117,6 +118,10 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
       },
       setSecretHash: async (host, secret, hash) => {
         await setRuntimeHostSecretHash(tx, host, secret, hash)
+      },
+      workspaceOfSecretHash: async (secret, hash) => {
+        const found = await workspaceOfRuntimeHostSecretHash(tx, secret, hash)
+        return found === undefined ? undefined : workspaceId(found)
       },
       findBySecretHash: async (secret, hash) => {
         const located = await findRuntimeHostBySecretHash(tx, secret, hash)

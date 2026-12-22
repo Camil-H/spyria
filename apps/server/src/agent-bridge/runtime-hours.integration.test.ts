@@ -35,9 +35,12 @@ beforeEach(async () => {
       machine_state, machine_desired_state, machine_size, idle_stop_minutes, machine_state_changed_at)
     values (${acme}, ${hostId}, 'Team host', 'offline', 0, 'member-alice', now() - interval '1 hour',
       'stopped', 'stopped', 'small', 60, now() - interval '1 minute')`
+  await sql`delete from workspace_plan_changes where workspace_id = ${acme}`
   await sql`
-    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
-    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '3 minutes', now() - interval '1 minute', 'team')`
+    insert into workspace_plan_changes (workspace_id, changed_at, plan) values (${acme}, now() - interval '1 day', 'team')`
+  await sql`
+    insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
+    values (${acme}, ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '3 minutes', now() - interval '1 minute')`
 })
 
 const desiredStateOfHost = async () =>

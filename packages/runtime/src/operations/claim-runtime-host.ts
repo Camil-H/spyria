@@ -9,6 +9,9 @@ export const claimRuntimeHost = async ({ transactor }: Dependencies, { code, now
   const token = newSecretToken()
   const [claimCodeHash, tokenHash] = await Promise.all([hashSecret(code), hashSecret(token)])
   return transactor.run(async ({ runtimeHosts, planLimits }) => {
+    const workspaceId = await runtimeHosts.workspaceOfSecretHash('claimCode', claimCodeHash)
+    if (!workspaceId) return { refusal: new CodeNotValid() }
+    const plan = await planLimits.lock(workspaceId)
     const found = await runtimeHosts.findBySecretHash('claimCode', claimCodeHash)
     if (!found) return { refusal: new CodeNotValid() }
     const { host, claimed } = found
@@ -16,7 +19,7 @@ export const claimRuntimeHost = async ({ transactor }: Dependencies, { code, now
     if (refusal instanceof CodeExpired && host.status === 'waiting')
       await runtimeHosts.save({ ...host, status: 'expired' })
     if (refusal) return { refusal }
-    const planRefusal = planRefusalOfPairing(host, await planLimits.lock(host.workspaceId))
+    const planRefusal = planRefusalOfPairing(host, plan)
     if (planRefusal) return { refusal: planRefusal }
     await runtimeHosts.save({ ...host, status: 'offline' })
     await runtimeHosts.setSecretHash(host, 'token', tokenHash)

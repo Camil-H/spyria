@@ -159,7 +159,7 @@ export const saveWorkspacePlan = async (
       selfServeCreatorId,
     ],
   )
-  await restampOpenHostPeriods(tx, workspaceId)
+  await recordWorkspacePlanChange(tx, workspaceId)
 }
 
 export const hasStarterCreatedBy = async (tx: Transaction, creatorId: string) =>
@@ -289,13 +289,8 @@ export const setRuntimeHostSecretHash = (
     hash,
   ])
 
-const waitForPlanChange = (tx: Transaction, workspaceId: string) =>
-  onServer(tx, 'select 1 from workspace_plans where workspace_id = $1 for share', [workspaceId])
-
-export const lockRuntimeHost = async (tx: Transaction, workspaceId: string, id: string) => {
-  await waitForPlanChange(tx, workspaceId)
-  await onServer(tx, 'select 1 from runtime_hosts where workspace_id = $1 and id = $2 for update', [workspaceId, id])
-}
+export const lockRuntimeHost = (tx: Transaction, workspaceId: string, id: string) =>
+  onServer(tx, 'select 1 from runtime_hosts where workspace_id = $1 and id = $2 for update', [workspaceId, id])
 
 export const refreshMachineCounts = async (tx: Transaction, workspaceId: string) => {
   await onServer(
@@ -325,6 +320,15 @@ export const expireRuntimeHostClaims = (tx: Transaction, workspaceId: string, no
      where workspace_id = $1 and status = 'waiting' and claim_expires_at <= to_timestamp($2::double precision / 1000)`,
     [workspaceId, now],
   )
+
+export const workspaceOfRuntimeHostSecretHash = async (tx: Transaction, secret: RuntimeHostSecret, hash: string) =>
+  (
+    await firstOnServer<{ workspaceId: string }>(
+      tx,
+      `select workspace_id as "workspaceId" from runtime_hosts where ${secretHashColumns[secret]} = $1`,
+      [hash],
+    )
+  )?.workspaceId
 
 export const findRuntimeHostBySecretHash = (tx: Transaction, secret: RuntimeHostSecret, hash: string) =>
   firstOnServer<RuntimeHostKey & { claimed: boolean }>(
@@ -489,30 +493,25 @@ export const updateWarmRuntime = (tx: Transaction, warm: WarmRuntimeRow) =>
 export const deleteWarmRuntime = (tx: Transaction, workspaceId: string, id: string) =>
   onServer(tx, 'delete from warm_runtimes where workspace_id = $1 and id = $2', [workspaceId, id])
 
-export const openCreatedHostPeriod = async (
+export const openCreatedHostPeriod = (
   tx: Transaction,
   period: { workspaceId: string; id: string; hostId: string; size: string; startedAt: number },
-) => {
-  await waitForPlanChange(tx, period.workspaceId)
-  await onServer(
+) =>
+  onServer(
     tx,
-    `insert into created_host_periods (workspace_id, id, host_id, size, started_at, plan)
-      values ($1, $2, $3, $4, to_timestamp($5::double precision / 1000),
-        (select plan from workspace_plans where workspace_id = $1))
+    `insert into created_host_periods (workspace_id, id, host_id, size, started_at)
+      values ($1, $2, $3, $4, to_timestamp($5::double precision / 1000))
       on conflict (workspace_id, host_id) where stopped_at is null do nothing`,
     [period.workspaceId, period.id, period.hostId, period.size, period.startedAt],
   )
-}
 
-export const closeCreatedHostPeriod = async (tx: Transaction, host: RuntimeHostKey, stoppedAt: number) => {
-  await waitForPlanChange(tx, host.workspaceId)
-  await onServer(
+export const closeCreatedHostPeriod = (tx: Transaction, host: RuntimeHostKey, stoppedAt: number) =>
+  onServer(
     tx,
     `update created_host_periods set stopped_at = greatest(started_at, to_timestamp($3::double precision / 1000))
       where workspace_id = $1 and host_id = $2 and stopped_at is null`,
     [host.workspaceId, host.id, stoppedAt],
   )
-}
 
 export const createdHostHoursStatement = `
   select workspace_id as "workspaceId", size,
@@ -530,45 +529,49 @@ export const createdHostHoursOf = (tx: Transaction, workspaceId: string, from: D
     to.toISOString(),
   ])
 
+const teamRunsStatement = `
+  with plan_spans as (
+    select plan, changed_at as span_start,
+      coalesce(lead(changed_at) over (order by changed_at), 'infinity'::timestamptz) as span_end
+    from workspace_plan_changes where workspace_id = $1
+  ), team_runs as (
+    select period.size,
+      greatest(period.started_at, span.span_start, $2::timestamptz) as run_start,
+      least(coalesce(period.stopped_at, $3::timestamptz), span.span_end, $3::timestamptz) as run_end
+    from created_host_periods period join plan_spans span on span.plan = 'team'
+    where period.workspace_id = $1 and period.started_at < $3::timestamptz
+      and coalesce(period.stopped_at, $3::timestamptz) > $2::timestamptz
+  )`
+
 export const teamHostSecondsOf = (tx: Transaction, workspaceId: string, from: Date, to: Date) =>
   onServer<{ size: MachineSize; seconds: number }>(
     tx,
-    `select size, floor(sum(extract(epoch from least(coalesce(stopped_at, $3::timestamptz), $3::timestamptz)
-        - greatest(started_at, $2::timestamptz))))::int as seconds
-      from created_host_periods
-      where workspace_id = $1 and plan = 'team' and started_at < $3::timestamptz
-        and coalesce(stopped_at, $3::timestamptz) > $2::timestamptz
-      group by size`,
+    `${teamRunsStatement}
+    select size, floor(sum(extract(epoch from run_end - run_start)))::int as seconds
+    from team_runs where run_end > run_start group by size`,
     [workspaceId, from.toISOString(), to.toISOString()],
   )
 
 export const lastTeamHostSecondOf = async (tx: Transaction, workspaceId: string) => {
   const [last] = await onServer<{ at: number | null }>(
     tx,
-    `select (extract(epoch from max(coalesce(stopped_at, now()))) * 1000)::float8 as at
-      from created_host_periods where workspace_id = $1 and plan = 'team'`,
-    [workspaceId],
+    `${teamRunsStatement}
+    select (extract(epoch from max(run_end)) * 1000)::float8 as at from team_runs where run_end > run_start`,
+    [workspaceId, '-infinity', 'now'],
   )
   return last?.at == null ? null : new Date(last.at)
 }
 
-export const restampOpenHostPeriods = async (tx: Transaction, workspaceId: string) => {
-  const closed = await onServer<{ hostId: string; size: MachineSize }>(
+export const recordWorkspacePlanChange = (tx: Transaction, workspaceId: string) =>
+  onServer(
     tx,
-    `update created_host_periods set stopped_at = greatest(started_at, now())
-      where workspace_id = $1 and stopped_at is null
-        and plan is distinct from (select plan from workspace_plans where workspace_id = $1)
-      returning host_id as "hostId", size`,
+    `insert into workspace_plan_changes (workspace_id, changed_at, plan)
+      select workspace_id, now(), plan from workspace_plans
+      where workspace_id = $1 and plan is distinct from (
+        select plan from workspace_plan_changes where workspace_id = $1 order by changed_at desc limit 1)
+      on conflict (workspace_id, changed_at) do update set plan = excluded.plan`,
     [workspaceId],
   )
-  for (const { hostId, size } of closed)
-    await onServer(
-      tx,
-      `insert into created_host_periods (workspace_id, id, host_id, size, started_at, plan)
-        values ($1, $2, $3, $4, now(), (select plan from workspace_plans where workspace_id = $1))`,
-      [workspaceId, crypto.randomUUID(), hostId, size],
-    )
-}
 
 const serverOnlyRuntimeColumns = {
   llmTokenHash: 'llm_token_hash',
@@ -1252,6 +1255,7 @@ export const workspaceTablesInPurgeOrder = [
   'billing_events',
   'billing_customers',
   'trial_claims',
+  'workspace_plan_changes',
   'workspace_plans',
   'workspaces',
 ] as const

@@ -41,6 +41,7 @@ export const sentAttachmentOf = skippedOnClient
 export const setRuntimeHostSecretHash = skippedOnClient
 export const lockRuntimeHost = skippedOnClient
 export const findRuntimeHostBySecretHash = skippedOnClient
+export const workspaceOfRuntimeHostSecretHash = skippedOnClient
 export const expireRuntimeHostClaims = skippedOnClient
 export const refreshMachineCounts = skippedOnClient
 export const lockRuntimes = async () => []
@@ -104,4 +105,4 @@ export const createdHostHoursStatement = ''
 export const createdHostHoursOf = async () => []
 export const teamHostSecondsOf = async () => []
 export const lastTeamHostSecondOf = async () => null
-export const restampOpenHostPeriods = async () => {}
+export const recordWorkspacePlanChange = skippedOnClient

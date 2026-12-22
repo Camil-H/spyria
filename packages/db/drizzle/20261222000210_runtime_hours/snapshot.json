@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "761c60f6-6783-42f2-9294-605d282a4fa0",
+  "id": "5bd7d764-9542-4cb8-a6ac-29031dabfd9f",
   "prevIds": ["98055417-feba-41fa-856b-0c62e3bde460"],
   "ddl": [
     {
@@ -349,6 +349,12 @@
     {
       "isRlsEnabled": false,
       "name": "workspace_onboarding",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "workspace_plan_changes",
       "entityType": "tables",
       "schema": "public"
     },
@@ -1457,19 +1463,6 @@
       "generated": null,
       "identity": null,
       "name": "stopped_at",
-      "entityType": "columns",
-      "schema": "public",
-      "table": "created_host_periods"
-    },
-    {
-      "type": "text",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "name": "plan",
       "entityType": "columns",
       "schema": "public",
       "table": "created_host_periods"
@@ -6061,6 +6054,45 @@
       "name": "workspace_id",
       "entityType": "columns",
       "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "changed_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "plan",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "workspace_id",
+      "entityType": "columns",
+      "schema": "public",
       "table": "workspace_plans"
     },
     {
@@ -9185,6 +9217,19 @@
       "columnsTo": ["workspace_id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
+      "name": "workspace_plan_changes_OVOV1tuDmxTC_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
+      "nameExplicit": false,
+      "columns": ["workspace_id"],
+      "schemaTo": "public",
+      "tableTo": "workspaces",
+      "columnsTo": ["workspace_id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
       "name": "workspace_plans_workspace_id_workspaces_workspace_id_fkey",
       "entityType": "fks",
       "schema": "public",
@@ -9640,6 +9685,14 @@
       "table": "workspace_onboarding"
     },
     {
+      "columns": ["workspace_id", "changed_at"],
+      "nameExplicit": false,
+      "name": "workspace_plan_changes_pkey",
+      "entityType": "pks",
+      "schema": "public",
+      "table": "workspace_plan_changes"
+    },
+    {
       "columns": ["workspace_id", "role_id", "permission"],
       "nameExplicit": false,
       "name": "workspace_role_permissions_pkey",
@@ -10007,6 +10060,13 @@
       "entityType": "checks",
       "schema": "public",
       "table": "workspace_links"
+    },
+    {
+      "value": "\"plan\" in ('starter', 'team', 'enterprise')",
+      "name": "workspace_plan_changes_plan",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "workspace_plan_changes"
     },
     {
       "value": "\"plan\" in ('starter', 'team', 'enterprise')",

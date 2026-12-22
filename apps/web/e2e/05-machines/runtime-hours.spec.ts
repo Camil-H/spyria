@@ -12,6 +12,7 @@ test.describe('Runtime hours', () => {
     const sql = workerStack.database.$client
     await sql`delete from created_host_periods where workspace_id = 'workspace-acme' and host_id = ${hostId}`
     await sql`delete from runtime_hosts where workspace_id = 'workspace-acme' and id = ${hostId}`
+    await sql`delete from workspace_plan_changes where workspace_id = 'workspace-acme'`
     await sql`
       insert into workspace_plans (workspace_id, plan, changed_at) values ('workspace-acme', 'starter', now())
       on conflict (workspace_id) do update set plan = 'starter', subscription_status = null, billing_interval = null,
@@ -45,10 +46,14 @@ test.describe('Runtime hours', () => {
         machine_state, machine_desired_state, machine_size, idle_stop_minutes, machine_state_changed_at)
       values ('workspace-acme', ${hostId}, 'Team host', 'offline', 0, 'member-alice', now() - interval '1 hour',
         'stopped', 'stopped', 'small', 60, now() - interval '1 minute')`
+    await sql`delete from workspace_plan_changes where workspace_id = 'workspace-acme'`
     await sql`
-      insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at, plan)
+      insert into workspace_plan_changes (workspace_id, changed_at, plan)
+      values ('workspace-acme', now() - interval '1 day', 'team')`
+    await sql`
+      insert into created_host_periods (workspace_id, id, host_id, size, started_at, stopped_at)
       values ('workspace-acme', ${crypto.randomUUID()}, ${hostId}, 'small', now() - interval '3 minutes',
-        now() - interval '1 minute', 'team')`
+        now() - interval '1 minute')`
 
     await page.goto('/')
     await openSettings(page, 'Runtimes')

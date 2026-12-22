@@ -3,7 +3,7 @@ import {
   enqueueJob,
   lastTeamHostSecondOf,
   lockWorkspacePlanName,
-  restampOpenHostPeriods,
+  recordWorkspacePlanChange,
   teamHostSecondsOf,
 } from '@spyria/db/server-writes'
 import { externalGuestRoleId, memberId, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
@@ -181,7 +181,7 @@ export const createPostgresBillingLedger = (tx: Transaction, workspaceId: Worksp
         plan.runtimeLimit.kind === 'amount' ? plan.runtimeLimit.amount : null,
         plan.usageSubscriptionId,
       ])
-      await restampOpenHostPeriods(tx, workspaceId)
+      await recordWorkspacePlanChange(tx, workspaceId)
     },
     customerId: async () =>
       (

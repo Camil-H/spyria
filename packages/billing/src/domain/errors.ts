@@ -71,6 +71,6 @@ export const RuntimePricesMissing = errorKind(
 export const RuntimeReportsRefused = errorKind(
   'runtime_reports_refused',
   (refused: number) =>
-    `Stripe refused ${refused} runtime usage report${refused === 1 ? '' : 's'}, retried at the next sweep`,
+    `Stripe refused ${refused} runtime usage report${refused === 1 ? '' : 's'}: they are sent again at the next try`,
   BillingError,
 )
