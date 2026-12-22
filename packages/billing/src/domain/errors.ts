@@ -72,7 +72,7 @@ export const RuntimePricesMissing = errorKind(
 export const PricesWithoutUnitAmount = errorKind(
   'prices_without_unit_amount',
   (lookupKeys: readonly string[]) =>
-    `The Stripe price with the lookup key ${lookupKeys.join(', ')} has no amount per unit: give it a standard per-unit price rather than tiers or a package`,
+    `The Stripe price with the lookup key ${lookupKeys.join(', ')} has no amount per unit: give it a per-unit price rather than tiers`,
   BillingError,
 )
 export const PricesInSeveralCurrencies = errorKind(

@@ -29,12 +29,16 @@ const refusingMissingPrices = (check: Promise<unknown>) =>
     })
   })
 
-export const billingAdaptersOf = async (billing: Billing, environment: Environment) => {
+export const billingAdaptersOf = async (
+  billing: Billing,
+  environment: Environment,
+  { fetchStripe }: { fetchStripe?: typeof fetch } = {},
+) => {
   const refusal = stripeSettingsRefusalOf(billing, environment)
   if (refusal) throw new Error(refusal)
   if (billing !== 'stripe') return {}
   const settings = stripeSettingsOf(environment)
-  const billingProvider = createStripeBillingProvider(settings)
+  const billingProvider = createStripeBillingProvider(settings, { fetchStripe })
   await refusingMissingPrices(billingProvider.offersOf())
   await refusingMissingPrices(billingProvider.runtimeOfferOf())
   return { billingProvider, billingEvents: createStripeEventVerifier(settings.webhookSecret) }
