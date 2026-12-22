@@ -55,7 +55,7 @@ export const historyPeriodDaysOf = async (tx: Transaction, workspaceId: string) 
   null
 
 const historySettingStatement = `select history_period_days(workspaces.workspace_id) as "periodDays",
-    history_days as "chosenDays", plans.plan
+    history_days as "chosenDays", history_plan_of(plans.plan) as plan
   from workspaces left join workspace_plans plans on plans.workspace_id = workspaces.workspace_id
   where workspaces.workspace_id = $1`
 type HistorySettingRow = { periodDays: number | null; chosenDays: number | null; plan: WorkspacePlanName | null }

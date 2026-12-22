@@ -1,9 +1,13 @@
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { historyJobs, rebuildMessages } from '@spyria/conversation/server'
+import { createDatabase, type Database } from '@spyria/db/postgres'
+import { databaseUrlOf } from '@spyria/db/testing'
 import { schema } from '@spyria/db/zero'
 import { createZeroStore } from '@spyria/db/zero-store'
 import { historyJobType, historySinceOf, type MemberId, starterHistoryDays, workspaceId } from '@spyria/kernel'
+import { createApp } from './app.ts'
+import { createdHostSettingsFor, createFakeMachineCloud } from './testing/fake-machine-cloud.ts'
 import {
   acme,
   alice,
@@ -12,13 +16,16 @@ import {
   bob,
   createFakeHosts,
   failedWith,
+  llmGatewayAt,
   mcpCall,
   newChat,
   openSharedTestApp,
   openZeroStore,
   rpcOf,
   runtimeTurn,
+  sessionTokenOf,
   succeeded,
+  testAuthSettings,
   textOf,
   waitFor,
   waitingOnLock,
@@ -29,13 +36,25 @@ setDefaultTimeout(30_000)
 const { database, port, resultOf } = await openSharedTestApp()
 const sql = database.$client
 const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port, database })
+const [databaseRow] = await sql<{ name: string }[]>`select current_database() as name`
+const billedDatabase = createDatabase(databaseUrlOf(databaseRow?.name ?? ''), 'stripe')
+const billedApp = createApp({
+  database: billedDatabase,
+  ...testAuthSettings,
+  billing: 'stripe',
+  llmGateway: llmGatewayAt('http://127.0.0.1:9'),
+  createdHosts: createdHostSettingsFor(createFakeMachineCloud().machineCloud),
+})
 afterEach(async () => {
   await disconnectFakeHosts()
   await sql`delete from workspace_plans where workspace_id = ${acme}`
   await sql`update workspaces set suspended_at = null, history_days = null, history_grace_days = null, history_grace_ends_at = null
     where workspace_id = ${acme}`
 })
-afterAll(() => disconnectFakeHosts())
+afterAll(async () => {
+  await disconnectFakeHosts()
+  await billedDatabase.$client.end({ timeout: 5 })
+})
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3_600_000).toISOString()
 const seqByChat = new Map<string, number>()
@@ -45,12 +64,12 @@ const nextSeqOf = (chatId: string) => {
   return seq
 }
 const changePlan = (plan: 'starter' | 'team' | 'enterprise') =>
-  sql`insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, ${plan}, now())
+  billedDatabase.$client`insert into workspace_plans (workspace_id, plan, changed_at) values (${acme}, ${plan}, now())
       on conflict (workspace_id) do update set plan = excluded.plan`
 const endHistoryGrace = () =>
   sql`update workspaces set history_grace_ends_at = now() - interval '1 second' where workspace_id = ${acme}`
-const onPlan = async (plan: 'starter' | 'team' | 'enterprise') => {
-  await changePlan(plan)
+const keepFor = async (days: 90 | null) => {
+  await sql`update workspaces set history_days = ${days} where workspace_id = ${acme}`
   await endHistoryGrace()
 }
 const posted = async (
@@ -82,8 +101,8 @@ const agentUpdate = (update: object) => ({
   replyToId: null,
   event: { id: `conversation-${crypto.randomUUID()}:1`, kind: 'ACPUpdate', timestamp: '', update },
 })
-const runHistoryJob = () =>
-  zeroDrizzle(schema, database).transaction((tx) =>
+const runHistoryJob = (on: Database = database) =>
+  zeroDrizzle(schema, on).transaction((tx) =>
     historyJobs[historyJobType]({ workspaceId: workspaceId(acme), transact: (work) => work(tx) }),
   )
 const workspaceEventsOfType = async (type: string) =>
@@ -115,13 +134,13 @@ const rootsSeenBy = async (viewerId: string, chatId: string, historySince?: numb
     return { id, threadReplies: idsOf(threadReplies) }
   })
 
-test('on Starter, a message older than 90 days reaches no member, search or agent tool, its newer reply comes without it, and Team shows it again', async () => {
+test('with a 90-day period, a message older than it reaches no member, search or agent tool, its newer reply comes without it, and a period without limit shows it again', async () => {
   const word = `wombat${crypto.randomUUID().slice(0, 8)}`
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 100, { body: `The ${word} launch` })
   const recent = await posted(channel, `message-${crypto.randomUUID()}`, 10, { body: `The ${word} recap` })
   const reply = await posted(channel, `message-${crypto.randomUUID()}`, 3, { threadRootId: old })
-  await onPlan('starter')
+  await keepFor(90)
 
   expect(
     (await rootsSeenBy(bob, channel, starterHistorySince())).toSorted((first, second) =>
@@ -148,7 +167,7 @@ test('on Starter, a message older than 90 days reaches no member, search or agen
   expect(read).toContain('recap')
   expect(read).not.toContain('launch')
 
-  await onPlan('team')
+  await keepFor(null)
   expect(await rootsSeenBy(bob, channel)).toEqual([
     { id: recent, threadReplies: [] },
     { id: old, threadReplies: [reply] },
@@ -156,10 +175,10 @@ test('on Starter, a message older than 90 days reaches no member, search or agen
   expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
 })
 
-test('on Starter, a member can neither edit nor delete a message older than 90 days, and nothing is written', async () => {
+test('with a 90-day period, a member can neither edit nor delete a message older than it, and nothing is written', async () => {
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 100)
-  await onPlan('starter')
+  await keepFor(90)
   const eventCount = async () =>
     (await sql`select count(*)::int as count from events where chat_id = ${channel}`)[0]?.count
   const before = await eventCount()
@@ -174,8 +193,8 @@ test('on Starter, a member can neither edit nor delete a message older than 90 d
   expect([...(await sql`select body from messages where id = ${old}`)]).toEqual([{ body: old }])
 })
 
-test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, keeps the audit log’s text of its deletion, records the run, a rebuild gives the same messages, and the reply stays in the chat after an upgrade to Team', async () => {
-  await onPlan('starter')
+test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, keeps the audit log’s text of its deletion, records the run, a rebuild gives the same messages, and the reply stays in the chat once the period is without limit', async () => {
+  await keepFor(90)
   await runHistoryJob()
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 98)
@@ -192,7 +211,7 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
   await chatEvent(channel, 'agent.event', 99, agentUpdate({ sessionUpdate: 'session_started', sessionId: 'session-1' }))
   await chatEvent(channel, 'agent.event', 99, agentUpdate({ sessionUpdate: 'agent_message_chunk' }))
   await chatEvent(channel, 'chat.renamed', 99, { name: 'Renamed' })
-  await onPlan('starter')
+  await keepFor(90)
 
   await runHistoryJob()
 
@@ -228,14 +247,14 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
   expect(await messagesOfChat(channel)).toEqual(projected)
 
   expect(await rootsSeenBy(bob, channel, starterHistorySince())).toEqual([{ id: reply, threadReplies: [] }])
-  await onPlan('team')
+  await keepFor(null)
   expect(await rootsSeenBy(bob, channel)).toEqual([
     { id: reply, threadReplies: [] },
     { id: hidden, threadReplies: [] },
   ])
 })
 
-test('on Starter, a pull request card is dated by its last change: one changed 3 days ago stays, is copied into a fork and survives the daily job, while one untouched for 100 days is left out of a fork', async () => {
+test('with a 90-day period, a pull request card is dated by its last change: one changed 3 days ago stays, is copied into a fork and survives the daily job, while one untouched for 100 days is left out of a fork', async () => {
   const chat = await newChat()
   await sql`update chats set repository = 'acme/app', base_branch = 'main', git_branch = 'spyria/old' where id = ${chat}`
   const card = `message-${crypto.randomUUID()}`
@@ -257,7 +276,7 @@ test('on Starter, a pull request card is dated by its last change: one changed 3
     insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
     values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'step', ${alice}, 'pull_request', ${JSON.stringify(step)}::jsonb,
       ${daysAgo(100)}::timestamptz)`
-  await onPlan('starter')
+  await keepFor(90)
   const cardsInFork = async () => {
     const forked = `chat-${crypto.randomUUID()}`
     expect(
@@ -313,7 +332,7 @@ test('the daily job deletes a pull request card untouched for 100 days, and the 
     insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
     values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'step', ${alice}, 'pull_request',
       ${JSON.stringify(step('merged'))}::jsonb, ${daysAgo(110)}::timestamptz)`
-  await onPlan('starter')
+  await keepFor(90)
   const pullRequestEntries = async () =>
     JSON.parse((await asMember(alice, 'GET', '/api/audit-log?group=Publishing')).body)
       .entries.filter(({ target }: { target: string }) => target === `acme/history#${number}`)
@@ -356,7 +375,7 @@ test('a pull request card changed while the daily job waits for its chat stays, 
     insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
     values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'step', ${alice}, 'pull_request',
       ${JSON.stringify(step('open'))}::jsonb, ${daysAgo(110)}::timestamptz)`
-  await onPlan('starter')
+  await keepFor(90)
 
   let job: Promise<unknown> | undefined
   await sql.begin(async (holder) => {
@@ -394,7 +413,7 @@ test('after the daily job deletes a chat’s newest events, a new message is num
   const newest = await posted(chat, `message-${crypto.randomUUID()}`, 110)
   const readUpTo =
     (await messagesOfChat(chat)).find((message) => message.id === newest)?.seq ?? Number.POSITIVE_INFINITY
-  await onPlan('starter')
+  await keepFor(90)
 
   await runHistoryJob()
   expect(await messagesOfChat(chat)).toEqual([])
@@ -415,10 +434,11 @@ test('after a fall from Team to Starter, or an Admin choosing a shorter period, 
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 400)
   const recent = await posted(channel, `message-${crypto.randomUUID()}`, 100)
-  await onPlan('team')
+  await changePlan('team')
+  await endHistoryGrace()
   await changePlan('starter')
 
-  await runHistoryJob()
+  await runHistoryJob(billedDatabase)
   expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
   await changePlan('team')
   expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
@@ -451,7 +471,7 @@ test('the daily job keeps an expired new-session notice and its session_started 
     values (${acme}, ${chat}, ${notice}, ${nextSeqOf(chat)}, 'notice', null, 'Starting a new session',
       ${daysAgo(110)}::timestamptz)`
   const expired = await posted(chat, `message-${crypto.randomUUID()}`, 105)
-  await onPlan('starter')
+  await keepFor(90)
 
   await runHistoryJob()
 
@@ -466,10 +486,24 @@ test('the daily job keeps an expired new-session notice and its session_started 
   expect((await sql`select 1 from events where workspace_id = ${acme} and id = ${expired}`).length).toBe(0)
 })
 
+test('with billing off, a plan set for the workspace changes nothing: a message older than 97 days reaches members and stays through the daily job, which deletes it once billing is on', async () => {
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
+  await changePlan('starter')
+  await endHistoryGrace()
+
+  await runHistoryJob()
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old])
+  expect(await rootsSeenBy(bob, channel)).toEqual([{ id: old, threadReplies: [] }])
+
+  await runHistoryJob(billedDatabase)
+  expect(await messagesOfChat(channel)).toEqual([])
+})
+
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 120)
-  await onPlan('starter')
+  await keepFor(90)
   await sql`update workspaces set suspended_at = now() where workspace_id = ${acme}`
   const runsBefore = (await workspaceEventsOfType('history.expired')).length
 
@@ -483,10 +517,21 @@ test('a suspended workspace keeps its expired history, and the job deletes it on
   expect(await workspaceEventsOfType('history.expired')).toHaveLength(runsBefore + 1)
 })
 
-test('only an Admin chooses the history period, on Enterprise or without a plan; Starter and Team keep theirs, and a change is audited', async () => {
+test('only an Admin chooses the history period: on every workspace with billing off, even one a plan was set for, and with billing on only on Enterprise or without a plan; a change is audited', async () => {
   const historyOf = async (userId: string, body?: object) => {
     const response = await asMember(userId, body ? 'POST' : 'GET', '/api/history', body)
     return { status: response.status, body: JSON.parse(response.body) }
+  }
+  const billedHistoryOf = async (userId: string, body?: object) => {
+    const response = await billedApp.request('/api/history', {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        authorization: `Bearer ${await sessionTokenOf(database, acme, userId)}`,
+        'content-type': 'application/json',
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    })
+    return { status: response.status, body: await response.json() }
   }
   const periodChangesBefore = (await workspaceEventsOfType('history.period_changed')).length
   expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: null, isChoosable: true } })
@@ -512,17 +557,23 @@ test('only an Admin chooses the history period, on Enterprise or without a plan;
     { type: 'history.period_changed', actorId: alice, payload: { periodDays: 30 } },
   ])
 
-  await onPlan('starter')
-  expect(await historyOf(alice)).toEqual({ status: 200, body: { periodDays: 90, isChoosable: false } })
-  expect(await historyOf(alice, { periodDays: 365 })).toEqual({
+  await changePlan('starter')
+  expect(await historyOf(alice)).toEqual({ status: 200, body: { periodDays: 30, isChoosable: true } })
+  expect(await historyOf(alice, { periodDays: 90 })).toEqual({
+    status: 200,
+    body: { periodDays: 90, isChoosable: true },
+  })
+
+  expect(await billedHistoryOf(alice)).toEqual({ status: 200, body: { periodDays: 90, isChoosable: false } })
+  expect(await billedHistoryOf(alice, { periodDays: 365 })).toEqual({
     status: 409,
     body: {
       error: 'history_period_set_by_plan',
       message: 'This plan sets how long history is kept: only Enterprise lets an Admin choose',
     },
   })
-  await onPlan('team')
-  expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: null, isChoosable: false } })
-  await onPlan('enterprise')
-  expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: 30, isChoosable: true } })
+  await changePlan('team')
+  expect(await billedHistoryOf(bob)).toEqual({ status: 200, body: { periodDays: null, isChoosable: false } })
+  await changePlan('enterprise')
+  expect(await billedHistoryOf(bob)).toEqual({ status: 200, body: { periodDays: 90, isChoosable: true } })
 })

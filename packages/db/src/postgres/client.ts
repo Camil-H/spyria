@@ -8,10 +8,16 @@ const poolSettings = {
   max: Number(process.env.DATABASE_POOL_MAX ?? 10),
   idle_timeout: Number(process.env.DATABASE_IDLE_TIMEOUT_SECONDS ?? 60),
   max_lifetime: Number(process.env.DATABASE_MAX_LIFETIME_SECONDS ?? 1800),
-  connection: { application_name: process.env.DATABASE_APPLICATION_NAME ?? 'spyria-server' },
 }
+const connectionOf = (billing: string | undefined) => ({
+  application_name: process.env.DATABASE_APPLICATION_NAME ?? 'spyria-server',
+  'spyria.billing': billing?.trim() || 'off',
+})
 
-export const createDatabase = (url = databaseUrl) =>
-  drizzle({ client: postgres(url, { onnotice: () => {}, ...poolSettings }), relations: tables.relations })
+export const createDatabase = (url = databaseUrl, billing = process.env.SPYRIA_BILLING) =>
+  drizzle({
+    client: postgres(url, { onnotice: () => {}, ...poolSettings, connection: connectionOf(billing) }),
+    relations: tables.relations,
+  })
 
 export type Database = ReturnType<typeof createDatabase>
