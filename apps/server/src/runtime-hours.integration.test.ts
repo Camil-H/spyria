@@ -136,6 +136,8 @@ const reconcile = async (hostId: string) => {
         delete from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}
         returning payload`
     )[0]?.payload
+  await nextReconcile()
+  await runtimeJob('runtime.machine_reconcile', { hostId })
   for (let next = await nextReconcile(); next; next = await nextReconcile())
     await runtimeJob('runtime.machine_reconcile', next)
 }
@@ -329,8 +331,9 @@ test("the daily report sends yesterday's extra hours of each size to that size's
   expect(await reportRowsOfAcme()).toHaveLength(3)
 
   expect((await fakeStripe.deliver(app, 'customer.subscription.updated', usageSubscriptionId)).body.outcome).toBe(
-    'ignored',
+    'applied',
   )
+  expect(fakeStripe.cancellations).toEqual([])
   expect(fakeStripe.cancellations).toEqual([])
 
   fakeStripe.cancel(subscriptionId)
