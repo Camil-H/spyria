@@ -55,7 +55,7 @@ const github = { api: createGitHubApi(fakeGitHub.urls), secretBox: createSecretB
 type ServedDatabase = {
   database: Database
   jobWorker: ReturnType<typeof startJobWorker>
-  syncUsage: () => Promise<void>
+  syncUsage: () => Promise<unknown>
   usageTimer: ReturnType<typeof setInterval>
 }
 const servedDatabaseByName = new Map<string, ServedDatabase>()

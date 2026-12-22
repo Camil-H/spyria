@@ -16,4 +16,5 @@ export type UsageLedger = {
     calls: readonly ModelCall[],
   ): Promise<boolean>
   scheduleNextSync(workspaceId: WorkspaceId, delayMilliseconds: number): Promise<void>
+  bringNextSyncWithin(workspaceId: WorkspaceId, delayMilliseconds: number): Promise<void>
 }

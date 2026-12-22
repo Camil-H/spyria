@@ -621,6 +621,23 @@ test('touchRuntime is called on prompts and on agent events', async () => {
   await turnEnded(chat)
 })
 
+test('a turn brings an idle workspace’s next usage sync forward to within 10 seconds', async () => {
+  await agentHost()
+  const chat = await newRuntimeChat()
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+    values (${acme}, ${crypto.randomUUID()}, 'usage.sync', '{}'::jsonb, now() + interval '1 hour', 0, 'queued')
+    on conflict (workspace_id, type) where (type like '%.sweep' or type in ('usage.sync', 'history.retention')) and state = 'queued'
+    do update set run_at = now() + interval '1 hour'`
+  await answered(await prompt(chat, 'Spend a little'))
+  await turnEnded(chat)
+  const [nextSync] = await database.$client<{ seconds: number }[]>`
+    select extract(epoch from run_at - now())::float as seconds from jobs
+    where workspace_id = ${acme} and type = 'usage.sync' and state = 'queued'`
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = 'usage.sync'`
+  expect(nextSync?.seconds).toBeLessThan(11)
+})
+
 test('a failed start and a turn error each end with one notice and no endless turn', async () => {
   const { host } = await agentHost()
   const erroring = await newRuntimeChat()

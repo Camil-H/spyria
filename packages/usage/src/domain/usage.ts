@@ -34,12 +34,16 @@ export const usageJobTypes = { sync: 'usage.sync' } as const
 
 export const usageSync = {
   intervalMilliseconds: 10_000,
+  idleIntervalMilliseconds: 60_000,
   overlapMilliseconds: 60_000,
   retentionMilliseconds: 30 * 24 * 3_600_000,
   alertBehindMilliseconds: 3_600_000,
   pendingHoldMilliseconds: 30 * 60_000,
   pagesPerRun: 20,
 }
+
+export const nextSyncDelayOf = ({ callsRead, hasPendingCalls }: { callsRead: number; hasPendingCalls: boolean }) =>
+  callsRead === 0 && !hasPendingCalls ? usageSync.idleIntervalMilliseconds : usageSync.intervalMilliseconds
 
 const noUsage: UsageTotals = { tokens: 0, costMicros: 0, calls: 0 }
 

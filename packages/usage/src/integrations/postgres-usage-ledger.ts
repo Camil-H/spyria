@@ -63,4 +63,12 @@ export const createPostgresUsageLedger = (transact: Transact): UsageLedger => ({
         [workspaceId, usageJobTypes.sync, delayMilliseconds],
       )
     }),
+  bringNextSyncWithin: (workspaceId: WorkspaceId, delayMilliseconds) =>
+    transact(async (tx) => {
+      await tx.dbTransaction.query(
+        `update jobs set run_at = least(run_at, now() + make_interval(secs => $3::double precision / 1000))
+         where workspace_id = $1 and type = $2 and state = 'queued'`,
+        [workspaceId, usageJobTypes.sync, delayMilliseconds],
+      )
+    }),
 })

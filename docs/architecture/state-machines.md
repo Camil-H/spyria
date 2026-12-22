@@ -217,7 +217,7 @@ Agent questions that are not approvals go to the runtime through `forwardToAgent
 
 - **Usage sync mark** only moves forward, by compare-and-swap. Model calls are inserted with `on conflict do nothing`, and totals grow only from the rows actually inserted, so a retried or concurrent sync never counts twice.
 - **Budget alert** per member, period and threshold: none → alerted at 80% → alerted at 100%. The alert's id is deterministic, so an alert and its event are recorded once. Changing the role's budget clears the alerts of the period.
-- **Hard stop** reads `model_calls` directly. It lags the sync by about 10 seconds, by design ([decision 0014](../decisions/0014-hard-stop-budgets.md)).
+- **Hard stop** reads `model_calls` directly. It lags the sync by about 10 seconds while turns run, by design: a turn brings an idle workspace's next sync, otherwise a minute away, to within 10 seconds ([decision 0014](../decisions/0014-hard-stop-budgets.md)).
 
 ## Agent process, streams and upgrades
 
