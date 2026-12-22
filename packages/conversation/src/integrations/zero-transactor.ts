@@ -277,6 +277,8 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     pickedUpAt: timeOrNull(message.pickedUpAt),
     deletedAt: message.status === 'deleted' ? message.deletedAt.getTime() : null,
   })
+  const insertShown = (message: Message, seq: number) =>
+    tx.mutate.messages.insert({ ...rowOf(message), seq, hidden: false, originalHidden: false })
   const unitOfWork: UnitOfWork = {
     messages: {
       get: getMessage,
@@ -293,7 +295,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       record: async (change) => {
         const row = rowOf(change.message)
         const seq = await appendEvent(change)
-        if (isPosted(change.type)) await tx.mutate.messages.insert({ ...row, seq })
+        if (isPosted(change.type)) await insertShown(change.message, seq)
         else await tx.mutate.messages.update(row)
         if (
           change.type === 'message.deleted' &&
@@ -314,7 +316,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           await redactDeletedMessageEvents(tx, deleted)
         }
       },
-      project: (message, seq) => tx.mutate.messages.insert({ ...rowOf(message), seq }),
+      project: insertShown,
       find: async (id) => {
         const row = await messageRow(id)
         return row && toMessage(row)
