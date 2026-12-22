@@ -211,6 +211,13 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       subscription.trialEndsAt = null
       subscription.latestInvoice = invoiceOf('paid', 1200 * subscription.seats, 2)
     },
+    openLastInvoice: (subscriptionId: string) => {
+      subscriptionNamed(subscriptionId).latestInvoice = invoiceOf('open', 1200, 0)
+    },
+    failLastInvoice: (subscriptionId: string) => {
+      const subscription = subscriptionNamed(subscriptionId)
+      subscription.latestInvoice = invoiceOf('open', subscription.latestInvoice?.amountDue ?? 1200, 1)
+    },
     payLastInvoice: (subscriptionId: string) => {
       const subscription = subscriptionNamed(subscriptionId)
       subscription.latestInvoice = invoiceOf('paid', subscription.latestInvoice?.amountDue ?? 0, 2)

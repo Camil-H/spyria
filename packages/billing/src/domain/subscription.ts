@@ -75,8 +75,3 @@ export const hasFailedPayment = ({ latestInvoice }: ProviderSubscription) =>
 
 export const hasSettledLastInvoice = ({ latestInvoice }: Pick<ProviderSubscription, 'latestInvoice'>) =>
   latestInvoice === null || latestInvoice.status === 'paid' || latestInvoice.status === 'void'
-
-export const hasUnpaidFailedInvoice = ({ latestInvoice }: Pick<ProviderSubscription, 'latestInvoice'>) =>
-  latestInvoice !== null &&
-  latestInvoice.attemptCount > 0 &&
-  (latestInvoice.status === 'open' || latestInvoice.status === 'uncollectible')
