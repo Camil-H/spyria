@@ -19,7 +19,10 @@ export const startUsageSubscription = ({
     const customerId = await ledger.customerId()
     if (!isPaidTeam(plan) || plan.usageSubscriptionId || plan.isUsageSubscriptionPastDue) return
     if (!plan.subscriptionId || !customerId) return
-    if (!(await isEndedUsageSubscriptionSettled(provider, plan))) return
+    if (!(await isEndedUsageSubscriptionSettled(provider, plan))) {
+      await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: true })
+      return
+    }
     const usageSubscriptionId = await provider.createUsageSubscription({
       workspaceId: (await ledger.workspace()).id,
       customerId,

@@ -1,24 +1,15 @@
 import type { BillingLedger } from '../contracts/billing-ledger.ts'
 import { isPaidTeam, type PlanBilling, withUsageSubscriptionEnded } from '../domain/plan-billing.ts'
-import {
-  hasSettledLastInvoice,
-  hasUnpaidFailedInvoice,
-  type ProviderSubscription,
-  subscriptionStatusOf,
-} from '../domain/subscription.ts'
+import { hasSettledLastInvoice, type ProviderSubscription, subscriptionStatusOf } from '../domain/subscription.ts'
 
 const applyEndedUsageSubscription = async (
   ledger: BillingLedger,
   plan: PlanBilling,
   subscription: ProviderSubscription,
 ) => {
-  if (hasUnpaidFailedInvoice(subscription)) {
-    await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: true })
-    return 'applied' as const
-  }
-  if (!hasSettledLastInvoice(subscription)) return 'applied' as const
-  await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: false })
-  if (isPaidTeam(plan)) await ledger.startUsageSubscriptionLater()
+  const isSettled = hasSettledLastInvoice(subscription)
+  await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: !isSettled })
+  if (isSettled && isPaidTeam(plan)) await ledger.startUsageSubscriptionLater()
   return 'applied' as const
 }
 
@@ -35,7 +26,7 @@ export const applyUsageSubscription = async (ledger: BillingLedger, subscription
     await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: status === 'past_due' })
     return 'applied' as const
   }
-  const isLeftUnpaid = plan.isUsageSubscriptionPastDue || hasUnpaidFailedInvoice(subscription)
+  const isLeftUnpaid = plan.isUsageSubscriptionPastDue || !hasSettledLastInvoice(subscription)
   await ledger.savePlan({ ...withUsageSubscriptionEnded(plan), isUsageSubscriptionPastDue: isLeftUnpaid })
   if (isPaidTeam(plan) && !isLeftUnpaid) await ledger.startUsageSubscriptionLater()
   return 'applied' as const

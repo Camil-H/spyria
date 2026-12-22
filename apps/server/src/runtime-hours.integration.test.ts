@@ -699,10 +699,15 @@ const endTeamAndCloseItsExtraHours = async () => {
   await runBillingJob(billingJobTypes.sweep)
   expect(fakeStripe.cancellations).toEqual([{ subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true }])
   fakeStripe.openLastInvoice(usageSubscriptionId)
-  expect((await fakeStripe.deliver(app, 'customer.subscription.deleted', usageSubscriptionId)).body.outcome).toBe(
-    'applied',
-  )
   return usageSubscriptionId
+}
+
+const expectExtraHoursPausedWithoutNewSubscription = async () => {
+  await runBillingJob(billingJobTypes.usageSubscription)
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.usageSubscriptions).toHaveLength(1)
+  expect(await usageSubscriptionOfAcme()).toBeNull()
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: true, limitAmount: 0 })
 }
 
 const payFinalInvoiceAndExpectNewExtraHours = async (usageSubscriptionId: string) => {
@@ -716,31 +721,39 @@ const payFinalInvoiceAndExpectNewExtraHours = async (usageSubscriptionId: string
 
 test('when the final invoice of extra hours fails after the Team plan ended, a return to Team starts with extra hours paused and no new subscription of them until that invoice is paid', async () => {
   const usageSubscriptionId = await endTeamAndCloseItsExtraHours()
-
+  expect((await fakeStripe.deliver(app, 'customer.subscription.deleted', usageSubscriptionId)).body.outcome).toBe(
+    'applied',
+  )
   fakeStripe.failLastInvoice(usageSubscriptionId)
   expect((await fakeStripe.deliver(app, 'invoice.payment_failed', usageSubscriptionId)).body.outcome).toBe('applied')
+
   await startTeam({ isPaid: true })
-  await runBillingJob(billingJobTypes.usageSubscription)
-  expect(fakeStripe.usageSubscriptions).toHaveLength(1)
-  expect(await usageSubscriptionOfAcme()).toBeNull()
-  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: true, limitAmount: 0 })
+  await expectExtraHoursPausedWithoutNewSubscription()
 
   await payFinalInvoiceAndExpectNewExtraHours(usageSubscriptionId)
 })
 
-test('a return to Team while the final invoice of extra hours is still open waits for that invoice before a new subscription of extra hours, and pauses them if it then fails', async () => {
+test('a return to Team while the final invoice of extra hours is not yet charged pauses extra hours, with no new subscription of them, until that invoice is paid', async () => {
   const usageSubscriptionId = await endTeamAndCloseItsExtraHours()
+
+  await startTeam({ isPaid: true })
+  await expectExtraHoursPausedWithoutNewSubscription()
+
+  await payFinalInvoiceAndExpectNewExtraHours(usageSubscriptionId)
+})
+
+test('when an Admin cancels the subscription of extra hours in Stripe and its final invoice is not yet charged, extra hours stay paused and no new one is created until that invoice is paid', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })
   await runBillingJob(billingJobTypes.usageSubscription)
-  await runBillingJob(billingJobTypes.sweep)
-  expect(fakeStripe.usageSubscriptions).toHaveLength(1)
-  expect(await usageSubscriptionOfAcme()).toBeNull()
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
 
-  fakeStripe.failLastInvoice(usageSubscriptionId)
-  expect((await fakeStripe.deliver(app, 'invoice.payment_failed', usageSubscriptionId)).body.outcome).toBe('applied')
-  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: true, limitAmount: 0 })
-  await runBillingJob(billingJobTypes.usageSubscription)
-  expect(fakeStripe.usageSubscriptions).toHaveLength(1)
+  fakeStripe.cancel(usageSubscriptionId)
+  fakeStripe.openLastInvoice(usageSubscriptionId)
+  expect((await fakeStripe.deliver(app, 'customer.subscription.deleted', usageSubscriptionId)).body.outcome).toBe(
+    'applied',
+  )
+  await expectExtraHoursPausedWithoutNewSubscription()
 
   await payFinalInvoiceAndExpectNewExtraHours(usageSubscriptionId)
 })
