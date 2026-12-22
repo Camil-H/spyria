@@ -26,6 +26,7 @@ import {
   smtpUrlOf,
   stripeBillingOf,
 } from './setup-steps.ts'
+import { clearStaleStateLock } from './state-lock.ts'
 import { say } from './terminal.ts'
 import {
   bundledLockfileOf,
@@ -580,6 +581,20 @@ export const setupCloud = async (
     writeFileSync(variablesFile, tfVariablesOf(variables), { mode: 0o600 })
     if (run(folder, [tofu, ...initCommandFollowing(deployedModules)]) !== 0) throw new Error('tofu init failed')
   }
+  if (typeof variables.state_backend === 'string' && !hasOwnBackend(folder))
+    clearStaleStateLock({
+      cloud,
+      backend: JSON.parse(variables.state_backend),
+      variables,
+      runner,
+      folder,
+      tofu,
+      retryCommand: setupCommand,
+      confirm: isUnattended
+        ? undefined
+        : (question) => asker.choose('release-lock', question, ['yes', 'no'], 'yes') === 'yes',
+      forceUnlock: (id) => run(folder, [tofu, 'force-unlock', '-force', id]) === 0,
+    })
   say.blank()
   say.step('Applying the OpenTofu configuration')
   if (run(folder, [tofu, 'apply', '-input=false', ...(isUnattended ? ['-auto-approve'] : [])]) !== 0)
