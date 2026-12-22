@@ -354,9 +354,9 @@ test('a pull request card changed while the daily job waits for its chat stays, 
     job = runHistoryJob()
     await waitFor(() => waitingOnLock(database))
     await holder`
-      insert into events (workspace_id, chat_id, id, seq, type, payload)
+      insert into events (workspace_id, chat_id, id, seq, type, payload, created_at)
       values (${acme}, ${chat}, ${`event-${crypto.randomUUID()}`}, ${nextSeqOf(chat)}, 'message.step_changed',
-        ${JSON.stringify({ messageId: card, step: step('merged') })}::jsonb)`
+        ${JSON.stringify({ messageId: card, step: step('merged') })}::jsonb, now())`
     await holder`
       update messages set step = ${JSON.stringify(step('merged'))}::jsonb
       where workspace_id = ${acme} and id = ${card}`
