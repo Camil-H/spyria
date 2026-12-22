@@ -689,6 +689,35 @@ test('when the subscription of extra hours ends with its invoice unpaid, extra h
   expect(await usageSubscriptionOfAcme()).toBe(fakeStripe.usageSubscriptions[1]?.id)
 })
 
+test('when the final invoice of extra hours fails after the Team plan ended, a return to Team starts with extra hours paused and no new subscription of them until that invoice is paid', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  const subscriptionId = await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  fakeStripe.cancel(subscriptionId)
+  await fakeStripe.deliver(app, 'customer.subscription.deleted', subscriptionId)
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.cancellations).toEqual([{ subscriptionId: usageSubscriptionId, refund: false, invoiceNow: true }])
+  expect((await fakeStripe.deliver(app, 'customer.subscription.deleted', usageSubscriptionId)).body.outcome).toBe(
+    'ignored',
+  )
+
+  fakeStripe.failLastInvoice(usageSubscriptionId)
+  expect((await fakeStripe.deliver(app, 'invoice.payment_failed', usageSubscriptionId)).body.outcome).toBe('applied')
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  expect(fakeStripe.usageSubscriptions).toHaveLength(1)
+  expect(await usageSubscriptionOfAcme()).toBeNull()
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: true, limitAmount: 0 })
+
+  fakeStripe.payLastInvoice(usageSubscriptionId)
+  expect((await fakeStripe.deliver(app, 'invoice.paid', usageSubscriptionId)).body.outcome).toBe('applied')
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: false })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  expect(fakeStripe.usageSubscriptions).toHaveLength(2)
+  expect(await usageSubscriptionOfAcme()).toBe(fakeStripe.usageSubscriptions[1]?.id)
+})
+
 test('a change of plan whose transaction started before another committed is recorded after it, so the history ends on the current plan', async () => {
   const started = Promise.withResolvers<void>()
   const proceed = Promise.withResolvers<void>()

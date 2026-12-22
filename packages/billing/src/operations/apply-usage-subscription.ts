@@ -12,6 +12,10 @@ const applyEndedUsageSubscription = async (
   plan: PlanBilling,
   subscription: ProviderSubscription,
 ) => {
+  if (hasUnpaidFailedInvoice(subscription)) {
+    await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: true })
+    return 'applied' as const
+  }
   if (!hasSettledLastInvoice(subscription)) return 'applied' as const
   await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: false })
   if (isPaidTeam(plan) && !plan.usageSubscriptionId) await ledger.startUsageSubscriptionLater()
@@ -22,7 +26,9 @@ export const applyUsageSubscription = async (ledger: BillingLedger, subscription
   const plan = await ledger.lockPlan()
   if (!plan) return 'ignored' as const
   const isCurrent = plan.usageSubscriptionId === subscription.id
-  const isEndedUnpaid = plan.endedUsageSubscriptionId === subscription.id && plan.isUsageSubscriptionPastDue
+  const isEndedUnpaid =
+    plan.endedUsageSubscriptionId === subscription.id &&
+    (plan.isUsageSubscriptionPastDue || hasUnpaidFailedInvoice(subscription))
   if (!isCurrent && !isEndedUnpaid) return 'ignored' as const
   if (subscription.latestInvoice) await ledger.saveInvoice(subscription.latestInvoice, now)
   if (!isCurrent) return applyEndedUsageSubscription(ledger, plan, subscription)
