@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { chatId, memberId } from '@spyria/kernel'
 import { archivedChat, type Chat, devChat, startRuntimeChat } from './chat.ts'
-import { BranchNotUsable, SourceChatArchived } from './errors.ts'
+import { BaseBranchNotWorkable, BranchNeedsRepository, InvalidBranchName, SourceChatArchived } from './errors.ts'
 import { Name } from './name.ts'
 import { acme, chatInAcme } from './testing.ts'
 
@@ -70,21 +70,39 @@ test('startRuntimeChat continues a dev chat on its repository and base, on the b
   }
 })
 
-test('startRuntimeChat refuses a chosen branch that is the base branch, is not a valid branch name, or is given for a chat without a repository', () => {
+test('startRuntimeChat takes any branch name git accepts, and says why it refuses the base branch, an invalid name or a chat without a repository', () => {
   const source = devChat({ ...chatInAcme, id: chatId('7f3e9a21-0000'), name: Name('Fix totals') }, 'acme/app', 'main')
+  for (const branch of ['dependabot/npm_and_yarn/@types/node-20.1.0', 'fix+tests', 'issue#12', 'café', 'release/2.1'])
+    expect(startRuntimeChat(source, runtimeFields, branch)).toMatchObject({ gitBranch: branch })
   for (const branch of [
-    'main',
+    '',
     '-x',
     '--upload-pack=touch',
+    '.hidden',
+    '/leading',
     'a..b',
     'a b',
+    'a~1',
+    'a^',
+    'a:b',
+    'a?',
+    'a*',
+    'a[b',
+    'a\\b',
+    'a\u0007b',
+    'a@{1}',
+    '@',
     'feature/',
+    'feature.',
     'feature.lock',
+    'feature.lock/x',
     'a//b',
+    'a/.b',
     'x'.repeat(256),
   ])
-    expect(() => startRuntimeChat(source, runtimeFields, branch)).toThrow(new BranchNotUsable(branch))
-  expect(() => startRuntimeChat(chatInAcme, runtimeFields, 'release')).toThrow(new BranchNotUsable('release'))
+    expect(() => startRuntimeChat(source, runtimeFields, branch)).toThrow(new InvalidBranchName(branch))
+  expect(() => startRuntimeChat(source, runtimeFields, 'main')).toThrow(new BaseBranchNotWorkable('main'))
+  expect(() => startRuntimeChat(chatInAcme, runtimeFields, 'release')).toThrow(new BranchNeedsRepository())
 })
 
 test('startRuntimeChat rejects an archived source', () => {

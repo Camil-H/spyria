@@ -87,13 +87,16 @@ export const existingBranchOf = (repository: string, branches: readonly string[]
   return trimmed(branch)
 }
 
-const branchNamePattern = /^\w[\w./-]*$/
+const forbiddenBranchCharacters = /[\p{Cc}\s~^:?*[\\]/u
 const maximumBranchNameLength = 255
 
-export const isUsableBranchName = (branch: string) =>
+export const isValidBranchName = (branch: string) =>
+  branch.length > 0 &&
   branch.length <= maximumBranchNameLength &&
-  branchNamePattern.test(branch) &&
-  !['..', '//', '/.'].some((sequence) => branch.includes(sequence)) &&
+  branch !== '@' &&
+  !forbiddenBranchCharacters.test(branch) &&
+  !['-', '.', '/'].some((start) => branch.startsWith(start)) &&
+  !['..', '//', '/.', '@{', '.lock/'].some((sequence) => branch.includes(sequence)) &&
   !['/', '.', '.lock'].some((ending) => branch.endsWith(ending))
 
 export const workingBranchOf = (chatName: string, chatId: string) => {

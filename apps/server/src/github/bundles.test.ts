@@ -174,3 +174,32 @@ test('a repository archive holds the files as committed, whatever the repository
   expect(await Bun.file(join(whole, 'version.txt')).text()).toBe('$Format:%H$\n')
   expect(await Bun.file(join(await read('tests'), 'tests/app.test.ts')).text()).toBe('test\n')
 }, 30_000)
+
+test("a push onto the repository's default branch or the chat's base branch is refused before the runtime is asked for a bundle, and leaves the remote as it was", async () => {
+  git('init', '-q', '--bare', 'guarded-upstream.git')
+  git('clone', '-q', 'guarded-upstream.git', 'guarded-runtime')
+  writeFileSync(join(directory, 'guarded-runtime', 'base.txt'), 'base')
+  git('-C', 'guarded-runtime', 'add', '.')
+  git('-C', 'guarded-runtime', 'commit', '-q', '-m', 'base')
+  git('-C', 'guarded-runtime', 'push', '-q', 'origin', 'main', 'main:develop')
+  const baseHead = git('-C', 'guarded-upstream.git', 'rev-parse', 'main')
+  const url = `file://${join(directory, 'guarded-upstream.git')}`
+  const askedBranches: string[] = []
+  const bundleOf = async (branch: string) => {
+    askedBranches.push(branch)
+    return { bundle: '' }
+  }
+  for (const { branch, baseBranch } of [
+    { branch: 'main', baseBranch: 'develop' },
+    { branch: 'develop', baseBranch: 'develop' },
+  ])
+    expect(await pushBundle({ url, token: 'unused', branch, baseBranch, bundleOf })).toEqual({
+      failure: `Spyria does not push onto ${branch}: work on another branch and open a pull request`,
+    })
+  expect(askedBranches).toEqual([])
+  expect(git('-C', 'guarded-upstream.git', 'rev-parse', 'main')).toBe(baseHead)
+  expect(await pushBundle({ url, token: 'unused', branch: 'release', baseBranch: 'develop', bundleOf })).toEqual({
+    head: undefined,
+  })
+  expect(askedBranches).toEqual(['release'])
+}, 30_000)

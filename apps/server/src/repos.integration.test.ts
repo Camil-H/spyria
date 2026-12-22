@@ -644,6 +644,6 @@ test('a fork of a dev chat works on the branch the forker chose: the original wo
   expect(onRelease.cards).toEqual([])
 
   expect(await stack.mutate(aliceInAcme, 'conversation.forkChat', forkingOf('main'))).toEqual(
-    failedWith('A fork cannot work on main: choose a branch other than the base branch'),
+    failedWith('main is the base branch of this chat: choose another branch for the fork'),
   )
 }, 90_000)

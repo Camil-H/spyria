@@ -1,6 +1,6 @@
 import type { ChatId, ChatVisibility, MemberId, WorkspaceId } from '@spyria/kernel'
-import { BranchNotUsable, SourceChatArchived } from './errors.ts'
-import { isUsableBranchName, workingBranchOf } from './github.ts'
+import { BaseBranchNotWorkable, BranchNeedsRepository, InvalidBranchName, SourceChatArchived } from './errors.ts'
+import { isValidBranchName, workingBranchOf } from './github.ts'
 import type { Name } from './name.ts'
 
 export type Chat = Readonly<{
@@ -35,8 +35,9 @@ export const visibleChat = (chat: Chat, visibility: ChatVisibility): Chat => ({ 
 type StartedChatFields = { id: ChatId; name: Name; ownerId: MemberId }
 
 const requireUsableBranch = (source: Chat, branch: string) => {
-  if (source.mode !== 'dev' || branch === source.baseBranch || !isUsableBranchName(branch))
-    throw new BranchNotUsable(branch)
+  if (source.mode !== 'dev') throw new BranchNeedsRepository()
+  if (!isValidBranchName(branch)) throw new InvalidBranchName(branch)
+  if (branch === source.baseBranch) throw new BaseBranchNotWorkable(branch)
 }
 
 const continuedDevFieldsOf = (source: Chat, { id, name }: StartedChatFields, workingBranch: string | null) =>
