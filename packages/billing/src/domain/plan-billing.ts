@@ -42,7 +42,6 @@ export const isLiveTeam = (plan: PlanBilling | undefined): plan is PlanBilling =
 export const withUsageSubscriptionEnded = (plan: PlanBilling): PlanBilling => ({
   ...plan,
   usageSubscriptionId: null,
-  isUsageSubscriptionPastDue: false,
   endedUsageSubscriptionId: plan.usageSubscriptionId ?? plan.endedUsageSubscriptionId,
 })
 

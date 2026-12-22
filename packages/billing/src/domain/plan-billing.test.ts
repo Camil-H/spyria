@@ -180,14 +180,14 @@ test('a projection keeps the runtime offer, the limit an Admin set and the usage
   })
 })
 
-test('each subscription of extra hours that replaces an ended one is created under its own key, and the past-due pause ends with it', () => {
+test('each subscription of extra hours that replaces an ended one is created under its own key, and a past-due pause outlives the one that ended unpaid', () => {
   const team = { ...starter, plan: 'team' as const, subscriptionId: 'sub_team' }
   const first = { ...team, usageSubscriptionId: 'sub_usage_1', isUsageSubscriptionPastDue: true }
   expect(usageSubscriptionKeyOf(team, 'sub_team')).toBe('usage-subscription-sub_team')
   const ended = withUsageSubscriptionEnded(first)
   expect(ended).toMatchObject({
     usageSubscriptionId: null,
-    isUsageSubscriptionPastDue: false,
+    isUsageSubscriptionPastDue: true,
     endedUsageSubscriptionId: 'sub_usage_1',
   })
   expect(usageSubscriptionKeyOf(ended, 'sub_team')).toBe('usage-subscription-sub_team-after-sub_usage_1')

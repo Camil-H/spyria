@@ -72,3 +72,11 @@ export const subscriptionStateOf = (subscription: ProviderSubscription): Subscri
 
 export const hasFailedPayment = ({ latestInvoice }: ProviderSubscription) =>
   latestInvoice !== null && latestInvoice.status === 'open' && latestInvoice.attemptCount > 0
+
+export const hasSettledLastInvoice = ({ latestInvoice }: Pick<ProviderSubscription, 'latestInvoice'>) =>
+  latestInvoice === null || latestInvoice.status === 'paid' || latestInvoice.status === 'void'
+
+export const hasUnpaidFailedInvoice = ({ latestInvoice }: Pick<ProviderSubscription, 'latestInvoice'>) =>
+  latestInvoice !== null &&
+  latestInvoice.attemptCount > 0 &&
+  (latestInvoice.status === 'open' || latestInvoice.status === 'uncollectible')

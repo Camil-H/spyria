@@ -12,7 +12,8 @@ export const startUsageSubscription = ({
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
     const customerId = await ledger.customerId()
-    if (!isPaidTeam(plan) || plan.usageSubscriptionId || !plan.subscriptionId || !customerId) return
+    if (!isPaidTeam(plan) || plan.usageSubscriptionId || plan.isUsageSubscriptionPastDue) return
+    if (!plan.subscriptionId || !customerId) return
     const usageSubscriptionId = await provider.createUsageSubscription({
       workspaceId: (await ledger.workspace()).id,
       customerId,

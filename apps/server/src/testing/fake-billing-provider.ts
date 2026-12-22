@@ -211,6 +211,10 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
       subscription.trialEndsAt = null
       subscription.latestInvoice = invoiceOf('paid', 1200 * subscription.seats, 2)
     },
+    payLastInvoice: (subscriptionId: string) => {
+      const subscription = subscriptionNamed(subscriptionId)
+      subscription.latestInvoice = invoiceOf('paid', subscription.latestInvoice?.amountDue ?? 0, 2)
+    },
     cancel: (subscriptionId: string) => {
       subscriptionNamed(subscriptionId).providerStatus = 'canceled'
     },

@@ -178,6 +178,11 @@ const ensure = async (billing: 'off' | 'stripe' = 'stripe') => {
     ),
   )
 }
+const usageSubscriptionOfAcme = async () =>
+  (
+    await database.$client<{ usageSubscriptionId: string | null }[]>`
+      select usage_subscription_id as "usageSubscriptionId" from workspace_plans where workspace_id = ${acme}`
+  )[0]?.usageSubscriptionId
 const runtimeHoursOfAcme = async () => {
   const { body } = await requestAs(alice, 'GET', billingPath)
   return (body?.plan as { runtimeHours: Record<string, unknown> | null } | undefined)?.runtimeHours ?? null
@@ -614,11 +619,6 @@ test('when an Admin cancels the subscription of extra hours in Stripe, the next 
   )
   await runBillingJob(billingJobTypes.usageSubscription)
   expect(fakeStripe.usageSubscriptions).toHaveLength(2)
-  const usageSubscriptionOfAcme = async () =>
-    (
-      await database.$client<{ usageSubscriptionId: string | null }[]>`
-        select usage_subscription_id as "usageSubscriptionId" from workspace_plans where workspace_id = ${acme}`
-    )[0]?.usageSubscriptionId
   const secondId = fakeStripe.usageSubscriptions[1]?.id ?? ''
   expect(secondId).not.toBe(usageSubscriptionId)
   expect(await usageSubscriptionOfAcme()).toBe(secondId)
@@ -655,6 +655,38 @@ test('As an Admin, while the invoice of extra hours is past due each size stops 
   fakeStripe.pay(usageSubscriptionId)
   await fakeStripe.deliver(app, 'invoice.paid', usageSubscriptionId)
   expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: false, limitAmount: null, usedUpSizes: [] })
+})
+
+test('when the subscription of extra hours ends with its invoice unpaid, extra hours stay paused and no new one is created until that invoice is paid', async () => {
+  fakeStripe.setRuntimeOffer(tinyOffer(0.003))
+  await startTeam({ isPaid: true })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  const usageSubscriptionId = fakeStripe.usageSubscriptions[0]?.id ?? ''
+  expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 200 })
+  const hostId = await stoppedHost()
+  await ranFor(hostId, 'small', '70 seconds', '0 seconds')
+  fakeStripe.failPayment(usageSubscriptionId)
+  await fakeStripe.deliver(app, 'invoice.payment_failed', usageSubscriptionId)
+
+  fakeStripe.cancel(usageSubscriptionId)
+  expect((await fakeStripe.deliver(app, 'customer.subscription.deleted', usageSubscriptionId)).body.outcome).toBe(
+    'applied',
+  )
+  await runBillingJob(billingJobTypes.usageSubscription)
+  expect(fakeStripe.usageSubscriptions).toHaveLength(1)
+  expect(await usageSubscriptionOfAcme()).toBeNull()
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: true, limitAmount: 0, usedUpSizes: ['small'] })
+  expect(await ensure()).toMatchObject({ failure: 'no_host', hostWake: 'unpaid_hours_used_up' })
+
+  fakeStripe.payLastInvoice(usageSubscriptionId)
+  expect((await fakeStripe.deliver(app, 'invoice.paid', usageSubscriptionId)).body.outcome).toBe('applied')
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: false, limitAmount: null, usedUpSizes: [] })
+  await runBillingJob(billingJobTypes.usageSubscription)
+  expect(fakeStripe.usageSubscriptions.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+    expect.any(String),
+    expect.stringContaining(`-after-${usageSubscriptionId}`),
+  ])
+  expect(await usageSubscriptionOfAcme()).toBe(fakeStripe.usageSubscriptions[1]?.id)
 })
 
 test('a change of plan whose transaction started before another committed is recorded after it, so the history ends on the current plan', async () => {
