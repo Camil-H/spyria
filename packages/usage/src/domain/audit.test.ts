@@ -7,6 +7,7 @@ import {
   auditEntryOf,
   auditFilterFrom,
   auditKindsOf,
+  keepsRecordsLonger,
   keptSince,
   retentionDaysFrom,
 } from './audit.ts'
@@ -138,4 +139,11 @@ test('claiming and releasing a domain are sign-in records naming the domain', ()
   expect(auditEntryOf({ ...record, kind: 'domain.released', target: null, details: {} }).action).toBe(
     'Released a domain',
   )
+})
+
+test('a retention keeps records longer when it is forever or more days than a saved period, never fewer', () => {
+  expect(keepsRecordsLonger(null, 30)).toBe(true)
+  expect(keepsRecordsLonger(90, 30)).toBe(true)
+  expect(keepsRecordsLonger(10, 30)).toBe(false)
+  expect(keepsRecordsLonger(30, null)).toBe(false)
 })

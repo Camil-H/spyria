@@ -1,9 +1,15 @@
 import { expect, test } from 'bun:test'
-import { externalGuestRoleId, memberRoleId } from '@spyria/kernel'
-import { joinRefusalOf, requireCustomRolesOnPlan, requireRoomToInvite } from './plan-limits.ts'
+import { defaultBrowserSettings, externalGuestRoleId, memberRoleId } from '@spyria/kernel'
+import {
+  joinRefusalOf,
+  requireBrowserSiteRulesOnPlan,
+  requireCustomRolesOnPlan,
+  requireRoomToInvite,
+} from './plan-limits.ts'
 
-const starter = { members: 5, externalGuests: false, customRoles: false }
-const team = { members: null, externalGuests: true, customRoles: true }
+const starter = { members: 5, externalGuests: false, customRoles: false, browserSiteRules: false }
+const team = { members: null, externalGuests: true, customRoles: true, browserSiteRules: false }
+const enterprise = { ...team, browserSiteRules: true }
 const counted = (count: number) => async () => count
 const notCounted = async () => {
   throw new Error('an unlimited plan counts nobody')
@@ -53,4 +59,20 @@ test('a custom role is refused on a plan with the built-in roles only', () => {
     'The free plan has the built-in roles only. An Admin can upgrade to Team to create custom roles.',
   )
   expect(() => requireCustomRolesOnPlan(team)).not.toThrow()
+})
+
+test('below Enterprise, saving the browser adds no allowed or blocked address but may remove one', () => {
+  const stored = { ...defaultBrowserSettings, allowedSites: ['docs.example.com'], blockedSites: ['ads.example.com'] }
+  const refusal =
+    'Allowing and blocking sites is part of the Enterprise plan. The lists already saved stay in force, and addresses can be removed from them.'
+  for (const added of [
+    { ...stored, allowedSites: [...stored.allowedSites, 'wiki.example.com'] },
+    { ...stored, blockedSites: ['news.example.com'] },
+    { ...stored, allowedInternalAddresses: ['10.0.0.5'] },
+  ]) {
+    expect(() => requireBrowserSiteRulesOnPlan(team, stored, added)).toThrow(refusal)
+    expect(() => requireBrowserSiteRulesOnPlan(enterprise, stored, added)).not.toThrow()
+  }
+  expect(() => requireBrowserSiteRulesOnPlan(starter, stored, { ...stored, allowedSites: [] })).not.toThrow()
+  expect(() => requireBrowserSiteRulesOnPlan(team, stored, { ...stored, downloads: !stored.downloads })).not.toThrow()
 })

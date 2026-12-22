@@ -285,6 +285,8 @@ const statusByErrorCode: Record<string, number> = {
   custom_roles_not_on_plan: 403,
   tool_server_limit_reached: 403,
   runtime_hosts_not_on_plan: 403,
+  audit_export_not_on_plan: 403,
+  audit_retention_not_on_plan: 403,
   host_not_found: 404,
   not_workspace_admin: 403,
   upgrade_refused: 409,
@@ -346,6 +348,7 @@ export const createApp = ({
   installHostToken,
   organizations = 'several',
   billing = 'off',
+  enterpriseUrl,
   billingProvider,
   billingEvents,
   createdHosts,
@@ -397,6 +400,7 @@ export const createApp = ({
   installHostToken?: string
   organizations?: Organizations
   billing?: Billing
+  enterpriseUrl?: string
   billingProvider?: BillingProvider
   billingEvents?: BillingEventVerifier
   createdHosts?: CreatedHostSettings
@@ -429,6 +433,7 @@ export const createApp = ({
     installHostToken,
     organizations,
     billing,
+    enterpriseUrl,
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }

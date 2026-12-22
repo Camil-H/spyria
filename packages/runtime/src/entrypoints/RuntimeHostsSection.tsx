@@ -1,4 +1,4 @@
-import type { MachineCountsRow, RuntimeHostRow } from '@spyria/db'
+import { type MachineCountsRow, planLimitsIn, type RuntimeHostRow } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
@@ -11,6 +11,7 @@ import {
   fieldClass,
   LabelledSection,
   labelClass,
+  PlanFeatureNotice,
   RowMenu,
   rowClass,
   rowListClass,
@@ -161,6 +162,7 @@ const HostCapacity = ({ host }: { host: RuntimeHostRow }) => {
 export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
   const commands = useRuntimeCommands()
   const hosts = useQuery(listRuntimeHosts, workspaceId)
+  const { runtimeHosts: hasRuntimeHostsOnPlan } = useQuery(planLimitsIn, workspaceId)
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null)
   const closeDialog = () => setOpenDialog(null)
   const hostAction = useGuardedAction()
@@ -200,13 +202,25 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
         <p className="text-sm text-muted">The machines that run agent sessions in containers</p>
         <span className="flex items-center gap-2">
           {canCreateHost && (
-            <button type="button" className={smallButtonClass} onClick={() => setOpenDialog({ kind: 'create' })}>
+            <button
+              type="button"
+              className={smallButtonClass}
+              disabled={!hasRuntimeHostsOnPlan}
+              onClick={() => setOpenDialog({ kind: 'create' })}
+            >
               Create a host
             </button>
           )}
-          <AddButton label="Add runtime host" onClick={() => setOpenDialog({ kind: 'add' })} />
+          <AddButton
+            label="Add runtime host"
+            isDisabled={!hasRuntimeHostsOnPlan}
+            onClick={() => setOpenDialog({ kind: 'add' })}
+          />
         </span>
       </div>
+      {!hasRuntimeHostsOnPlan && (
+        <PlanFeatureNotice plan="team" limit="Runtime hosts, for Pi chats and dev chats with quality gates:" />
+      )}
       {hosts.length === 0 ? (
         <p className={`${cardClass} px-4 py-6 text-center text-sm text-muted`}>No runtime host yet</p>
       ) : (

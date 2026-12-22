@@ -935,3 +935,45 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
     rmSync(cloudFolder, { recursive: true, force: true })
   }
 })
+
+test('cloud setup takes where members ask about the Enterprise plan from SPYRIA_ENTERPRISE_URL, trimmed, keeps it, refuses what the server would refuse at start, and an empty one removes it', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (environment = {}) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod'],
+        ]),
+        'gcp',
+        { environment, release },
+      ).catch((error: Error) => error.message)
+    const enterpriseUrl = () =>
+      tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8')).enterprise_url
+    expect(await setupGcp()).toBeUndefined()
+    expect(enterpriseUrl()).toBeUndefined()
+    for (const refused of [
+      'http://example.com/enterprise',
+      'mailto:sales',
+      'mailto:sales@',
+      'https://',
+      'https://exa mple.com',
+    ])
+      expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: refused })).toBe(
+        'SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com',
+      )
+    expect(enterpriseUrl()).toBeUndefined()
+    expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: ' mailto:sales@example.com ' })).toBeUndefined()
+    expect(enterpriseUrl()).toBe('mailto:sales@example.com')
+    expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: 'mailto:sales@example.com' })).toBeUndefined()
+    expect(enterpriseUrl()).toBe('mailto:sales@example.com')
+    expect(await setupGcp()).toBeUndefined()
+    expect(enterpriseUrl()).toBe('mailto:sales@example.com')
+    expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: 'https://example.com/enterprise' })).toBeUndefined()
+    expect(enterpriseUrl()).toBe('https://example.com/enterprise')
+    expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: '' })).toBeUndefined()
+    expect(enterpriseUrl()).toBeUndefined()
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
+})

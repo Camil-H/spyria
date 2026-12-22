@@ -1,9 +1,10 @@
-import type { Snapshot } from '@spyria/db'
+import { planLimitsIn, type Snapshot } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import {
   canGrantWorkspaceRole,
   isExternalGuestRole,
   memberRoleId,
+  type PlanLimits,
   type WorkspaceId,
   type WorkspaceRole,
 } from '@spyria/kernel'
@@ -18,6 +19,7 @@ import {
   fieldClass,
   LabelledSection,
   labelClass,
+  PlanFeatureNotice,
   RowMenu,
   rowClass,
   rowHeaderClass,
@@ -35,6 +37,7 @@ import { useWorkspaceCommands } from './providers.tsx'
 import { useWorkspacePermissions } from './useWorkspacePermissions.ts'
 
 const dayMilliseconds = 24 * 60 * 60 * 1000
+const memberLimitLabelOf = (members: number | null) => `More than ${members} members, pending invites included:`
 
 const expiryLabelOf = (expiresAt: number) => {
   const days = Math.ceil((expiresAt - Date.now()) / dayMilliseconds)
@@ -123,16 +126,22 @@ const RoleSelect = ({
 const InviteDialog = ({
   workspaceId,
   roles,
+  planLimits,
+  isAtMemberLimit,
   onClose,
 }: {
   workspaceId: WorkspaceId
   roles: readonly WorkspaceRole[]
+  planLimits: PlanLimits
+  isAtMemberLimit: boolean
   onClose: () => void
 }) => {
   const commands = useWorkspaceCommands()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<string>(memberRoleId)
   const [accessDays, setAccessDays] = useState<number | null>(defaultAccessDays)
+  const isGuestInvite = isExternalGuestRole(role)
+  const isRoleOffPlan = isGuestInvite ? !planLimits.externalGuests : isAtMemberLimit
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
   const [signInPreset, setSignInPreset] = useState<SsoPreset | null>(null)
@@ -195,8 +204,14 @@ const InviteDialog = ({
             When they join, this adds a paid seat to the Team plan, charged from the start of that day.
           </p>
         )}
+        {isRoleOffPlan && (
+          <PlanFeatureNotice
+            plan="team"
+            limit={isGuestInvite ? 'External guests:' : memberLimitLabelOf(planLimits.members)}
+          />
+        )}
         <ErrorMessage message={errorMessage} />
-        <button type="submit" className={buttonClass} disabled={isPending || email.trim() === ''}>
+        <button type="submit" className={buttonClass} disabled={isPending || isRoleOffPlan || email.trim() === ''}>
           Invite
         </button>
       </form>
@@ -287,6 +302,13 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
   const members = useQuery(listMembers, workspaceId)
   const invitations = useQuery(listInvitations, workspaceId)
   const roles = useQuery(listWorkspaceRoles, workspaceId)
+  const planLimits = useQuery(planLimitsIn, workspaceId)
+  const insidersTaken =
+    members.filter((member) => !isExternalGuestRole(member.role)).length +
+    invitations.filter((invitation) => !isExternalGuestRole(invitation.role) && invitation.expiresAt > Date.now())
+      .length
+  const isAtMemberLimit = planLimits.members !== null && insidersTaken >= planLimits.members
+  const isInviteOffPlan = isAtMemberLimit && !planLimits.externalGuests
   const permissions = useWorkspacePermissions(workspaceId)
   const grantableRoles = roles.filter((role) => canGrantWorkspaceRole(permissions, role))
   const roleNameOf = (roleId: string) => roles.find((role) => role.id === roleId)?.name ?? roleId
@@ -320,9 +342,12 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">Everyone in this workspace and the role each one holds</p>
         {permissions.includes('members.invite') && (
-          <AddButton label="Invite member" onClick={() => setIsInviting(true)} />
+          <AddButton label="Invite member" isDisabled={isInviteOffPlan} onClick={() => setIsInviting(true)} />
         )}
       </div>
+      {permissions.includes('members.invite') && isInviteOffPlan && (
+        <PlanFeatureNotice plan="team" limit={memberLimitLabelOf(planLimits.members)} />
+      )}
       <div className={`${cardClass} divide-y divide-line`}>
         <div aria-hidden className={`${rowHeaderClass} max-md:hidden`}>
           <span className="flex-1">Name</span>
@@ -386,7 +411,13 @@ export const MembersSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
         <PendingInvites workspaceId={workspaceId} invitations={invitations} roleNameOf={roleNameOf} />
       )}
       {isInviting && (
-        <InviteDialog workspaceId={workspaceId} roles={grantableRoles} onClose={() => setIsInviting(false)} />
+        <InviteDialog
+          workspaceId={workspaceId}
+          roles={grantableRoles}
+          planLimits={planLimits}
+          isAtMemberLimit={isAtMemberLimit}
+          onClose={() => setIsInviting(false)}
+        />
       )}
       {removing && (
         <Dialog label="Remove member" subject={removing.name} onClose={() => setRemoving(null)}>

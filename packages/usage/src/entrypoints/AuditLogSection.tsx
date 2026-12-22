@@ -1,3 +1,4 @@
+import { planLimitsIn } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import type { WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import {
@@ -10,6 +11,7 @@ import {
   ghostButtonClass,
   LabelledSection,
   labelClass,
+  PlanFeatureNotice,
   useGuardedAction,
 } from '@spyria/ui'
 import { ChevronDown, ChevronRight } from 'lucide-react'
@@ -37,10 +39,12 @@ const searchOf = ({ person, group, from, to }: Filters, cursor?: string) =>
 const RetentionForm = ({
   workspaceId,
   mayChange,
+  isRetentionOnPlan,
   onSaved,
 }: {
   workspaceId: WorkspaceId
   mayChange: boolean
+  isRetentionOnPlan: boolean
   onSaved: () => void
 }) => {
   const commands = useUsageCommands()
@@ -72,7 +76,31 @@ const RetentionForm = ({
   }
   if (savedDays === undefined)
     return loadError ? <ErrorMessage message={loadError} /> : <p className="text-sm text-muted">Loading…</p>
-  if (!mayChange) return <p className="text-sm text-muted">Audit records are kept: {retentionLabelOf(savedDays)}</p>
+  if (!mayChange || !isRetentionOnPlan)
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted">Audit records are kept: {retentionLabelOf(savedDays)}</p>
+        {mayChange && <PlanFeatureNotice plan="enterprise" limit="Choosing how long audit records are kept:" />}
+        {mayChange && savedDays !== null && (
+          <button
+            type="button"
+            className={`self-start ${ghostButtonClass}`}
+            disabled={isPending}
+            onClick={async () => {
+              if (
+                await run(async () =>
+                  setSavedDays(await commands.saveAuditRetention({ workspaceId, retentionDays: null })),
+                )
+              )
+                onSaved()
+            }}
+          >
+            Keep audit records forever
+          </button>
+        )}
+        <ErrorMessage message={errorMessage} />
+      </div>
+    )
   return (
     <form aria-label="Retention" onSubmit={save} className="flex flex-wrap items-end gap-2">
       <label className={labelClass}>
@@ -196,6 +224,7 @@ export const AuditLogSection = ({
 }) => {
   const commands = useUsageCommands()
   const people = useQuery(listAuditPeople, workspaceId)
+  const planLimits = useQuery(planLimitsIn, workspaceId)
   const [filters, setFilters] = useState(noFilters)
   const [entries, setEntries] = useState<readonly AuditEntry[] | null>(null)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
@@ -242,6 +271,7 @@ export const AuditLogSection = ({
           <RetentionForm
             workspaceId={workspaceId}
             mayChange={permissions.includes('audit.manage')}
+            isRetentionOnPlan={planLimits.auditRetention}
             onSaved={() => setFilters({ ...filters })}
           />
         </div>
@@ -277,10 +307,16 @@ export const AuditLogSection = ({
           To
           <input type="date" {...filterField('to')} />
         </label>
-        <button type="button" className={`ml-auto ${ghostButtonClass}`} disabled={isPending} onClick={exportCsv}>
+        <button
+          type="button"
+          className={`ml-auto ${ghostButtonClass}`}
+          disabled={isPending || !planLimits.auditExport}
+          onClick={exportCsv}
+        >
           Export CSV
         </button>
       </fieldset>
+      {!planLimits.auditExport && <PlanFeatureNotice plan="enterprise" limit="Exporting the audit log:" />}
       <ErrorMessage message={errorMessage ?? loadError} />
       {entries === null ? (
         !loadError && <p className="text-sm text-muted">Loading…</p>

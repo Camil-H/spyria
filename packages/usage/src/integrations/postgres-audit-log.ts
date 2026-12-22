@@ -1,5 +1,6 @@
+import { lockPlanLimitsIn } from '@spyria/billing/published'
 import { pullRequestChangesOf } from '@spyria/db/server-writes'
-import type { Transact } from '@spyria/db/zero-queries'
+import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
 import type { WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import type { AuditQuery, AuditTransactor } from '../contracts/audit-log.ts'
 import { type AuditRecord, auditJobTypes } from '../domain/audit.ts'
@@ -106,7 +107,11 @@ const auditRecordsStatement = `
   ${memberNamed('behalf', 'page.on_behalf_of')}
   order by page.at desc, page.key desc limit $8`
 
-export const createPostgresAuditTransactor = (transact: Transact, workspaceId: WorkspaceId): AuditTransactor => ({
+export const createPostgresAuditTransactor = (
+  transact: Transact,
+  workspaceId: WorkspaceId,
+  billing: ZeroContext['billing'] = 'off',
+): AuditTransactor => ({
   run: (work) =>
     transact(async (tx) => {
       const query = async <Row>(statement: string, parameters: unknown[]) =>
@@ -119,6 +124,7 @@ export const createPostgresAuditTransactor = (transact: Transact, workspaceId: W
           )
         )[0]?.retentionDays ?? null
       return work({
+        planLimits: () => lockPlanLimitsIn(tx, workspaceId, billing),
         permissions: async (memberId) =>
           (await query<{ permission: WorkspacePermission }>(workspacePermissionsStatement, [memberId])).map(
             (granted) => granted.permission,

@@ -23,3 +23,14 @@ export const BudgetRoleNotFound = errorKind(
   () => 'Budgets are set for roles of the workspace',
   UsageError,
 )
+export const AuditExportNotOnPlan = errorKind(
+  'audit_export_not_on_plan',
+  () => 'Exporting the audit log is part of the Enterprise plan. Ask the people who run this Spyria to upgrade.',
+  UsageError,
+)
+export const AuditRetentionNotOnPlan = errorKind(
+  'audit_retention_not_on_plan',
+  () =>
+    'Keeping audit records for less time is part of the Enterprise plan: on this plan they can be kept longer, or forever. Ask the people who run this Spyria to upgrade.',
+  UsageError,
+)

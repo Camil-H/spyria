@@ -1,5 +1,6 @@
-import { isExternalGuestRole } from '@spyria/kernel'
+import { type BrowserSettings, isExternalGuestRole } from '@spyria/kernel'
 import {
+  BrowserSiteRulesNotOnPlan,
   CustomRolesNotOnPlan,
   ExternalGuestsNotOnPlan,
   GuestJoinNotOnPlan,
@@ -7,7 +8,12 @@ import {
   MemberLimitReached,
 } from './errors.ts'
 
-export type WorkspaceLimits = Readonly<{ members: number | null; externalGuests: boolean; customRoles: boolean }>
+export type WorkspaceLimits = Readonly<{
+  members: number | null
+  externalGuests: boolean
+  customRoles: boolean
+  browserSiteRules: boolean
+}>
 type SeatCount = () => Promise<number>
 
 const reachedLimitOf = async ({ members }: WorkspaceLimits, countTaken: SeatCount) =>
@@ -38,4 +44,18 @@ export const requireCustomRolesOnPlan = (limits: WorkspaceLimits) => {
 
 export const requireGuestsOnPlan = (limits: WorkspaceLimits) => {
   if (!limits.externalGuests) throw new ExternalGuestsNotOnPlan()
+}
+
+const browserSiteLists = ['allowedInternalAddresses', 'allowedSites', 'blockedSites'] as const
+
+export const requireBrowserSiteRulesOnPlan = (
+  limits: WorkspaceLimits,
+  stored: BrowserSettings,
+  changed: BrowserSettings,
+) => {
+  if (limits.browserSiteRules) return
+  const addsAnAddress = browserSiteLists.some((list) =>
+    changed[list].some((address) => !stored[list].includes(address)),
+  )
+  if (addsAnAddress) throw new BrowserSiteRulesNotOnPlan()
 }

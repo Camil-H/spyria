@@ -1,5 +1,5 @@
 import './secret-files.ts'
-import { billingOf, billingRefusalOf } from '@spyria/billing/server'
+import { billingOf, billingRefusalOf, enterpriseUrlOf } from '@spyria/billing/server'
 import { createDatabase } from '@spyria/db/postgres'
 import { setModelDirectory } from '@spyria/db/server-writes'
 import { deploymentOf, log } from '@spyria/kernel'
@@ -86,6 +86,7 @@ const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
 const createdHosts = createdHostSettingsOf(process.env, { deployment, hostImage, origin: appOrigin, tokenSecret })
 const rateLimiter = createRateLimiter(rateBudgets)
 const billing = billingOf(process.env.SPYRIA_BILLING)
+const enterpriseUrl = enterpriseUrlOf(process.env.SPYRIA_ENTERPRISE_URL)
 const runtimeHosts = createRuntimeHostGateway({
   spyriaAgentImage,
   billing,
@@ -158,6 +159,7 @@ const app = createApp({
   installHostToken,
   organizations,
   billing,
+  enterpriseUrl,
   billingProvider,
   billingEvents,
   createdHosts,

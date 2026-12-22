@@ -161,6 +161,16 @@ variable "runtime_trial_days" {
   }
 }
 
+variable "enterprise_url" {
+  description = "Where members ask about the Enterprise plan, an https URL or a mailto: address; empty gives none"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.enterprise_url == "" || can(regex("^(https://[^/?#\\s]+([/?#]\\S*)?|mailto:[^@\\s]+@[^@\\s?]+(\\?\\S*)?)$", var.enterprise_url))
+    error_message = "enterprise_url is an https URL or a mailto: address, such as mailto:sales@example.com."
+  }
+}
+
 variable "stripe_webhook_secret" {
   description = "With billing = stripe, the signing secret (whsec_) of the Stripe webhook endpoint at https://<hostname>/api/billing/webhook"
   type        = string

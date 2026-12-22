@@ -77,6 +77,7 @@ export type SsoDependencies = {
   requiresHttpsIssuers?: boolean
   organizations?: Organizations
   billing?: Billing
+  enterpriseUrl?: string
 }
 type Member = { workspaceId: string; userId: string }
 type OwnProvider = Omit<SsoProvider, 'workspaceId'>

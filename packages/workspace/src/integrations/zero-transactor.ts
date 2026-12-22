@@ -33,6 +33,7 @@ import {
 } from '@spyria/db/zero-queries'
 import {
   adminRoleId,
+  browserSettingsFrom,
   ChatNotFound,
   type ChatPermission,
   type ChatRole,
@@ -163,6 +164,8 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       setDevLoop: async (settings) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, devLoop: settings })
       },
+      browserSettings: async () =>
+        browserSettingsFrom((await tx.run(zql.workspaces.where('workspaceId', context.workspaceId).one()))?.browser),
       setBrowserSettings: async (settings) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, browser: settings })
       },

@@ -1,5 +1,5 @@
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
-import { billingOf } from '@spyria/billing/server'
+import { billingOf, enterpriseUrlOf } from '@spyria/billing/server'
 import { acme } from '@spyria/db'
 import { createDatabase, type Database } from '@spyria/db/postgres'
 import { setModelDirectory } from '@spyria/db/server-writes'
@@ -216,6 +216,7 @@ const app = createApp({
   upgrader: fakeUpgrades.upgrader,
   testDatabaseByName: databaseByName,
   billing,
+  enterpriseUrl: enterpriseUrlOf(process.env.SPYRIA_ENTERPRISE_URL),
   ...(billing === 'stripe' && { billingProvider: fakeStripe.provider, billingEvents: fakeStripe.verifier }),
   rateLimiter,
   llmGateway,
