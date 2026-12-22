@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" ALTER COLUMN "history_billing" SET DEFAULT current_billing();

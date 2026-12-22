@@ -405,6 +405,30 @@ test('a first prompt deleted before it was sent leaves the seed to the next prom
   expect(relay.prompts).toEqual([`${wrapper}\n\nSummarise the thread.`])
 })
 
+test('a seed older than the workspace history period is left out of the first prompt', async () => {
+  const chat = `chat-${crypto.randomUUID()}` as ChatId
+  expect(
+    await mutate(aliceInAcme, 'conversation.startRuntimeFromMessage', {
+      workspaceId: acme,
+      id: `message-${crypto.randomUUID()}`,
+      chatId: chat,
+      messageId: 'message-welcome-1',
+    }),
+  ).toEqual(succeeded)
+  expect(await routing(chat, aliceInAcme, { runsOn: 'runtime' })).toEqual(succeeded)
+  const { relay } = await fakeAgent()
+  await database.$client`
+    update messages set created_at = now() - interval '40 days' where chat_id = ${chat} and reply_to_id is not null`
+  await database.$client`update workspaces set history_days = 30 where workspace_id = ${acme}`
+  try {
+    routeWith({ tier: 'small', confidence: 'high', effort: 'low' })
+    await answered(await prompt(chat, 'Summarise the thread.'))
+    expect(relay.prompts).toEqual(['Summarise the thread.'])
+  } finally {
+    await database.$client`update workspaces set history_days = null where workspace_id = ${acme}`
+  }
+})
+
 test('a prompt that replies to the agent’s answer reaches the agent with that answer quoted, its author and time first', async () => {
   const { relay } = await fakeAgent()
   const chat = await newRuntimeChat()

@@ -903,6 +903,43 @@ test.each([
   expect({ canReply: message?.canReply, hasThread: message?.thread !== null }).toEqual({ canReply, hasThread })
 })
 
+test('a reply whose root or prompt is no longer kept shows in the flow, saying its original is gone, and a reply whose root is only not loaded stays out of it', () => {
+  const orphan = {
+    ...threadReply(3, bob, { id: messageId('reply-orphan'), threadRootId: messageId('message-expired') }),
+    originalHidden: true,
+  }
+  const unloadedRootReply = threadReply(5, bob, {
+    id: messageId('reply-of-unloaded-root'),
+    threadRootId: messageId('message-not-loaded'),
+  })
+  const conversation = welcomeFor(alice, [orphan, threadReply(4, bob), unloadedRootReply])
+  expect(
+    conversation?.messages.map(({ id, isOriginalHidden, thread }) => ({
+      id: String(id),
+      isOriginalHidden,
+      replies: thread?.replies.map((reply) => String(reply.id)) ?? null,
+    })),
+  ).toEqual([
+    { id: 'message-welcome-1', isOriginalHidden: false, replies: [] },
+    { id: 'message-welcome-2', isOriginalHidden: false, replies: ['reply-4'] },
+    { id: 'reply-orphan', isOriginalHidden: true, replies: null },
+  ])
+  expect(conversation?.messages[2]?.canReply).toBe(false)
+  const agentReplies = viewOf({
+    ...createMockSnapshot(),
+    messages: [
+      { ...replyRow(2, 'agent', { replyToId: 'message-expired' }), originalHidden: true },
+      { ...replyRow(3, 'agent', { replyToId: null }), kind: 'member' as const, authorId: alice },
+      replyRow(4, 'agent', { replyToId: 'message-not-loaded' }),
+    ],
+  })?.messages.map(({ id, isOriginalHidden }) => [String(id), isOriginalHidden])
+  expect(agentReplies).toEqual([
+    ['message-2', true],
+    ['message-3', false],
+    ['message-4', false],
+  ])
+})
+
 test('a runtime chat has no threads', () => {
   expect(
     conversationWith([replyRow(2, 'agent')])?.messages.map(({ canReply, thread }) => ({ canReply, thread })),

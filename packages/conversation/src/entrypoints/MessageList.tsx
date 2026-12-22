@@ -111,6 +111,7 @@ export const MessageList = ({
   onStop,
   forkAction,
   findTargetId = null,
+  historyNotice = null,
 }: {
   conversation: Conversation
   items: readonly ConversationItem[]
@@ -119,6 +120,7 @@ export const MessageList = ({
   onStop: (() => Promise<unknown>) | undefined
   forkAction: ForkAction | undefined
   findTargetId?: string | null
+  historyNotice?: string | null
 }) => {
   const previousScrollTop = useRef(0)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -199,8 +201,11 @@ export const MessageList = ({
             Show earlier messages
           </button>
         )}
+        {historyNotice && isComplete && !onLoadEarlier && (
+          <p className="px-3 py-2 text-center text-xs text-muted">{historyNotice}</p>
+        )}
         {shownItems.length === 0 ? (
-          isComplete && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
+          isComplete && !historyNotice && <p className="px-3 py-2 text-sm text-muted">No messages yet</p>
         ) : (
           <ol ref={followSizeOf} aria-label="Messages" className="flex flex-col gap-1">
             {shownItems.map((item, index) => {

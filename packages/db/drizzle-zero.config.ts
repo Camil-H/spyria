@@ -5,6 +5,7 @@ export default drizzleZeroConfig(tables, {
   tables: {
     users: { id: true, email: true },
     workspaces: true,
+    workspacePlans: { workspaceId: true, plan: true },
     workspaceRoles: true,
     workspaceRolePermissions: true,
     memberships: true,
@@ -37,6 +38,8 @@ export default drizzleZeroConfig(tables, {
       toolServersOff: true,
       archived: true,
       createdAt: true,
+      lastExpiredSeq: true,
+      hasHiddenHistory: true,
     },
     chatRoles: true,
     chatParticipants: true,

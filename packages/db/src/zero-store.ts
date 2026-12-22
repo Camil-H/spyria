@@ -4,6 +4,7 @@ import {
   browserSettingsFrom,
   devLoopSettingsFrom,
   domainErrorOf,
+  historyPeriodDaysOn,
   type MemberId,
   repositoryRestrictionsFrom,
   setupCommandsFrom,
@@ -12,7 +13,7 @@ import {
 } from '@spyria/kernel'
 import type { DraftRow, MessageRow, Snapshot } from './schema.ts'
 import { type Schema, schema } from './zero.ts'
-import { queries } from './zero-queries.ts'
+import { queries, type ZeroContext } from './zero-queries.ts'
 
 type TableName = keyof Schema['tables']
 type ZeroRows = { [Table in TableName]: readonly Row<Schema['tables'][Table]>[] }
@@ -43,6 +44,7 @@ type ZeroStoreOptions = {
   sessions: readonly WorkspaceSession[]
   renew: (workspaceId: WorkspaceId) => Promise<WorkspaceSession | undefined>
   cacheURL: string
+  billing: 'off' | 'stripe'
   kvStore?: 'mem' | 'idb'
   logLevel?: 'debug' | 'info' | 'warn' | 'error'
   storageKeyPrefix?: string
@@ -164,9 +166,21 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
   const messageRowOf = (row: ZeroRows['messages'][number], needsReply: boolean) => {
     const cached = messageRowByZeroRow.get(row)
     if (cached?.needsReply === needsReply) return cached
-    const { createdAt, editedAt, deletedAt, pickedUpAt, attachments, ...message } = withoutZeroRefCount(row)
+    const {
+      createdAt,
+      editedAt,
+      deletedAt,
+      pickedUpAt,
+      attachments,
+      originalCreatedAt,
+      historyDatedAt,
+      hidden,
+      originalHidden,
+      ...message
+    } = withoutZeroRefCount(row)
     const mapped = {
       ...message,
+      originalHidden: originalHidden === true,
       attachments: attachments ?? [],
       createdAt: isoOf(createdAt),
       editedAt: isoOrNull(editedAt),
@@ -180,11 +194,12 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
   const workspacesOf = memoizedOnSources((workspaces: ZeroRows['workspaces']) =>
     uniqueBy(workspaces, (workspace) => workspace.workspaceId),
   )
-  const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces']) =>
+  const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces'], plans: ZeroRows['workspacePlans']) =>
     workspaces.map(
       ({
         workspaceId,
         name,
+        historyDays,
         localSessions,
         aiProviderAllowList,
         devLoop,
@@ -200,6 +215,10 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
         setupCommands: setupCommandsFrom(setupCommands),
         browser: browserSettingsFrom(browser),
         repositoryRestrictions: repositoryRestrictionsFrom(repositoryRestrictions),
+        historyPeriodDays: historyPeriodDaysOn(
+          plans.find((plan) => plan.workspaceId === workspaceId)?.plan ?? null,
+          historyDays ?? null,
+        ),
       }),
     ),
   )
@@ -323,8 +342,18 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
     ownerId: ownerUserId,
   }))
   const chatsOf = mappedRows(
-    ({ ownerKind, ownerUserId, ownerServiceIdentityId, mode, createdAt, ...chat }: ZeroRows['chats'][number]) => ({
+    ({
+      ownerKind,
+      ownerUserId,
+      ownerServiceIdentityId,
+      mode,
+      lastExpiredSeq,
+      hasHiddenHistory,
+      ...chat
+    }: ZeroRows['chats'][number]) => ({
       ...chat,
+      hasHiddenHistory: hasHiddenHistory === true,
+      hasExpiredHistory: (lastExpiredSeq ?? 0) > 0,
       subagentPolicy: chat.subagentPolicy ?? 'auto',
       harness: chat.harness ?? null,
       localSession: chat.localSession ?? null,
@@ -401,7 +430,7 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
     }
     const workspaces = workspacesOf(rowsOf('workspaces'))
     const snapshot: Unbranded<Snapshot> = {
-      workspaces: workspaceRowsOf(workspaces),
+      workspaces: workspaceRowsOf(workspaces, rowsOf('workspacePlans')),
       memberships: membershipsOf(workspaces, rowsOf('memberships'), rowsOf('users')),
       workspaceRoles: workspaceRolesOf(rowsOf('workspaceRoles'), rowsOf('workspaceRolePermissions')),
       invitations: invitationsOf(rowsOf('invitations')),
@@ -458,6 +487,7 @@ export const createZeroStore = ({
   sessions,
   renew,
   cacheURL,
+  billing,
   kvStore,
   logLevel,
   storageKeyPrefix = '',
@@ -573,7 +603,7 @@ export const createZeroStore = ({
       schema,
       userID: memberId,
       auth: token,
-      context: { userId: memberId, workspaceId },
+      context: { userId: memberId, workspaceId, billing } satisfies ZeroContext as ZeroContext,
       storageKey: `${storageKeyPrefix}${workspaceId}`,
       kvStore,
       logLevel,

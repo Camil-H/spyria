@@ -1,3 +1,4 @@
+import { pullRequestChangesOf } from '@spyria/db/server-writes'
 import type { Transact } from '@spyria/db/zero-queries'
 import type { WorkspaceId, WorkspacePermission } from '@spyria/kernel'
 import type { AuditQuery, AuditTransactor } from '../contracts/audit-log.ts'
@@ -25,10 +26,11 @@ const workspaceEventRecords = `
       when event.type like 'role.%' or event.type like 'workspace_role.%' then event.payload->>'name'
       when event.type = 'chat.transferred' then chat.name
       when event.type = 'budget.changed' then workspace_role.name
+      when event.type like 'pull\\_request.%' then event.payload->>'target'
       when event.payload ? 'memberId' then member.display_name
       else coalesce(event.payload->>'email', event.payload->>'domain', event.payload->>'issuer', event.payload->>'appId')
     end as target,
-    jsonb_strip_nulls((event.payload - 'memberId' - 'chatId' - 'connectionId' - 'invitationId' - 'fromId' - 'toId' - 'roleId')
+    jsonb_strip_nulls((event.payload - 'memberId' - 'chatId' - 'target' - 'connectionId' - 'invitationId' - 'fromId' - 'toId' - 'roleId')
       || jsonb_build_object('member', member.display_name, 'chat', chat.name, 'from', from_member.display_name,
         'to', to_member.display_name, 'role', coalesce(workspace_role.name, event.payload->>'role')))::json as details
   from workspace_events event
@@ -83,25 +85,12 @@ const toolCallRecords = `
   where call.workspace_id = $1`
 
 const pullRequestRecords = `
-  select change.at, change.key,
-    case when change.type = 'message.posted' then 'pull_request.opened'
-      else 'pull_request.' || (change.step->>'state') end as kind,
-    change.actor_kind, change.actor_id, change.on_behalf_of, (change.step->>'repository') || '#' || (change.step->>'number') as target,
-    json_build_object('chat', change.chat_name, 'title', change.step->>'title',
-      'state', change.step->>'state', 'url', change.step->>'url') as details
-  from (
-    select event.created_at as at, 'c:' || event.id as key, event.type,
-      event.actor_kind, event.actor as actor_id, event.on_behalf_of,
-      chat.name as chat_name, event.payload->'step' as step,
-      lag(event.payload->'step'->>'state') over (
-        partition by event.chat_id, coalesce(event.payload->>'messageId', event.id) order by event.seq
-      ) as previous_state
-    from events event
-    join chats chat on chat.workspace_id = event.workspace_id and chat.id = event.chat_id
-    where event.workspace_id = $1 and event.type in ('message.posted', 'message.step_changed')
-      and (event.payload -> 'step' ->> 'type') = 'pull_request'
-  ) change
-  where change.type = 'message.posted' or change.step->>'state' is distinct from change.previous_state`
+  select change.created_at as at, 'c:' || change.id as key, change.kind,
+    change.actor_kind, change.actor as actor_id, change.on_behalf_of, change.target,
+    jsonb_build_object('chat', chat.name, 'title', change.step->>'title',
+      'state', change.step->>'state', 'url', change.step->>'url')::json as details
+  from (${pullRequestChangesOf('true')}) change
+  join chats chat on chat.workspace_id = $1 and chat.id = change.chat_id`
 
 export const workspacePermissionsStatement = `select granted.permission from memberships member
   join workspace_role_permissions granted on granted.workspace_id = member.workspace_id

@@ -25,6 +25,7 @@ const openStore = async (cacheURL: string, syncedTables: Map<string, string>) =>
     sessions: await zeroSessionsOf(alice, [acme]),
     renew: async () => undefined,
     cacheURL,
+    billing: 'off',
     kvStore: 'mem',
     storageKeyPrefix,
     syncedTablesStorage: storageOf(syncedTables),

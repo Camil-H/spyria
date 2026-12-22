@@ -182,7 +182,7 @@ output "database_ca_command" {
 output "migrate_command" { value = ["bun", "run", "--cwd", "packages/db", "migrate"] }
 
 output "migrate_environment" {
-  value = { NODE_EXTRA_CA_CERTS = local.database_ca_file }
+  value = { NODE_EXTRA_CA_CERTS = local.database_ca_file, SPYRIA_BILLING = var.billing }
 }
 
 output "zero_environment" {

@@ -32,6 +32,7 @@ const welcomeChat = chatId('chat-welcome')
 
 const currentMonth = () => new Date().toISOString().slice(0, 7)
 const invoiceBug = { workspaceId: acme, chatId: invoiceChat }
+export const mockCreationEpoch = Date.parse('2026-01-01T00:00:00Z')
 const chat = (
   id: string,
   workspace: WorkspaceId,
@@ -60,6 +61,9 @@ const chat = (
   contextTokens: null,
   contextWindow: null,
   toolServersOff: [],
+  createdAt: 0,
+  hasHiddenHistory: false,
+  hasExpiredHistory: false,
 })
 const participant = (chat: string, memberId: MemberId, roleId: string, project: ProjectId | null = null) => ({
   workspaceId: acme,
@@ -103,6 +107,7 @@ const message = (
   editedAt: null,
   deletedAt: null,
   pickedUpAt: null,
+  originalHidden: false,
   needsReply: false,
 })
 const member = (id: string, chat: string, workspace: WorkspaceId, author: MemberId, body: string, time: string) =>
@@ -157,7 +162,7 @@ const createChats = () => [
 ]
 
 export const createMockSnapshot = (): Snapshot => {
-  const chats = createChats()
+  const chats = createChats().map((chat, index) => ({ ...chat, createdAt: mockCreationEpoch + index * 1000 }))
   return {
     workspaces: [
       {
@@ -169,6 +174,7 @@ export const createMockSnapshot = (): Snapshot => {
         setupCommands: [],
         browser: defaultBrowserSettings,
         repositoryRestrictions: {},
+        historyPeriodDays: null,
       },
       {
         id: globex,
@@ -179,6 +185,7 @@ export const createMockSnapshot = (): Snapshot => {
         setupCommands: [],
         browser: defaultBrowserSettings,
         repositoryRestrictions: {},
+        historyPeriodDays: null,
       },
     ],
     memberships: [

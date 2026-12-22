@@ -1,4 +1,5 @@
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { billingOf } from '@spyria/billing/server'
 import { acme } from '@spyria/db'
 import { createDatabase, type Database } from '@spyria/db/postgres'
 import { setModelDirectory } from '@spyria/db/server-writes'
@@ -28,6 +29,7 @@ import { createRateLimiter, RateLimited, type RateLimiter } from '../rate-limits
 import { createRuntimeHostGateway, serverWebSocket } from '../runtime-hosts/gateway.ts'
 import { readSpyriaAgentImage } from '../spyria-agent-image.ts'
 import { startTelemetry } from '../telemetry.ts'
+import { createFakeBillingProvider } from './fake-billing-provider.ts'
 import { fakeGitHubAppId, fakeGitHubClientId, fakeGitHubClientSecret, startFakeGitHub } from './fake-github.ts'
 import { createFakeLlm, type FakeLlmScript } from './fake-llm.ts'
 import { createFakeMcp, fetchFromHost } from './fake-mcp.ts'
@@ -204,6 +206,8 @@ const chatKeyOfPrompt = async (prompt = '') => {
 startTelemetry()
 const e2eSpyriaVersion = process.env.SPYRIA_E2E_VERSION ?? ''
 const fakeUpgrades = createFakeUpgrades(e2eSpyriaVersion, process.env.SPYRIA_E2E_NEWER_VERSION ?? '')
+const billing = billingOf(process.env.SPYRIA_BILLING)
+const fakeStripe = createFakeBillingProvider({ origin: `http://localhost:${port}/auth` })
 const app = createApp({
   database: createDatabase(databaseUrlOf('postgres')),
   ...testAuthSettings,
@@ -211,6 +215,8 @@ const app = createApp({
   releaseCheck: fakeUpgrades.releaseCheck,
   upgrader: fakeUpgrades.upgrader,
   testDatabaseByName: databaseByName,
+  billing,
+  ...(billing === 'stripe' && { billingProvider: fakeStripe.provider, billingEvents: fakeStripe.verifier }),
   rateLimiter,
   llmGateway,
   runtimeHosts,

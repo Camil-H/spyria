@@ -15,6 +15,7 @@ export const workspacePermissions = [
   'audit.view',
   'audit.manage',
   'billing.manage',
+  'history.manage',
 ] as const
 export type WorkspacePermission = (typeof workspacePermissions)[number]
 export type WorkspaceRole = Readonly<{ id: string; name: string; permissions: readonly WorkspacePermission[] }>
@@ -34,6 +35,7 @@ export const workspacePermissionLabels: Record<WorkspacePermission, string> = {
   'audit.view': 'View the audit log',
   'audit.manage': 'Change how long audit records are kept',
   'billing.manage': 'Manage the plan and billing',
+  'history.manage': 'Change how long chat history is kept',
 }
 
 export const adminRoleId = 'admin'

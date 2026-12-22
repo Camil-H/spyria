@@ -131,7 +131,7 @@ Tests start and own their containers; they never touch the dev stack.
 | Test Dex | `spyria-test-dex` on 5557 | Config `apps/web/e2e/dex-test.yaml`, shared by integration and e2e, never the dev Dex. |
 | Integration gateway | `spyria-test-gateway-integration` on 4880 | A Bifrost of its own, on its own database. |
 | e2e gateway | `spyria-test-gateway-e2e` on 4881 | One for the whole e2e run. |
-| e2e test server and app | server 3100, app 5190 | One database (`spyria_e2e_w<n>`) and one zero-cache (ports from 4900, 50 pairs) per worker instance, keyed by Playwright's `workerIndex`, so a worker that replaces a failed one never shares a database or ports with its predecessor. |
+| e2e test server and app | server 3100, app 5190 | One database (`spyria_e2e_w<n>`) and one zero-cache (ports from 4900, 50 pairs) per worker instance, keyed by Playwright's `workerIndex`, so a worker that replaces a failed one never shares a database or ports with its predecessor. It runs with billing on (`SPYRIA_BILLING=stripe`, a fake Stripe) and every stack's app syncs through this zero-cache, so a synced plan counts in every e2e test; the seeded workspace has no plan, so nothing is limited until a test sets one. What billing off changes in sync is covered by the integration tests, whose shared app runs with billing off. |
 | SSO-mode stack | server 3102, app 5191 | For sign-in tests in `sso` mode. |
 | One-organization stack | server 3103, app 5192 | The `sso` stack serving one organization (`SPYRIA_ORGANIZATIONS=one`). |
 | Fake MCP server | 3101 | Must be free when e2e starts. |

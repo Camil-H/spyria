@@ -17,6 +17,7 @@ const stepMessageOf = (step: Step): ConversationMessage => ({
   attachments: [],
   step,
   replyToId: messageId('message-prompt'),
+  isOriginalHidden: false,
   canEdit: false,
   isQueued: false,
   isDeleted: false,

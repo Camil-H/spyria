@@ -4,6 +4,7 @@ import { type Database, transactWithin } from '@spyria/db/postgres'
 import { deleteAbandonedAttachments } from '@spyria/db/server-writes'
 import {
   externalGuestRoleId,
+  historyJobType,
   type SignedInThrough,
   memberId as toMemberId,
   workspaceId as toWorkspaceId,
@@ -384,6 +385,7 @@ export const recurringJobTypes = [
   'agent.sweep',
   'usage.sync',
   'audit.sweep',
+  historyJobType,
   billingJobTypes.sweep,
 ]
 

@@ -1,6 +1,7 @@
 import type { ChatId, MemberId, MessageId, WorkspaceId } from '@spyria/kernel'
 import type { Attachment } from '../domain/attachments.ts'
 import type { GitAction, GitActionOutcome } from '../domain/git-actions.ts'
+import type { HistorySetting } from '../domain/history.ts'
 import type { PublishAction, PullRequestDraft } from '../domain/pull-requests.ts'
 import type { RunsOn } from '../domain/session-routing.ts'
 import type {
@@ -73,6 +74,8 @@ export type ConversationCommands = {
     { isRefused: boolean; text: string }
   >
   runGitAction: Command<{ chatId: ChatId; action: GitAction; message: string }, GitActionOutcome>
+  readHistoryPeriod: Command<object, HistorySetting>
+  saveHistoryPeriod: Command<{ periodDays: number | null }, HistorySetting>
 }
 
 export type AgentStream = {

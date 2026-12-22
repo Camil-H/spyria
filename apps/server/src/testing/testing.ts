@@ -140,8 +140,9 @@ export const sessionTokenOf = async (database: Database, workspaceId: string, us
   (await issueTestSession(database, workspaceId, userId)).token
 
 export const waitFor = async (isDone: () => boolean | Promise<boolean>, timeoutMilliseconds = 10_000) => {
+  const timedOutWhereAwaited = new Error(`The condition was not met within ${timeoutMilliseconds / 1000} s`)
   for (const deadline = Date.now() + timeoutMilliseconds; !(await isDone()); await sleep(10))
-    if (Date.now() > deadline) throw new Error(`The condition was not met within ${timeoutMilliseconds / 1000} s`)
+    if (Date.now() > deadline) throw timedOutWhereAwaited
 }
 
 export const rejectionOf = async (promise: Promise<unknown>) => {
@@ -381,6 +382,7 @@ export const openZeroStore = async <Store extends { whenLoaded: (workspace: Work
     sessions: Awaited<ReturnType<typeof zeroSessionsOf>>
     renew: (workspace: WorkspaceId) => Promise<Awaited<ReturnType<typeof zeroSessionsOf>>[number] | undefined>
     cacheURL: string
+    billing: 'off'
     kvStore: 'mem'
     storageKeyPrefix: string
     mutators: typeof zeroStoreMutators
@@ -393,6 +395,7 @@ export const openZeroStore = async <Store extends { whenLoaded: (workspace: Work
     sessions: await zeroSessionsOf(viewerId, workspaceIds),
     renew: async (workspace) => (await zeroSessionsOf(viewerId, [workspace]))[0],
     cacheURL: (await openedTestApp()).zeroCacheUrl,
+    billing: 'off',
     kvStore: 'mem',
     storageKeyPrefix: `${crypto.randomUUID()}:`,
     mutators: zeroStoreMutators,

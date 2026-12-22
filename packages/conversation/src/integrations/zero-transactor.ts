@@ -47,6 +47,7 @@ import type { Message as MessageRow, Schema } from '@spyria/db/zero'
 import {
   caseVariantsOf,
   chatPermissionsOf,
+  inChatFlow,
   isOwnerRemoved,
   likeEscaped,
   readableBy,
@@ -128,7 +129,7 @@ const toMessage = ({ seq, attachments, deletedAt, ...row }: MessageRow): Message
 const withoutStatus = ({ status, ...message }: Message) => message
 
 const conversationMessages = (messages: Query<'messages', Schema>) =>
-  messages.where('kind', 'IN', ['member', 'agent']).where('deletedAt', 'IS', null)
+  messages.where('kind', 'IN', ['member', 'agent']).where('deletedAt', 'IS', null).where('hidden', false)
 
 const toPublicChatMessage = (row: MessageRow, threadReplies: number): PublicChatMessage => ({
   id: messageId(row.id),
@@ -272,10 +273,13 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     ...withoutStatus(inContextWorkspace(message)),
     body: message.status === 'deleted' ? '' : message.body,
     createdAt: message.createdAt.getTime(),
+    historyDatedAt: message.createdAt.getTime(),
     editedAt: timeOrNull(message.editedAt),
     pickedUpAt: timeOrNull(message.pickedUpAt),
     deletedAt: message.status === 'deleted' ? message.deletedAt.getTime() : null,
   })
+  const insertShown = (message: Message, seq: number) =>
+    tx.mutate.messages.insert({ ...rowOf(message), seq, hidden: false, originalHidden: false })
   const unitOfWork: UnitOfWork = {
     messages: {
       get: getMessage,
@@ -283,10 +287,16 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         await lockChat(tx, contextWorkspaceId, (await getMessage(id)).chatId)
         return getMessage(id)
       },
+      lockKept: async (id) => {
+        await lockChat(tx, contextWorkspaceId, (await getMessage(id)).chatId)
+        const row = await messageRow(id)
+        if (!row || row.hidden) throw new MessageNotFound(id)
+        return toMessage(row)
+      },
       record: async (change) => {
         const row = rowOf(change.message)
         const seq = await appendEvent(change)
-        if (isPosted(change.type)) await tx.mutate.messages.insert({ ...row, seq })
+        if (isPosted(change.type)) await insertShown(change.message, seq)
         else await tx.mutate.messages.update(row)
         if (
           change.type === 'message.deleted' &&
@@ -307,10 +317,14 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           await redactDeletedMessageEvents(tx, deleted)
         }
       },
-      project: (message, seq) => tx.mutate.messages.insert({ ...rowOf(message), seq }),
+      project: insertShown,
       find: async (id) => {
         const row = await messageRow(id)
         return row && toMessage(row)
+      },
+      findKept: async (id) => {
+        const row = await messageRow(id)
+        return row && !row.hidden ? toMessage(row) : undefined
       },
       setStep: (id, step) => tx.mutate.messages.update({ workspaceId: contextWorkspaceId, id, step }),
       replies: async (promptId) => (await tx.run(repliesTo(promptId).orderBy('seq', 'asc'))).map(toMessage),
@@ -322,12 +336,20 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               .where('workspaceId', contextWorkspaceId)
               .where('chatId', id)
               .where(({ or, cmp }) => or(cmp('id', rootId), cmp('threadRootId', rootId)))
+              .where('hidden', false)
               .orderBy('seq', 'asc'),
           )
         ).map(toMessage),
-      history: async (id) =>
-        messagesFromEvents(await chatEventsOf(tx, contextWorkspaceId, id))
-          .filter((message) => message.kind === 'member' || message.kind === 'agent')
+      history: async (id) => {
+        const hiddenIds = new Set(
+          (
+            await tx.run(
+              zql.messages.where('workspaceId', contextWorkspaceId).where('chatId', id).where('hidden', true),
+            )
+          ).map((row) => row.id),
+        )
+        return messagesFromEvents(await chatEventsOf(tx, contextWorkspaceId, id))
+          .filter((message) => (message.kind === 'member' || message.kind === 'agent') && !hiddenIds.has(message.id))
           .map(({ createdAt, editedAt, deletedAt, pickedUpAt, ...message }) =>
             toMessage({
               ...message,
@@ -335,8 +357,13 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               editedAt: timeOrNull(editedAt),
               deletedAt: timeOrNull(deletedAt),
               pickedUpAt: timeOrNull(pickedUpAt),
+              originalCreatedAt: null,
+              historyDatedAt: createdAt.getTime(),
+              hidden: false,
+              originalHidden: false,
             }),
-          ),
+          )
+      },
       pullRequestCard: (id) => ownedStepCard(id, 'pull_request'),
       devLoopCard: (id) => ownedStepCard(id, 'dev_loop'),
       seedFor: async (prompt) => {
@@ -346,7 +373,13 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           .where('kind', 'member')
           .orderBy('seq', 'asc')
         const [seed, firstLivePrompt, earlierTurnReply] = await Promise.all([
-          tx.run(memberMessages.where('replyToId', 'IS NOT', null).where('deletedAt', 'IS', null).one()),
+          tx.run(
+            memberMessages
+              .where('replyToId', 'IS NOT', null)
+              .where('deletedAt', 'IS', null)
+              .where('hidden', false)
+              .one(),
+          ),
           tx.run(memberMessages.where('replyToId', 'IS', null).where('deletedAt', 'IS', null).one()),
           tx.run(
             zql.messages
@@ -584,7 +617,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         if (beforeId && !before) return undefined
         const inPart = threadRootId
           ? inChat.where(({ or, cmp }) => or(cmp('id', threadRootId), cmp('threadRootId', threadRootId)))
-          : inChat.where('threadRootId', 'IS', null)
+          : inChatFlow(inChat)
         const rows = await tx.run(
           (before ? inPart.where('seq', '<', before.seq) : inPart)
             .orderBy('seq', 'desc')

@@ -5,6 +5,7 @@ import {
   type BrowserSettings,
   type ChatPermission,
   type ChatVisibility,
+  chosenHistoryDays,
   type DevLoopSettings,
   type HarnessId,
   type RepositoryRestrictions,
@@ -84,23 +85,34 @@ export const users = table(
   (table) => [normalizedEmail('users_email_normalized', table.email)],
 )
 
-export const workspaces = table('workspaces', {
-  workspaceId: text().primaryKey(),
-  name: text().notNull(),
-  createdBy: text()
-    .notNull()
-    .references(() => users.id),
-  localSessions: boolean().notNull().default(true),
-  aiProviderAllowList: jsonb().$type<AiProviderAllowList>(),
-  devLoop: jsonb().$type<DevLoopSettings>(),
-  setupCommands: jsonb().$type<readonly SetupCommand[]>(),
-  browser: jsonb().$type<BrowserSettings>(),
-  repositoryRestrictions: jsonb().$type<RepositoryRestrictions>(),
-  createdAt: instant().notNull(),
-  deletedAt: instant(),
-  purgeAt: instant(),
-  suspendedAt: instant(),
-})
+export const workspaces = table(
+  'workspaces',
+  {
+    workspaceId: text().primaryKey(),
+    name: text().notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => users.id),
+    localSessions: boolean().notNull().default(true),
+    aiProviderAllowList: jsonb().$type<AiProviderAllowList>(),
+    devLoop: jsonb().$type<DevLoopSettings>(),
+    setupCommands: jsonb().$type<readonly SetupCommand[]>(),
+    browser: jsonb().$type<BrowserSettings>(),
+    repositoryRestrictions: jsonb().$type<RepositoryRestrictions>(),
+    createdAt: instant().notNull(),
+    deletedAt: instant(),
+    purgeAt: instant(),
+    suspendedAt: instant(),
+    historyDays: integer(),
+    historyGraceDays: integer(),
+    historyGraceEndsAt: instant(),
+    historyBilling: text().$type<'off' | 'stripe'>().default(sql`current_billing()`),
+  },
+  (table) => [
+    check('workspaces_history_days', sql`${table.historyDays} in (${sql.raw(chosenHistoryDays.join(', '))})`),
+    check('workspaces_history_billing', sql`${table.historyBilling} in ('off', 'stripe')`),
+  ],
+)
 
 export const workspaceRoles = table(
   'workspace_roles',
@@ -602,6 +614,8 @@ export const chats = table(
     contextTokens: integer(),
     contextWindow: integer(),
     toolServersOff: jsonb().$type<readonly string[]>().notNull().default([]),
+    lastExpiredSeq: integer().notNull().default(0),
+    hasHiddenHistory: boolean().notNull().default(false),
     archived: boolean().notNull(),
     createdAt: instant().notNull(),
   },
@@ -689,6 +703,12 @@ export const events = table(
       .where(
         sql`${table.type} in ('message.posted', 'message.step_changed') and (${table.payload} -> 'step' ->> 'type') = 'pull_request'`,
       ),
+    index('events_message_index')
+      .on(table.workspaceId, sql`(${table.payload} ->> 'messageId')`)
+      .where(sql`(${table.payload} ->> 'messageId') is not null`),
+    index('events_agent_created_at_index')
+      .on(table.workspaceId, table.createdAt)
+      .where(sql`${table.type} = 'agent.event'`),
     index('events_session_index')
       .on(table.workspaceId, table.chatId, table.seq)
       .where(
@@ -715,19 +735,32 @@ export const messages = table(
     editedAt: instant(),
     deletedAt: instant(),
     pickedUpAt: instant(),
+    originalCreatedAt: instant(),
+    historyDatedAt: instant().notNull().default(sql`now()`),
+    hidden: boolean().notNull().default(false),
+    originalHidden: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
     unique().on(table.chatId, table.seq),
     chatReference(table),
     memberReference(table, table.authorId),
-    tenantReference([table.workspaceId, table.replyToId], [table.workspaceId, table.id]),
-    tenantReference([table.workspaceId, table.threadRootId], [table.workspaceId, table.id]),
-    tenantReference([table.workspaceId, table.quotedMessageId], [table.workspaceId, table.id]),
     index().on(table.workspaceId, table.replyToId),
     index().on(table.workspaceId, table.threadRootId),
     index().on(table.workspaceId, table.quotedMessageId),
     index().on(table.workspaceId, table.chatId, table.seq.asc().nullsFirst()),
+    index('messages_history_dated_at_index').on(table.workspaceId, table.historyDatedAt),
+    index('messages_shown_index').on(table.workspaceId, table.historyDatedAt).where(sql`not ${table.hidden}`),
+    index('messages_hidden_index')
+      .on(table.workspaceId, table.chatId, table.historyDatedAt)
+      .where(sql`${table.hidden}`),
+    index('messages_original_shown_index')
+      .on(table.workspaceId, table.originalCreatedAt)
+      .where(sql`not ${table.originalHidden} and ${table.originalCreatedAt} is not null`),
+    index('messages_original_hidden_index')
+      .on(table.workspaceId, table.originalCreatedAt)
+      .where(sql`${table.originalHidden}`),
+    index('messages_id_index').on(table.id),
     index('messages_pull_request_index')
       .on(table.workspaceId, sql`(${table.step} ->> 'repository')`, sql`(${table.step} ->> 'number')`)
       .where(sql`(${table.step} ->> 'type') = 'pull_request'`),
@@ -964,7 +997,9 @@ export const jobs = table(
       .where(sql`${table.serialKey} is not null and ${table.state} = 'running'`),
     uniqueIndex('jobs_one_queued_sweep')
       .on(table.workspaceId, table.type)
-      .where(sql`(${table.type} like '%.sweep' or ${table.type} = 'usage.sync') and ${table.state} = 'queued'`),
+      .where(
+        sql`(${table.type} like '%.sweep' or ${table.type} in ('usage.sync', 'history.retention')) and ${table.state} = 'queued'`,
+      ),
   ],
 )
 

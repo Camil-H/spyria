@@ -30,3 +30,12 @@ The **Files** tab shows the runtime's workspace. Images, video, sound and PDFs s
 ## Starting an AI chat from a channel thread
 
 **Start AI chat from this message** turns a channel discussion into an AI chat you own, seeded with the whole thread as context. Its images and files come along: they show on the AI chat's first message, and the first prompt saves them in the runtime for the agent to open. A fork carries those of its source chat the same way. The thread's other authors join as Readers, and the two chats link to each other.
+
+## How long history is kept
+
+Each workspace keeps its messages for a period ([decision 0054](../decisions/0054-history-retention.md)): 90 days on the free plan, without limit on Team. On Enterprise, and on an instance that does not sell plans, an Admin chooses 30 or 90 days, 1, 2, 5 or 7 years, or no limit, in **Workspace settings › History**.
+
+- A message older than the period is hidden: it leaves every member's chats and search, and no agent reads it through a tool, a fork or a thread. A chat that began before the period shows "Messages older than 90 days are hidden" above its oldest message, with the workspace's period, and a reply whose original is hidden says "The original message is older than 90 days".
+- Seven days later the message is deleted, with its edits and attachments. Upgrading, or choosing a longer period, within those 7 days shows it again. Chats stay, with their names and members, and the audit log keeps its own records.
+- A pull request card counts from its last change, not from when the pull request was opened: a pull request still being pushed to or reviewed keeps its card, however old.
+- Nothing is deleted while the workspace is suspended.

@@ -46,6 +46,8 @@ import {
   getAttachment,
   getChatRouting,
   getCommandOutput,
+  historyPath,
+  historyPeriodFromRequest,
   isGitAction,
   isWorkspaceRead,
   mediaResponseOf,
@@ -256,6 +258,7 @@ const statusByErrorCode: Record<string, number> = {
   missing_workspace_permission: 403,
   webhook_signature_not_valid: 401,
   billing_not_on: 409,
+  history_period_set_by_plan: 409,
   checkout_not_offered: 409,
   subscription_already_live: 409,
   no_subscription: 409,
@@ -934,6 +937,17 @@ export const createApp = ({
         ownSpendTrendFromRequest(context.get('transact'), context.get('zeroContext'), context.req.query()),
       ),
     )
+    .get(historyPath, (context) =>
+      endpointResponse('Reading the history period', 200, () =>
+        historyPeriodFromRequest(context.get('transact'), context.get('zeroContext')),
+      ),
+    )
+    .post(historyPath, async (context) => {
+      const body = await context.req.json().catch(() => null)
+      return endpointResponse('Saving the history period', 200, () =>
+        historyPeriodFromRequest(context.get('transact'), context.get('zeroContext'), body),
+      )
+    })
     .get(auditRetentionPath, (context) =>
       endpointResponse('Reading the audit retention', 200, () =>
         auditRetentionFromRequest(context.get('transact'), context.get('zeroContext')),

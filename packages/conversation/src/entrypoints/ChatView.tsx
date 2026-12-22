@@ -19,8 +19,10 @@ import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { isAnswerableBy } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
+import { chatHistoryNoticeOf } from '../domain/history.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
+import { getHistoryPeriodDays } from '../queries/get-history-period.ts'
 import { getMentionableNames } from '../queries/get-mentionable-names.ts'
 import { getOldestUnreadThreadReply } from '../queries/has-unread.ts'
 import { ChatNotAvailable } from './ChatNotAvailable.tsx'
@@ -35,6 +37,7 @@ import {
   ChatMediaContext,
   ChatNameContext,
   type ComposerQuote,
+  HistoryPeriodContext,
   LinkedMessageContext,
   LoadedRemoteImagesContext,
   MentionNamesContext,
@@ -109,6 +112,7 @@ export const ChatView = ({
     memberId,
     spyriaRuntime?.chatId === chatId ? spyriaRuntime.isAvailable : undefined,
   )
+  const historyPeriodDays = useQuery(getHistoryPeriodDays, workspaceId)
   const chatMessages = useChatMessages(workspaceId, chatId)
   const isWorkspaceLoaded = useIsWorkspaceLoaded(workspaceId)
   const findState = useFindState(chatId)
@@ -301,19 +305,26 @@ export const ChatView = ({
                   <MentionNamesContext value={mentionNames}>
                     <ChatNameContext value={conversation.title}>
                       <div ref={setMessagesElement} className="flex min-h-0 flex-1 flex-col">
-                        <MessageList
-                          conversation={conversation}
-                          items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
-                          isComplete={chatMessages.isComplete}
-                          onLoadEarlier={
-                            chatMessages.isComplete && chatMessages.hasEarlier ? chatMessages.loadEarlier : undefined
-                          }
-                          onStop={
-                            conversation.canConfigure ? () => commands.stopAgent({ workspaceId, chatId }) : undefined
-                          }
-                          forkAction={conversation.isOwner ? undefined : forkAction}
-                          findTargetId={findTargetId}
-                        />
+                        <HistoryPeriodContext value={historyPeriodDays}>
+                          <MessageList
+                            conversation={conversation}
+                            items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
+                            isComplete={chatMessages.isComplete}
+                            onLoadEarlier={
+                              chatMessages.isComplete && chatMessages.hasEarlier ? chatMessages.loadEarlier : undefined
+                            }
+                            onStop={
+                              conversation.canConfigure ? () => commands.stopAgent({ workspaceId, chatId }) : undefined
+                            }
+                            forkAction={conversation.isOwner ? undefined : forkAction}
+                            findTargetId={findTargetId}
+                            historyNotice={chatHistoryNoticeOf({
+                              periodDays: historyPeriodDays,
+                              hasHiddenHistory: conversation.hasHiddenHistory,
+                              hasExpiredHistory: conversation.hasExpiredHistory,
+                            })}
+                          />
+                        </HistoryPeriodContext>
                       </div>
                     </ChatNameContext>
                   </MentionNamesContext>

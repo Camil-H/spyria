@@ -372,6 +372,47 @@ test('a signed webhook updates the card’s checks; a bad signature, a duplicate
   expect(stepChanges[0]?.count).toBe(1)
 })
 
+test('a pull request card untouched for longer than the workspace history period still follows pushes and webhooks, and a push brings it back into the chat', async () => {
+  await stack.agentHost('Old card host', { routesModelCalls: true })
+  const { id, branch } = await newDevChat()
+  const workspace = await committedWorkspace(id)
+  await connectGitHub(alice)
+  const opened = await publish(alice, id, 'pull_request', { title: 'Old card', body: '' })
+  const number = pullRequestNumberIn(opened.body.text)
+  await database.$client`
+    update messages set created_at = now() - interval '40 days' where chat_id = ${id} and step->>'type' = 'pull_request'`
+  const markHiddenHistory = () => database.$client`select mark_history_hidden('workspace-acme', 1000)`
+  await database.$client`update workspaces set history_days = 30 where workspace_id = 'workspace-acme'`
+  await markHiddenHistory()
+  try {
+    writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 3\n')
+    gitIn(workspace, 'commit', '-qam', 'Fix the totals again')
+    const isCardRecent = async () => [
+      ...(await database.$client`
+        select history_dated_at > now() - interval '1 day' as "isRecent", hidden from messages
+        where chat_id = ${id} and step->>'type' = 'pull_request'`),
+    ]
+    expect(await isCardRecent()).toEqual([{ isRecent: false, hidden: true }])
+    expect(await publish(alice, id, 'push')).toMatchObject({ status: 200, body: { isRefused: false } })
+    expect(await isCardRecent()).toEqual([{ isRecent: true, hidden: false }])
+    const suite = {
+      action: 'completed',
+      repository: { full_name: 'acme/app' },
+      check_suite: {
+        id: 7,
+        head_sha: fakeGitHub.branchHeadOf('acme/app', branch),
+        conclusion: 'success',
+        pull_requests: [{ number }],
+      },
+    }
+    expect(await sendWebhook('check_suite', suite)).toEqual({ status: 200, body: { outcome: 'applied' } })
+    expect((await cardOf(id))?.step.checks).toEqual({ 'check_suite:7': 'passing' })
+  } finally {
+    await database.$client`update workspaces set history_days = null where workspace_id = 'workspace-acme'`
+    await markHiddenHistory()
+  }
+})
+
 test('webhooks arriving together all land, and one GitHub sends again after a failure is applied', async () => {
   await stack.agentHost('Racing webhook host', { routesModelCalls: true })
   const { id, branch } = await newDevChat()

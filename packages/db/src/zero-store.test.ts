@@ -25,6 +25,7 @@ const storeOn = (items: Map<string, string>) =>
     sessions: [],
     renew: async () => undefined,
     cacheURL: 'http://localhost:1',
+    billing: 'off',
     draftStorage: storageOf(items),
   })
 const draftIn = (workspace: string, text: string) => ({
@@ -236,6 +237,7 @@ test('a workspace whose zero-cache answers nothing reports every materialized qu
     sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
     renew: async () => undefined,
     cacheURL: 'http://localhost:1',
+    billing: 'off',
     kvStore: 'mem',
   })
   const { cacheURL, workspaces } = store.diagnostics()
@@ -257,6 +259,7 @@ test('a workspace whose zero-cache answers nothing reads as not connected, as do
     sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
     renew: async () => undefined,
     cacheURL: 'http://localhost:1',
+    billing: 'off',
     kvStore: 'mem',
   })
   expect(store.isConnected(workspaceId('workspace-acme'))).toBe(false)
@@ -319,4 +322,15 @@ test('closing a workspace forgets its chat windows and keeps those of the other 
   chatWindows.forgetWorkspace(workspaceId('workspace-acme'))
   expect(chatWindows.statusOf('acme/research', acme, [], 'unknown')).toEqual({ isComplete: false, rows: [] })
   expect(chatWindows.statusOf('globex/research', globex, [], 'unknown').isLastComplete).toBe(true)
+})
+
+test('a workspace’s history period follows its synced plan and chosen period, and changes as soon as the plan does', () => {
+  const build = createSnapshotBuilder(alice)
+  const chosen = { workspaces: [{ ...workspaceRows.workspaces[0], historyDays: 365 }] }
+  const periodOn = (plans: object[]) =>
+    snapshotFrom(build, { ...chosen, workspacePlans: plans }).workspaces[0]?.historyPeriodDays
+  expect(periodOn([])).toBe(365)
+  expect(periodOn([zeroRowOf({ workspaceId: 'workspace-acme', plan: 'starter' })])).toBe(90)
+  expect(periodOn([zeroRowOf({ workspaceId: 'workspace-acme', plan: 'team' })])).toBeNull()
+  expect(periodOn([zeroRowOf({ workspaceId: 'workspace-globex', plan: 'starter' })])).toBe(365)
 })

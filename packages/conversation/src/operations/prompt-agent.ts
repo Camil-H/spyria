@@ -61,7 +61,7 @@ const runtimeStartPollMilliseconds = 500
 const maximumEarlyRoutes = 1000
 
 const quotedByPrompt = async ({ messages, members }: UnitOfWork, prompt: Message) => {
-  const quoted = prompt.quotedMessageId ? await messages.find(prompt.quotedMessageId) : undefined
+  const quoted = prompt.quotedMessageId ? await messages.findKept(prompt.quotedMessageId) : undefined
   if (!quoted) return undefined
   const memberName = quoted.authorId ? await members.displayNameOf(quoted.authorId) : ''
   const authorName = authorNameOf(quoted, () => memberName)

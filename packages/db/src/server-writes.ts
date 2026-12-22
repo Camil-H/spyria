@@ -19,6 +19,50 @@ const onServer = async <Row = unknown>(tx: Transaction, statement: string, param
 const firstOnServer = async <Row>(tx: Transaction, statement: string, parameters: unknown[]) =>
   (await onServer<Row>(tx, statement, parameters))[0]
 
+export const pullRequestChangesOf = (cardCondition: string) => `
+  select change.* from (
+    select event.created_at, event.id, event.chat_id, event.actor_kind, event.actor, event.on_behalf_of,
+      event.payload->'step' as step,
+      case when event.type = 'message.posted' then 'pull_request.opened'
+        else 'pull_request.' || (event.payload->'step'->>'state') end as kind,
+      (event.payload->'step'->>'repository') || '#' || (event.payload->'step'->>'number') as target,
+      event.type = 'message.posted' or (event.payload->'step'->>'state') is distinct from lag(event.payload->'step'->>'state') over (
+        partition by event.chat_id, coalesce(event.payload->>'messageId', event.id) order by event.seq
+      ) as is_recorded
+    from events event
+    where event.workspace_id = $1 and event.type in ('message.posted', 'message.step_changed')
+      and (event.payload->'step'->>'type') = 'pull_request' and ${cardCondition}
+  ) change
+  where change.is_recorded`
+
+export const keepPullRequestRecordsOf = (tx: Transaction, workspaceId: string, cardIds: readonly string[]) =>
+  onServer(
+    tx,
+    `insert into workspace_events (workspace_id, id, type, actor_kind, actor_id, on_behalf_of, payload, created_at)
+     select $1, 'pull-request-' || change.id, change.kind, change.actor_kind, change.actor, change.on_behalf_of,
+       jsonb_build_object('chatId', change.chat_id, 'target', change.target, 'title', change.step->>'title',
+         'state', change.step->>'state', 'url', change.step->>'url'),
+       change.created_at
+     from (${pullRequestChangesOf("coalesce(event.payload->>'messageId', event.id) = any($2::text[])")}) change
+     on conflict (workspace_id, id) do nothing`,
+    [workspaceId, cardIds],
+  )
+
+const historySettingStatement = `select history_period_days(workspaces.workspace_id) as "periodDays",
+    history_days as "chosenDays", history_plan_of(plans.plan) as plan
+  from workspaces left join workspace_plans plans on plans.workspace_id = workspaces.workspace_id
+  where workspaces.workspace_id = $1`
+type HistorySettingRow = { periodDays: number | null; chosenDays: number | null; plan: WorkspacePlanName | null }
+
+export const historySettingOf = (tx: Transaction, workspaceId: string) =>
+  firstOnServer<HistorySettingRow>(tx, historySettingStatement, [workspaceId])
+
+export const lockHistorySetting = (tx: Transaction, workspaceId: string) =>
+  firstOnServer<HistorySettingRow>(tx, `${historySettingStatement} for update of workspaces`, [workspaceId])
+
+export const setHistoryDays = (tx: Transaction, workspaceId: string, days: number | null) =>
+  onServer(tx, 'update workspaces set history_days = $2 where workspace_id = $1', [workspaceId, days])
+
 export const insertLlmCredential = (
   tx: Transaction,
   credential: { workspaceId: string; id: string; userId: string; provider: string; last4: string; secretRef: string },
@@ -913,6 +957,7 @@ export const finishedToolCallEventOf = async (tx: Transaction, workspaceId: stri
        and split_part(payload->'event'->>'id', ':', 1) = split_part($3, ':', 1)
        and payload->'event'->'update'->>'toolCallId' = substr($3, strpos($3, ':') + 1)
        and payload->'event'->'update'->>'status' in ('completed', 'failed')
+       and created_at >= coalesce(history_kept_since($1), '-infinity')
        order by seq desc limit 1`,
       [workspaceId, chatId, stepId],
     )
@@ -932,15 +977,15 @@ export const appendChatEvent = async (tx: ServerTransaction, { workspaceId, chat
   const query = async (statement: string, parameters: unknown[]) => [
     ...(await tx.dbTransaction.query(statement, parameters)),
   ]
-  const lockedChats = await query('select 1 from chats where workspace_id = $1 and id = $2 for update', [
-    workspaceId,
-    chatId,
-  ])
-  if (lockedChats.length === 0) throw new Error(`Chat ${chatId} was not found`)
+  const [lockedChat] = await query(
+    'select last_expired_seq as "lastExpiredSeq" from chats where workspace_id = $1 and id = $2 for update',
+    [workspaceId, chatId],
+  )
+  if (!lockedChat) throw new Error(`Chat ${chatId} was not found`)
   const actor = storedActorOf(event.actor)
   const [appended] = await query(
     `insert into events (workspace_id, chat_id, id, seq, type, actor_kind, actor, on_behalf_of, payload, created_at)
-     select $1, $2, $3::text, coalesce(max(seq), 0) + 1, $4::text, $5::text, $6::text, $7::text, $8::jsonb, $9::timestamptz
+     select $1, $2, $3::text, greatest(coalesce(max(seq), 0), $10::int) + 1, $4::text, $5::text, $6::text, $7::text, $8::jsonb, $9::timestamptz
      from events where workspace_id = $1 and chat_id = $2
      returning seq`,
     [
@@ -953,6 +998,7 @@ export const appendChatEvent = async (tx: ServerTransaction, { workspaceId, chat
       actor.onBehalfOf,
       JSON.stringify(event.payload),
       event.createdAt.toISOString(),
+      (lockedChat as { lastExpiredSeq: number }).lastExpiredSeq,
     ],
   )
   return Number((appended as { seq: number }).seq)
@@ -1213,7 +1259,8 @@ export const sentAttachmentOf = (tx: Transaction, workspaceId: string, chatId: s
   firstOnServer<StoredAttachment & { content: Uint8Array<ArrayBuffer> }>(
     tx,
     `select ${attachmentColumns}, content from message_attachments
-     where workspace_id = $1 and chat_id = $2 and id = $3 and message_id is not null`,
+     where workspace_id = $1 and chat_id = $2 and id = $3 and message_id in (
+       select id from messages where workspace_id = $1 and not hidden)`,
     [workspaceId, chatId, id],
   )
 

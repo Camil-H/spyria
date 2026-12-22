@@ -494,7 +494,7 @@ run "the_organizations_are_one_or_several" {
 run "billing_is_off_unless_the_setup_turned_it_on" {
   command = plan
   assert {
-    condition     = module.settings.server_environment.SPYRIA_BILLING == "off"
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "off" && module.settings.migrate_environment.SPYRIA_BILLING == "off"
     error_message = "Without billing, every workspace has every feature and no limit"
   }
 }
@@ -521,7 +521,7 @@ run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its
     }
   }
   assert {
-    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY == "spyria-runtime-small" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY == "spyria-runtime-medium" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY == "spyria-runtime-large" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_SMALL == "40" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_MEDIUM == "20" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_LARGE == "7.5" && module.settings.server_environment.SPYRIA_RUNTIME_TRIAL_DAYS == "14"
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.migrate_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_SMALL_LOOKUP_KEY == "spyria-runtime-small" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_MEDIUM_LOOKUP_KEY == "spyria-runtime-medium" && module.settings.server_environment.SPYRIA_STRIPE_RUNTIME_LARGE_LOOKUP_KEY == "spyria-runtime-large" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_SMALL == "40" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_MEDIUM == "20" && module.settings.server_environment.SPYRIA_RUNTIME_HOURS_LARGE == "7.5" && module.settings.server_environment.SPYRIA_RUNTIME_TRIAL_DAYS == "14"
     error_message = "The server gets billing, the lookup keys of the Team and runtime prices and the hours of each size a Team workspace includes and its trial days as settings"
   }
   assert {

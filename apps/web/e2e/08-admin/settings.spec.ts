@@ -3,7 +3,7 @@ import { expect, mainOf, type Page, sidebarOf, test } from '../fixtures'
 const unavailableMessage = 'Spyria is briefly unavailable, probably restarting. Try again in a moment.'
 
 const cardsBySection = {
-  Organization: ['Single sign-on', 'GitHub', 'Members and roles'],
+  Organization: ['Single sign-on', 'GitHub', 'Members and roles', 'Plan and billing', 'History'],
   Agents: ['Runtimes', 'AI providers', 'Tools', 'Browser', 'Quality gates'],
   Usage: ['Costs and AI budgets', 'Audit log'],
 }
@@ -11,6 +11,8 @@ const sectionShownBy: Record<string, string> = {
   'Single sign-on': 'Sign-in',
   GitHub: 'GitHub',
   'Members and roles': 'Members',
+  'Plan and billing': 'Plan',
+  History: 'History',
   Runtimes: 'Runtime hosts',
   Tools: 'Servers',
   'AI providers': 'AI providers',
@@ -31,7 +33,9 @@ test.describe('Settings', () => {
 
   test('As a member who can manage the workspace, I see the settings cards in three sections with their status, each opening its page that the back arrow or Escape leaves', {
     tag: ['@spec-42'],
-  }, async ({ page }) => {
+  }, async ({ page, workerStack }) => {
+    await workerStack.database.$client`
+      insert into workspace_plans (workspace_id, plan, changed_at) values ('workspace-acme', 'enterprise', now())`
     for (const [sectionTitle, cardTitles] of Object.entries(cardsBySection)) {
       const section = mainOf(page).getByRole('region', { name: sectionTitle })
       await expect(section.getByRole('link')).toHaveCount(cardTitles.length)
