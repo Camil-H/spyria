@@ -3,6 +3,8 @@ import {
   createStripeBillingProvider,
   createStripeEventVerifier,
   OffersMissing,
+  PricesInSeveralCurrencies,
+  PricesWithoutUnitAmount,
   RuntimePricesMissing,
   stripeSettingsOf,
   stripeSettingsRefusalOf,
@@ -13,7 +15,13 @@ type Environment = Readonly<Record<string, string | undefined>>
 
 const refusingMissingPrices = (check: Promise<unknown>) =>
   check.catch((error: unknown) => {
-    if (error instanceof OffersMissing || error instanceof RuntimePricesMissing) throw new Error(error.message)
+    if (
+      error instanceof OffersMissing ||
+      error instanceof RuntimePricesMissing ||
+      error instanceof PricesWithoutUnitAmount ||
+      error instanceof PricesInSeveralCurrencies
+    )
+      throw new Error(error.message)
     log.warn({
       event: 'billing.offers_unreachable',
       body: 'Stripe could not be reached to check the Team and runtime hour prices at start: billing reads them again when it needs them',

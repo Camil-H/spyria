@@ -12,6 +12,8 @@ export {
   MeterEventRefused,
   OffersMissing,
   PlanNotValid,
+  PricesInSeveralCurrencies,
+  PricesWithoutUnitAmount,
   RuntimePricesMissing,
   RuntimeReportsRefused,
 } from './domain/errors.ts'

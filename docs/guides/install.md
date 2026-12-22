@@ -123,7 +123,7 @@ The link creates one workspace, once, within 7 days. That person names it and si
 
 Serving several organizations, setup also asks whether this Spyria bills them (`--billing`). With `off`, the default, every workspace has every feature and no limit, as on a self-hosted install. With `stripe`, it sells the Starter and Team plans through your Stripe account ([decision 0053](../decisions/0053-plans-and-billing.md)). Before you answer `stripe`, in the Stripe dashboard:
 
-1. Create the monthly and yearly prices of Team, each with a lookup key.
+1. Create the monthly and yearly prices of Team, each a standard per-unit price with a lookup key. Create every Team and runtime hour price in one currency: a Stripe customer pays in one, and the server refuses to start when the prices are in several or one has tiers instead of an amount per unit.
 2. Create a meter for each runtime size (small, medium and large) that sums the seconds a runtime of that size ran, and on each meter a monthly metered price for an hour of that size, with a lookup key: per second with a decimal unit amount, or per hour with the quantity divided by 3600. A Team workspace includes some hours of each size each month, whatever its seats; these prices bill the hours beyond that.
 3. Add a webhook endpoint at `https://<hostname>/api/billing/webhook` that sends the checkout, subscription and invoice events.
 4. Under **Revenue recovery › Retries**, set the subscription status after the last retry to **leave it past due**. Spyria cancels a subscription itself 72 hours after a failed payment, so Stripe must never cancel it first.

@@ -1,5 +1,12 @@
 import type { BillingProvider } from '../contracts/billing-provider.ts'
-import { BillingProviderFailed, MeterEventRefused, OffersMissing, RuntimePricesMissing } from '../domain/errors.ts'
+import {
+  BillingProviderFailed,
+  MeterEventRefused,
+  OffersMissing,
+  PricesInSeveralCurrencies,
+  PricesWithoutUnitAmount,
+  RuntimePricesMissing,
+} from '../domain/errors.ts'
 import { type Offer, offerNames } from '../domain/offers.ts'
 import { type HostSize, hostSizes } from '../domain/plans.ts'
 import type { RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
@@ -75,7 +82,12 @@ type RuntimeMeter = Readonly<{ priceId: string; eventName: string; customerKey: 
 const isRefusal = (status: number) => status >= 400 && status < 500 && status !== 409 && status !== 429
 
 const pricePerHourOf = (price: StripeMeteredPrice) =>
-  Math.round((Number(price.unit_amount_decimal ?? 0) * secondsPerHour) / (price.transform_quantity?.divide_by ?? 1))
+  Math.round((Number(price.unit_amount_decimal) * secondsPerHour) / (price.transform_quantity?.divide_by ?? 1))
+
+const requireOneCurrency = (currencies: readonly string[]) => {
+  const distinct = [...new Set(currencies.map((currency) => currency.toLowerCase()))]
+  if (distinct.length > 1) throw new PricesInSeveralCurrencies(distinct)
+}
 
 const subscriptionFrom = (subscription: StripeSubscription): ProviderSubscription => {
   const [item] = subscription.items.data
@@ -160,6 +172,32 @@ export const createStripeBillingProvider = (
   }
   let offers: readonly Offer[] | undefined
   let runtime: { offer: RuntimeOffer; meters: SizeFigures<RuntimeMeter> } | undefined
+  const offersOf = async () => {
+    if (offers) return offers
+    const { data } = await request<{
+      data: { id: string; lookup_key: string | null; unit_amount: number | null; currency: string }[]
+    }>('GET', '/v1/prices', { active: true, lookup_keys: Object.values(lookupKeys) })
+    const priceOf = (name: (typeof offerNames)[number]) =>
+      data.find((candidate) => candidate.lookup_key === lookupKeys[name])
+    const missing = offerNames.filter((name) => !priceOf(name))
+    if (missing.length > 0) throw new OffersMissing(missing.map((name) => lookupKeys[name]))
+    const withoutUnitAmount = offerNames.filter((name) => priceOf(name)?.unit_amount == null)
+    if (withoutUnitAmount.length > 0)
+      throw new PricesWithoutUnitAmount(withoutUnitAmount.map((name) => lookupKeys[name]))
+    const found = offerNames.map((name) => {
+      const price = priceOf(name) as { id: string; unit_amount: number; currency: string }
+      return {
+        name,
+        priceId: price.id,
+        interval: name === 'team-monthly' ? ('month' as const) : ('year' as const),
+        unitAmount: price.unit_amount,
+        currency: price.currency,
+      }
+    })
+    requireOneCurrency(found.map((offer) => offer.currency))
+    offers = found
+    return offers
+  }
   const runtimeOf = async () => {
     if (runtime) return runtime
     const { data } = await request<{ data: StripeMeteredPrice[] }>('GET', '/v1/prices', {
@@ -175,6 +213,13 @@ export const createStripeBillingProvider = (
       )
     const missing = hostSizes.filter((size) => !priceOf(size))
     if (missing.length > 0) throw new RuntimePricesMissing(missing.map((size) => runtimeLookupKeys[size]))
+    const withoutUnitAmount = hostSizes.filter((size) => priceOf(size)?.unit_amount_decimal == null)
+    if (withoutUnitAmount.length > 0)
+      throw new PricesWithoutUnitAmount(withoutUnitAmount.map((size) => runtimeLookupKeys[size]))
+    requireOneCurrency([
+      ...(await offersOf()).map((offer) => offer.currency),
+      ...hostSizes.map((size) => (priceOf(size) as StripeMeteredPrice).currency),
+    ])
     const meterOf = async (size: HostSize): Promise<RuntimeMeter> => {
       const price = priceOf(size) as StripeMeteredPrice
       const meter = await request<StripeMeter>(
@@ -205,30 +250,7 @@ export const createStripeBillingProvider = (
     return runtime
   }
   return {
-    offersOf: async () => {
-      if (offers) return offers
-      const { data } = await request<{
-        data: { id: string; lookup_key: string | null; unit_amount: number | null; currency: string }[]
-      }>('GET', '/v1/prices', { active: true, lookup_keys: Object.values(lookupKeys) })
-      const found = offerNames.flatMap((name) => {
-        const price = data.find((candidate) => candidate.lookup_key === lookupKeys[name])
-        return price
-          ? [
-              {
-                name,
-                priceId: price.id,
-                interval: name === 'team-monthly' ? ('month' as const) : ('year' as const),
-                unitAmount: price.unit_amount ?? 0,
-                currency: price.currency,
-              },
-            ]
-          : []
-      })
-      const missing = offerNames.filter((name) => !found.some((offer) => offer.name === name))
-      if (missing.length > 0) throw new OffersMissing(missing.map((name) => lookupKeys[name]))
-      offers = found
-      return offers
-    },
+    offersOf,
     runtimeOfferOf: async () => (await runtimeOf()).offer,
     createUsageSubscription: async ({ workspaceId, customerId, paymentMethodOfSubscription, idempotencyKey }) => {
       const { meters } = await runtimeOf()
