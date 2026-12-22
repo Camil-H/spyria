@@ -32,7 +32,6 @@ import {
   bob,
   failedWith,
   openSharedTestApp,
-  rejectionOf,
   requestMutation,
   sessionTokenOf,
   testAuthSettings,
@@ -466,7 +465,7 @@ test('a meter event Stripe refuses does not hold back the sizes after it, and on
       values (${acme}, ${crypto.randomUUID()}, ${hostId}, ${size}, ${yesterdayAt(10).toISOString()}, ${yesterdayAt(11).toISOString()})`
 
   fakeStripe.failRuntimeReportsOf('large')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sweep)).rejects.toBeInstanceOf(RuntimeReportsRefused)
   expect(fakeStripe.runtimeReportSends.map(({ size, seconds }) => ({ size, seconds }))).toEqual([
     { size: 'small', seconds: 3590 },
   ])
@@ -491,7 +490,7 @@ test('when the workspace is erased and Stripe refuses a meter event, its subscri
   await ranFor(hostId, 'small', '70 seconds', '0 seconds')
   fakeStripe.failRuntimeReportsOf('small')
 
-  expect(await rejectionOf(runBillingJob(billingJobTypes.cancelForDeletion))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.cancelForDeletion)).rejects.toBeInstanceOf(RuntimeReportsRefused)
   expect(fakeStripe.runtimeReports).toEqual([])
   expect(fakeStripe.cancellations).toEqual([])
 
@@ -541,7 +540,7 @@ test('a meter event whose answer was lost is sent again within the hour with the
   await yesterdaysSmallRun()
 
   fakeStripe.failRuntimeReportsOf('small', 'lost')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sweep)).rejects.toBeInstanceOf(RuntimeReportsRefused)
   expect(await queuedReportSends()).toHaveLength(1)
 
   fakeStripe.failRuntimeReportsOf(null)
@@ -558,7 +557,7 @@ test('a meter event whose answer was lost is not sent again once Stripe would co
   await runBillingJob(billingJobTypes.usageSubscription)
   await yesterdaysSmallRun()
   fakeStripe.failRuntimeReportsOf('small', 'lost')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sweep)).rejects.toBeInstanceOf(RuntimeReportsRefused)
 
   await database.$client`
     update runtime_usage_reports set attempted_at = attempted_at - interval '24 hours' where workspace_id = ${acme}`
@@ -576,9 +575,9 @@ test('a meter event whose answer was lost and that Stripe then refuses is still 
   await runBillingJob(billingJobTypes.usageSubscription)
   await yesterdaysSmallRun()
   fakeStripe.failRuntimeReportsOf('small', 'lost')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sweep)).rejects.toBeInstanceOf(RuntimeReportsRefused)
   fakeStripe.failRuntimeReportsOf('small', 'refused')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sendRuntimeReports))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sendRuntimeReports)).rejects.toBeInstanceOf(RuntimeReportsRefused)
   const attempted = await database.$client`
     select 1 from runtime_usage_reports where workspace_id = ${acme} and sent_at is null and attempted_at is not null`
   expect(attempted).toHaveLength(1)
@@ -596,8 +595,8 @@ test('a meter event Stripe refuses is retried every hour for as long as it refus
   await runBillingJob(billingJobTypes.usageSubscription)
   await yesterdaysSmallRun()
   fakeStripe.failRuntimeReportsOf('small')
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sweep))).toBeInstanceOf(RuntimeReportsRefused)
-  expect(await rejectionOf(runBillingJob(billingJobTypes.sendRuntimeReports))).toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sweep)).rejects.toBeInstanceOf(RuntimeReportsRefused)
+  await expect(runBillingJob(billingJobTypes.sendRuntimeReports)).rejects.toBeInstanceOf(RuntimeReportsRefused)
   expect(await queuedReportSends()).toHaveLength(1)
   const resendable = await database.$client`
     select 1 from runtime_usage_reports where workspace_id = ${acme} and sent_at is null and attempted_at is null`

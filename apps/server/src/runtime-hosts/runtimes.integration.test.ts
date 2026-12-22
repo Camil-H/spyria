@@ -28,7 +28,6 @@ import {
   globex,
   openSharedTestApp,
   openZeroStore,
-  rejectionOf,
   requestMutation,
   succeeded,
   testAuthSettings,
@@ -289,11 +288,11 @@ test('a running runtime whose container its connected host reports missing is st
       .connect({ workspaceId: acme, hostId: runtimeHostId(hostId), runtimeId: runtime.id })
       .fetch({ method: 'GET', path: '/ready' })
 
-  expect((await rejectionOf(relayedThrough(otherHost.id))).message).toBe('refused: the runtime container is missing')
+  await expect(relayedThrough(otherHost.id)).rejects.toThrow(new Error('refused: the runtime container is missing'))
   expect(await runtimeOf(chat)).toMatchObject({ state: 'running', host_id: host.id })
 
   host.containers.delete(runtime.id)
-  expect((await rejectionOf(relayedThrough(host.id))).message).toBe('refused: the runtime container is missing')
+  await expect(relayedThrough(host.id)).rejects.toThrow(new Error('refused: the runtime container is missing'))
   expect(await runtimeOf(chat)).toMatchObject({ state: 'stopped', host_id: host.id })
 
   host.commands.length = 0
@@ -315,8 +314,8 @@ test('a running runtime whose container exited is stopped as soon as a call or a
   const exitContainer = () => Object.assign(host.containers.get(runtime.id) ?? {}, { running: false })
 
   exitContainer()
-  expect((await rejectionOf(sandbox.fetch({ method: 'GET', path: '/ready' }))).message).toBe(
-    'refused: the runtime is not running',
+  await expect(sandbox.fetch({ method: 'GET', path: '/ready' })).rejects.toThrow(
+    new Error('refused: the runtime is not running'),
   )
   expect(await runtimeOf(chat)).toMatchObject({ state: 'stopped', host_id: host.id })
   host.commands.length = 0
@@ -325,7 +324,7 @@ test('a running runtime whose container exited is stopped as soon as a call or a
   expect(host.lifecycleCommands()).toEqual(['start'])
 
   exitContainer()
-  expect((await rejectionOf(sandbox.startBrowser('member', {}))).message).toBe('refused: the runtime is not running')
+  await expect(sandbox.startBrowser('member', {})).rejects.toThrow(new Error('refused: the runtime is not running'))
   expect(await runtimeOf(chat)).toMatchObject({ state: 'stopped', host_id: host.id })
 })
 
@@ -564,13 +563,13 @@ test('a start or retry waiting on an archive in progress is refused once it comm
     [startedChat, ensure],
     [retriedChat, retry],
   ] as const) {
-    let placement: Promise<Error> | undefined
+    let placement: Promise<void> | undefined
     await database.$client.begin(async (archiving) => {
       await archiving`update chats set archived = true where workspace_id = ${acme} and id = ${chat}`
-      placement = rejectionOf(placeDuringArchive(chat))
+      placement = expect(placeDuringArchive(chat)).rejects.toMatchObject({ code: 'runtime_chat_archived' })
       await waitFor(() => waitingOnLock(database))
     })
-    expect(await placement).toMatchObject({ code: 'runtime_chat_archived' })
+    await placement
   }
   expect(
     (await database.$client`select id from runtimes where chat_id in (${startedChat}, ${retriedChat})`).map(

@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4-slim AS build
+FROM oven/bun:1.5.0-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY package.json bun.lock ./

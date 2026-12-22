@@ -6,7 +6,7 @@ Spyria is self-hosted with one Docker Compose file.
 
 ## Quickstart
 
-Development (Bun 1.4.4, Node 24 and Docker):
+Development (Bun 1.5.0, Node 24 and Docker):
 
 ```sh
 bun install

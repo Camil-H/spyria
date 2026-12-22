@@ -14,7 +14,6 @@ import {
   globex,
   issueTestSession,
   openSharedTestApp,
-  rejectionOf,
   succeeded,
   testAuthSettings,
   waitFor,
@@ -259,7 +258,7 @@ test('a link is recorded when issued with its note, still creates one workspace,
   const revoked = { id: 'link-revoked', expiresAt }
   expect(await revokeWorkspaceLink(database.$client, revoked)).toBe('revoked')
   expect(await revokeWorkspaceLink(database.$client, revoked)).toBe('already_revoked')
-  expect((await rejectionOf(spendWorkspaceLink(database.$client, revoked))).message).toContain('This link is not valid')
+  await expect(spendWorkspaceLink(database.$client, revoked)).rejects.toThrow('This link is not valid')
   await spendWorkspaceLink(database.$client, { id: 'link-printed-before-records', expiresAt })
 
   const listed = await asOperator('GET', '/operator/workspace-links')
@@ -655,7 +654,7 @@ test('a suspended workspace keeps its claimed domains, so no other workspace can
   await claimDomain(wayne, 'wayne.com')
   expect((await suspend(wayne, 'Wayne')).status).toBe(200)
   expect(await claimedDomainsOf(wayne)).toEqual(['wayne.com'])
-  expect(await rejectionOf(claimDomain(globex, 'wayne.com'))).toBeInstanceOf(Error)
+  await expect(claimDomain(globex, 'wayne.com')).rejects.toBeInstanceOf(Error)
   expect(await claimedDomainsOf(globex)).toEqual([])
 })
 

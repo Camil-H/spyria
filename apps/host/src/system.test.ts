@@ -18,11 +18,6 @@ const dockerWith = (containerHostnames: Record<string, string>) =>
     return { Config: { Hostname: containerHostname } }
   }) as Docker
 const machineDocker = dockerWith({})
-const rejectionOf = (promise: Promise<unknown>) =>
-  promise.then(
-    () => undefined,
-    (error: unknown) => error,
-  )
 
 const machineRoot = (name: string, cgroupFiles: Record<string, Record<string, string>> = {}) => {
   const root = join(directory, name)
@@ -95,8 +90,8 @@ test('fails the reading instead of applying the limit when Docker cannot say whe
     return dockerWith({ 'spyria-host': hostname() })(method, path)
   }) as Docker
   const source = { docker: busyDocker, ownContainer: 'spyria-host', root: limitedMachine }
-  expect(await rejectionOf(systemOf(source))).toBeInstanceOf(DockerError)
-  expect(await rejectionOf(freeMemoryBytes(source))).toBeInstanceOf(DockerError)
+  await expect(systemOf(source)).rejects.toBeInstanceOf(DockerError)
+  await expect(freeMemoryBytes(source)).rejects.toBeInstanceOf(DockerError)
   isDockerBusy = false
   expect((await systemOf(source)).memoryBytes).toBe(16 * gibibyte)
 })

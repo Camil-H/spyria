@@ -62,32 +62,24 @@ const providerAnswering = (status: number, prices?: StripePrices) =>
     { fetchStripe: stripeAnswering(status, prices) },
   )
 
-const rejectionOf = (promise: Promise<unknown>) =>
-  promise.then(
-    () => undefined,
-    (error: unknown) => error,
-  )
-
 const meterEventWith = (status: number) =>
-  rejectionOf(
-    providerAnswering(status).reportRuntimeUsage({
-      customerId: 'cus_1',
-      size: 'small',
-      seconds: 60,
-      at: new Date(),
-      identifier: 'usage-1',
-    }),
-  )
+  providerAnswering(status).reportRuntimeUsage({
+    customerId: 'cus_1',
+    size: 'small',
+    seconds: 60,
+    at: new Date(),
+    identifier: 'usage-1',
+  })
 
 test('a meter event Stripe rejects as invalid is a refusal it did not count, while a failure that may have counted is not', async () => {
-  expect(await meterEventWith(400)).toBeInstanceOf(MeterEventRefused)
-  expect(await meterEventWith(404)).toBeInstanceOf(MeterEventRefused)
+  await expect(meterEventWith(400)).rejects.toBeInstanceOf(MeterEventRefused)
+  await expect(meterEventWith(404)).rejects.toBeInstanceOf(MeterEventRefused)
   for (const status of [409, 429, 500, 503]) {
-    const error = await meterEventWith(status)
-    expect(error).toBeInstanceOf(BillingProviderFailed)
-    expect(error).not.toBeInstanceOf(MeterEventRefused)
+    const failure = meterEventWith(status)
+    await expect(failure).rejects.toBeInstanceOf(BillingProviderFailed)
+    await expect(failure).rejects.not.toBeInstanceOf(MeterEventRefused)
   }
-  expect(await meterEventWith(200)).toBeUndefined()
+  await expect(meterEventWith(200)).resolves.toBeUndefined()
 })
 
 test('the hourly price of each host size is a whole number of the smallest unit of the currency', async () => {
@@ -101,21 +93,21 @@ test('the hourly price of each host size is a whole number of the smallest unit 
 })
 
 test('a Team or runtime hour price with no amount per unit is refused, naming its lookup key', async () => {
-  const tiered = await rejectionOf(
-    providerAnswering(200, { unitAmountDecimalOf: (size) => (size === 'medium' ? null : '1') }).runtimeOfferOf(),
-  )
-  expect(tiered).toBeInstanceOf(PricesWithoutUnitAmount)
-  expect((tiered as Error).message).toContain('runtime_medium')
-  const tieredSeat = await rejectionOf(providerAnswering(200, { teamUnitAmount: null }).offersOf())
-  expect(tieredSeat).toBeInstanceOf(PricesWithoutUnitAmount)
-  expect((tieredSeat as Error).message).toContain('team_monthly, team_yearly')
+  const tiered = providerAnswering(200, {
+    unitAmountDecimalOf: (size) => (size === 'medium' ? null : '1'),
+  }).runtimeOfferOf()
+  await expect(tiered).rejects.toBeInstanceOf(PricesWithoutUnitAmount)
+  await expect(tiered).rejects.toThrow('runtime_medium')
+  const tieredSeat = providerAnswering(200, { teamUnitAmount: null }).offersOf()
+  await expect(tieredSeat).rejects.toBeInstanceOf(PricesWithoutUnitAmount)
+  await expect(tieredSeat).rejects.toThrow('team_monthly, team_yearly')
 })
 
 test('Team and runtime hour prices in several currencies are refused', async () => {
-  const mixed = await rejectionOf(
-    providerAnswering(200, { runtimeCurrencyOf: (size) => (size === 'large' ? 'eur' : 'usd') }).runtimeOfferOf(),
-  )
-  expect(mixed).toBeInstanceOf(PricesInSeveralCurrencies)
-  expect((mixed as Error).message).toContain('usd, eur')
+  const mixed = providerAnswering(200, {
+    runtimeCurrencyOf: (size) => (size === 'large' ? 'eur' : 'usd'),
+  }).runtimeOfferOf()
+  await expect(mixed).rejects.toBeInstanceOf(PricesInSeveralCurrencies)
+  await expect(mixed).rejects.toThrow('usd, eur')
   expect((await providerAnswering(200).runtimeOfferOf()).currency).toBe('usd')
 })

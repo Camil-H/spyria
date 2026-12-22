@@ -18,7 +18,6 @@ import {
   lee,
   openSharedTestApp,
   openZeroStore,
-  rejectionOf,
   removeFromAcme,
   requestMutation,
   sessionTokenOf,
@@ -401,9 +400,11 @@ test('a host frame at the explicit 64 MiB limit is relayed and the host stays on
   expect(host.socket.readyState).toBe(WebSocket.OPEN)
   expect((await hostRow(id)).status).toBe('online')
 
-  const tooLarge = gateway.sandboxProvider.connect(sandbox).fetch({ method: 'POST', path: '/api/workspace/bundle' })
+  const tooLarge = expect(
+    gateway.sandboxProvider.connect(sandbox).fetch({ method: 'POST', path: '/api/workspace/bundle' }),
+  ).rejects.toThrow()
   await answerAtSize(maximumFrameBytes + 1)
-  await rejectionOf(tooLarge)
+  await tooLarge
   expect((await host.closed).code).toBe(1009)
   await waitFor(async () => (await hostRow(id)).status === 'offline')
 }, 30_000)
@@ -478,7 +479,7 @@ test('a host cannot answer another host’s requests or streams, an unknown stat
   await waitFor(() => trusted.frames.some((frame) => frame.op === 'status'))
   const statusCommand = trusted.frames.find((frame) => frame.op === 'status')
   trusted.send({ type: 'res', id: statusCommand?.id, data: { running: true } })
-  expect((await rejectionOf(status)).message).toBe(`Runtime host ${trustedId} answered an unknown status`)
+  await expect(status).rejects.toThrow(new Error(`Runtime host ${trustedId} answered an unknown status`))
 
   forger.send({ type: 'http_res', sid: request.sid, status: '200', headers: {}, body: '' })
   expect(await forger.closed).toEqual({ code: 1008, reason: 'Invalid frame' })
@@ -767,7 +768,7 @@ test(
       expect(await localSessionsOn()).toBe(false)
       expect(await changeLeeRole('member')).toEqual(succeeded)
       await waitFor(() => leesAcme.read().runtimeHosts.length === 0, zeroRoleSyncMilliseconds)
-      expect((await rejectionOf(leesAcme.mutate(acme, setLocalSessions(true)))).message).toContain(
+      await expect(leesAcme.mutate(acme, setLocalSessions(true))).rejects.toThrow(
         'Your workspace role does not allow this: Manage runtime hosts and local sessions',
       )
       expect(await removeHost(leeInAcme, acme, id)).toEqual(

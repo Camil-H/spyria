@@ -7,7 +7,7 @@ import { createApp } from '../app.ts'
 import { operatorSignatureOf } from '../operator/operator-requests.ts'
 import { startFakeIdp } from '../testing/fake-idp.ts'
 import { fakeIdpSignInOf } from '../testing/sign-in.ts'
-import { rejectionOf, testAuthSettings } from '../testing/testing.ts'
+import { testAuthSettings } from '../testing/testing.ts'
 import { secretsKeyringOf } from './secret-box.ts'
 import { assertOrganizationsServed } from './sso.ts'
 import { workspaceLinkKeyOf } from './workspace-links.ts'
@@ -309,9 +309,10 @@ test('the server starts serving one organization on an instance with at most one
     severalOrganizations,
   )
   await database.$client`update workspaces set deleted_at = now() where name = 'Umbrella'`
-  const refusal = await rejectionOf(assertOrganizationsServed(database, 'one'))
-  expect(refusal.message).toBe(
-    'This Spyria holds 2 workspaces, so it serves several organizations: set SPYRIA_ORGANIZATIONS=several, or organizations = "several" with OpenTofu',
+  await expect(assertOrganizationsServed(database, 'one')).rejects.toThrow(
+    new Error(
+      'This Spyria holds 2 workspaces, so it serves several organizations: set SPYRIA_ORGANIZATIONS=several, or organizations = "several" with OpenTofu',
+    ),
   )
   await assertOrganizationsServed(database, 'several')
 })

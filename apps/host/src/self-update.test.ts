@@ -89,11 +89,6 @@ test('a host started as root on a user network keeps its user, its own labels an
   expect(replacement.extraNetworks).toEqual([])
 })
 
-const rejectionOf = (promise: Promise<unknown>) =>
-  promise.then(
-    () => undefined,
-    (error: unknown) => error,
-  )
 const dockerAnswering = (container: InspectedContainer) => {
   const calls: string[] = []
   const docker = (async (method: string, path: string) => {
@@ -116,25 +111,25 @@ const update = (docker: Docker, images: string | undefined, version = '0.2.0') =
 
 test('a host on a local image refuses to update itself, before touching Docker', async () => {
   const { docker, calls } = dockerAnswering(inspectedHost())
-  const refusal = await rejectionOf(update(docker, undefined))
-  expect(refusal).toBeInstanceOf(HostUpdateRefused)
-  expect((refusal as Error).message).toBe('This host runs a local image: update it with the command in Spyria')
+  const refusal = update(docker, undefined)
+  await expect(refusal).rejects.toBeInstanceOf(HostUpdateRefused)
+  await expect(refusal).rejects.toThrow(new Error('This host runs a local image: update it with the command in Spyria'))
   expect(calls).toEqual([])
 })
 
 test('a host managed by Docker Compose refuses to update itself and changes nothing', async () => {
   const { docker, calls } = dockerAnswering(inspectedHost({ 'com.docker.compose.project': 'spyria' }))
-  const refusal = await rejectionOf(update(docker, 'ghcr.io/camil-h'))
-  expect(refusal).toBeInstanceOf(HostUpdateRefused)
-  expect((refusal as Error).message).toBe('This host is managed by Docker Compose: update it with spyria upgrade')
+  const refusal = update(docker, 'ghcr.io/camil-h')
+  await expect(refusal).rejects.toBeInstanceOf(HostUpdateRefused)
+  await expect(refusal).rejects.toThrow(
+    new Error('This host is managed by Docker Compose: update it with spyria upgrade'),
+  )
   expect(calls).toEqual(['GET /containers/spyria-host/json'])
 })
 
 test('a host whose container is another one refuses, and a host already on the version is done without a swap', async () => {
   const stranger = { ...inspectedHost(), Config: { ...inspectedHost().Config, Hostname: 'someone-else' } }
-  expect(await rejectionOf(update(dockerAnswering(stranger).docker, 'ghcr.io/camil-h'))).toBeInstanceOf(
-    HostUpdateRefused,
-  )
+  await expect(update(dockerAnswering(stranger).docker, 'ghcr.io/camil-h')).rejects.toBeInstanceOf(HostUpdateRefused)
   const { docker, calls } = dockerAnswering(inspectedHost())
   expect(await update(docker, 'ghcr.io/camil-h', '0.1.0')).toBeUndefined()
   expect(calls).toEqual(['GET /containers/spyria-host/json'])
@@ -152,7 +147,8 @@ test('a pull fails with the reason Docker reports inside its progress stream', a
     paths.push(path)
     return '{"error":"manifest unknown","errorDetail":{"message":"manifest unknown"}}\n'
   }) as Docker
-  const failure = await rejectionOf(pullerOf(docker)('ghcr.io/camil-h/spyria-host', '0.2.0'))
-  expect((failure as Error).message).toBe('Pulling the host image 0.2.0 failed: manifest unknown')
+  await expect(pullerOf(docker)('ghcr.io/camil-h/spyria-host', '0.2.0')).rejects.toThrow(
+    new Error('Pulling the host image 0.2.0 failed: manifest unknown'),
+  )
   expect(paths).toEqual([`/images/create?fromImage=${encodeURIComponent('ghcr.io/camil-h/spyria-host')}&tag=0.2.0`])
 })

@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4-slim AS build
+FROM oven/bun:1.5.0-slim AS build
 WORKDIR /build
 COPY apps/cli ./apps/cli
 COPY deploy ./deploy

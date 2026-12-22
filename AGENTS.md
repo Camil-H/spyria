@@ -44,7 +44,7 @@ Pick the lowest layer that proves the behaviour, and do not duplicate a check th
 - **e2e** (`apps/web/e2e/<segment>/<area>.spec.ts`): one user story per test, titled "As <role>, I …", with spec tags; the happy path plus the refusal a user sees.
 - **Docker** (`*.docker.test.ts`): real containers for the host and runtimes.
 
-Never weaken an assertion to make a test pass; if a check must change, say so in the pull request. No real LLM, identity provider, GitHub or npm call in tests: use the fakes in `apps/server/src/testing/`. In `bun test`, await a promise before asserting on its rejection (`rejectionOf(promise)` in `apps/server/src/testing/testing.ts`) rather than `expect(promise).rejects`. `toMatchObject` with an asymmetric matcher (`expect.any`, `expect.stringContaining`…) replaces the matched field of the received object with the matcher ([oven-sh/bun#3521](https://github.com/oven-sh/bun/issues/3521)): read any value you use afterwards before asserting on it.
+Never weaken an assertion to make a test pass; if a check must change, say so in the pull request. No real LLM, identity provider, GitHub or npm call in tests: use the fakes in `apps/server/src/testing/`. In `bun test`, always `await` an `expect(promise).rejects` or `.resolves` assertion: it returns a promise, and the test does not wait for one it was not given.
 
 ## Checking your work
 

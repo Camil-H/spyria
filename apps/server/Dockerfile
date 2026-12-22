@@ -1,9 +1,9 @@
-FROM oven/bun:1.4.4-slim AS web
+FROM oven/bun:1.5.0-slim AS web
 WORKDIR /app
 COPY . .
 RUN bun install --frozen-lockfile && VITE_ZERO_URL=/zero bun run --cwd apps/web build
 
-FROM oven/bun:1.4.4-slim
+FROM oven/bun:1.5.0-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY . .

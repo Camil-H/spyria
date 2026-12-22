@@ -14,7 +14,6 @@ import {
   failedWith,
   llmGatewayAt,
   openSharedTestApp,
-  rejectionOf,
   requestMutation,
   sessionTokenOf,
   succeeded,
@@ -219,7 +218,7 @@ test('a workspace host added before the free plan cannot pair once the workspace
   const handlers = createHostSessionHandlers((work) => zeroDrizzle(schema, database).transaction(work), {
     billing: 'stripe',
   })
-  expect(await rejectionOf(handlers.claim(String(host?.code)))).toMatchObject({ code: 'host_not_on_plan' })
+  await expect(handlers.claim(String(host?.code))).rejects.toMatchObject({ code: 'host_not_on_plan' })
   expect((await database.$client`select status from runtime_hosts where id = ${String(host?.id)}`)[0]?.status).toBe(
     'waiting',
   )
@@ -245,13 +244,11 @@ test('a workspace host paired on Team is refused at its next hello once the work
     limitsEnforced: true,
   }
   const connected: unknown[] = []
-  expect(
-    await rejectionOf(
-      handlers.hello({ token: paired.token, system, hostVersion: 'test', protocolVersion: 7 }, (connectedHost) =>
-        connected.push(connectedHost),
-      ),
+  await expect(
+    handlers.hello({ token: paired.token, system, hostVersion: 'test', protocolVersion: 7 }, (connectedHost) =>
+      connected.push(connectedHost),
     ),
-  ).toMatchObject({ code: 'host_not_on_plan' })
+  ).rejects.toMatchObject({ code: 'host_not_on_plan' })
   expect(connected).toEqual([])
   expect(
     (

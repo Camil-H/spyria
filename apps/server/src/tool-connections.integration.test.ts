@@ -31,7 +31,6 @@ import {
   mcpCall,
   openSharedTestApp,
   promptedBy,
-  rejectionOf,
   rpcOf,
   runtimeTurn,
   sessionTokenOf,
@@ -169,7 +168,7 @@ test('a sync whose check of one server fails keeps that server’s status, settl
       throw new Error('The tool server did not answer')
     },
   })
-  expect(String(await rejectionOf(sync))).toContain('The sign-ins to fake could not be checked with the gateway')
+  await expect(sync).rejects.toThrow('The sign-ins to fake could not be checked with the gateway')
   expect(await connectionRows()).toEqual([{ user_id: alice, tool: 'fake', status: 'Connected' }])
   expect(
     await database.$client`select 1 from tool_connections where user_id = ${alice} and connection_id = 'connection-Slack'`,
@@ -212,7 +211,7 @@ test('a Disconnect whose sync cannot read the gateway leaves the connection for 
       throw new Error('The gateway answered GET /api/mcp/sessions with 503')
     },
   })
-  expect(String(await rejectionOf(failedSync))).toContain('could not be checked with the gateway')
+  await expect(failedSync).rejects.toThrow('could not be checked with the gateway')
   expect(await connectionRows()).toEqual([{ user_id: alice, tool: 'fake', status: 'Connected' }])
   await runSync(llmGateway)
   expect(await connectionRows()).toEqual([])

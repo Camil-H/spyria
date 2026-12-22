@@ -14,7 +14,6 @@ import {
   globex,
   issueTestSession,
   openSharedTestApp,
-  rejectionOf,
   sessionTokenOf,
   succeeded,
   waitFor,
@@ -85,7 +84,7 @@ test('chat events stay append-only for a workspace that is not being purged, wha
     await sql`select set_config('spyria.purging_workspace', ${acme}, true)`
     await sql`delete from events where workspace_id = ${acme}`
   })
-  expect((await rejectionOf(refused)).message).toBe('events are append-only: DELETE rejected')
+  await expect(refused).rejects.toThrow(new Error('events are append-only: DELETE rejected'))
 })
 
 test('deleting a workspace ends its sessions, tokens and sign-ins at once, keeps its data for seven days, and the operator can restore it', async () => {
@@ -132,8 +131,8 @@ test('deleting a workspace ends its sessions, tokens and sign-ins at once, keeps
     expect(await openSessions(database, alice, globex)).toHaveLength(1)
     expect((await workspaceEventsOf(database, globex)).map(({ type }) => type)).toContain('workspace.restored')
     await waitFor(async () => (await jobStateOf(globex, 'sweep-while-deleted')) !== 'queued')
-    expect((await rejectionOf(restoreWorkspace(database, globex))).message).toBe(
-      `Workspace ${globex} is not scheduled for deletion, or its purge has started`,
+    await expect(restoreWorkspace(database, globex)).rejects.toThrow(
+      new Error(`Workspace ${globex} is not scheduled for deletion, or its purge has started`),
     )
   } finally {
     await database.$client`update workspaces set deleted_at = null, purge_at = null where workspace_id = ${globex}`
@@ -186,7 +185,7 @@ test('a deleted workspace keeps its verified domains reserved but without effect
     const claimedByAcme = database.$client`
       insert into domain_claims (workspace_id, domain, token, created_at, verified_at)
       values (${acme}, ${domain}, 'acme-token', now(), now())`
-    expect((await rejectionOf(claimedByAcme)).message).toContain('domain_claims_one_verified_per_domain')
+    await expect(claimedByAcme).rejects.toThrow('domain_claims_one_verified_per_domain')
     await database.$client`delete from workspace_sso where workspace_id = ${acme}`
 
     await restoreWorkspace(database, globex)

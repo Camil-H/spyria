@@ -1,16 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createSecretBox, secretsKeyringOf, UnknownSecretsKey } from './auth/secret-box.ts'
 import { countRuntimesRunningOnPreviousKeys, resealSecrets } from './reseal-secrets.ts'
-import {
-  acme,
-  alice,
-  bob,
-  globex,
-  openSharedTestApp,
-  rejectionOf,
-  testSecretsKey,
-  testSpyriaAgentImage,
-} from './testing/testing.ts'
+import { acme, alice, bob, globex, openSharedTestApp, testSecretsKey, testSpyriaAgentImage } from './testing/testing.ts'
 
 const { database } = await openSharedTestApp()
 const sql = database.$client
@@ -78,10 +69,10 @@ test('resealing without the key a secret was sealed with stops and names that ke
   await storeSealedSecrets()
   const before = await storedSecrets()
 
-  const refusal = await rejectionOf(resealSecrets(database, currentOnlyBox))
+  const refusal = resealSecrets(database, currentOnlyBox)
 
-  expect(refusal).toBeInstanceOf(UnknownSecretsKey)
-  expect(refusal).toMatchObject({ keyId: secretsKeyringOf(testSecretsKey).currentKeyId })
+  await expect(refusal).rejects.toBeInstanceOf(UnknownSecretsKey)
+  await expect(refusal).rejects.toMatchObject({ keyId: secretsKeyringOf(testSecretsKey).currentKeyId })
   expect(await storedSecrets()).toEqual(before)
 })
 

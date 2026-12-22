@@ -159,9 +159,9 @@ No test calls a real LLM, identity provider, GitHub or npm. The fakes live in `a
 | `spyria-agent-relay.ts` | A runtime host: fake runtimes driving a real spyria-agent process. |
 | `telemetry.ts` | An OTLP collector, to check what the server exports. |
 | `test-server.ts`, `sso-test-server.ts` | The e2e servers, with `/test/*` control endpoints. |
-| `testing.ts` | Shared helpers, among them `rejectionOf(promise)`. |
+| `testing.ts` | Shared helpers. |
 
-In `bun test`, await a promise before asserting on its rejection with `rejectionOf(promise)` rather than `expect(promise).rejects`.
+In `bun test`, always `await` an `expect(promise).rejects` or `.resolves` assertion: it returns a promise, and the test does not wait for one it was not given.
 
 ### Tools in tests
 

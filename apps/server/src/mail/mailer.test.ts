@@ -1,6 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
 import { startFakeSmtp } from '../testing/fake-smtp.ts'
-import { rejectionOf } from '../testing/testing.ts'
 import { createSmtpMailer, MailNotSent } from './mailer.ts'
 
 const credentials = { user: 'spyria', password: 'smtp-password-never-shown' }
@@ -36,8 +35,9 @@ test('a refused login or an unreachable server rejects without the SMTP password
     from,
   })
   for (const mailer of [refused, unreachable]) {
-    const error = await rejectionOf(mailer.send(mail))
-    expect(error).toBeInstanceOf(MailNotSent)
+    const sending = mailer.send(mail)
+    await expect(sending).rejects.toBeInstanceOf(MailNotSent)
+    const error = await sending.catch((failure: unknown) => failure)
     expect(JSON.stringify({ error, message: String(error), stack: (error as Error).stack })).not.toContain(
       credentials.password,
     )
