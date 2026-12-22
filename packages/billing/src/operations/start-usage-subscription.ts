@@ -1,6 +1,11 @@
 import type { BillingTransactor } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
-import { isPaidTeam, usageSubscriptionKeyOf } from '../domain/plan-billing.ts'
+import { isPaidTeam, type PlanBilling, usageSubscriptionKeyOf } from '../domain/plan-billing.ts'
+import { hasSettledLastInvoice } from '../domain/subscription.ts'
+
+const isEndedUsageSubscriptionSettled = async (provider: BillingProvider, plan: PlanBilling) =>
+  plan.endedUsageSubscriptionId === null ||
+  hasSettledLastInvoice(await provider.subscriptionOf(plan.endedUsageSubscriptionId))
 
 export const startUsageSubscription = ({
   transactor,
@@ -14,6 +19,7 @@ export const startUsageSubscription = ({
     const customerId = await ledger.customerId()
     if (!isPaidTeam(plan) || plan.usageSubscriptionId || plan.isUsageSubscriptionPastDue) return
     if (!plan.subscriptionId || !customerId) return
+    if (!(await isEndedUsageSubscriptionSettled(provider, plan))) return
     const usageSubscriptionId = await provider.createUsageSubscription({
       workspaceId: (await ledger.workspace()).id,
       customerId,
