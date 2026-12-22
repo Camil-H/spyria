@@ -269,6 +269,56 @@ test('on Starter, a pull request card is dated by its last change: one changed 3
   expect((await messagesOfChat(chat)).map((message) => message.id)).toEqual([card])
 })
 
+test('the daily job deletes a pull request card untouched for 100 days, and the audit log keeps the entries for that pull request unchanged', async () => {
+  const chat = await newChat()
+  const card = `message-${crypto.randomUUID()}`
+  const number = Math.floor(Math.random() * 1_000_000)
+  const step = (state: string) => ({
+    type: 'pull_request',
+    repository: 'acme/history',
+    number,
+    url: `https://github.test/acme/history/pull/${number}`,
+    title: 'Old totals',
+    state,
+    headSha: 'abc',
+    commits: 1,
+    checks: {},
+    review: null,
+    comments: [],
+  })
+  const recorded = (id: string, type: string, ageDays: number, payload: object) =>
+    sql`
+      insert into events (workspace_id, chat_id, id, seq, type, actor, actor_kind, payload, created_at)
+      values (${acme}, ${chat}, ${id}, ${nextSeqOf(chat)}, ${type}, ${alice}, 'member', ${JSON.stringify(payload)}::jsonb,
+        ${daysAgo(ageDays)}::timestamptz)`
+  await recorded(card, 'message.posted', 110, {
+    kind: 'step',
+    body: 'pull_request',
+    replyToId: null,
+    step: step('open'),
+  })
+  await recorded(`event-${crypto.randomUUID()}`, 'message.step_changed', 100, { messageId: card, step: step('merged') })
+  await sql`
+    insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
+    values (${acme}, ${chat}, ${card}, ${nextSeqOf(chat)}, 'step', ${alice}, 'pull_request',
+      ${JSON.stringify(step('merged'))}::jsonb, ${daysAgo(110)}::timestamptz)`
+  await onPlan('starter')
+  const pullRequestEntries = async () =>
+    JSON.parse((await asMember(alice, 'GET', '/api/audit-log?group=Publishing')).body)
+      .entries.filter(({ target }: { target: string }) => target === `acme/history#${number}`)
+      .map(({ key, ...entry }: { key: string }) => entry)
+  const before = await pullRequestEntries()
+  expect(before.map(({ action }: { action: string }) => action)).toEqual([
+    'Merged a pull request',
+    'Opened a pull request',
+  ])
+
+  await runHistoryJob()
+
+  expect(await messagesOfChat(chat)).toEqual([])
+  expect(await pullRequestEntries()).toEqual(before)
+})
+
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 120)

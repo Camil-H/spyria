@@ -40,6 +40,8 @@ export const copySentAttachments = skippedOnClient
 export const sentAttachmentOf = skippedOnClient
 export const historyPeriodDaysOf = async () => null
 export const historySettingOf = skippedOnClient
+export const pullRequestChangesOf = () => ''
+export const keepPullRequestRecordsOf = skippedOnClient
 export const lockHistorySetting = skippedOnClient
 export const setHistoryDays = skippedOnClient
 export const setRuntimeHostSecretHash = skippedOnClient

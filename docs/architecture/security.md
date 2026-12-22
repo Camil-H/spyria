@@ -52,6 +52,7 @@ The permissions and built-in roles are defined in `packages/kernel/src/workspace
 | `audit.view` | View the audit log |
 | `audit.manage` | Change how long audit records are kept |
 | `billing.manage` | Manage the plan and billing |
+| `history.manage` | Change how long chat history is kept |
 
 | Chat permission | Shown as |
 |---|---|

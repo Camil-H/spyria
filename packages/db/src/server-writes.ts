@@ -21,6 +21,35 @@ const firstOnServer = async <Row>(tx: Transaction, statement: string, parameters
 const historyKeptSince = (workspaceParameter: string) =>
   `coalesce(date_bin('1 day', now() - make_interval(days => history_period_days(${workspaceParameter})), 'epoch'), '-infinity')`
 
+export const pullRequestChangesOf = (cardCondition: string) => `
+  select change.* from (
+    select event.created_at, event.id, event.chat_id, event.actor_kind, event.actor, event.on_behalf_of,
+      event.payload->'step' as step,
+      case when event.type = 'message.posted' then 'pull_request.opened'
+        else 'pull_request.' || (event.payload->'step'->>'state') end as kind,
+      (event.payload->'step'->>'repository') || '#' || (event.payload->'step'->>'number') as target,
+      event.type = 'message.posted' or (event.payload->'step'->>'state') is distinct from lag(event.payload->'step'->>'state') over (
+        partition by event.chat_id, coalesce(event.payload->>'messageId', event.id) order by event.seq
+      ) as is_recorded
+    from events event
+    where event.workspace_id = $1 and event.type in ('message.posted', 'message.step_changed')
+      and (event.payload->'step'->>'type') = 'pull_request' and ${cardCondition}
+  ) change
+  where change.is_recorded`
+
+export const keepPullRequestRecordsOf = (tx: Transaction, workspaceId: string, cardIds: readonly string[]) =>
+  onServer(
+    tx,
+    `insert into workspace_events (workspace_id, id, type, actor_kind, actor_id, on_behalf_of, payload, created_at)
+     select $1, 'pull-request-' || change.id, change.kind, change.actor_kind, change.actor, change.on_behalf_of,
+       jsonb_build_object('chatId', change.chat_id, 'target', change.target, 'title', change.step->>'title',
+         'state', change.step->>'state', 'url', change.step->>'url'),
+       change.created_at
+     from (${pullRequestChangesOf("coalesce(event.payload->>'messageId', event.id) = any($2::text[])")}) change
+     on conflict (workspace_id, id) do nothing`,
+    [workspaceId, cardIds],
+  )
+
 export const historyPeriodDaysOf = async (tx: Transaction, workspaceId: string) =>
   (await firstOnServer<{ days: number | null }>(tx, 'select history_period_days($1) as days', [workspaceId]))?.days ??
   null

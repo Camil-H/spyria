@@ -123,7 +123,7 @@ A host reports its release and protocol versions when it connects, and `spyria-a
 | State | Where | Notes |
 |---|---|---|
 | Workspaces, members, chats, messages, roles, budgets, audit log | Postgres | Every table except a member's own identity (`users`) carries `workspace_id`. |
-| Event history of chats | Postgres, `events` | Append-only: a trigger rejects updates and deletes, except a workspace purge, blanking the text and attachment names of a deleted message, and deleting the messages older than the workspace's history period plus 7 days ([decision 0054](../decisions/0054-history-retention.md)). Every chat's history starts with its `chat.created` event, seeded demo chats included. The `messages` table is a projection that can be rebuilt from it; a fork quotes its source from the history itself. |
+| Event history of chats | Postgres, `events` | Append-only: a trigger rejects updates and deletes, except a workspace purge, blanking the text and attachment names of a deleted message, and deleting the messages, and the agent events other than session state, dated before the workspace's history period plus 7 days ([decision 0054](../decisions/0054-history-retention.md)). Every chat's history starts with its `chat.created` event, seeded demo chats included. The `messages` table is a projection that can be rebuilt from it; a fork quotes its source from the history itself. |
 | Background work | Postgres, `jobs` | The job queue; no other broker. |
 | The browser's view of the data | Each browser's Zero replica, and zero-cache's replica | Rebuilt from Postgres when lost. |
 | Provider API keys, tool OAuth tokens, usage logs | The gateway's own database | Spyria keeps a reference to each key and its last four characters. |

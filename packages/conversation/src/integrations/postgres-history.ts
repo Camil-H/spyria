@@ -1,4 +1,10 @@
-import { appendWorkspaceEvent, historySettingOf, lockHistorySetting, setHistoryDays } from '@spyria/db/server-writes'
+import {
+  appendWorkspaceEvent,
+  historySettingOf,
+  keepPullRequestRecordsOf,
+  lockHistorySetting,
+  setHistoryDays,
+} from '@spyria/db/server-writes'
 import { type Transact, workspacePermissionsOf } from '@spyria/db/zero-queries'
 import { historyJobType, memberActor, systemActor, type WorkspaceId } from '@spyria/kernel'
 import type { ExpiringHistoryTransactor, HistorySettingsTransactor } from '../contracts/history.ts'
@@ -70,10 +76,12 @@ export const createPostgresExpiringHistoryTransactor = (
           ])
           const ids = (
             await query<{ id: string }>(
-              'select id from messages where workspace_id = $1 and id = any($2::text[]) order by id for update',
+              `select id from messages where workspace_id = $1 and id = any($2::text[])
+               and history_dated_at < history_deleted_before($1) order by id for update`,
               [expired.map((row) => row.id)],
             )
           ).map((row) => row.id)
+          await keepPullRequestRecordsOf(tx, workspaceId, ids)
           await query(
             `delete from events where workspace_id = $1
                and (type in ('message.posted', 'message.replied', 'agent.event') and id = any($2::text[])
