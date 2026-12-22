@@ -167,6 +167,8 @@ test('on Starter, a member can neither edit nor delete a message older than 90 d
 })
 
 test('the daily job deletes, after 97 days, a message with its later edit, its attachments and its rows, keeps newer history and the session, keeps the audit log’s text of its deletion, records the run, a rebuild gives the same messages, and the reply stays in the chat after an upgrade to Team', async () => {
+  await onPlan('starter')
+  await runHistoryJob()
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 98)
   await chatEvent(channel, 'message.edited', 1, { messageId: expired, body: 'Edited yesterday' })
@@ -201,7 +203,7 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
   expect([...(await sql`select body from deleted_message_texts where message_id = ${expired}`)]).toEqual([
     { body: 'The text the audit log keeps' },
   ])
-  const [run] = await workspaceEventsOfType('history.expired')
+  const run = (await workspaceEventsOfType('history.expired')).at(-1)
   expect({ type: run?.type, actorId: run?.actorId, messages: run?.payload.messages }).toEqual({
     type: 'history.expired',
     actorId: 'history.retention',

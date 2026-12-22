@@ -418,7 +418,7 @@ test('a seed older than the workspace history period is left out of the first pr
   expect(await routing(chat, aliceInAcme, { runsOn: 'runtime' })).toEqual(succeeded)
   const { relay } = await fakeAgent()
   await database.$client`
-    update messages set created_at = now() - interval '40 days' where chat_id = ${chat} and seq = 1`
+    update messages set created_at = now() - interval '40 days' where chat_id = ${chat} and reply_to_id is not null`
   await database.$client`update workspaces set history_days = 30 where workspace_id = ${acme}`
   try {
     routeWith({ tier: 'small', confidence: 'high', effort: 'low' })

@@ -3,7 +3,7 @@ import { expect, mainOf, type Page, sidebarOf, test } from '../fixtures'
 const unavailableMessage = 'Spyria is briefly unavailable, probably restarting. Try again in a moment.'
 
 const cardsBySection = {
-  Organization: ['Single sign-on', 'GitHub', 'Members and roles'],
+  Organization: ['Single sign-on', 'GitHub', 'Members and roles', 'History'],
   Agents: ['Runtimes', 'AI providers', 'Tools', 'Browser', 'Quality gates'],
   Usage: ['Costs and AI budgets', 'Audit log'],
 }
@@ -11,6 +11,7 @@ const sectionShownBy: Record<string, string> = {
   'Single sign-on': 'Sign-in',
   GitHub: 'GitHub',
   'Members and roles': 'Members',
+  History: 'History',
   Runtimes: 'Runtime hosts',
   Tools: 'Servers',
   'AI providers': 'AI providers',
