@@ -71,6 +71,7 @@ spyria setup --cloud gcp
 Press Enter at each question to keep the saved answer. It changes nothing when the answers have not changed, picks up the waits where they stopped, then prints the setup link and offers to open it. Once the first workspace exists, it says so and prints the address instead. For a folder other than `~/spyria-gcp`, run it inside that folder or add `--folder`.
 
 - **The records were not found** (`The records are not in public DNS yet`): check the record's name and value at your DNS provider, that it is not proxied and that it is in the domain's zone; `dig +short A <hostname> @1.1.1.1` shows what public DNS answers. Then run the command again.
+- **The state is locked** (`The OpenTofu state is locked by …`): an earlier run stopped while it held the lock, or another one still runs. Setup names who took the lock and when. If it was this machine and no OpenTofu runs here anymore, setup offers to release it, or prints the exact `force-unlock` command when run with `--unattended`. It never releases a lock taken on another machine or by an upgrade started from Workspace settings: wait for that run to finish.
 - **HTTPS did not answer** (`https://<hostname> does not answer yet`): the certificate is still being issued; `gcloud compute ssl-certificates list` shows its status. Run the command again later.
 
 ### More workspaces

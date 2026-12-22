@@ -75,6 +75,7 @@ spyria setup --cloud azure
 Press Enter at each question to keep the saved answer. It changes nothing when the answers have not changed, picks up the waits where they stopped, then prints the setup link and offers to open it. Once the first workspace exists, it says so and prints the address instead. For a folder other than `~/spyria-azure`, run it inside that folder or add `--folder`.
 
 - **The records were not found** (`The records are not in public DNS yet`): check each record's name and value at your DNS provider, that it is not proxied and that it is in the domain's zone; `dig +short CNAME <name> @1.1.1.1` and `dig +short TXT asuid.<hostname> @1.1.1.1` show what public DNS answers. Then run the command again.
+- **The state is locked** (`The OpenTofu state is locked by …`): an earlier run stopped while it held the lock, or another one still runs. Setup names who took the lock and when. If it was this machine and no OpenTofu runs here anymore, setup offers to release it, or prints the exact `force-unlock` command when run with `--unattended`. It never releases a lock taken on another machine or by an upgrade started from Workspace settings: wait for that run to finish.
 - **HTTPS did not answer** (`https://<hostname> does not answer yet`): the certificate is still being issued; the portal shows its status under the Container Apps environment, in **Certificates**. Run the command again later.
 
 ### More workspaces
