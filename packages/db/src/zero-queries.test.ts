@@ -133,5 +133,16 @@ test('the browser and the server sync the plans of the workspace with billing on
     op: '=',
   })
   for (const billing of ['off', undefined] as const)
-    expect(workspacePlansWhereOf({ ...probeContext, billing })).toEqual({ type: 'or', conditions: [] })
+    expect(workspacePlansWhereOf({ ...probeContext, billing })).toEqual({
+      type: 'and',
+      conditions: [
+        {
+          type: 'simple',
+          left: { type: 'column', name: 'workspaceId' },
+          right: { type: 'literal', value: probeContext.workspaceId },
+          op: '=',
+        },
+        { type: 'simple', left: { type: 'column', name: 'plan' }, right: { type: 'literal', value: null }, op: 'IS' },
+      ],
+    })
 })

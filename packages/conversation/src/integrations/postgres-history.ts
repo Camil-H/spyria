@@ -87,7 +87,7 @@ export const createPostgresExpiringHistoryTransactor = (
           const expired = await query<{ id: string; chatId: string }>(
             `select id, chat_id as "chatId" from messages where workspace_id = $1 and ${isExpiringMessage('$2')}
              order by history_dated_at, id limit $3`,
-            [before, limit],
+            [before.toISOString(), limit],
           )
           if (expired.length === 0) return { messages: 0, attachments: 0 }
           const chatIds = [...new Set(expired.map((row) => row.chatId))]
@@ -98,7 +98,7 @@ export const createPostgresExpiringHistoryTransactor = (
             await query<{ id: string }>(
               `select id from messages where workspace_id = $1 and id = any($2::text[])
                and ${isExpiringMessage('$3')} order by id for update`,
-              [expired.map((row) => row.id), before],
+              [expired.map((row) => row.id), before.toISOString()],
             )
           ).map((row) => row.id)
           await keepPullRequestRecordsOf(tx, workspaceId, ids)
@@ -135,7 +135,7 @@ export const createPostgresExpiringHistoryTransactor = (
                select ctid from events where workspace_id = $1 and type = 'agent.event'
                  and created_at < $3 and not is_session_state_event(type, payload)
                limit $2)`,
-            [limit, before],
+            [limit, before.toISOString()],
           ),
         recordExpired: ({ before, messages, attachments, agentEvents }) =>
           appendWorkspaceEvent(tx, {
@@ -149,7 +149,7 @@ export const createPostgresExpiringHistoryTransactor = (
             `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
              values ($1, gen_random_uuid()::text, $2, '{}'::jsonb, $3::timestamptz, 0, 'queued')
              on conflict do nothing`,
-            [historyJobType, at],
+            [historyJobType, at.toISOString()],
           )
         },
       })
