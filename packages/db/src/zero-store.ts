@@ -80,6 +80,7 @@ const historyDatedQueryNames: readonly string[] = [
 const isHistoryDated = (name: string) => historyDatedQueryNames.includes(name)
 const historySourceTables: readonly string[] = ['workspaces', 'workspacePlans']
 const historyRefreshMilliseconds = 3_600_000
+const keptWithoutLimit = 0
 
 const isoOf = (time: number) => new Date(time).toISOString()
 const isoOrNull = (time: number | null) => (time === null ? null : isoOf(time))
@@ -527,7 +528,8 @@ export const createZeroStore = ({
   const reopenHistoryDatedByWorkspace = new Map<WorkspaceId, () => void>()
   const historyArgumentsOf = (workspaceId: WorkspaceId) => {
     const historySince = historySinceByWorkspace.get(workspaceId)
-    return historySince === undefined || historySince === null ? {} : { historySince }
+    if (historySince === undefined) return {}
+    return { historySince: historySince ?? keptWithoutLimit }
   }
   const syncedHistorySinceOf = (workspaceId: WorkspaceId) => {
     const completeTables = completeTablesByWorkspace.get(workspaceId)
@@ -667,6 +669,7 @@ export const createZeroStore = ({
     }
     for (const table of materializedTables) materializeTable(table)
     reopenHistoryDatedByWorkspace.set(workspaceId, () => {
+      chatWindows.forgetWorkspace(workspaceId)
       for (const table of materializedTables) if (isHistoryDated(table)) materializeTable(table)
       for (const watch of scopedWatches.values())
         if (watch.workspaceId === workspaceId && isHistoryDated(watch.name) && watch.view) {

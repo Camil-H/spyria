@@ -169,25 +169,35 @@ test('with a 90-day period, a message older than it reaches no member, search or
   expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
 })
 
-test('a member who stays connected stops syncing a message as soon as a shorter period hides it, in search, the chat list and the chat window', async () => {
+test('a member who stays connected stops syncing a message as soon as a shorter period hides it, in search, the chat list and the chat window, and syncs it again once the period is without limit', async () => {
   await keepFor(null)
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
-  const store = await openZeroStore(createZeroStore, bob, [acme])
   const search = { text: old }
   const chatWindow = { chatId: channel, limit: 50, since: 0 }
-  store.watch(workspaceId(acme), 'searchMessages', search)
-  store.watch(workspaceId(acme), 'chatMessages', chatWindow)
-  const syncedIdsOf = () => ({
-    search: idsOf(store.scopedStatus(workspaceId(acme), 'searchMessages', search)?.rows ?? []),
-    chatList: idsOf(store.read().latestMessages.filter((message) => message.chatId === channel)),
-    chatWindow: idsOf(store.scopedStatus(workspaceId(acme), 'chatMessages', chatWindow)?.rows ?? []),
-  })
-  await waitFor(() => Bun.deepEquals(syncedIdsOf(), { search: [old], chatList: [old], chatWindow: [old] }))
+  const watchedBy = async () => {
+    const store = await openZeroStore(createZeroStore, bob, [acme])
+    store.watch(workspaceId(acme), 'searchMessages', search)
+    store.watch(workspaceId(acme), 'chatMessages', chatWindow)
+    return () => ({
+      search: idsOf(store.scopedStatus(workspaceId(acme), 'searchMessages', search)?.rows ?? []),
+      chatList: idsOf(store.read().latestMessages.filter((message) => message.chatId === channel)),
+      chatWindow: idsOf(store.scopedStatus(workspaceId(acme), 'chatMessages', chatWindow)?.rows ?? []),
+    })
+  }
+  const seen = { search: [old], chatList: [old], chatWindow: [old] }
+  const hidden = { search: [], chatList: [], chatWindow: [] }
+  const connectedWithoutLimit = await watchedBy()
+  await waitFor(() => Bun.deepEquals(connectedWithoutLimit(), seen))
 
   await keepFor(90)
+  await waitFor(() => Bun.deepEquals(connectedWithoutLimit(), hidden))
 
-  await waitFor(() => Bun.deepEquals(syncedIdsOf(), { search: [], chatList: [], chatWindow: [] }))
+  const connectedOnNinetyDays = await watchedBy()
+  await waitFor(() => Bun.deepEquals(connectedOnNinetyDays(), hidden))
+  await keepFor(null)
+  await waitFor(() => Bun.deepEquals(connectedOnNinetyDays(), seen))
+  await waitFor(() => Bun.deepEquals(connectedWithoutLimit(), seen))
 })
 
 test('with a 90-day period, a member can neither edit nor delete a message older than it, and nothing is written', async () => {
