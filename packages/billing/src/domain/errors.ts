@@ -59,7 +59,8 @@ export const OffersMissing = errorKind(
 )
 export const RuntimeLimitNotValid = errorKind(
   'runtime_limit_not_valid',
-  () => 'The limit on extra runtime hours is the default, no limit, or an amount from 0 to 1,000,000',
+  () =>
+    "The limit on extra runtime hours is the default, no limit, or an amount from 0 up to 100,000,000 of the currency's smallest unit",
   BillingError,
 )
 export const RuntimePricesMissing = errorKind(

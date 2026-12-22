@@ -1,7 +1,23 @@
 import type { Offer } from '../domain/offers.ts'
 
+const fractionDigitsOf = (currency: string) =>
+  new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).resolvedOptions()
+    .maximumFractionDigits ?? 2
+
+export const smallestAmountOf = (currency: string) => 10 ** -fractionDigitsOf(currency)
+
+export const majorUnitsOf = (amount: number, currency: string) => amount / 10 ** fractionDigitsOf(currency)
+
+export const minorUnitsOf = (amount: string, currency: string) =>
+  Math.round(Number(amount) * 10 ** fractionDigitsOf(currency))
+
+export const costLabelOf = (amount: number, currency: string) =>
+  new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(
+    majorUnitsOf(amount, currency),
+  )
+
 export const priceLabelOf = ({ unitAmount, currency, interval }: Offer) =>
-  `${new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(unitAmount / 100)} a seat a ${interval}`
+  `${costLabelOf(unitAmount, currency)} a seat a ${interval}`
 
 export const dateLabelOf = (instant: string) => new Date(instant).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
@@ -20,8 +36,3 @@ export const hoursLabelOf = (seconds: number) => {
   const shown = new Intl.NumberFormat(undefined, { maximumFractionDigits: hours < 10 ? 2 : 1 }).format(hours)
   return `${shown} hour${shown === '1' ? '' : 's'}`
 }
-
-export const costLabelOf = (amount: number, currency: string) =>
-  new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(amount / 100)
-
-export const minorUnitsOf = (amount: string) => Math.round(Number(amount) * 100)

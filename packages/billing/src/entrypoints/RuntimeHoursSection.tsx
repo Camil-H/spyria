@@ -13,7 +13,7 @@ import { useState } from 'react'
 import type { BillingView } from '../domain/billing-view.ts'
 import type { HostSize } from '../domain/plans.ts'
 import type { RuntimeLimit, RuntimeMonth, RuntimeSizeMonth } from '../domain/runtime-hours.ts'
-import { costLabelOf, daysLabelOf, hoursLabelOf, minorUnitsOf } from './format.ts'
+import { costLabelOf, daysLabelOf, hoursLabelOf, majorUnitsOf, minorUnitsOf, smallestAmountOf } from './format.ts'
 import { useBillingCommands } from './providers.tsx'
 
 const sizeTitles: Record<HostSize, string> = { small: 'Small hosts', medium: 'Medium hosts', large: 'Large hosts' }
@@ -24,10 +24,14 @@ const sizeDescriptionOf = (month: RuntimeMonth, size: RuntimeSizeMonth) => {
   return `${used}. ${hoursLabelOf(size.extraSeconds)} extra, ${costLabelOf(size.extraCost, month.currency)} so far.`
 }
 
+const savedLimitAmountOf = ({ limit, defaultLimit }: RuntimeMonth) =>
+  limit.kind === 'none' ? null : limit.kind === 'amount' ? limit.amount : defaultLimit
+
 const limitDescriptionOf = (month: RuntimeMonth) => {
   const spent = `Extra hours cost ${costLabelOf(month.extraCost, month.currency)} so far this month`
-  if (month.limitAmount === null) return `${spent}, with no limit.`
-  const limit = costLabelOf(month.limitAmount, month.currency)
+  const savedLimitAmount = savedLimitAmountOf(month)
+  if (savedLimitAmount === null) return `${spent}, with no limit.`
+  const limit = costLabelOf(savedLimitAmount, month.currency)
   return month.limit.kind === 'default'
     ? `${spent}, of a limit of ${limit}: by default, the price of the month's included hours.`
     : `${spent}, of a limit of ${limit}.`
@@ -43,7 +47,9 @@ const LimitForm = ({
   onChange: (view: BillingView) => void
 }) => {
   const commands = useBillingCommands()
-  const [amount, setAmount] = useState(String((month.limitAmount ?? month.defaultLimit) / 100))
+  const [amount, setAmount] = useState(
+    String(majorUnitsOf(savedLimitAmountOf(month) ?? month.defaultLimit, month.currency)),
+  )
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
   const save = (limit: RuntimeLimit, done: string) =>
@@ -54,7 +60,7 @@ const LimitForm = ({
       className="flex flex-col gap-1"
       onSubmit={(event) => {
         event.preventDefault()
-        void save({ kind: 'amount', amount: minorUnitsOf(amount) }, 'Limit on extra hours saved')
+        void save({ kind: 'amount', amount: minorUnitsOf(amount, month.currency) }, 'Limit on extra hours saved')
       }}
     >
       <span className="flex flex-wrap items-center gap-2">
@@ -62,7 +68,7 @@ const LimitForm = ({
           type="number"
           required
           min={0}
-          step="0.01"
+          step={smallestAmountOf(month.currency)}
           aria-label={`Limit in ${month.currency.toUpperCase()}`}
           className={`${fieldClass} w-28`}
           value={amount}

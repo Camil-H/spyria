@@ -14,10 +14,11 @@ test.describe('Runtime hours', () => {
       insert into workspace_plans (workspace_id, plan, changed_at) values ('workspace-acme', 'starter', now())
       on conflict (workspace_id) do update set plan = 'starter', subscription_status = null, billing_interval = null,
         provider_subscription_id = null, current_period_start = null, current_period_end = null, seats_paid = 0,
-        runtime_offer = null, runtime_limit = 'default', runtime_limit_amount = null`
+        runtime_offer = null, runtime_limit = 'default', runtime_limit_amount = null,
+        is_usage_subscription_past_due = false`
   })
 
-  test("As an Admin, I see this month's hours of each host size against the included hours with the extra cost, and I raise the monthly limit on extra hours", {
+  test("As an Admin, I see this month's hours of each host size against the included hours with the extra cost, and I raise the monthly limit on extra hours, which stays as I set it while extra hours are paused", {
     tag: ['@spec-53'],
   }, async ({ page, workerStack }) => {
     const sql = workerStack.database.$client
@@ -61,5 +62,11 @@ test.describe('Runtime hours', () => {
     const [plan] = await sql<{ amount: number }[]>`
       select runtime_limit_amount as amount from workspace_plans where workspace_id = 'workspace-acme'`
     expect(Number(plan?.amount)).toBe(15000)
+
+    await sql`update workspace_plans set is_usage_subscription_past_due = true where workspace_id = 'workspace-acme'`
+    await page.reload()
+    await expect(mainOf(page)).toContainText('Extra hours paused')
+    await expect(mainOf(page)).toContainText('Extra hours cost $1.80 so far this month, of a limit of $150.00.')
+    await expect(limitForm.getByRole('spinbutton', { name: 'Limit in USD' })).toHaveValue('150')
   })
 })

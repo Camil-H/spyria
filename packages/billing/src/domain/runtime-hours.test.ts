@@ -109,7 +109,7 @@ test('an Admin sets the limit to the default, no limit, or a whole amount from 0
     { kind: 'lots' },
   ])
     expect(() => runtimeLimitFrom(limit)).toThrow(
-      'The limit on extra runtime hours is the default, no limit, or an amount from 0 to 1,000,000',
+      "The limit on extra runtime hours is the default, no limit, or an amount from 0 up to 100,000,000 of the currency's smallest unit",
     )
 })
 
