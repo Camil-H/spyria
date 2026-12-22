@@ -32,6 +32,7 @@ const welcomeChat = chatId('chat-welcome')
 
 const currentMonth = () => new Date().toISOString().slice(0, 7)
 const invoiceBug = { workspaceId: acme, chatId: invoiceChat }
+export const mockCreationEpoch = Date.parse('2026-01-01T00:00:00Z')
 const chat = (
   id: string,
   workspace: WorkspaceId,
@@ -158,7 +159,7 @@ const createChats = () => [
 ]
 
 export const createMockSnapshot = (): Snapshot => {
-  const chats = createChats()
+  const chats = createChats().map((chat, index) => ({ ...chat, createdAt: mockCreationEpoch + index * 1000 }))
   return {
     workspaces: [
       {

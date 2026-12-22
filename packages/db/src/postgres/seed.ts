@@ -1,6 +1,6 @@
 import { getTableName, is, sql } from 'drizzle-orm'
 import { PgTable } from 'drizzle-orm/pg-core'
-import { createMockSnapshot, seededChatCreatedSeq } from '../mock-data.ts'
+import { createMockSnapshot, mockCreationEpoch, seededChatCreatedSeq } from '../mock-data.ts'
 import type { Snapshot } from '../schema.ts'
 import { createDatabase, type Database } from './client.ts'
 import { retryingDeadlocks } from './retrying-deadlocks.ts'
@@ -10,10 +10,9 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 export const allTables = Object.values(tables).filter((value) => is(value, PgTable))
 
-const seedCreationEpoch = Date.parse('2026-01-01T00:00:00Z')
 const createdInOrder = <Row>(row: Row, index: number) => ({
   ...row,
-  createdAt: new Date(seedCreationEpoch + index * 1000),
+  createdAt: new Date(mockCreationEpoch + index * 1000),
 })
 
 const withUserId = <Row extends { memberId: string }>({ memberId, ...row }: Row) => ({ ...row, userId: memberId })
@@ -56,7 +55,7 @@ const insertSnapshot = async (transaction: Transaction, snapshot: Snapshot) => {
         createdInOrder({ ...project, ownerUserId: ownerId }, index),
       ),
     )
-  const chats = snapshot.chats.map(createdInOrder)
+  const chats = snapshot.chats.map((chat) => ({ ...chat, createdAt: new Date(chat.createdAt) }))
   await transaction.insert(tables.chats).values(
     chats.map(({ ownerId, ...chat }) => ({
       ...chat,
