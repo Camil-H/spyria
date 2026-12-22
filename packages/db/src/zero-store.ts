@@ -5,6 +5,7 @@ import {
   devLoopSettingsFrom,
   domainErrorOf,
   historyPeriodDaysOn,
+  historySinceOf,
   type MemberId,
   repositoryRestrictionsFrom,
   setupCommandsFrom,
@@ -65,6 +66,20 @@ const unmaterializedQueries = ['~', 'serviceIdentities', ...scopedQueryNames] as
 const materializedTables = Object.keys(queries).filter(
   (table) => !unmaterializedQueries.includes(table as never),
 ) as Exclude<keyof typeof queries, (typeof unmaterializedQueries)[number]>[]
+
+const historyDatedQueryNames: readonly string[] = [
+  'chatMessages',
+  'chatEarlierRoot',
+  'chatPinnedSteps',
+  'chatOwnPrompt',
+  'searchMessages',
+  'latestMessages',
+  'followedThreadReplies',
+  'latestAgentActivity',
+] satisfies readonly (keyof typeof queries)[]
+const isHistoryDated = (name: string) => historyDatedQueryNames.includes(name)
+const historySourceTables: readonly string[] = ['workspaces', 'workspacePlans']
+const historyRefreshMilliseconds = 3_600_000
 
 const isoOf = (time: number) => new Date(time).toISOString()
 const isoOrNull = (time: number | null) => (time === null ? null : isoOf(time))
@@ -507,6 +522,30 @@ export const createZeroStore = ({
     if (connectionEvents.length > 200) connectionEvents.shift()
   }
   const renewalTimerByWorkspace = new Map<WorkspaceId, ReturnType<typeof setTimeout>>()
+  const historySinceByWorkspace = new Map<WorkspaceId, number | null>()
+  const historyRefreshTimerByWorkspace = new Map<WorkspaceId, ReturnType<typeof setInterval>>()
+  const reopenHistoryDatedByWorkspace = new Map<WorkspaceId, () => void>()
+  const historyArgumentsOf = (workspaceId: WorkspaceId) => {
+    const historySince = historySinceByWorkspace.get(workspaceId)
+    return historySince === undefined || historySince === null ? {} : { historySince }
+  }
+  const syncedHistorySinceOf = (workspaceId: WorkspaceId) => {
+    const completeTables = completeTablesByWorkspace.get(workspaceId)
+    if (!historySourceTables.every((table) => completeTables?.has(table))) return undefined
+    const rows = rowsByWorkspace.get(workspaceId) as Partial<ZeroRows> | undefined
+    const workspace = rows?.workspaces?.find((row) => row.workspaceId === workspaceId)
+    if (!workspace) return undefined
+    const plan = rows?.workspacePlans?.find((row) => row.workspaceId === workspaceId)?.plan ?? null
+    return historySinceOf(historyPeriodDaysOn(plan, workspace.historyDays ?? null), Date.now())
+  }
+  const refreshHistorySince = (workspaceId: WorkspaceId) => {
+    const historySince = syncedHistorySinceOf(workspaceId)
+    if (historySince === undefined) return
+    const isKnown = historySinceByWorkspace.has(workspaceId)
+    if (isKnown && historySinceByWorkspace.get(workspaceId) === historySince) return
+    historySinceByWorkspace.set(workspaceId, historySince)
+    if (isKnown) reopenHistoryDatedByWorkspace.get(workspaceId)?.()
+  }
   let signedInWorkspaceIds: ReadonlySet<WorkspaceId> = new Set(sessions.map((session) => session.workspaceId))
   let isPublishScheduled = false
   const publish = () => {
@@ -531,7 +570,9 @@ export const createZeroStore = ({
   const materializeScoped = (watch: ScopedWatch) => {
     const zero = zeroByWorkspace.get(watch.workspaceId)
     if (!zero || watch.view) return
-    const request = (queries[watch.name] as unknown as (args: object) => Parameters<Zero['materialize']>[0])(watch.args)
+    const request = (queries[watch.name] as unknown as (args: object) => Parameters<Zero['materialize']>[0])(
+      isHistoryDated(watch.name) ? { ...watch.args, ...historyArgumentsOf(watch.workspaceId) } : watch.args,
+    )
     const view = zero.materialize(request)
     watch.view = view
     const key = scopedKeyOf(watch.workspaceId, watch.name, watch.args)
@@ -600,25 +641,44 @@ export const createZeroStore = ({
     tokenByWorkspace.set(workspaceId, token)
     expiresAtByWorkspace.set(workspaceId, session.expiresAt)
     const isCacheReadable = isEveryTableCached(workspaceId)
-    for (const table of materializedTables)
-      zero
-        .materialize((queries[table] as () => Parameters<typeof zero.materialize>[0])())
-        .addListener((data, result) => {
-          if (rowsByWorkspace.get(workspaceId) !== rows) return
-          const nestedMessagesPath = nestedMessagesPathByQuery[table]
-          rows[table] = nestedMessagesPath
-            ? nestedMessagesIn(data as readonly object[], nestedMessagesPath)
-            : (data as object[])
-          publish()
-          if (isCacheReadable && table === 'workspaces' && isWorkspaceRowIn(data, workspaceId))
-            readableOf(workspaceId).resolve('readable')
-          if (result !== 'complete' || completeTables.has(table)) return
-          completeTables.add(table)
-          if (!isLoaded(workspaceId)) return
-          syncedTablesStorage?.setItem(syncedTablesKeyOf(workspaceId), JSON.stringify(materializedTables))
+    const viewByTable = new Map<string, { destroy: () => void }>()
+    const materializeTable = (table: (typeof materializedTables)[number]) => {
+      const query = queries[table] as unknown as (args?: object) => Parameters<typeof zero.materialize>[0]
+      const view = zero.materialize(isHistoryDated(table) ? query(historyArgumentsOf(workspaceId)) : query())
+      viewByTable.get(table)?.destroy()
+      viewByTable.set(table, view)
+      view.addListener((data, result) => {
+        if (rowsByWorkspace.get(workspaceId) !== rows || viewByTable.get(table) !== view) return
+        const nestedMessagesPath = nestedMessagesPathByQuery[table]
+        rows[table] = nestedMessagesPath
+          ? nestedMessagesIn(data as readonly object[], nestedMessagesPath)
+          : (data as object[])
+        publish()
+        if (isCacheReadable && table === 'workspaces' && isWorkspaceRowIn(data, workspaceId))
           readableOf(workspaceId).resolve('readable')
-          loadedOf(workspaceId).resolve()
-        })
+        const isNewlyComplete = result === 'complete' && !completeTables.has(table)
+        if (isNewlyComplete) completeTables.add(table)
+        if (historySourceTables.includes(table)) refreshHistorySince(workspaceId)
+        if (!isNewlyComplete || !isLoaded(workspaceId)) return
+        syncedTablesStorage?.setItem(syncedTablesKeyOf(workspaceId), JSON.stringify(materializedTables))
+        readableOf(workspaceId).resolve('readable')
+        loadedOf(workspaceId).resolve()
+      })
+    }
+    for (const table of materializedTables) materializeTable(table)
+    reopenHistoryDatedByWorkspace.set(workspaceId, () => {
+      for (const table of materializedTables) if (isHistoryDated(table)) materializeTable(table)
+      for (const watch of scopedWatches.values())
+        if (watch.workspaceId === workspaceId && isHistoryDated(watch.name) && watch.view) {
+          watch.view.destroy()
+          watch.view = undefined
+          materializeScoped(watch)
+        }
+    })
+    historyRefreshTimerByWorkspace.set(
+      workspaceId,
+      setInterval(refreshHistorySince, historyRefreshMilliseconds, workspaceId),
+    )
     for (const watch of scopedWatches.values()) if (watch.workspaceId === workspaceId) materializeScoped(watch)
     zero.connection.state.subscribe((state) => {
       noteConnection(workspaceId, 'reason' in state ? `${state.name} ${JSON.stringify(state.reason)}` : state.name)
@@ -631,6 +691,10 @@ export const createZeroStore = ({
     const zero = zeroByWorkspace.get(workspaceId)
     noteConnection(workspaceId, 'closed by the store')
     clearTimeout(renewalTimerByWorkspace.get(workspaceId))
+    clearInterval(historyRefreshTimerByWorkspace.get(workspaceId))
+    historyRefreshTimerByWorkspace.delete(workspaceId)
+    reopenHistoryDatedByWorkspace.delete(workspaceId)
+    historySinceByWorkspace.delete(workspaceId)
     for (const watch of scopedWatches.values())
       if (watch.workspaceId === workspaceId) {
         watch.view?.destroy()

@@ -1,6 +1,6 @@
 import { Provider } from '@radix-ui/react-tooltip'
 import { useChatMessages, useIsWorkspaceLoaded, useQuery, useScoped } from '@spyria/db/react'
-import { type ChatId, historySinceOf, type MessageId, chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, type MessageId, chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
   buttonClass,
@@ -113,7 +113,7 @@ export const ChatView = ({
     spyriaRuntime?.chatId === chatId ? spyriaRuntime.isAvailable : undefined,
   )
   const historyPeriodDays = useQuery(getHistoryPeriodDays, workspaceId)
-  const chatMessages = useChatMessages(workspaceId, chatId, historySinceOf(historyPeriodDays, Date.now()))
+  const chatMessages = useChatMessages(workspaceId, chatId)
   const isWorkspaceLoaded = useIsWorkspaceLoaded(workspaceId)
   const findState = useFindState(chatId)
   const [messagesElement, setMessagesElement] = useState<HTMLElement | null>(null)

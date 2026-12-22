@@ -132,6 +132,7 @@ const rootMessagesOf = (ctx: ZeroContext, chatId: string, browserHistorySince?: 
     ),
   )
 const time = z.int().check(z.nonnegative())
+const keptArguments = { historySince: z.optional(time) }
 const repliesBy = (authorId: MemberId) => (reply: Query<'messages', Schema>) => reply.where('authorId', authorId)
 const repliesOfOthers = (userId: MemberId) => (reply: Query<'messages', Schema>) =>
   reply.where('deletedAt', 'IS', null).where('authorId', '!=', userId)
@@ -219,9 +220,12 @@ export const queries = defineQueries({
   chatParticipants: defineQuery(({ ctx }) =>
     zql.chatParticipants.where('workspaceId', ctx.workspaceId).whereExists('chat', readableBy(ctx.userId)),
   ),
-  latestMessages: defineQuery(({ ctx }) =>
+  latestMessages: defineQuery(z.object(keptArguments), ({ ctx, args }) =>
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId)).related('messages', (message) =>
-      keptBy(ctx)(message)
+      keptBy(
+        ctx,
+        args.historySince,
+      )(message)
         .where('kind', 'IN', ['member', 'agent'])
         .where('deletedAt', 'IS', null)
         .where('threadRootId', 'IS', null)
@@ -230,29 +234,33 @@ export const queries = defineQueries({
         .limit(1),
     ),
   ),
-  followedThreadReplies: defineQuery(({ ctx }) =>
-    readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId).where('type', 'channel')).related(
+  followedThreadReplies: defineQuery(z.object(keptArguments), ({ ctx, args }) => {
+    const kept = keptBy(ctx, args.historySince)
+    return readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId).where('type', 'channel')).related(
       'messages',
       (root) =>
-        keptBy(ctx)(root)
+        kept(root)
           .where('threadRootId', 'IS', null)
           .where(({ or, cmp, exists }) =>
             or(
               cmp('authorId', ctx.userId),
-              exists('threadReplies', (reply) => keptBy(ctx)(repliesBy(ctx.userId)(reply))),
+              exists('threadReplies', (reply) => kept(repliesBy(ctx.userId)(reply))),
             ),
           )
-          .whereExists('threadReplies', (reply) => keptBy(ctx)(repliesOfOthers(ctx.userId)(reply)))
+          .whereExists('threadReplies', (reply) => kept(repliesOfOthers(ctx.userId)(reply)))
           .related('threadReplies', (reply) =>
-            keptBy(ctx)(repliesOfOthers(ctx.userId)(reply)).orderBy('seq', 'desc').limit(1),
+            kept(repliesOfOthers(ctx.userId)(reply)).orderBy('seq', 'desc').limit(1),
           ),
-    ),
-  ),
-  latestAgentActivity: defineQuery(({ ctx }) =>
+    )
+  }),
+  latestAgentActivity: defineQuery(z.object(keptArguments), ({ ctx, args }) =>
     readableBy(ctx.userId)(zql.chats.where('workspaceId', ctx.workspaceId).where('type', 'runtime')).related(
       'messages',
       (message) =>
-        keptBy(ctx)(message)
+        keptBy(
+          ctx,
+          args.historySince,
+        )(message)
           .where('kind', 'IN', ['agent', 'step', 'notice'])
           .where('authorId', 'IS', null)
           .orderBy('seq', 'desc')
@@ -260,7 +268,7 @@ export const queries = defineQueries({
     ),
   ),
   chatMessages: defineQuery(
-    z.object({ chatId: id, limit: z.number(), since: time, historySince: z.optional(time) }),
+    z.object({ chatId: id, limit: z.number(), since: time, ...keptArguments }),
     ({ ctx, args }) =>
       rootMessagesOf(ctx, args.chatId, args.historySince)
         .where('createdAt', '>=', args.since)
@@ -269,16 +277,17 @@ export const queries = defineQueries({
         .related('replies', keptBy(ctx, args.historySince))
         .related('threadReplies', keptBy(ctx, args.historySince)),
   ),
-  chatEarlierRoot: defineQuery(
-    z.object({ chatId: id, before: time, historySince: z.optional(time) }),
-    ({ ctx, args }) =>
-      rootMessagesOf(ctx, args.chatId, args.historySince)
-        .where('createdAt', '<', args.before)
-        .orderBy('seq', 'desc')
-        .limit(1),
+  chatEarlierRoot: defineQuery(z.object({ chatId: id, before: time, ...keptArguments }), ({ ctx, args }) =>
+    rootMessagesOf(ctx, args.chatId, args.historySince)
+      .where('createdAt', '<', args.before)
+      .orderBy('seq', 'desc')
+      .limit(1),
   ),
-  searchMessages: defineQuery(z.object({ text: searchText }), ({ ctx, args }) =>
-    keptBy(ctx)(zql.messages.where('workspaceId', ctx.workspaceId))
+  searchMessages: defineQuery(z.object({ text: searchText, ...keptArguments }), ({ ctx, args }) =>
+    keptBy(
+      ctx,
+      args.historySince,
+    )(zql.messages.where('workspaceId', ctx.workspaceId))
       .where('kind', 'IN', ['member', 'agent'])
       .where('deletedAt', 'IS', null)
       .where(({ or, cmp }) =>
@@ -288,11 +297,11 @@ export const queries = defineQueries({
       .orderBy('createdAt', 'desc')
       .limit(searchResultLimit),
   ),
-  chatPinnedSteps: defineQuery(z.object({ chatId: id }), ({ ctx, args }) =>
-    messagesOf(ctx, args.chatId).where('kind', 'step').where('body', 'IN', pinnedStepTypes),
+  chatPinnedSteps: defineQuery(z.object({ chatId: id, ...keptArguments }), ({ ctx, args }) =>
+    messagesOf(ctx, args.chatId, args.historySince).where('kind', 'step').where('body', 'IN', pinnedStepTypes),
   ),
-  chatOwnPrompt: defineQuery(z.object({ chatId: id }), ({ ctx, args }) =>
-    messagesOf(ctx, args.chatId).where('kind', 'member').where('authorId', ctx.userId).limit(1),
+  chatOwnPrompt: defineQuery(z.object({ chatId: id, ...keptArguments }), ({ ctx, args }) =>
+    messagesOf(ctx, args.chatId, args.historySince).where('kind', 'member').where('authorId', ctx.userId).limit(1),
   ),
   readMarkers: defineQuery(({ ctx }) =>
     zql.readMarkers

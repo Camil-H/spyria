@@ -5,7 +5,7 @@ import { createDatabase, type Database } from '@spyria/db/postgres'
 import { databaseUrlOf } from '@spyria/db/testing'
 import { schema } from '@spyria/db/zero'
 import { createZeroStore } from '@spyria/db/zero-store'
-import { historyJobType, historySinceOf, type MemberId, starterHistoryDays, workspaceId } from '@spyria/kernel'
+import { historyJobType, type MemberId, workspaceId } from '@spyria/kernel'
 import { createApp } from './app.ts'
 import { createdHostSettingsFor, createFakeMachineCloud } from './testing/fake-machine-cloud.ts'
 import {
@@ -126,16 +126,8 @@ const syncedRows = async (
   await waitFor(() => store.scopedStatus(workspaceId(acme), name, args)?.isComplete === true)
   return store.scopedStatus(workspaceId(acme), name, args)?.rows ?? []
 }
-const starterHistorySince = () => historySinceOf(starterHistoryDays, Date.now()) ?? 0
-const rootsSeenBy = async (viewerId: string, chatId: string, historySince?: number) =>
-  (
-    await syncedRows(viewerId, 'chatMessages', {
-      chatId,
-      limit: 50,
-      since: 0,
-      ...(historySince !== undefined && { historySince }),
-    })
-  ).map((row) => {
+const rootsSeenBy = async (viewerId: string, chatId: string) =>
+  (await syncedRows(viewerId, 'chatMessages', { chatId, limit: 50, since: 0 })).map((row) => {
     const { id, threadReplies } = row as { id: string; threadReplies: readonly { id: string }[] }
     return { id, threadReplies: idsOf(threadReplies) }
   })
@@ -148,11 +140,7 @@ test('with a 90-day period, a message older than it reaches no member, search or
   const reply = await posted(channel, `message-${crypto.randomUUID()}`, 3, { threadRootId: old })
   await keepFor(90)
 
-  expect(
-    (await rootsSeenBy(bob, channel, starterHistorySince())).toSorted((first, second) =>
-      first.id.localeCompare(second.id),
-    ),
-  ).toEqual(
+  expect((await rootsSeenBy(bob, channel)).toSorted((first, second) => first.id.localeCompare(second.id))).toEqual(
     [
       { id: recent, threadReplies: [] },
       { id: reply, threadReplies: [] },
@@ -179,6 +167,27 @@ test('with a 90-day period, a message older than it reaches no member, search or
     { id: old, threadReplies: [reply] },
   ])
   expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
+})
+
+test('a member who stays connected stops syncing a message as soon as a shorter period hides it, in search, the chat list and the chat window', async () => {
+  await keepFor(null)
+  const channel = await newChat({ type: 'channel' })
+  const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
+  const store = await openZeroStore(createZeroStore, bob, [acme])
+  const search = { text: old }
+  const chatWindow = { chatId: channel, limit: 50, since: 0 }
+  store.watch(workspaceId(acme), 'searchMessages', search)
+  store.watch(workspaceId(acme), 'chatMessages', chatWindow)
+  const syncedIdsOf = () => ({
+    search: idsOf(store.scopedStatus(workspaceId(acme), 'searchMessages', search)?.rows ?? []),
+    chatList: idsOf(store.read().latestMessages.filter((message) => message.chatId === channel)),
+    chatWindow: idsOf(store.scopedStatus(workspaceId(acme), 'chatMessages', chatWindow)?.rows ?? []),
+  })
+  await waitFor(() => Bun.deepEquals(syncedIdsOf(), { search: [old], chatList: [old], chatWindow: [old] }))
+
+  await keepFor(90)
+
+  await waitFor(() => Bun.deepEquals(syncedIdsOf(), { search: [], chatList: [], chatWindow: [] }))
 })
 
 test('with a 90-day period, a member can neither edit nor delete a message older than it, and nothing is written', async () => {
@@ -252,7 +261,7 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
   await zeroDrizzle(schema, database).transaction((tx) => rebuildMessages(tx, { workspaceId: acme, chatId: channel }))
   expect(await messagesOfChat(channel)).toEqual(projected)
 
-  expect(await rootsSeenBy(bob, channel, starterHistorySince())).toEqual([{ id: reply, threadReplies: [] }])
+  expect(await rootsSeenBy(bob, channel)).toEqual([{ id: reply, threadReplies: [] }])
   await keepFor(null)
   expect(await rootsSeenBy(bob, channel)).toEqual([
     { id: reply, threadReplies: [] },
