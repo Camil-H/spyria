@@ -486,7 +486,7 @@ test('the daily job keeps an expired new-session notice and its session_started 
   expect((await sql`select 1 from events where workspace_id = ${acme} and id = ${expired}`).length).toBe(0)
 })
 
-test('with billing off, a plan set for the workspace changes nothing: a message older than 97 days reaches members and stays through the daily job, which deletes it once billing is on', async () => {
+test('with billing off, a plan set for the workspace changes nothing: a message older than 97 days reaches members and stays through the daily job, the browser keeps to the chosen period, and the job deletes it once billing is on', async () => {
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
   await changePlan('starter')
@@ -495,6 +495,14 @@ test('with billing off, a plan set for the workspace changes nothing: a message 
   await runHistoryJob()
   expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old])
   expect(await rootsSeenBy(bob, channel)).toEqual([{ id: old, threadReplies: [] }])
+
+  const store = await openZeroStore(createZeroStore, bob, [acme])
+  const browserPeriodDays = () =>
+    store.read().workspaces.find((workspace) => workspace.id === workspaceId(acme))?.historyPeriodDays
+  await sql`update workspaces set history_days = 365 where workspace_id = ${acme}`
+  await waitFor(() => browserPeriodDays() === 365)
+  await keepFor(null)
+  await waitFor(() => browserPeriodDays() === null)
 
   await runHistoryJob(billedDatabase)
   expect(await messagesOfChat(channel)).toEqual([])
