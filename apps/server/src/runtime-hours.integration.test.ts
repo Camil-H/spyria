@@ -742,6 +742,18 @@ test('a return to Team while the final invoice of extra hours is not yet charged
   await payFinalInvoiceAndExpectNewExtraHours(usageSubscriptionId)
 })
 
+test('when the final invoice of extra hours is paid but its event never arrives, the next run lifts the pause and creates the new subscription of extra hours', async () => {
+  const usageSubscriptionId = await endTeamAndCloseItsExtraHours()
+  await startTeam({ isPaid: true })
+  await expectExtraHoursPausedWithoutNewSubscription()
+
+  fakeStripe.payLastInvoice(usageSubscriptionId)
+  await runBillingJob(billingJobTypes.sweep)
+  expect(fakeStripe.usageSubscriptions).toHaveLength(2)
+  expect(await usageSubscriptionOfAcme()).toBe(fakeStripe.usageSubscriptions[1]?.id)
+  expect(await runtimeHoursOfAcme()).toMatchObject({ isExtraPaused: false })
+})
+
 test('when an Admin cancels the subscription of extra hours in Stripe and its final invoice is not yet charged, extra hours stay paused and no new one is created until that invoice is paid', async () => {
   fakeStripe.setRuntimeOffer(tinyOffer(0.003))
   await startTeam({ isPaid: true })

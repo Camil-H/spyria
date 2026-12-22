@@ -17,10 +17,11 @@ export const startUsageSubscription = ({
   transactor.run(async (ledger) => {
     const plan = await ledger.lockPlan()
     const customerId = await ledger.customerId()
-    if (!isPaidTeam(plan) || plan.usageSubscriptionId || plan.isUsageSubscriptionPastDue) return
+    if (!isPaidTeam(plan) || plan.usageSubscriptionId) return
     if (!plan.subscriptionId || !customerId) return
-    if (!(await isEndedUsageSubscriptionSettled(provider, plan))) {
-      await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: true })
+    const isSettled = await isEndedUsageSubscriptionSettled(provider, plan)
+    if (!isSettled) {
+      if (!plan.isUsageSubscriptionPastDue) await ledger.savePlan({ ...plan, isUsageSubscriptionPastDue: true })
       return
     }
     const usageSubscriptionId = await provider.createUsageSubscription({
@@ -29,5 +30,5 @@ export const startUsageSubscription = ({
       paymentMethodOfSubscription: plan.subscriptionId,
       idempotencyKey: usageSubscriptionKeyOf(plan, plan.subscriptionId),
     })
-    await ledger.savePlan({ ...plan, usageSubscriptionId })
+    await ledger.savePlan({ ...plan, usageSubscriptionId, isUsageSubscriptionPastDue: false })
   })
