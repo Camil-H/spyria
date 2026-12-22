@@ -144,17 +144,16 @@ export const clearStaleStateLock = ({
   if (!lock) return
   say.warn(`${lockDescriptionOf(lock, now)}${lock.id ? ` (lock ${lock.id})` : ''}.`)
   const unlockCommand = `cd ${folder} && ${tofu} force-unlock -force ${lock.id}`
-  if (lock.who !== machine) {
-    if (isUpgradeRunning(cloud, variables, runner))
-      throw new Error(
-        `An upgrade started from Workspace settings is running and holds it: wait for it to finish, then run ${retryCommand} again`,
-      )
+  if (isUpgradeRunning(cloud, variables, runner))
+    throw new Error(
+      `An upgrade started from Workspace settings is running and holds it: wait for it to finish, then run ${retryCommand} again`,
+    )
+  if (lock.who !== machine)
     throw new Error(
       lock.id
         ? `Another machine or the upgrade job holds it: wait for that run to finish, then run ${retryCommand} again. If it stopped without releasing the lock, release it with ${unlockCommand}`
         : `Another machine or the upgrade job holds it: wait for that run to finish, then run ${retryCommand} again`,
     )
-  }
   if (isTofuRunningHere(runner))
     throw new Error(
       `It was taken on this machine, where OpenTofu may still run: let it finish, then run ${retryCommand} again. If no OpenTofu runs anymore, release it with ${unlockCommand}`,

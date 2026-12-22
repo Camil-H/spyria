@@ -187,6 +187,17 @@ test('a lock held by the running upgrade job is never released from here, and no
   expect(unlocked).toEqual([])
 })
 
+test('a lock whose owner looks like this machine is never released while the upgrade job runs', () => {
+  const upgradeTasks = 'aws ecs list-tasks --region eu-west-1 --cluster spyria --family spyria-upgrade'
+  const questions: string[] = []
+  const { release, unlocked } = releaseOf(awsLockedBy(machine, { [upgradeTasks]: '1' }).runner, {
+    confirm: (question) => questions.push(question) > 0,
+  })
+  expect(failureOf(() => clearStaleStateLock(release))).toStartWith('An upgrade started from Workspace settings')
+  expect(questions).toEqual([])
+  expect(unlocked).toEqual([])
+})
+
 test('a lock from another machine is never released from here; setup names it and the command for when that run stopped', () => {
   const upgradeTasks = 'aws ecs list-tasks --region eu-west-1 --cluster spyria --family spyria-upgrade'
   const { release, unlocked } = releaseOf(awsLockedBy('alex@build-box', { [upgradeTasks]: '0' }).runner)
