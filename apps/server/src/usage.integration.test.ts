@@ -193,7 +193,7 @@ test('with the gateway down the sync changes nothing and the job reschedules its
   ]).toEqual([{ state: 'queued' }])
 })
 
-test('after a sync that reads no call the next one waits a minute, a turn brings it back within 10 seconds, and a sync that reads calls or runs during a quiet turn keeps 10 seconds', async () => {
+test('after a sync that reads no call the next one waits a minute, a turn brings it back within 10 seconds, and a sync that reads calls or runs during a quiet turn keeps 10 seconds, unless that turn runs on a member’s own machine', async () => {
   const { modelCall, landed, testLabel } = callsOfOneTest()
   const job = createUsageJobs(
     createBifrostUsageLogs({ url: gateway.url, ...gatewayAdmin, labels: { run, test: testLabel } }),
@@ -213,6 +213,9 @@ test('after a sync that reads no call the next one waits a minute, a turn brings
   expect(await nextSyncInSeconds()).toBeWithin(50, 61)
   await createUsageSyncWaker(transact)(acme)
   expect(await nextSyncInSeconds()).toBeWithin(0, 11)
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = 'usage.sync'`
+  await createUsageSyncWaker(transact)(acme)
+  expect(await nextSyncInSeconds()).toBeWithin(0, 11)
 
   await startSyncWindowBeforeNow()
   await modelCall({ ...research, prompter: alice })
@@ -223,8 +226,12 @@ test('after a sync that reads no call the next one waits a minute, a turn brings
   await database.$client`update usage_sync_marks set logs_since = now() where workspace_id = ${acme}`
   await database.$client`update chats set agent_turn_message_id = 'prompt-quiet-turn' where workspace_id = ${acme} and id = ${research.chat}`
   await runSyncJob()
-  await database.$client`update chats set agent_turn_message_id = null where workspace_id = ${acme} and id = ${research.chat}`
   expect(await nextSyncInSeconds()).toBeWithin(0, 11)
+  await database.$client`update chats set local_session = true where workspace_id = ${acme} and id = ${research.chat}`
+  await runSyncJob()
+  await database.$client`
+    update chats set agent_turn_message_id = null, local_session = false where workspace_id = ${acme} and id = ${research.chat}`
+  expect(await nextSyncInSeconds()).toBeWithin(50, 61)
 })
 
 test('the sync pages through the gateway logs by time and records every call once', async () => {

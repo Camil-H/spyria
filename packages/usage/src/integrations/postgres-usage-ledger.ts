@@ -66,15 +66,19 @@ export const createPostgresUsageLedger = (transact: Transact): UsageLedger => ({
   bringNextSyncWithin: (workspaceId: WorkspaceId, delayMilliseconds) =>
     transact(async (tx) => {
       await tx.dbTransaction.query(
-        `update jobs set run_at = least(run_at, now() + make_interval(secs => $3::double precision / 1000))
-         where workspace_id = $1 and type = $2 and state = 'queued'`,
+        `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+         values ($1, gen_random_uuid()::text, $2, '{}'::jsonb,
+           now() + make_interval(secs => $3::double precision / 1000), 0, 'queued')
+         on conflict (workspace_id, type)
+           where (type like '%.sweep' or type in ('usage.sync', 'history.retention')) and state = 'queued'
+         do update set run_at = least(jobs.run_at, excluded.run_at)`,
         [workspaceId, usageJobTypes.sync, delayMilliseconds],
       )
     }),
   hasRunningTurn: (workspaceId: WorkspaceId) =>
     transact(async (tx) => {
       const running = await tx.dbTransaction.query(
-        'select 1 from chats where workspace_id = $1 and agent_turn_message_id is not null limit 1',
+        'select 1 from chats where workspace_id = $1 and agent_turn_message_id is not null and local_session is not true limit 1',
         [workspaceId],
       )
       return [...running].length > 0
