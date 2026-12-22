@@ -565,6 +565,7 @@ export const chats = table(
     contextTokens: integer(),
     contextWindow: integer(),
     toolServersOff: jsonb().$type<readonly string[]>().notNull().default([]),
+    lastExpiredSeq: integer().notNull().default(0),
     archived: boolean().notNull(),
     createdAt: instant().notNull(),
   },

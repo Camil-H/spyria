@@ -59,6 +59,18 @@ export const createPostgresExpiringHistoryTransactor = (
             parameters,
           )
         ).map((row) => (row as { count: number }).count)[0] ?? 0
+      const deletedEventCount = async (statement: string, parameters: unknown[]) =>
+        (
+          await query<{ count: number }>(
+            `with deleted as (${statement} returning chat_id, seq),
+               expired as (select chat_id, max(seq) as seq from deleted group by chat_id),
+               raised as (
+                 update chats set last_expired_seq = greatest(chats.last_expired_seq, expired.seq) from expired
+                 where chats.workspace_id = $1 and chats.id = expired.chat_id)
+             select count(*)::int as count from deleted`,
+            parameters,
+          )
+        )[0]?.count ?? 0
       await query(`select set_config('spyria.expiring_history', $1, true)`)
       return work({
         deleteExpiredMessages: async (limit) => {
@@ -82,7 +94,7 @@ export const createPostgresExpiringHistoryTransactor = (
             )
           ).map((row) => row.id)
           await keepPullRequestRecordsOf(tx, workspaceId, ids)
-          await query(
+          await deletedEventCount(
             `delete from events where workspace_id = $1
                and (type in ('message.posted', 'message.replied', 'agent.event') and id = any($2::text[])
                  or type = any($3::text[]) and (payload->>'messageId') = any($2::text[]))`,
@@ -109,7 +121,7 @@ export const createPostgresExpiringHistoryTransactor = (
           return { before, messages, attachments }
         },
         deleteExpiredAgentEvents: (limit) =>
-          deletedCount(
+          deletedEventCount(
             `delete from events where ctid in (
                select ctid from events where workspace_id = $1 and type = 'agent.event'
                  and created_at < history_deleted_before($1) and not (${sessionStateEvent})

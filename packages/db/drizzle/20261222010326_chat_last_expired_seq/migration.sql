@@ -1,0 +1,1 @@
+ALTER TABLE "chats" ADD COLUMN "last_expired_seq" integer DEFAULT 0 NOT NULL;

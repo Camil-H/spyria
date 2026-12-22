@@ -374,6 +374,30 @@ test('a pull request card changed while the daily job waits for its chat stays, 
   ).toEqual(['message.posted', 'message.step_changed'])
 })
 
+test('after the daily job deletes a chat’s newest events, a new message is numbered after them, so members who had read them see it as unread', async () => {
+  const chat = await newChat()
+  await chatEvent(chat, 'member.joined', 200, { memberId: alice })
+  await posted(chat, `message-${crypto.randomUUID()}`, 120)
+  const newest = await posted(chat, `message-${crypto.randomUUID()}`, 110)
+  const readUpTo =
+    (await messagesOfChat(chat)).find((message) => message.id === newest)?.seq ?? Number.POSITIVE_INFINITY
+  await onPlan('starter')
+
+  await runHistoryJob()
+  expect(await messagesOfChat(chat)).toEqual([])
+
+  const fresh = `message-${crypto.randomUUID()}`
+  await resultOf(aliceInAcme, 'conversation.sendMessage', {
+    workspaceId: acme,
+    id: fresh,
+    chatId: chat,
+    text: 'Back again',
+  })
+  const [message] = await messagesOfChat(chat)
+  expect(message?.id).toBe(fresh)
+  expect(message?.seq).toBeGreaterThan(readUpTo)
+})
+
 test('a suspended workspace keeps its expired history, and the job deletes it once the workspace is turned back on', async () => {
   const channel = await newChat({ type: 'channel' })
   const expired = await posted(channel, `message-${crypto.randomUUID()}`, 120)

@@ -908,15 +908,15 @@ export const appendChatEvent = async (tx: ServerTransaction, { workspaceId, chat
   const query = async (statement: string, parameters: unknown[]) => [
     ...(await tx.dbTransaction.query(statement, parameters)),
   ]
-  const lockedChats = await query('select 1 from chats where workspace_id = $1 and id = $2 for update', [
-    workspaceId,
-    chatId,
-  ])
-  if (lockedChats.length === 0) throw new Error(`Chat ${chatId} was not found`)
+  const [lockedChat] = await query(
+    'select last_expired_seq as "lastExpiredSeq" from chats where workspace_id = $1 and id = $2 for update',
+    [workspaceId, chatId],
+  )
+  if (!lockedChat) throw new Error(`Chat ${chatId} was not found`)
   const actor = storedActorOf(event.actor)
   const [appended] = await query(
     `insert into events (workspace_id, chat_id, id, seq, type, actor_kind, actor, on_behalf_of, payload, created_at)
-     select $1, $2, $3::text, coalesce(max(seq), 0) + 1, $4::text, $5::text, $6::text, $7::text, $8::jsonb, $9::timestamptz
+     select $1, $2, $3::text, greatest(coalesce(max(seq), 0), $10::int) + 1, $4::text, $5::text, $6::text, $7::text, $8::jsonb, $9::timestamptz
      from events where workspace_id = $1 and chat_id = $2
      returning seq`,
     [
@@ -929,6 +929,7 @@ export const appendChatEvent = async (tx: ServerTransaction, { workspaceId, chat
       actor.onBehalfOf,
       JSON.stringify(event.payload),
       event.createdAt.toISOString(),
+      (lockedChat as { lastExpiredSeq: number }).lastExpiredSeq,
     ],
   )
   return Number((appended as { seq: number }).seq)
