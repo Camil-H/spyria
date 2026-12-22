@@ -60,15 +60,16 @@ const posted = async (
   { body = id, threadRootId = null }: { body?: string; threadRootId?: string | null } = {},
 ) => {
   const seq = nextSeqOf(chatId)
+  const createdAt = daysAgo(ageDays)
   const payload = { kind: 'member', body, replyToId: null, ...(threadRootId && { threadRootId }) }
   await sql.begin(async (tx) => {
     await tx`
       insert into events (workspace_id, chat_id, id, seq, type, actor, actor_kind, payload, created_at)
       values (${acme}, ${chatId}, ${id}, ${seq}, 'message.posted', ${alice}, 'member', ${JSON.stringify(payload)}::jsonb,
-        ${daysAgo(ageDays)}::timestamptz)`
+        ${createdAt}::timestamptz)`
     await tx`
       insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, thread_root_id, created_at)
-      values (${acme}, ${chatId}, ${id}, ${seq}, 'member', ${alice}, ${body}, ${threadRootId}, ${daysAgo(ageDays)}::timestamptz)`
+      values (${acme}, ${chatId}, ${id}, ${seq}, 'member', ${alice}, ${body}, ${threadRootId}, ${createdAt}::timestamptz)`
   })
   return id
 }
@@ -360,8 +361,11 @@ test('a pull request card changed while the daily job waits for its chat stays, 
   let job: Promise<unknown> | undefined
   await sql.begin(async (holder) => {
     await holder`select 1 from chats where workspace_id = ${acme} and id = ${chat} for update`
-    job = runHistoryJob()
-    await waitFor(() => waitingOnLock(database))
+    let isJobSettled = false
+    job = runHistoryJob().finally(() => {
+      isJobSettled = true
+    })
+    await waitFor(async () => isJobSettled || (await waitingOnLock(database)))
     await holder`
       insert into events (workspace_id, chat_id, id, seq, type, payload, created_at)
       values (${acme}, ${chat}, ${`event-${crypto.randomUUID()}`}, ${nextSeqOf(chat)}, 'message.step_changed',
@@ -484,6 +488,7 @@ test('only an Admin chooses the history period, on Enterprise or without a plan;
     const response = await asMember(userId, body ? 'POST' : 'GET', '/api/history', body)
     return { status: response.status, body: JSON.parse(response.body) }
   }
+  const periodChangesBefore = (await workspaceEventsOfType('history.period_changed')).length
   expect(await historyOf(bob)).toEqual({ status: 200, body: { periodDays: null, isChoosable: true } })
   expect(await historyOf(bob, { periodDays: 30 })).toEqual({
     status: 403,
@@ -503,7 +508,7 @@ test('only an Admin chooses the history period, on Enterprise or without a plan;
     status: 200,
     body: { periodDays: 30, isChoosable: true },
   })
-  expect(await workspaceEventsOfType('history.period_changed')).toEqual([
+  expect((await workspaceEventsOfType('history.period_changed')).slice(periodChangesBefore)).toEqual([
     { type: 'history.period_changed', actorId: alice, payload: { periodDays: 30 } },
   ])
 
