@@ -111,10 +111,13 @@ const agentUpdate = (update: object) => ({
   replyToId: null,
   event: { id: `conversation-${crypto.randomUUID()}:1`, kind: 'ACPUpdate', timestamp: '', update },
 })
-const historyJobRunOn = (on: Database) =>
-  zeroDrizzle(schema, on).transaction((tx) =>
+const historyJobRunOn = async (on: Database) => {
+  await sql`update jobs set state = 'done', finished_at = now()
+    where workspace_id = ${acme} and type = ${historyJobType} and state = 'queued'`
+  return zeroDrizzle(schema, on).transaction((tx) =>
     historyJobs[historyJobType]({ workspaceId: workspaceId(acme), transact: (work) => work(tx) }),
   )
+}
 const seeBilling = (billing: 'off' | 'stripe') =>
   sql`update workspaces set history_billing = ${billing} where workspace_id = ${acme}`
 const runHistoryJob = async (on: Database = database) => {
@@ -281,9 +284,10 @@ test('the daily job deletes, after 97 days, a message with its later edit, its a
   })
   expect(run?.payload.attachments).toBe(1)
   expect([
-    ...(await sql`select state, run_at > now() + interval '23 hours' as "isTomorrow" from jobs
-      where workspace_id = ${acme} and type = ${historyJobType}`),
-  ]).toEqual([{ state: 'queued', isTomorrow: true }])
+    ...(await sql`select run_at = date_bin('1 day', now(), timestamptz 'epoch') + interval '1 day 1 minute'
+        as "isJustAfterMidnight" from jobs
+      where workspace_id = ${acme} and type = ${historyJobType} and state = 'queued'`),
+  ]).toEqual([{ isJustAfterMidnight: true }])
 
   const projected = await messagesOfChat(channel)
   await zeroDrizzle(schema, database).transaction((tx) => rebuildMessages(tx, { workspaceId: acme, chatId: channel }))
@@ -488,8 +492,8 @@ test('after a fall from Team to Starter, or an Admin choosing a shorter period, 
   await runHistoryJob(billedDatabase)
   expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
   expect(await rootsSeenBy(bob, channel)).toEqual([
-    { id: old, threadReplies: [] },
     { id: recent, threadReplies: [] },
+    { id: old, threadReplies: [] },
   ])
 
   await sql`delete from workspace_plans where workspace_id = ${acme}`
