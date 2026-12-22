@@ -48,7 +48,7 @@ variable "subnet_id" {
 }
 
 locals {
-  instance_types = { small = "m7g.large", medium = "m7g.xlarge", large = "m7g.2xlarge" }
+  instance_types = { small = "t4g.large", medium = "m7g.xlarge", large = "m7g.2xlarge" }
   user_data = templatefile("${path.module}/../../shared/runtime-host/cloud-init.yaml.tftpl", {
     name       = var.name
     claim_url  = var.claim_url

@@ -111,6 +111,23 @@ When a host cannot update from Spyria (it is older than the release that brought
 - **Created hosts:** EC2 (Graviton) VMs that Spyria starts from the deployment's launch template, `spyria-created-host`, for the workspaces that create a host. They are not in the OpenTofu state and carry the tag `spyria:created-host = spyria`, with `spyria:workspace` and `spyria:host` naming their workspace and host. The server may start, stop, resize and delete only VMs with that tag.
 - **Tags:** every resource carries `spyria:deployment = spyria`, for cost reports and cleanup.
 
+## Cost
+
+At the `small` size, in us-east-1 and before model calls, a deployment costs about $180 a month:
+
+| Resource | Size | About, per month |
+|---|---|---|
+| Runtime host | t4g.large (2 vCPU, 8 GB, burstable) and 100 GB gp3 | $57 |
+| Server | Fargate, 0.5 vCPU and 1 GB | $14 |
+| zero-cache | Fargate, 1 vCPU and 2 GB | $29 |
+| Gateway | Fargate, 0.5 vCPU and 1 GB | $14 |
+| Postgres | RDS db.t4g.small on gp3 | $26 |
+| Load balancer | one Application Load Balancer | $16 |
+| Public IPv4 addresses | 7: 3 for the load balancer, 3 for the tasks, 1 for the runtime host | $26 |
+| Logs | CloudWatch Logs | under $1 |
+
+The tasks and the runtime host reach the internet through public addresses rather than a NAT gateway, which would cost about $32 a month plus $0.045 per GB. Their security groups still let nothing in from the internet: the tasks answer only the load balancer and each other. A runtime host that runs builds for long stretches can use more CPU than a t4g's baseline; AWS then bills the extra CPU time (about $0.04 per vCPU-hour), up to roughly an m7g's price. Created hosts are m7g VMs, billed for the hours they run.
+
 ## Good to know
 
 - **The first start takes a few minutes:** zero-cache waits for the migrations, then copies the database before Spyria answers.
