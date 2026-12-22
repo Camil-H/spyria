@@ -31,6 +31,7 @@ import {
   PageTitle,
   pagePaddingClass,
 } from './card-pages.tsx'
+import { UpgradeLinks } from './UpgradeLinks.tsx'
 
 type SettingsCard = PageCard & {
   permissions: readonly WorkspacePermission[]
@@ -227,13 +228,15 @@ const SettingsRoute = () => {
   if (openCard)
     return (
       <CardPage backPath={settingsPath} backLabel="Back to Workspace settings" card={openCard}>
-        <openCard.Page
-          workspaceId={workspaceId}
-          isDexSignIn={isDexSignIn}
-          instanceApps={authMode.instanceApps}
-          callbackOrigin={authMode.callbackOrigin}
-          permissions={permissions}
-        />
+        <UpgradeLinks workspaceId={workspaceId} permissions={permissions} enterpriseUrl={authMode.enterpriseUrl}>
+          <openCard.Page
+            workspaceId={workspaceId}
+            isDexSignIn={isDexSignIn}
+            instanceApps={authMode.instanceApps}
+            callbackOrigin={authMode.callbackOrigin}
+            permissions={permissions}
+          />
+        </UpgradeLinks>
       </CardPage>
     )
   return (

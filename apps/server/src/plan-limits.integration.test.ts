@@ -1,9 +1,10 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { schema } from '@spyria/db/zero'
-import { externalGuestRoleId } from '@spyria/kernel'
+import { defaultBrowserSettings, externalGuestRoleId } from '@spyria/kernel'
 import { workspaceConnectionsPath } from '@spyria/profile/server'
 import { createHostSessionHandlers } from '@spyria/runtime/server'
+import { auditCsvPath, auditRetentionPath } from '@spyria/usage/server'
 import { createApp } from './app.ts'
 import { signInThroughWorkspace, signInWithAccount } from './auth/sessions.ts'
 import { createdHostSettingsFor, createFakeMachineCloud } from './testing/fake-machine-cloud.ts'
@@ -322,4 +323,73 @@ test('signing in through the workspace sign-in of a full free workspace is refus
   expect(throughWorkspace.joinRefusal?.message).toContain('has the 5 members of the free plan')
   expect(await activeInsidersOfAcme()).toBe(5)
   expect(await pendingInvitesTo('gus@example.com')).toBe(1)
+})
+
+const auditExportNotOnPlan =
+  'Exporting the audit log is part of the Enterprise plan. Ask the people who run this Spyria to upgrade.'
+const auditRetentionNotOnPlan =
+  'Choosing how long audit records are kept is part of the Enterprise plan. Ask the people who run this Spyria to upgrade.'
+const browserSiteRulesNotOnPlan =
+  'Allowing and blocking sites is part of the Enterprise plan. The lists already saved stay in force, and addresses can be removed from them.'
+
+const exportAuditAsAlice = async (app: App) => {
+  const response = await app.request(auditCsvPath, {
+    headers: { authorization: `Bearer ${await sessionTokenOf(database, acme, alice)}` },
+  })
+  return { status: response.status, body: await response.text() }
+}
+const saveBrowserAsAlice = (app: App, settings: object) =>
+  requestMutation(app, database, aliceInAcme, 'workspace.setBrowserSettings', {
+    workspaceId: acme,
+    settings: { ...defaultBrowserSettings, ...settings },
+  })
+const storedBrowserOfAcme = async () =>
+  (await database.$client`select browser from workspaces where workspace_id = ${acme}`)[0]?.browser
+
+test('As an Admin on Starter or Team, exporting the audit log is refused with the plan named; on Enterprise, grandfathered or with billing off it downloads', async () => {
+  for (const plan of ['starter', 'team'] as const) {
+    await putAcmeOn(plan)
+    expect(await exportAuditAsAlice(billed)).toEqual({
+      status: 403,
+      body: JSON.stringify({ error: 'audit_export_not_on_plan', message: auditExportNotOnPlan }),
+    })
+    expect((await exportAuditAsAlice(unbilled)).status).toBe(200)
+  }
+  await putAcmeOn('enterprise')
+  const exported = await exportAuditAsAlice(billed)
+  expect(exported.status).toBe(200)
+  expect(exported.body.split('\n')[0]).toContain(',')
+})
+
+test('As an Admin below Enterprise, changing how long audit records are kept is refused and nothing changes; on Enterprise it is saved', async () => {
+  await putAcmeOn('team')
+  expect(await postAsAlice(billed, auditRetentionPath, { retentionDays: 30 })).toEqual({
+    status: 403,
+    body: { error: 'audit_retention_not_on_plan', message: auditRetentionNotOnPlan },
+  })
+  expect(await database.$client`select 1 from audit_settings where workspace_id = ${acme}`).toHaveLength(0)
+  expect((await postAsAlice(billed, auditRetentionPath, { retentionDays: null })).status).toBe(200)
+  await putAcmeOn('enterprise')
+  expect((await postAsAlice(billed, auditRetentionPath, { retentionDays: 30 })).status).toBe(200)
+  expect(
+    (await database.$client`select retention_days from audit_settings where workspace_id = ${acme}`)[0]?.retention_days,
+  ).toBe(30)
+})
+
+test('As an Admin on Team, adding an allowed or blocked site is refused, removing one is not, and the other browser settings still save', async () => {
+  await database.$client`
+    update workspaces set browser = ${JSON.stringify({ ...defaultBrowserSettings, blockedSites: ['ads.example.com'] })}::jsonb
+    where workspace_id = ${acme}`
+  await putAcmeOn('team')
+  expect(
+    await saveBrowserAsAlice(billed, { allowedSites: ['docs.example.com'], blockedSites: ['ads.example.com'] }),
+  ).toEqual(failedWith(browserSiteRulesNotOnPlan))
+  expect(await storedBrowserOfAcme()).toMatchObject({ allowedSites: [], blockedSites: ['ads.example.com'] })
+  expect(await saveBrowserAsAlice(billed, { blockedSites: ['ads.example.com'], downloads: false })).toEqual(succeeded)
+  expect(await saveBrowserAsAlice(billed, { blockedSites: [] })).toEqual(succeeded)
+  expect(await storedBrowserOfAcme()).toMatchObject({ blockedSites: [] })
+  expect(await saveBrowserAsAlice(unbilled, { allowedSites: ['docs.example.com'] })).toEqual(succeeded)
+  await putAcmeOn('enterprise')
+  expect(await saveBrowserAsAlice(billed, { allowedSites: ['wiki.example.com'] })).toEqual(succeeded)
+  expect(await storedBrowserOfAcme()).toMatchObject({ allowedSites: ['wiki.example.com'] })
 })

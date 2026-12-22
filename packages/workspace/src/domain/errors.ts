@@ -337,3 +337,9 @@ export const CustomRolesNotOnPlan = errorKind(
   () => 'The free plan has the built-in roles only. An Admin can upgrade to Team to create custom roles.',
   WorkspaceError,
 )
+export const BrowserSiteRulesNotOnPlan = errorKind(
+  'browser_site_rules_not_on_plan',
+  () =>
+    'Allowing and blocking sites is part of the Enterprise plan. The lists already saved stay in force, and addresses can be removed from them.',
+  WorkspaceError,
+)

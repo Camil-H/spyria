@@ -1,4 +1,4 @@
-import type { Snapshot } from '@spyria/db'
+import { planLimitsIn, type Snapshot } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import {
   type ChatPermission,
@@ -17,6 +17,7 @@ import {
   ErrorMessage,
   fieldClass,
   labelClass,
+  PlanFeatureNotice,
   RowMenu,
   SegmentedChoice,
   useGuardedAction,
@@ -203,14 +204,16 @@ const RoleGrid = <Permission extends string>({
 }) => {
   const commands = kind.commandsOf(useWorkspaceCommands())
   const roles = useQuery(kind.listRoles, workspaceId)
+  const { customRoles } = useQuery(planLimitsIn, workspaceId)
   const [openDialog, setOpenDialog] = useState<OpenRoleDialog<Permission>>(null)
   const closeDialog = () => setOpenDialog(null)
   return (
     <section aria-label={kind.title} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {kindChoice}
-        <AddButton label="New role" onClick={() => setOpenDialog({ kind: 'create' })} />
+        <AddButton label="New role" isDisabled={!customRoles} onClick={() => setOpenDialog({ kind: 'create' })} />
       </div>
+      {!customRoles && <PlanFeatureNotice plan="team" limit="Custom roles:" />}
       <p className="text-sm text-muted">{kind.description}</p>
       <div className={`${cardClass} overflow-x-auto`}>
         <table aria-label={kind.title} className="w-full text-sm">

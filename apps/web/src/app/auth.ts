@@ -52,6 +52,7 @@ export const loadAuthMode = async (
   canCreateWorkspace: boolean
   canCreateFreeWorkspace: boolean
   billing: 'off' | 'stripe'
+  enterpriseUrl?: string
   accountProviders: ('google' | 'microsoft' | 'oidc')[]
   callbackOrigin: string
   instanceApps: ('google' | 'microsoft' | 'oidc')[]

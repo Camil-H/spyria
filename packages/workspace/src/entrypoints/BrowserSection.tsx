@@ -1,3 +1,4 @@
+import { planLimitsIn } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import {
   type BrowserSettings,
@@ -11,6 +12,7 @@ import {
   ErrorMessage,
   fieldClass,
   labelClass,
+  PlanFeatureNotice,
   rowListClass,
   SettingRow,
   Switch,
@@ -89,11 +91,13 @@ const AddressField = ({
   label,
   hint,
   value,
+  isLocked = false,
   onChange,
 }: {
   label: string
   hint: string
   value: string
+  isLocked?: boolean
   onChange: (value: string) => void
 }) => (
   <label className={labelClass}>
@@ -103,6 +107,7 @@ const AddressField = ({
       placeholder="One per line"
       className={`${fieldClass} font-mono`}
       value={value}
+      disabled={isLocked}
       onChange={(event) => onChange(event.target.value)}
     />
     <span className="text-xs">{hint}</span>
@@ -112,6 +117,8 @@ const AddressField = ({
 export const BrowserSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
   const commands = useWorkspaceCommands()
   const stored = useQuery(browserSettingsOf, workspaceId)
+  const { browserSiteRules } = useQuery(planLimitsIn, workspaceId)
+  const isListLocked = (list: AddressList) => !browserSiteRules && stored[list].length === 0
   const [draft, setDraft] = useState(() => draftOf(stored))
   const [isDirty, setIsDirty] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
@@ -161,11 +168,13 @@ export const BrowserSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
             </SettingRow>
           ))}
         </div>
+        {!browserSiteRules && <PlanFeatureNotice plan="enterprise" limit="Allowing and blocking sites:" />}
         {draft.blockInternalNetworks && (
           <AddressField
             label="Internal addresses allowed"
             hint="Host names or IP addresses, such as staging.internal"
             value={draft.allowedInternalAddresses}
+            isLocked={isListLocked('allowedInternalAddresses')}
             onChange={(value) => edit({ allowedInternalAddresses: value })}
           />
         )}
@@ -173,12 +182,14 @@ export const BrowserSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
           label="Sites allowed"
           hint="Leave empty to allow every site. A site includes its subdomains."
           value={draft.allowedSites}
+          isLocked={isListLocked('allowedSites')}
           onChange={(value) => edit({ allowedSites: value })}
         />
         <AddressField
           label="Sites blocked"
           hint="A site includes its subdomains"
           value={draft.blockedSites}
+          isLocked={isListLocked('blockedSites')}
           onChange={(value) => edit({ blockedSites: value })}
         />
         <label className={labelClass}>

@@ -1,3 +1,4 @@
+import { planLimitsIn } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import { builtInFeatures, builtInTools, type WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
@@ -16,6 +17,7 @@ import {
   LabelledSection,
   labelClass,
   overlineClass,
+  PlanFeatureNotice,
   RoleHeading,
   RowMenu,
   rowClass,
@@ -595,12 +597,15 @@ const AddServerDialog = ({ workspaceId, onClose }: { workspaceId: WorkspaceId; o
 export const WorkspaceConnectionsSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
   const connections = useQuery(listWorkspaceConnections, workspaceId)
   const [isAdding, setIsAdding] = useState(false)
+  const { toolServers } = useQuery(planLimitsIn, workspaceId)
+  const isAtServerLimit = toolServers !== null && connections.length >= toolServers
   return (
     <LabelledSection title="Servers">
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">The tool servers agents may call, and what each role may use</p>
-        <AddButton label="Add server" onClick={() => setIsAdding(true)} />
+        <AddButton label="Add server" isDisabled={isAtServerLimit} onClick={() => setIsAdding(true)} />
       </div>
+      {isAtServerLimit && <PlanFeatureNotice plan="team" limit={`More than ${toolServers} tool servers:`} />}
       <ul aria-label="Servers" className="flex flex-col gap-3">
         <BuiltInToolsCard workspaceId={workspaceId} />
         <GitHubServerCard workspaceId={workspaceId} />

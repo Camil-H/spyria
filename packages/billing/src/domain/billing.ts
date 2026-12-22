@@ -13,3 +13,16 @@ export const billingRefusalOf = (billing: Billing, servesSeveralOrganizations: b
   billing === 'stripe' && !servesSeveralOrganizations
     ? 'SPYRIA_BILLING=stripe sells a plan to each organization of an instance serving several: set SPYRIA_ORGANIZATIONS=several, or turn billing off'
     : undefined
+
+const isEnterpriseUrl = (value: string) => {
+  const url = URL.parse(value)
+  return url !== null && (url.protocol === 'https:' || (url.protocol === 'mailto:' && url.pathname.includes('@')))
+}
+
+export const enterpriseUrlOf = (setting: string | undefined) => {
+  const trimmed = (setting ?? '').trim()
+  if (trimmed === '') return undefined
+  if (!isEnterpriseUrl(trimmed))
+    throw new Error('SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com')
+  return trimmed
+}

@@ -1,5 +1,13 @@
 import { historyGraceDays, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
-import { buttonClass, cardClass, ErrorMessage, fieldClass, labelClass, useGuardedAction } from '@spyria/ui'
+import {
+  buttonClass,
+  cardClass,
+  ErrorMessage,
+  fieldClass,
+  labelClass,
+  PlanFeatureNotice,
+  useGuardedAction,
+} from '@spyria/ui'
 import { type SubmitEvent, useState } from 'react'
 import {
   type HistorySetting,
@@ -75,10 +83,9 @@ export const HistorySection = ({
         A message older than the period is hidden from every member and agent, and deleted {historyGraceDays} days later
         with its attachments. Chats stay, with their names and members.
       </p>
-      {setting.isChoosable && permissions.includes('history.manage') ? (
+      {!setting.isChoosable && <PlanFeatureNotice plan="enterprise" limit="Choosing how long messages are kept:" />}
+      {setting.isChoosable && permissions.includes('history.manage') && (
         <PeriodForm key={String(setting.periodDays)} workspaceId={workspaceId} saved={setting} onSaved={setSetting} />
-      ) : (
-        <p className="text-sm text-muted">The workspace’s plan sets this period.</p>
       )}
     </section>
   )

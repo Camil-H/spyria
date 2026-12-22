@@ -6,6 +6,7 @@ import {
   domainErrorOf,
   historyPeriodDaysOn,
   type MemberId,
+  planLimitsOn,
   repositoryRestrictionsFrom,
   setupCommandsFrom,
   type WorkspaceId,
@@ -194,8 +195,9 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
   const workspacesOf = memoizedOnSources((workspaces: ZeroRows['workspaces']) =>
     uniqueBy(workspaces, (workspace) => workspace.workspaceId),
   )
-  const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces'], plans: ZeroRows['workspacePlans']) =>
-    workspaces.map(
+  const workspaceRowsOf = memoizedOnSources((workspaces: ZeroRows['workspaces'], plans: ZeroRows['workspacePlans']) => {
+    const planOf = (workspaceId: string) => plans.find((plan) => plan.workspaceId === workspaceId)?.plan ?? null
+    return workspaces.map(
       ({
         workspaceId,
         name,
@@ -215,13 +217,11 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
         setupCommands: setupCommandsFrom(setupCommands),
         browser: browserSettingsFrom(browser),
         repositoryRestrictions: repositoryRestrictionsFrom(repositoryRestrictions),
-        historyPeriodDays: historyPeriodDaysOn(
-          plans.find((plan) => plan.workspaceId === workspaceId)?.plan ?? null,
-          historyDays ?? null,
-        ),
+        historyPeriodDays: historyPeriodDaysOn(planOf(workspaceId), historyDays ?? null),
+        planLimits: planLimitsOn(planOf(workspaceId)),
       }),
-    ),
-  )
+    )
+  })
   const membershipsOf = memoizedOnSources(
     (workspaces: ZeroRows['workspaces'], memberships: ZeroRows['memberships'], users: ZeroRows['users']) => {
       const emailByUserId = new Map(users.map((user) => [user.id, user.email]))

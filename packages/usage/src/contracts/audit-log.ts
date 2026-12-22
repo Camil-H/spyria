@@ -10,7 +10,10 @@ export type AuditQuery = {
   limit: number
 }
 
-type AuditLog = {
+export type AuditPlanLimits = Readonly<{ auditExport: boolean; auditRetention: boolean }>
+
+export type AuditLog = {
+  planLimits(): Promise<AuditPlanLimits>
   permissions(memberId: MemberId): Promise<readonly WorkspacePermission[]>
   records(query: AuditQuery): Promise<AuditRecord[]>
   retentionDays(): Promise<number | null>

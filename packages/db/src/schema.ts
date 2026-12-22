@@ -12,6 +12,7 @@ import {
   type MemberId,
   type MessageId,
   memberRoleId,
+  type PlanLimits,
   type ProjectId,
   permissionsOf,
   type RepositoryRestrictions,
@@ -34,6 +35,7 @@ type WorkspaceRow = {
   browser: BrowserSettings
   repositoryRestrictions: RepositoryRestrictions
   historyPeriodDays: number | null
+  planLimits: PlanLimits
 }
 type MembershipRow = {
   memberId: MemberId

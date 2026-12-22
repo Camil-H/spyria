@@ -184,7 +184,7 @@ export const createAuthRoutes = ({
   rateLimited,
   mailer,
 }: AuthRouteSettings) => {
-  const { organizations = 'several', billing = 'off' } = sso
+  const { organizations = 'several', billing = 'off', enterpriseUrl } = sso
   const offersFreeWorkspaces = isSelfServeOpen({ billing, organizations })
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
@@ -512,6 +512,7 @@ export const createAuthRoutes = ({
         isBeingSetUp,
         organizations,
         billing,
+        ...(enterpriseUrl && { enterpriseUrl }),
         canCreateWorkspace: isBeingSetUp
           ? isSetupToken(setup)
           : !servesOneOrganization && (await canCreateFromLink(scopeOf(context).database, setup)),

@@ -8,6 +8,7 @@ import {
   type MessageId,
   memberId,
   messageId,
+  noLimits,
   type ProjectId,
   projectId,
   visibilityOf,
@@ -175,6 +176,7 @@ export const createMockSnapshot = (): Snapshot => {
         browser: defaultBrowserSettings,
         repositoryRestrictions: {},
         historyPeriodDays: null,
+        planLimits: noLimits,
       },
       {
         id: globex,
@@ -186,6 +188,7 @@ export const createMockSnapshot = (): Snapshot => {
         browser: defaultBrowserSettings,
         repositoryRestrictions: {},
         historyPeriodDays: null,
+        planLimits: noLimits,
       },
     ],
     memberships: [

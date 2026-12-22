@@ -302,6 +302,13 @@ const billingVariablesOf = (
   }
 }
 
+const enterpriseUrlOf = (environment: ProcessEnvironment, saved: string) => {
+  const enterpriseUrl = environment.SPYRIA_ENTERPRISE_URL ?? saved
+  if (enterpriseUrl !== '' && !/^(https:\/\/|mailto:)/.test(enterpriseUrl))
+    throw new Error('SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com')
+  return enterpriseUrl
+}
+
 const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
@@ -547,6 +554,7 @@ export const setupCloud = async (
     ...cloudVariables,
     organizations,
     ...billingVariablesOf(asker, existing, { hostname, organizations, isUnattended }),
+    enterprise_url: enterpriseUrlOf(environment, was('enterprise_url')),
     created_hosts: createdHostsOf(asker, existing, hasOwnBackend(folder)),
     ...mailVariablesOf(asker, existing, isUnattended),
   }

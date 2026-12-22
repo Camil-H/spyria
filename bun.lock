@@ -283,6 +283,7 @@
       "name": "@spyria/usage",
       "dependencies": {
         "@radix-ui/react-tabs": "1.1.21",
+        "@spyria/billing": "workspace:*",
         "@spyria/db": "workspace:*",
         "@spyria/kernel": "workspace:*",
         "@spyria/ui": "workspace:*",

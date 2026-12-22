@@ -6,7 +6,7 @@ export type {
   UsageSubscriptionRequest,
 } from './contracts/billing-provider.ts'
 export type { WorkspaceHosts } from './contracts/workspace-hosts.ts'
-export { type Billing, billingOf, billingRefusalOf } from './domain/billing.ts'
+export { type Billing, billingOf, billingRefusalOf, enterpriseUrlOf } from './domain/billing.ts'
 export {
   FreeWorkspaceAlreadyCreated,
   MeterEventRefused,

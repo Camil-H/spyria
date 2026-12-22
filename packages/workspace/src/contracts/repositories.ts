@@ -67,6 +67,7 @@ export type WorkspaceRepository = {
   resume(): Promise<boolean>
   setDevLoop(settings: DevLoopSettings | null): Promise<void>
   setSetupCommands(commands: readonly SetupCommand[]): Promise<void>
+  browserSettings(): Promise<BrowserSettings>
   setBrowserSettings(settings: BrowserSettings): Promise<void>
   repositoryRestrictions(): Promise<RepositoryRestrictions>
   lockRepositoryRestrictions(): Promise<RepositoryRestrictions>

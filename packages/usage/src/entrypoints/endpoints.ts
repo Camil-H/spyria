@@ -5,14 +5,14 @@ import { spendFilterFrom } from '../domain/spend.ts'
 import { createPostgresAuditTransactor } from '../integrations/postgres-audit-log.ts'
 import { createPostgresBudgetTransactor } from '../integrations/postgres-budgets.ts'
 import { createPostgresSpendTransactor } from '../integrations/postgres-spend.ts'
-import { readAuditPage, readAuditRetention, setAuditRetention } from '../operations/audit-log.ts'
+import { readAuditExportPage, readAuditPage, readAuditRetention, setAuditRetention } from '../operations/audit-log.ts'
 import { findUsedUpBudget, readBudgets, readOwnBudget, setRoleBudget } from '../operations/budgets.ts'
 import { readOwnSpend, readOwnSpendTrend, readWorkspaceSpend, readWorkspaceSpendTrend } from '../operations/spend.ts'
 
 type Query = Readonly<Record<string, string | undefined>>
 
 const dependenciesOf = (transact: Transact, context: ZeroContext) => ({
-  transactor: createPostgresAuditTransactor(transact, context.workspaceId),
+  transactor: createPostgresAuditTransactor(transact, context.workspaceId, context.billing),
 })
 
 export const auditPageFromRequest = (transact: Transact, context: ZeroContext, query: Query) =>
@@ -25,7 +25,7 @@ export const auditPageFromRequest = (transact: Transact, context: ZeroContext, q
 
 export const auditCsvFromRequest = async (transact: Transact, context: ZeroContext, query: Query) => {
   const readPage = (cursor: string | null) =>
-    readAuditPage(dependenciesOf(transact, context), {
+    readAuditExportPage(dependenciesOf(transact, context), {
       memberId: context.userId,
       filter: auditFilterFrom({ ...query, cursor: cursor ?? undefined }),
       limit: auditCsvPageSize,

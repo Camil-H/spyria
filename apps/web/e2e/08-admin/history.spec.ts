@@ -47,7 +47,7 @@ test.describe('History', () => {
     await expect(warning).toHaveText(shorterWarningOf('90 days'))
   })
 
-  test('As an Admin on the free plan, I see that the plan keeps chat history for 90 days and that I cannot change it', {
+  test('As an Admin on the free plan, I see that the plan keeps chat history for 90 days and that choosing it is an Enterprise Plan feature', {
     tag: ['@spec-54'],
   }, async ({ page, workerStack }) => {
     await workerStack.database.$client`
@@ -56,7 +56,10 @@ test.describe('History', () => {
     await openSettings(page, 'History')
     const history = mainOf(page).getByRole('region', { name: 'History' })
     await expect(history).toContainText('Messages are kept for 90 days.')
-    await expect(history).toContainText('The workspace’s plan sets this period.')
+    await expect(history.getByRole('note')).toHaveText(
+      'Choosing how long messages are kept: Enterprise Plan feature. Upgrade.',
+    )
+    await expect(history.getByRole('link', { name: 'Upgrade.' })).toHaveAttribute('href', 'mailto:sales@example.com')
     await expect(history.getByRole('form', { name: 'History period' })).toHaveCount(0)
   })
 })

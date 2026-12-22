@@ -508,3 +508,22 @@ run "the_trial_days_are_a_whole_number_from_0" {
   }
   expect_failures = [var.runtime_trial_days]
 }
+
+run "the_enterprise_url_reaches_the_server" {
+  command = plan
+  variables {
+    enterprise_url = "mailto:sales@example.com"
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_ENTERPRISE_URL == "mailto:sales@example.com"
+    error_message = "The server gets where members ask about the Enterprise plan as a setting"
+  }
+}
+
+run "the_enterprise_url_is_an_https_url_or_a_mailto_address" {
+  command = plan
+  variables {
+    enterprise_url = "http://example.com/enterprise"
+  }
+  expect_failures = [var.enterprise_url]
+}

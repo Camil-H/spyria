@@ -171,6 +171,7 @@ export default async function globalSetup() {
         SPYRIA_E2E_VERSION: e2eSpyriaVersion,
         SPYRIA_E2E_NEWER_VERSION: e2eNewerSpyriaVersion,
         SPYRIA_BILLING: 'stripe',
+        SPYRIA_ENTERPRISE_URL: 'mailto:sales@example.com',
       },
       `${serverUrl}/health`,
     ),
