@@ -4,7 +4,6 @@ export const starterHistoryDays = 90
 export const historyGraceDays = 7
 export const historyJobType = 'history.retention'
 
-const dayMilliseconds = 24 * 3_600_000
 const daysInYear = 365
 
 export const isChosenHistoryDays = (value: unknown): value is HistoryDays =>
@@ -15,9 +14,6 @@ export const historyPeriodLabelOf = (days: number) => {
   const years = days / daysInYear
   return years === 1 ? '1 year' : `${years} years`
 }
-
-export const historySinceOf = (periodDays: number | null, now: number) =>
-  periodDays === null ? null : Math.floor((now - periodDays * dayMilliseconds) / dayMilliseconds) * dayMilliseconds
 
 export const historyPeriodDaysOn = (plan: string | null, chosenDays: number | null) =>
   plan === 'starter' ? starterHistoryDays : plan === 'team' ? null : chosenDays

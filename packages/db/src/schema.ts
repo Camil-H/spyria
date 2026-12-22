@@ -146,6 +146,8 @@ export type ChatRow = {
   contextWindow: number | null
   toolServersOff: readonly string[]
   createdAt: number
+  hasHiddenHistory: boolean
+  hasExpiredHistory: boolean
 }
 export type MessageRow = {
   id: MessageId
@@ -164,6 +166,7 @@ export type MessageRow = {
   editedAt: string | null
   deletedAt: string | null
   pickedUpAt: string | null
+  originalHidden?: boolean
   needsReply: boolean
 }
 export type DraftRow = { workspaceId: WorkspaceId; chatId: ChatId; memberId: MemberId; text: string }

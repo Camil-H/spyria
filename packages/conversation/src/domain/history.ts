@@ -13,7 +13,11 @@ export type ExpiredHistory = Readonly<{ messages: number; attachments: number; a
 
 export const historyRunActorId = 'history.retention'
 export const historyBatchSize = 500
-export const historyRunIntervalMilliseconds = 24 * 3_600_000
+const dayMilliseconds = 24 * 3_600_000
+const historyRunAfterMidnightMilliseconds = 60_000
+
+export const nextHistoryRunAt = (now: number) =>
+  new Date((Math.floor(now / dayMilliseconds) + 1) * dayMilliseconds + historyRunAfterMidnightMilliseconds)
 
 export const historyChoices: readonly Readonly<{ days: HistoryDays | null; label: string }>[] = [
   ...chosenHistoryDays.map((days) => ({ days, label: historyPeriodLabelOf(days) })),
@@ -46,24 +50,18 @@ export const olderMessagesDeletedNoticeOf = (periodDays: number) =>
 export const shorterPeriodWarningOf = (periodDays: number) =>
   `Messages older than ${historyPeriodLabelOf(periodDays)} will be hidden at once and deleted ${historyGraceDays} days later. Making the period longer before then shows them again.`
 
-const dayMilliseconds = 24 * 3_600_000
-
 export const chatHistoryNoticeOf = ({
   periodDays,
-  chatCreatedAt,
-  hasMessages,
-  now,
+  hasHiddenHistory,
+  hasExpiredHistory,
 }: {
   periodDays: number | null
-  chatCreatedAt: number
-  hasMessages: boolean
-  now: number
+  hasHiddenHistory: boolean
+  hasExpiredHistory: boolean
 }) => {
-  if (periodDays === null || chatCreatedAt >= now - periodDays * dayMilliseconds) return null
-  const isPastDeletion = chatCreatedAt < now - (periodDays + historyGraceDays) * dayMilliseconds
-  return !hasMessages && isPastDeletion
-    ? olderMessagesDeletedNoticeOf(periodDays)
-    : olderMessagesHiddenNoticeOf(periodDays)
+  if (periodDays === null) return null
+  if (hasHiddenHistory) return olderMessagesHiddenNoticeOf(periodDays)
+  return hasExpiredHistory ? olderMessagesDeletedNoticeOf(periodDays) : null
 }
 
 export const historyPath = '/api/history'

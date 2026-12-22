@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "c7541e3b-85ec-4d0f-a628-90803ec6346e",
+  "id": "75fdddaa-ced0-4a26-a17d-6f2b348b7847",
   "prevIds": ["98055417-feba-41fa-856b-0c62e3bde460"],
   "ddl": [
     {
@@ -1282,6 +1282,32 @@
       "generated": null,
       "identity": null,
       "name": "tool_servers_off",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "chats"
+    },
+    {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "name": "last_expired_seq",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "chats"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "has_hidden_history",
       "entityType": "columns",
       "schema": "public",
       "table": "chats"
@@ -3297,6 +3323,58 @@
       "generated": null,
       "identity": null,
       "name": "picked_up_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "original_created_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "name": "history_dated_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "hidden",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "original_hidden",
       "entityType": "columns",
       "schema": "public",
       "table": "messages"
@@ -6513,6 +6591,45 @@
       "table": "workspaces"
     },
     {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "history_grace_days",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspaces"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "history_grace_ends_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspaces"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "history_billing",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "workspaces"
+    },
+    {
       "nameExplicit": false,
       "columns": [
         {
@@ -7384,7 +7501,7 @@
           "opclass": null
         },
         {
-          "value": "created_at",
+          "value": "history_dated_at",
           "isExpression": false,
           "asc": true,
           "nullsFirst": false,
@@ -7396,7 +7513,147 @@
       "with": "",
       "method": "btree",
       "concurrently": false,
-      "name": "messages_created_at_index",
+      "name": "messages_history_dated_at_index",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "workspace_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "history_dated_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "not \"hidden\"",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "messages_shown_index",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "workspace_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "chat_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "history_dated_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"hidden\"",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "messages_hidden_index",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "workspace_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "original_created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "not \"original_hidden\" and \"original_created_at\" is not null",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "messages_original_shown_index",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "workspace_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "original_created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"original_hidden\"",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "messages_original_hidden_index",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "messages"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "messages_id_index",
       "entityType": "indexes",
       "schema": "public",
       "table": "messages"
@@ -9920,6 +10177,13 @@
     {
       "value": "\"history_days\" in (30, 90, 365, 730, 1825, 2555)",
       "name": "workspaces_history_days",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "workspaces"
+    },
+    {
+      "value": "\"history_billing\" in ('off', 'stripe')",
+      "name": "workspaces_history_billing",
       "entityType": "checks",
       "schema": "public",
       "table": "workspaces"

@@ -45,11 +45,20 @@ const billedApp = createApp({
   llmGateway: llmGatewayAt('http://127.0.0.1:9'),
   createdHosts: createdHostSettingsFor(createFakeMachineCloud().machineCloud),
 })
+const markBatchSize = 1000
+const markHiddenHistory = async (on: Database = database) => {
+  let marked = markBatchSize
+  while (marked === markBatchSize)
+    marked =
+      (await on.$client<{ marked: number }[]>`select mark_history_hidden(${acme}, ${markBatchSize}) as marked`)[0]
+        ?.marked ?? 0
+}
 afterEach(async () => {
   await disconnectFakeHosts()
   await sql`delete from workspace_plans where workspace_id = ${acme}`
   await sql`update workspaces set suspended_at = null, history_days = null, history_grace_days = null, history_grace_ends_at = null
     where workspace_id = ${acme}`
+  await markHiddenHistory()
 })
 afterAll(async () => {
   await disconnectFakeHosts()
@@ -71,6 +80,7 @@ const endHistoryGrace = () =>
 const keepFor = async (days: 90 | null) => {
   await sql`update workspaces set history_days = ${days} where workspace_id = ${acme}`
   await endHistoryGrace()
+  await markHiddenHistory()
 }
 const posted = async (
   chatId: string,
@@ -169,7 +179,7 @@ test('with a 90-day period, a message older than it reaches no member, search or
   expect(await call('read_public_chat', { chatId: channel })).toContain('launch')
 })
 
-test('a member who stays connected stops syncing a message as soon as a shorter period hides it, in search, the chat list and the chat window, and syncs it again once the period is without limit', async () => {
+test('a period change requests a history run at once, and a member who stays connected stops syncing a message it hides, in search, the chat list and the chat window, sees the chat flagged, and syncs it again once the period is without limit', async () => {
   await keepFor(null)
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
@@ -183,14 +193,22 @@ test('a member who stays connected stops syncing a message as soon as a shorter 
       search: idsOf(store.scopedStatus(workspaceId(acme), 'searchMessages', search)?.rows ?? []),
       chatList: idsOf(store.read().latestMessages.filter((message) => message.chatId === channel)),
       chatWindow: idsOf(store.scopedStatus(workspaceId(acme), 'chatMessages', chatWindow)?.rows ?? []),
+      hasHiddenHistory: store.read().chats.find((chat) => chat.id === channel)?.hasHiddenHistory,
     })
   }
-  const seen = { search: [old], chatList: [old], chatWindow: [old] }
-  const hidden = { search: [], chatList: [], chatWindow: [] }
+  const seen = { search: [old], chatList: [old], chatWindow: [old], hasHiddenHistory: false }
+  const hidden = { search: [], chatList: [], chatWindow: [], hasHiddenHistory: true }
   const connectedWithoutLimit = await watchedBy()
   await waitFor(() => Bun.deepEquals(connectedWithoutLimit(), seen))
+  const queuedRunAt = async () =>
+    (
+      await sql<{ runAt: Date }[]>`select run_at as "runAt" from jobs
+        where workspace_id = ${acme} and type = ${historyJobType} and state = 'queued'`
+    ).map((job) => new Date(job.runAt).getTime())
 
   await keepFor(90)
+  expect((await queuedRunAt()).every((runAt) => runAt <= Date.now())).toBe(true)
+  expect(await queuedRunAt()).toHaveLength(1)
   await waitFor(() => Bun.deepEquals(connectedWithoutLimit(), hidden))
 
   const connectedOnNinetyDays = await watchedBy()
@@ -465,8 +483,14 @@ test('after a fall from Team to Starter, or an Admin choosing a shorter period, 
 
   await runHistoryJob(billedDatabase)
   expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
+  expect(await rootsSeenBy(bob, channel)).toEqual([])
   await changePlan('team')
+  await runHistoryJob(billedDatabase)
   expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old, recent])
+  expect(await rootsSeenBy(bob, channel)).toEqual([
+    { id: old, threadReplies: [] },
+    { id: recent, threadReplies: [] },
+  ])
 
   await sql`delete from workspace_plans where workspace_id = ${acme}`
   expect((await asMember(alice, 'POST', '/api/history', { periodDays: 365 })).status).toBe(200)
@@ -511,7 +535,7 @@ test('the daily job keeps an expired new-session notice and its session_started 
   expect((await sql`select 1 from events where workspace_id = ${acme} and id = ${expired}`).length).toBe(0)
 })
 
-test('with billing off, a plan set for the workspace changes nothing: a message older than 97 days reaches members and stays through the daily job, the browser keeps to the chosen period, and the job deletes it once billing is on', async () => {
+test('with billing off, a plan set for the workspace changes nothing: a message older than 97 days reaches members and stays through the daily job, the browser keeps to the chosen period, and once billing is on the job hides it, keeps it 7 days and then deletes it', async () => {
   const channel = await newChat({ type: 'channel' })
   const old = await posted(channel, `message-${crypto.randomUUID()}`, 120)
   await changePlan('starter')
@@ -529,7 +553,11 @@ test('with billing off, a plan set for the workspace changes nothing: a message 
   await keepFor(null)
   await waitFor(() => browserPeriodDays() === null)
 
-  await runHistoryJob(billedDatabase)
+  await historyJobRunOn(billedDatabase)
+  expect((await messagesOfChat(channel)).map((message) => message.id)).toEqual([old])
+  expect(await rootsSeenBy(bob, channel)).toEqual([])
+  await endHistoryGrace()
+  await historyJobRunOn(billedDatabase)
   expect(await messagesOfChat(channel)).toEqual([])
 })
 

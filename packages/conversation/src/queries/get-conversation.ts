@@ -89,7 +89,8 @@ export type ConversationItem =
 
 export type Conversation = Readonly<{
   title: string
-  createdAt: number
+  hasHiddenHistory: boolean
+  hasExpiredHistory: boolean
   type: ChatRow['type']
   model: string | null
   reasoningEffort: ChatRow['reasoningEffort']
@@ -463,9 +464,6 @@ export const getConversation =
           : null,
       }
     }
-    const isOriginalHidden = ({ kind, replyToId, threadRootId }: MessageRow) =>
-      (threadRootId !== null && !chatMessageById.has(threadRootId)) ||
-      (kind !== 'member' && replyToId !== null && !chatMessageById.has(replyToId))
     const conversationMessageOf = (message: (typeof chatMessages)[number]): ConversationMessage => {
       const step = message.step && withServerNames(message.step as StoredStep)
       const replies = repliesByRootId.get(message.id) ?? []
@@ -480,7 +478,7 @@ export const getConversation =
         attachments: message.attachments,
         step,
         replyToId: message.replyToId,
-        isOriginalHidden: isOriginalHidden(message),
+        isOriginalHidden: message.originalHidden === true,
         isOnViewersPrompt: message.replyToId !== null && chatMessageById.get(message.replyToId)?.authorId === viewerId,
         canEdit: canPost && isChangeableBy(message, viewerId) && (isChannel || isQueued(message)),
         isQueued: isQueued(message),
@@ -507,7 +505,7 @@ export const getConversation =
       }
     }
     const flowMessages = chatMessages.filter(
-      (message) => message.threadRootId === null || !chatMessageById.has(message.threadRootId),
+      (message) => message.threadRootId === null || message.originalHidden === true,
     )
     const lastReadSeq =
       snapshot.readMarkers.find(
@@ -526,7 +524,8 @@ export const getConversation =
     const activeLoopCard = loopCard && isActiveLoop(loopCard.step as DevLoopStep) ? loopCard : undefined
     return {
       title: chat.name,
-      createdAt: chat.createdAt,
+      hasHiddenHistory: chat.hasHiddenHistory,
+      hasExpiredHistory: chat.hasExpiredHistory,
       type: chat.type,
       model: chat.model,
       reasoningEffort: chat.reasoningEffort,

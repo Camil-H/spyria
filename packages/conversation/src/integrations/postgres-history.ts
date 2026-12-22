@@ -18,7 +18,7 @@ const messageEventTypes = [
   'message.picked_up',
   'message.requeued',
 ]
-const isExpiringMessage = `history_dated_at < history_deleted_before($1) and not exists(
+const isExpiringMessage = (before: string) => `history_dated_at < ${before} and not exists(
   select 1 from events where events.workspace_id = messages.workspace_id and events.id = messages.id
     and is_session_state_event(events.type, events.payload))`
 
@@ -77,24 +77,28 @@ export const createPostgresExpiringHistoryTransactor = (
         keepHistoryAfterBillingChange: async () => {
           await query('select keep_history_after_billing_change($1)')
         },
-        deleteExpiredMessages: async (limit) => {
-          const [cutoff] = await query<{ before: Date | null }>(`select history_deleted_before($1) as before`)
-          const before = cutoff?.before ? new Date(cutoff.before) : null
-          if (!before) return { before, messages: 0, attachments: 0 }
+        markHiddenHistory: async (limit) =>
+          (await query<{ count: number }>('select mark_history_hidden($1, $2)::int as count', [limit]))[0]?.count ?? 0,
+        deletionCutoff: async () => {
+          const [cutoff] = await query<{ before: Date | null }>('select history_deleted_before($1) as before')
+          return cutoff?.before ? new Date(cutoff.before) : null
+        },
+        deleteExpiredMessages: async (limit, before) => {
           const expired = await query<{ id: string; chatId: string }>(
-            `select id, chat_id as "chatId" from messages where workspace_id = $1 and ${isExpiringMessage}
-             order by history_dated_at, id limit $2`,
-            [limit],
+            `select id, chat_id as "chatId" from messages where workspace_id = $1 and ${isExpiringMessage('$2')}
+             order by history_dated_at, id limit $3`,
+            [before, limit],
           )
-          if (expired.length === 0) return { before, messages: 0, attachments: 0 }
+          if (expired.length === 0) return { messages: 0, attachments: 0 }
+          const chatIds = [...new Set(expired.map((row) => row.chatId))]
           await query('select 1 from chats where workspace_id = $1 and id = any($2::text[]) order by id for update', [
-            [...new Set(expired.map((row) => row.chatId))],
+            chatIds,
           ])
           const ids = (
             await query<{ id: string }>(
               `select id from messages where workspace_id = $1 and id = any($2::text[])
-               and ${isExpiringMessage} order by id for update`,
-              [expired.map((row) => row.id)],
+               and ${isExpiringMessage('$3')} order by id for update`,
+              [expired.map((row) => row.id), before],
             )
           ).map((row) => row.id)
           await keepPullRequestRecordsOf(tx, workspaceId, ids)
@@ -122,15 +126,16 @@ export const createPostgresExpiringHistoryTransactor = (
                and message_original_id(kind, reply_to_id, thread_root_id) = any($2::text[])`,
             [ids],
           )
-          return { before, messages, attachments }
+          await query('select refresh_chats_hidden_history($1, $2::text[])', [chatIds])
+          return { messages, attachments }
         },
-        deleteExpiredAgentEvents: (limit) =>
+        deleteExpiredAgentEvents: (limit, before) =>
           deletedEventCount(
             `delete from events where ctid in (
                select ctid from events where workspace_id = $1 and type = 'agent.event'
-                 and created_at < history_deleted_before($1) and not is_session_state_event(type, payload)
+                 and created_at < $3 and not is_session_state_event(type, payload)
                limit $2)`,
-            [limit],
+            [limit, before],
           ),
         recordExpired: ({ before, messages, attachments, agentEvents }) =>
           appendWorkspaceEvent(tx, {
@@ -139,13 +144,12 @@ export const createPostgresExpiringHistoryTransactor = (
             actor: systemActor(historyRunActorId),
             payload: { before: before.toISOString(), messages, attachments, agentEvents },
           }).then(() => undefined),
-        scheduleNextRun: async (delayMilliseconds) => {
+        scheduleNextRun: async (at) => {
           await query(
             `insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
-             values ($1, gen_random_uuid()::text, $2, '{}'::jsonb,
-               now() + make_interval(secs => $3::double precision / 1000), 0, 'queued')
+             values ($1, gen_random_uuid()::text, $2, '{}'::jsonb, $3::timestamptz, 0, 'queued')
              on conflict do nothing`,
-            [historyJobType, delayMilliseconds],
+            [historyJobType, at],
           )
         },
       })

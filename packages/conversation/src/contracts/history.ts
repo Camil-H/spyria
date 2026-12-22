@@ -12,10 +12,12 @@ type HistorySettings = {
 
 type ExpiringHistory = {
   keepHistoryAfterBillingChange(): Promise<void>
-  deleteExpiredMessages(limit: number): Promise<Omit<ExpiredHistory, 'agentEvents'> & { before: Date | null }>
-  deleteExpiredAgentEvents(limit: number): Promise<number>
+  markHiddenHistory(limit: number): Promise<number>
+  deletionCutoff(): Promise<Date | null>
+  deleteExpiredMessages(limit: number, before: Date): Promise<Omit<ExpiredHistory, 'agentEvents'>>
+  deleteExpiredAgentEvents(limit: number, before: Date): Promise<number>
   recordExpired(expired: ExpiredHistory & { before: Date }): Promise<void>
-  scheduleNextRun(delayMilliseconds: number): Promise<void>
+  scheduleNextRun(at: Date): Promise<void>
 }
 
 export type HistorySettingsTransactor = Transactor<HistorySettings>

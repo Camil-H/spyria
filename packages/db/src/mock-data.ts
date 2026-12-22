@@ -62,6 +62,8 @@ const chat = (
   contextWindow: null,
   toolServersOff: [],
   createdAt: 0,
+  hasHiddenHistory: false,
+  hasExpiredHistory: false,
 })
 const participant = (chat: string, memberId: MemberId, roleId: string, project: ProjectId | null = null) => ({
   workspaceId: acme,
@@ -105,6 +107,7 @@ const message = (
   editedAt: null,
   deletedAt: null,
   pickedUpAt: null,
+  originalHidden: false,
   needsReply: false,
 })
 const member = (id: string, chat: string, workspace: WorkspaceId, author: MemberId, body: string, time: string) =>

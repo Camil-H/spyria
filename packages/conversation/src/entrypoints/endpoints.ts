@@ -1,5 +1,5 @@
 import type { Transact, ZeroContext } from '@spyria/db/zero-queries'
-import { chatId, historySinceOf } from '@spyria/kernel'
+import { chatId } from '@spyria/kernel'
 import { z } from 'zod/mini'
 import { maximumAttachmentBytes, mediaKindOf } from '../domain/attachments.ts'
 import { AttachmentTooLarge } from '../domain/errors.ts'
@@ -81,6 +81,3 @@ export const historyPeriodFromRequest = (transact: Transact, context: ZeroContex
         memberId: context.userId,
         periodDays: (body as { periodDays?: unknown } | null)?.periodDays,
       })
-
-export const historySinceFor = async (transact: Transact, context: ZeroContext) =>
-  historySinceOf((await readHistoryPeriod(historyDependenciesOf(transact, context))).periodDays, Date.now())

@@ -320,9 +320,8 @@ export const ChatView = ({
                             findTargetId={findTargetId}
                             historyNotice={chatHistoryNoticeOf({
                               periodDays: historyPeriodDays,
-                              chatCreatedAt: conversation.createdAt,
-                              hasMessages: conversation.items.length > 0,
-                              now: Date.now(),
+                              hasHiddenHistory: conversation.hasHiddenHistory,
+                              hasExpiredHistory: conversation.hasExpiredHistory,
                             })}
                           />
                         </HistoryPeriodContext>

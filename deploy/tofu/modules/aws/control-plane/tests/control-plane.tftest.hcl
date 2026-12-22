@@ -494,7 +494,7 @@ run "the_organizations_are_one_or_several" {
 run "billing_is_off_unless_the_setup_turned_it_on" {
   command = plan
   assert {
-    condition     = module.settings.server_environment.SPYRIA_BILLING == "off"
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "off" && module.settings.migrate_environment.SPYRIA_BILLING == "off"
     error_message = "Without billing, every workspace has every feature and no limit"
   }
 }
@@ -514,7 +514,7 @@ run "billing_through_stripe_gives_the_server_its_lookup_keys_as_settings_and_its
     }
   }
   assert {
-    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly"
+    condition     = module.settings.server_environment.SPYRIA_BILLING == "stripe" && module.settings.migrate_environment.SPYRIA_BILLING == "stripe" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_MONTHLY_LOOKUP_KEY == "spyria-team-monthly" && module.settings.server_environment.SPYRIA_STRIPE_TEAM_YEARLY_LOOKUP_KEY == "spyria-team-yearly"
     error_message = "The server gets billing and the lookup keys of the Team prices as settings"
   }
   assert {

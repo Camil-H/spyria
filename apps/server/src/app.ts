@@ -46,7 +46,6 @@ import {
   getCommandOutput,
   historyPath,
   historyPeriodFromRequest,
-  historySinceFor,
   isGitAction,
   isWorkspaceRead,
   mediaResponseOf,
@@ -721,8 +720,7 @@ export const createApp = ({
       await next()
     })
     .post('/api/query', async (context) => {
-      const memberContext = context.get('zeroContext')
-      const ctx = { ...memberContext, historySince: await historySinceFor(context.get('transact'), memberContext) }
+      const ctx = context.get('zeroContext')
       return context.json(
         await handleQueryRequest({
           handler: (name, args) => mustGetQuery(queries, name).fn({ args, ctx }),

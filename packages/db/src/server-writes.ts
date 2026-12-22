@@ -18,8 +18,6 @@ const onServer = async <Row = unknown>(tx: Transaction, statement: string, param
   (tx.location === 'server' ? [...(await tx.dbTransaction.query(statement, parameters))] : []) as Row[]
 const firstOnServer = async <Row>(tx: Transaction, statement: string, parameters: unknown[]) =>
   (await onServer<Row>(tx, statement, parameters))[0]
-const historyKeptSince = (workspaceParameter: string) =>
-  `coalesce(date_bin('1 day', now() - make_interval(days => history_period_days(${workspaceParameter})), 'epoch'), '-infinity')`
 
 export const pullRequestChangesOf = (cardCondition: string) => `
   select change.* from (
@@ -49,10 +47,6 @@ export const keepPullRequestRecordsOf = (tx: Transaction, workspaceId: string, c
      on conflict (workspace_id, id) do nothing`,
     [workspaceId, cardIds],
   )
-
-export const historyPeriodDaysOf = async (tx: Transaction, workspaceId: string) =>
-  (await firstOnServer<{ days: number | null }>(tx, 'select history_period_days($1) as days', [workspaceId]))?.days ??
-  null
 
 const historySettingStatement = `select history_period_days(workspaces.workspace_id) as "periodDays",
     history_days as "chosenDays", history_plan_of(plans.plan) as plan
@@ -888,7 +882,7 @@ export const finishedToolCallEventOf = async (tx: Transaction, workspaceId: stri
        and split_part(payload->'event'->>'id', ':', 1) = split_part($3, ':', 1)
        and payload->'event'->'update'->>'toolCallId' = substr($3, strpos($3, ':') + 1)
        and payload->'event'->'update'->>'status' in ('completed', 'failed')
-       and created_at >= ${historyKeptSince('$1')}
+       and created_at >= coalesce(history_kept_since($1), '-infinity')
        order by seq desc limit 1`,
       [workspaceId, chatId, stepId],
     )
@@ -1191,7 +1185,7 @@ export const sentAttachmentOf = (tx: Transaction, workspaceId: string, chatId: s
     tx,
     `select ${attachmentColumns}, content from message_attachments
      where workspace_id = $1 and chat_id = $2 and id = $3 and message_id in (
-       select id from messages where workspace_id = $1 and history_dated_at >= ${historyKeptSince('$1')})`,
+       select id from messages where workspace_id = $1 and not hidden)`,
     [workspaceId, chatId, id],
   )
 

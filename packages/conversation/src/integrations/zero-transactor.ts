@@ -12,7 +12,6 @@ import {
   copySentAttachments,
   deleteMessageAttachments,
   enqueueJob,
-  historyPeriodDaysOf,
   insertAttachment,
   insertDelegation,
   insertRoutingDecision,
@@ -68,7 +67,6 @@ import {
   githubConnectionId,
   type HarnessId,
   hasAccessAt,
-  historySinceOf,
   isAllowedModel,
   type MemberId,
   type MessageId,
@@ -129,8 +127,8 @@ const toMessage = ({ seq, attachments, deletedAt, ...row }: MessageRow): Message
 
 const withoutStatus = ({ status, ...message }: Message) => message
 
-const conversationMessages = (since: number) => (messages: Query<'messages', Schema>) =>
-  messages.where('kind', 'IN', ['member', 'agent']).where('deletedAt', 'IS', null).where('historyDatedAt', '>=', since)
+const conversationMessages = (messages: Query<'messages', Schema>) =>
+  messages.where('kind', 'IN', ['member', 'agent']).where('deletedAt', 'IS', null).where('hidden', false)
 
 const toPublicChatMessage = (row: MessageRow, threadReplies: number): PublicChatMessage => ({
   id: messageId(row.id),
@@ -243,11 +241,6 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       false,
     )
   const messageRow = (id: string) => tx.run(zql.messages.where('workspaceId', contextWorkspaceId).where('id', id).one())
-  let keptSince: Promise<number> | undefined
-  const historySince = () => {
-    keptSince ??= historyPeriodDaysOf(tx, contextWorkspaceId).then((days) => historySinceOf(days, Date.now()) ?? 0)
-    return keptSince
-  }
   const enqueue = (type: string, payload: object, delayMilliseconds = 0, serialKey?: string) =>
     enqueueJob(tx, {
       workspaceId: contextWorkspaceId,
@@ -294,7 +287,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       lockKept: async (id) => {
         await lockChat(tx, contextWorkspaceId, (await getMessage(id)).chatId)
         const row = await messageRow(id)
-        if (!row || (row.historyDatedAt ?? row.createdAt) < (await historySince())) throw new MessageNotFound(id)
+        if (!row || row.hidden) throw new MessageNotFound(id)
         return toMessage(row)
       },
       record: async (change) => {
@@ -328,7 +321,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
       },
       findKept: async (id) => {
         const row = await messageRow(id)
-        return row && (row.historyDatedAt ?? row.createdAt) >= (await historySince()) ? toMessage(row) : undefined
+        return row && !row.hidden ? toMessage(row) : undefined
       },
       setStep: (id, step) => tx.mutate.messages.update({ workspaceId: contextWorkspaceId, id, step }),
       replies: async (promptId) => (await tx.run(repliesTo(promptId).orderBy('seq', 'asc'))).map(toMessage),
@@ -340,17 +333,20 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               .where('workspaceId', contextWorkspaceId)
               .where('chatId', id)
               .where(({ or, cmp }) => or(cmp('id', rootId), cmp('threadRootId', rootId)))
-              .where('historyDatedAt', '>=', await historySince())
+              .where('hidden', false)
               .orderBy('seq', 'asc'),
           )
         ).map(toMessage),
       history: async (id) => {
-        const since = await historySince()
+        const hiddenIds = new Set(
+          (
+            await tx.run(
+              zql.messages.where('workspaceId', contextWorkspaceId).where('chatId', id).where('hidden', true),
+            )
+          ).map((row) => row.id),
+        )
         return messagesFromEvents(await chatEventsOf(tx, contextWorkspaceId, id))
-          .filter(
-            (message) =>
-              (message.kind === 'member' || message.kind === 'agent') && message.createdAt.getTime() >= since,
-          )
+          .filter((message) => (message.kind === 'member' || message.kind === 'agent') && !hiddenIds.has(message.id))
           .map(({ createdAt, editedAt, deletedAt, pickedUpAt, ...message }) =>
             toMessage({
               ...message,
@@ -360,6 +356,8 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
               pickedUpAt: timeOrNull(pickedUpAt),
               originalCreatedAt: null,
               historyDatedAt: createdAt.getTime(),
+              hidden: false,
+              originalHidden: false,
             }),
           )
       },
@@ -376,7 +374,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
             memberMessages
               .where('replyToId', 'IS NOT', null)
               .where('deletedAt', 'IS', null)
-              .where('historyDatedAt', '>=', await historySince())
+              .where('hidden', false)
               .one(),
           ),
           tx.run(memberMessages.where('replyToId', 'IS', null).where('deletedAt', 'IS', null).one()),
@@ -583,10 +581,9 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
     },
     publicChats: {
       chats: async (readerId) => {
-        const since = await historySince()
         const rows = await tx.run(
           publicChatsReadableBy(readerId)(zql.chats).related('messages', (messages) =>
-            conversationMessages(since)(messages).orderBy('seq', 'desc').limit(1),
+            conversationMessages(messages).orderBy('seq', 'desc').limit(1),
           ),
         )
         return rows.map((row) => ({
@@ -597,9 +594,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         }))
       },
       search: async (readerId, { needle, chatId: searchedChatId }, limit) => {
-        const matching = conversationMessages(await historySince())(
-          zql.messages.where('workspaceId', contextWorkspaceId),
-        )
+        const matching = conversationMessages(zql.messages.where('workspaceId', contextWorkspaceId))
           .where(({ or, cmp }) =>
             or(...caseVariantsOf(needle).map((variant) => cmp('body', 'ILIKE', `%${likeEscaped(variant)}%`))),
           )
@@ -612,8 +607,9 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
         return rows.map((row) => toPublicChatMessage(row, 0))
       },
       messages: async ({ chatId: readChatId, beforeId, threadRootId }, limit) => {
-        const kept = conversationMessages(await historySince())
-        const inChat = kept(zql.messages.where('workspaceId', contextWorkspaceId).where('chatId', readChatId))
+        const inChat = conversationMessages(
+          zql.messages.where('workspaceId', contextWorkspaceId).where('chatId', readChatId),
+        )
         const before = beforeId ? await tx.run(inChat.where('id', beforeId).one()) : undefined
         if (beforeId && !before) return undefined
         const inPart = threadRootId
@@ -623,7 +619,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           (before ? inPart.where('seq', '<', before.seq) : inPart)
             .orderBy('seq', 'desc')
             .limit(limit)
-            .related('threadReplies', kept),
+            .related('threadReplies', conversationMessages),
         )
         return rows.toReversed().map((row) => toPublicChatMessage(row, threadRootId ? 0 : row.threadReplies.length))
       },

@@ -381,18 +381,20 @@ test('a pull request card untouched for longer than the workspace history period
   const number = pullRequestNumberIn(opened.body.text)
   await database.$client`
     update messages set created_at = now() - interval '40 days' where chat_id = ${id} and step->>'type' = 'pull_request'`
+  const markHiddenHistory = () => database.$client`select mark_history_hidden('workspace-acme', 1000)`
   await database.$client`update workspaces set history_days = 30 where workspace_id = 'workspace-acme'`
+  await markHiddenHistory()
   try {
     writeFileSync(join(workspace, 'src/app.ts'), 'export const total = 3\n')
     gitIn(workspace, 'commit', '-qam', 'Fix the totals again')
     const isCardRecent = async () => [
       ...(await database.$client`
-        select history_dated_at > now() - interval '1 day' as "isRecent" from messages
+        select history_dated_at > now() - interval '1 day' as "isRecent", hidden from messages
         where chat_id = ${id} and step->>'type' = 'pull_request'`),
     ]
-    expect(await isCardRecent()).toEqual([{ isRecent: false }])
+    expect(await isCardRecent()).toEqual([{ isRecent: false, hidden: true }])
     expect(await publish(alice, id, 'push')).toMatchObject({ status: 200, body: { isRefused: false } })
-    expect(await isCardRecent()).toEqual([{ isRecent: true }])
+    expect(await isCardRecent()).toEqual([{ isRecent: true, hidden: false }])
     const suite = {
       action: 'completed',
       repository: { full_name: 'acme/app' },
@@ -407,6 +409,7 @@ test('a pull request card untouched for longer than the workspace history period
     expect((await cardOf(id))?.step.checks).toEqual({ 'check_suite:7': 'passing' })
   } finally {
     await database.$client`update workspaces set history_days = null where workspace_id = 'workspace-acme'`
+    await markHiddenHistory()
   }
 })
 

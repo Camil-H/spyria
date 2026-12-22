@@ -38,6 +38,8 @@ export default drizzleZeroConfig(tables, {
       toolServersOff: true,
       archived: true,
       createdAt: true,
+      lastExpiredSeq: true,
+      hasHiddenHistory: true,
     },
     chatRoles: true,
     chatParticipants: true,

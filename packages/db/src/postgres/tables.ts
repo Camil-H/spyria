@@ -104,7 +104,7 @@ export const workspaces = table(
     historyDays: integer(),
     historyGraceDays: integer(),
     historyGraceEndsAt: instant(),
-    historyBilling: text().$type<'off' | 'stripe'>(),
+    historyBilling: text().$type<'off' | 'stripe'>().default(sql`current_billing()`),
   },
   (table) => [
     check('workspaces_history_days', sql`${table.historyDays} in (${sql.raw(chosenHistoryDays.join(', '))})`),
@@ -570,6 +570,7 @@ export const chats = table(
     contextWindow: integer(),
     toolServersOff: jsonb().$type<readonly string[]>().notNull().default([]),
     lastExpiredSeq: integer().notNull().default(0),
+    hasHiddenHistory: boolean().notNull().default(false),
     archived: boolean().notNull(),
     createdAt: instant().notNull(),
   },
@@ -691,6 +692,8 @@ export const messages = table(
     pickedUpAt: instant(),
     originalCreatedAt: instant(),
     historyDatedAt: instant().notNull().default(sql`now()`),
+    hidden: boolean().notNull().default(false),
+    originalHidden: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.id] }),
@@ -702,6 +705,16 @@ export const messages = table(
     index().on(table.workspaceId, table.quotedMessageId),
     index().on(table.workspaceId, table.chatId, table.seq.asc().nullsFirst()),
     index('messages_history_dated_at_index').on(table.workspaceId, table.historyDatedAt),
+    index('messages_shown_index').on(table.workspaceId, table.historyDatedAt).where(sql`not ${table.hidden}`),
+    index('messages_hidden_index')
+      .on(table.workspaceId, table.chatId, table.historyDatedAt)
+      .where(sql`${table.hidden}`),
+    index('messages_original_shown_index')
+      .on(table.workspaceId, table.originalCreatedAt)
+      .where(sql`not ${table.originalHidden} and ${table.originalCreatedAt} is not null`),
+    index('messages_original_hidden_index')
+      .on(table.workspaceId, table.originalCreatedAt)
+      .where(sql`${table.originalHidden}`),
     index('messages_id_index').on(table.id),
     index('messages_pull_request_index')
       .on(table.workspaceId, sql`(${table.step} ->> 'repository')`, sql`(${table.step} ->> 'number')`)

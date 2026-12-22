@@ -67,7 +67,6 @@ type AstCondition = {
   related?: { subquery: AstNode }
 }
 
-const historySince = 1_700_000_000_000
 const sampleArgumentsByQuery: Record<string, object> = {
   chatMessages: { chatId: 'chat-probe', limit: 50, since: 0 },
   chatEarlierRoot: { chatId: 'chat-probe', before: 1 },
@@ -77,9 +76,6 @@ const sampleArgumentsByQuery: Record<string, object> = {
   chatBrowserPages: { chatId: 'chat-probe' },
   chatUsage: { chatId: 'chat-probe' },
   monthUsage: { month: '2026-12' },
-  latestMessages: {},
-  followedThreadReplies: {},
-  latestAgentActivity: {},
 }
 const subqueriesOf = (condition: AstCondition | undefined): AstNode[] => [
   ...(condition?.related ? [condition.related.subquery] : []),
@@ -91,18 +87,17 @@ const nodesOf = (node: AstNode): AstNode[] => [
   ...(node.related ?? []).flatMap(({ subquery }) => nodesOf(subquery)),
 ]
 const isKeptCondition = ({ type, op, left, right }: AstCondition) =>
-  type === 'simple' && left?.name === 'historyDatedAt' && op === '>=' && right?.value === historySince
+  type === 'simple' && left?.name === 'hidden' && op === '=' && right?.value === false
 const keepsHistory = ({ where }: AstNode) =>
   where !== undefined &&
   (isKeptCondition(where) || (where.type === 'and' && (where.conditions ?? []).some(isKeptCondition)))
 
-test('every synced query, and every subquery in it, that reads messages keeps to the history period', () => {
+test('every synced query, and every subquery in it, that reads messages leaves out the messages the history period hides', () => {
   const unkept = Object.entries(queries).flatMap(([name, query]) => {
     if (typeof query === 'string') return []
-    const built = query.fn({
-      ctx: { ...probeContext, historySince },
-      args: sampleArgumentsByQuery[name],
-    } as never) as unknown as { ast: AstNode }
+    const built = query.fn({ ctx: probeContext, args: sampleArgumentsByQuery[name] } as never) as unknown as {
+      ast: AstNode
+    }
     return nodesOf(built.ast)
       .filter((node) => node.table === 'messages' && !keepsHistory(node))
       .map(() => name)
@@ -113,7 +108,7 @@ test('every synced query, and every subquery in it, that reads messages keeps to
 const conditionsOf = (condition: AstCondition | undefined): AstCondition[] =>
   condition ? [condition, ...(condition.conditions ?? []).flatMap(conditionsOf)] : []
 
-test('every synced query the client runs, which knows no history period, has no not(exists()), which Zero refuses on the client', () => {
+test('every synced query has no not(exists()), which Zero refuses on the client', () => {
   const refusedOnClient = Object.entries(queries).flatMap(([name, query]) => {
     if (typeof query === 'string') return []
     const built = query.fn({ ctx: probeContext, args: sampleArgumentsByQuery[name] } as never) as unknown as {
@@ -125,38 +120,6 @@ test('every synced query the client runs, which knows no history period, has no 
       .map(() => name)
   })
   expect(refusedOnClient).toEqual([])
-})
-
-const historyDatedQueries = [
-  'chatMessages',
-  'chatEarlierRoot',
-  'chatPinnedSteps',
-  'chatOwnPrompt',
-  'searchMessages',
-  'latestMessages',
-  'followedThreadReplies',
-  'latestAgentActivity',
-] as const
-const astOf = (name: (typeof historyDatedQueries)[number], ctx: ZeroContext, args: object) =>
-  JSON.stringify(
-    (
-      queries[name].fn({ ctx, args: { ...sampleArgumentsByQuery[name], ...args } } as never) as never as {
-        ast: AstNode
-      }
-    ).ast,
-  )
-
-test('the browser, passing the history date it reads, builds every query of messages the server builds, and the server keeps to its own date', () => {
-  for (const name of historyDatedQueries) {
-    expect(astOf(name, probeContext, { historySince })).toBe(astOf(name, { ...probeContext, historySince }, {}))
-    expect(astOf(name, probeContext, {})).toBe(astOf(name, { ...probeContext, historySince: null }, {}))
-    expect(astOf(name, { ...probeContext, historySince: null }, { historySince })).toBe(
-      astOf(name, { ...probeContext, historySince: null }, {}),
-    )
-    expect(astOf(name, { ...probeContext, historySince }, { historySince: 0 })).toBe(
-      astOf(name, { ...probeContext, historySince }, {}),
-    )
-  }
 })
 
 const workspacePlansWhereOf = (ctx: ZeroContext) =>

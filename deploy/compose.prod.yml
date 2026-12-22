@@ -27,6 +27,7 @@ services:
     command: [bun, --preload, ./apps/server/src/secret-files.ts, packages/db/src/postgres/migrate.ts]
     environment:
       DATABASE_URL: *database-url
+      SPYRIA_BILLING: ${SPYRIA_BILLING:-}
     depends_on:
       postgres:
         condition: service_healthy

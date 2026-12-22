@@ -100,7 +100,6 @@ export { isWorkspaceRead } from './domain/workspace-reads.ts'
 export type { AgentStream, ConversationCommands } from './entrypoints/commands.ts'
 export {
   historyPeriodFromRequest,
-  historySinceFor,
   mediaResponseOf,
   questionAnswerOf,
   uploadAttachmentFromRequest,

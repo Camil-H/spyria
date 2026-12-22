@@ -7,12 +7,10 @@ import {
   historyLabelOf,
   isHistoryChoosableOn,
   isShorterPeriod,
+  nextHistoryRunAt,
   originalGoneNoticeOf,
 } from './history.ts'
 
-const dayMilliseconds = 24 * 3_600_000
-const now = Date.UTC(2026, 11, 21)
-const daysAgo = (days: number) => now - days * dayMilliseconds
 const refusalCodeOf = (work: () => unknown) => {
   try {
     work()
@@ -77,23 +75,35 @@ test('a reply whose original is gone names the period that removed it', () => {
 })
 
 test.each([
-  ['a chat newer than the period', { periodDays: 90, chatCreatedAt: daysAgo(30), hasMessages: true }, null],
-  ['a workspace without a period', { periodDays: null, chatCreatedAt: daysAgo(900), hasMessages: true }, null],
   [
-    'an older chat with messages left',
-    { periodDays: 90, chatCreatedAt: daysAgo(120), hasMessages: true },
+    'a chat with nothing hidden or deleted',
+    { periodDays: 90, hasHiddenHistory: false, hasExpiredHistory: false },
+    null,
+  ],
+  ['a workspace without a period', { periodDays: null, hasHiddenHistory: false, hasExpiredHistory: true }, null],
+  [
+    'a chat with hidden messages',
+    { periodDays: 90, hasHiddenHistory: true, hasExpiredHistory: false },
     'Messages older than 90 days are hidden',
   ],
   [
-    'an older chat emptied within the 7 days before deletion',
-    { periodDays: 90, chatCreatedAt: daysAgo(95), hasMessages: false },
+    'a chat with hidden messages and others already deleted',
+    { periodDays: 90, hasHiddenHistory: true, hasExpiredHistory: true },
     'Messages older than 90 days are hidden',
   ],
   [
-    'an older chat with none left after deletion',
-    { periodDays: 365, chatCreatedAt: daysAgo(400), hasMessages: false },
+    'a chat whose older messages were all deleted',
+    { periodDays: 365, hasHiddenHistory: false, hasExpiredHistory: true },
     'Messages older than 1 year were deleted',
   ],
 ] as const)('the top of %s shows %p', (_, chat, notice) => {
-  expect(chatHistoryNoticeOf({ ...chat, now })).toBe(notice)
+  expect(chatHistoryNoticeOf(chat)).toBe(notice)
+})
+
+test.each([
+  ['the afternoon', '2026-12-22T15:30:00.000Z', '2026-12-23T00:01:00.000Z'],
+  ['just before midnight', '2026-12-22T23:59:59.999Z', '2026-12-23T00:01:00.000Z'],
+  ['midnight', '2026-12-23T00:00:00.000Z', '2026-12-24T00:01:00.000Z'],
+])('a history run in %s runs again just after the next UTC midnight', (_, now, next) => {
+  expect(nextHistoryRunAt(Date.parse(now)).toISOString()).toBe(next)
 })
