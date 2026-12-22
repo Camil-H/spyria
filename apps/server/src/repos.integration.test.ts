@@ -347,7 +347,7 @@ test('a role refused a repository neither lists it, reads its branches, nor star
       id: `message-${crypto.randomUUID()}`,
       chatId: chatId(crypto.randomUUID()),
       sourceChatId: source.id,
-      keepsBranch: false,
+      workingBranch: null,
     })
   const devChatAs = (member: string) =>
     request(member, 'POST', '/api/dev-chats', {
@@ -536,7 +536,7 @@ test('a dev chat clones its repository with a read-only installation token kept 
   expect(gitConfig).toContain(`name = Alice\n\temail = ${alice}@users.noreply.spyria`)
 }, 30_000)
 
-test('a fork of a dev chat checks out the original working branch, kept with its open pull request card or on a new branch as the forker chose, whoever forks it', async () => {
+test('a fork of a dev chat works on the branch the forker chose: the original working branch with its open pull request card, a new branch built on it, or another branch of the repository but never the base branch, whoever forks it', async () => {
   const { launches, relay } = await stack.agentHost('fork host')
   await ensureGitHubApp(webhookSecret)
   const created = await request(alice, 'POST', '/api/dev-chats', {
@@ -582,15 +582,16 @@ test('a fork of a dev chat checks out the original working branch, kept with its
     insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
     values (${acme}, ${source}, ${`message-${crypto.randomUUID()}`}, 1, 'step', ${alice}, 'pull_request',
       ${JSON.stringify(card)}::jsonb, now())`
-  const forkAs = async (member: typeof aliceInAcme, keepsBranch: boolean) => {
-    const forked = chatId(crypto.randomUUID())
-    const forking = {
-      workspaceId: acme,
-      id: `message-${crypto.randomUUID()}`,
-      chatId: forked,
-      sourceChatId: source,
-      keepsBranch,
-    }
+  const forkingOf = (workingBranch: string | null) => ({
+    workspaceId: acme,
+    id: `message-${crypto.randomUUID()}`,
+    chatId: chatId(crypto.randomUUID()),
+    sourceChatId: source,
+    workingBranch,
+  })
+  const forkAs = async (member: typeof aliceInAcme, workingBranch: string | null) => {
+    const forking = forkingOf(workingBranch)
+    const forked = forking.chatId
     expect(await stack.mutate(member, 'conversation.forkChat', forking)).toEqual(succeeded)
     await stack.mutate(member, 'conversation.updateChatRouting', {
       workspaceId: acme,
@@ -610,7 +611,7 @@ test('a fork of a dev chat checks out the original working branch, kept with its
   }
 
   await addLlmKey(bob, 'Mistral')
-  const bobs = await forkAs(bobInAcme, true)
+  const bobs = await forkAs(bobInAcme, sourceBranch)
   expect(bobs.row).toMatchObject({
     mode: 'dev',
     repository: 'acme/app',
@@ -623,7 +624,7 @@ test('a fork of a dev chat checks out the original working branch, kept with its
   expect(bobs.sent).toContain('Conversation so far, from the AI chat Fix totals:')
   expect(bobs.cards).toEqual([card])
 
-  const alices = await forkAs(aliceInAcme, false)
+  const alices = await forkAs(aliceInAcme, null)
   expect(alices.row).toMatchObject({ mode: 'dev', repository: 'acme/app', baseBranch: 'main', ownerUserId: alice })
   expect(alices.row?.gitBranch).toMatch(/^spyria\/fix-totals-fork-[0-9a-f]{6}$/)
   expect(alices.repository).toMatchObject({
@@ -634,4 +635,14 @@ test('a fork of a dev chat checks out the original working branch, kept with its
   expect(alices.answer).toContain('totals.ts')
   expect(alices.sent).toContain('Conversation so far, from the AI chat Fix totals:')
   expect(alices.cards).toEqual([])
-}, 60_000)
+
+  const onRelease = await forkAs(aliceInAcme, 'release')
+  expect(onRelease.row).toMatchObject({ mode: 'dev', repository: 'acme/app', baseBranch: 'main', gitBranch: 'release' })
+  expect(onRelease.repository).toMatchObject({ base_branch: 'main', working_branch: 'release' })
+  expect(onRelease.answer).not.toContain('totals.ts')
+  expect(onRelease.cards).toEqual([])
+
+  expect(await stack.mutate(aliceInAcme, 'conversation.forkChat', forkingOf('main'))).toEqual(
+    failedWith('main is the base branch of this chat: choose another branch for the fork'),
+  )
+}, 90_000)

@@ -301,7 +301,7 @@ const forkOf = (sourceChatId: string) => {
     id: seedId,
     chatId,
     sourceChatId,
-    keepsBranch: false,
+    workingBranch: null,
   }).then((result) => ({ result, seedId, chatId }))
 }
 const carriedOf = (seedId: string) => ({

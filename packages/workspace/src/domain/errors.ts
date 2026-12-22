@@ -152,6 +152,21 @@ export const BranchNotFound = errorKind(
   (repository: string, branch: string) => `${repository} has no branch ${branch}`,
   WorkspaceError,
 )
+export const InvalidBranchName = errorKind(
+  'invalid_branch_name',
+  (branch: string) => `${branch} is not a valid branch name`,
+  WorkspaceError,
+)
+export const BaseBranchNotWorkable = errorKind(
+  'base_branch_not_workable',
+  (branch: string) => `${branch} is the base branch of this chat: choose another branch for the fork`,
+  WorkspaceError,
+)
+export const BranchNeedsRepository = errorKind(
+  'branch_needs_repository',
+  () => 'Only a fork of a chat on a repository works on a branch',
+  WorkspaceError,
+)
 export const InvalidRoleName = errorKind(
   'invalid_role_name',
   () => 'A role name has 1 to 40 characters',

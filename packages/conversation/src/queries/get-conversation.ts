@@ -109,6 +109,7 @@ export type Conversation = Readonly<{
   canConfigure: boolean
   runsOnChoices: readonly RunsOn[] | null
   gitBranch: string | null
+  baseBranch: string | null
   repository: string | null
   pullRequest: Readonly<Pick<PullRequestStep, 'number' | 'state' | 'url'>> | null
   ownerName: string
@@ -553,6 +554,7 @@ export const getConversation =
       canConfigure: can(permissions, 'session.configure'),
       runsOnChoices,
       gitBranch: chat.gitBranch,
+      baseBranch: chat.baseBranch ?? null,
       repository: chat.repository,
       pullRequest: pullRequest ? { number: pullRequest.number, state: pullRequest.state, url: pullRequest.url } : null,
       ownerName: memberName(chat.ownerId),

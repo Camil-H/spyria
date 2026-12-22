@@ -196,7 +196,7 @@ test('a launch with an author sets it as the repository’s commit identity, aga
   expect(configured('user.name')).toBe('bob\n')
 })
 
-test('a launch with a start branch builds the working branch on that branch when the remote has it, keeps its name when it is the same branch, and starts from the base otherwise', async () => {
+test('a launch continues its working branch when the remote has it, else builds it on its start branch when the remote has that, and starts from the base otherwise', async () => {
   const url = bareRepository('forked', { 'README.md': '# forked\n' })
   const pushed = join(directory, 'forked-pushed')
   git(directory, 'clone', '-q', url, pushed)
@@ -231,6 +231,12 @@ test('a launch with a start branch builds the working branch on that branch when
       start_branch: 'spyria/never-pushed-9f8e7d',
     }),
   ).toMatchObject({ branch: 'spyria/other-fork-3c4d5e', hasFix: false })
+  expect(
+    await checkedOut('chosen', {
+      working_branch: 'spyria/fix-totals-1a2b3c',
+      start_branch: 'spyria/other-chat-5e6f7a',
+    }),
+  ).toMatchObject({ branch: 'spyria/fix-totals-1a2b3c', hasFix: true })
 })
 
 const isAlive = (pid: number) => {

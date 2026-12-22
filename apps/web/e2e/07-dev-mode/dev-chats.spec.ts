@@ -41,25 +41,31 @@ test.describe('Dev chats', () => {
     await expect(branchOf(page)).toHaveText(workingBranch)
   })
 
-  test('As a member, I fork my dev chat onto a new branch built on its own, or onto its own branch', {
+  test('As a member, I fork my dev chat onto a new branch built on its own, or onto another branch of the repository that I pick, never its base branch', {
     tag: ['@spec-34', '@spec-39'],
   }, async ({ page }) => {
     await configureGitHubApp(page)
     const chatId = await newDevChat(page, 'Fix totals', 'acme/app')
     const workingBranch = `spyria/fix-totals-${chatId.replace(/-/g, '').slice(0, 6)}`
-    const forkInto = async (choice: string) => {
-      await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
-      await page.getByRole('menuitem', { name: choice }).click()
+    const forkDialog = page.getByRole('dialog', { name: 'Fork into my session' })
+    const forked = async () => {
+      await forkDialog.getByRole('button', { name: 'Fork', exact: true }).click()
       await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Fix totals (fork)' })).toBeVisible()
       return page.url().split('/').at(-1) ?? ''
     }
 
-    const newBranchFork = await forkInto(`New branch from ${workingBranch}`)
+    await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
+    await expect(forkDialog.getByRole('radio', { name: `New branch from ${workingBranch}` })).toBeChecked()
+    const newBranchFork = await forked()
     await expect(branchOf(page)).toHaveText(`spyria/fix-totals-fork-${newBranchFork.replace(/-/g, '').slice(0, 6)}`)
     await mainOf(page).getByRole('link', { name: 'Forked from Fix totals' }).click()
     await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Fix totals', exact: true })).toBeVisible()
-    await forkInto(`Keep branch ${workingBranch}`)
-    await expect(branchOf(page)).toHaveText(workingBranch)
+    await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
+    await forkDialog.getByRole('radio', { name: 'Use a branch' }).check()
+    await expect(forkDialog.getByRole('combobox')).toHaveValue('release')
+    await expect(forkDialog.getByRole('option', { name: 'main' })).toHaveCount(0)
+    await forked()
+    await expect(branchOf(page)).toHaveText('release')
   })
 
   test('As a member with access to a single repository, I find it already chosen with its default branch when I start a dev chat', {

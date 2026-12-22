@@ -6,6 +6,6 @@ export type RuntimeChatStarter = {
     sourceChatId: ChatId
     name: string
     ownerId: MemberId
-    keepsBranch: boolean
+    workingBranch: string | null
   }): Promise<void>
 }

@@ -9,11 +9,17 @@ import { runtimeChatHeaderOf } from '../domain/seed-message.ts'
 import { seedRuntimeChat } from './seed-runtime-chat.ts'
 
 type Dependencies = { transactor: ConversationTransactor; runtimeChatStarter: RuntimeChatStarter }
-type Input = { id: string; chatId: ChatId; sourceChatId: ChatId; memberId: MemberId; keepsBranch: boolean }
+type Input = {
+  id: string
+  chatId: ChatId
+  sourceChatId: ChatId
+  memberId: MemberId
+  workingBranch: string | null
+}
 
 export const forkChat = (
   { transactor, runtimeChatStarter }: Dependencies,
-  { id, chatId, sourceChatId, memberId, keepsBranch }: Input,
+  { id, chatId, sourceChatId, memberId, workingBranch }: Input,
 ) =>
   transactor.run(async (unitOfWork) => {
     await requireChatPermission(unitOfWork.chats, sourceChatId, memberId, 'chat.read')
@@ -28,10 +34,12 @@ export const forkChat = (
       memberId,
       header: runtimeChatHeaderOf(source.name),
       quoted: await unitOfWork.messages.history(sourceChatId),
-      keepsBranch,
+      workingBranch,
     })
     const latestCard =
-      keepsBranch && source.baseBranch !== null ? await unitOfWork.messages.pullRequestCard(sourceChatId) : undefined
+      workingBranch !== null && workingBranch === source.gitBranch
+        ? await unitOfWork.messages.pullRequestCard(sourceChatId)
+        : undefined
     const card = latestCard && (await unitOfWork.messages.findKept(latestCard.id))
     if (card?.step?.type !== 'pull_request' || !isOpenPullRequest(card.step)) return
     await unitOfWork.messages.record({

@@ -89,8 +89,11 @@ const restored = async (cwd: string, { snapshot, home }: CheckoutDirectories, en
 }
 
 const startPointOf = async (cwd: string, repository: Repository, environment: Environment) => {
-  const startPoint = repository.start_branch && remoteBranchOf(repository.start_branch)
-  return startPoint && (await isRef(cwd, startPoint, environment)) ? startPoint : remoteBranchOf(repository.base_branch)
+  const candidates = [repository.working_branch, repository.start_branch].flatMap((branch) =>
+    branch ? [remoteBranchOf(branch)] : [],
+  )
+  for (const candidate of candidates) if (await isRef(cwd, candidate, environment)) return candidate
+  return remoteBranchOf(repository.base_branch)
 }
 
 const branched = async (cwd: string, repository: Repository, environment: Environment): Promise<Checkout> => {
@@ -109,13 +112,16 @@ const branched = async (cwd: string, repository: Repository, environment: Enviro
   return withSetup(repository)
 }
 
+const fetchedOrForgotten = async (cwd: string, branch: string, token: string, environment: Environment) => {
+  const fetched = await fetchBranch(cwd, branch, token, environment)
+  if (fetched.exitCode !== 0) await run(['git', 'update-ref', '-d', remoteBranchOf(branch)], cwd, environment)
+}
+
 const fetchedAndBranched = async (cwd: string, repository: Repository, environment: Environment) => {
   const base = await fetchBranch(cwd, repository.base_branch, repository.token, environment)
   if (base.exitCode !== 0) return { failure: `The base branch could not be fetched: ${lastLinesOf(base.output)}` }
-  const startBranch = repository.start_branch
-  const start = startBranch && (await fetchBranch(cwd, startBranch, repository.token, environment))
-  if (startBranch && start && start.exitCode !== 0)
-    await run(['git', 'update-ref', '-d', remoteBranchOf(startBranch)], cwd, environment)
+  for (const branch of new Set([repository.working_branch, repository.start_branch]))
+    if (branch) await fetchedOrForgotten(cwd, branch, repository.token, environment)
   return branched(cwd, repository, environment)
 }
 

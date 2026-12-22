@@ -748,6 +748,7 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           localSession: row.localSession ?? null,
           repository: row.repository ?? null,
           baseBranch: row.baseBranch ?? null,
+          gitBranch: row.gitBranch ?? null,
           toolServersOff: row.toolServersOff ?? [],
           isOwnerRemoved: await isOwnerRemoved(tx, contextWorkspaceId, row.ownerUserId),
           archived: row.archived,

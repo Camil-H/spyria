@@ -91,8 +91,10 @@ const inTemporaryRepository = async <Result>(
 export const pushBundle = ({ url, token, branch, baseBranch, bundleOf }: Push) =>
   inTemporaryRepository(url, token, async (inRepository, directory) => {
     const branchRef = `refs/heads/${branch}`
-    const listed = await inRepository('ls-remote', url, branchRef, `refs/heads/${baseBranch}`)
+    const listed = await inRepository('ls-remote', '--symref', url, 'HEAD', branchRef, `refs/heads/${baseBranch}`)
     if (!listed.isDone) return { failure: `GitHub refused the push: ${lastLinesOf(listed.output)}` }
+    if (branch === baseBranch || branch === defaultBranchLine.exec(listed.stdout)?.[1])
+      return { failure: `Spyria does not push onto ${branch}: work on another branch and open a pull request` }
     const remoteHeads = new Map(listed.stdout.split('\n').map((line) => line.split('\t').reverse() as [string, string]))
     const prerequisiteRef = remoteHeads.has(branchRef) ? branchRef : `refs/heads/${baseBranch}`
     const prerequisite = remoteHeads.get(prerequisiteRef) ?? null

@@ -26,7 +26,7 @@ const forkOf = async (member: typeof aliceInAcme, sourceChatId: string) => {
     id: wrapperId,
     chatId: forked,
     sourceChatId,
-    keepsBranch: false,
+    workingBranch: null,
   })
   return { result, forked, wrapperId }
 }

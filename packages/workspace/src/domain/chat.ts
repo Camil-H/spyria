@@ -1,6 +1,6 @@
 import type { ChatId, ChatVisibility, MemberId, WorkspaceId } from '@spyria/kernel'
-import { SourceChatArchived } from './errors.ts'
-import { workingBranchOf } from './github.ts'
+import { BaseBranchNotWorkable, BranchNeedsRepository, InvalidBranchName, SourceChatArchived } from './errors.ts'
+import { isValidBranchName, workingBranchOf } from './github.ts'
 import type { Name } from './name.ts'
 
 export type Chat = Readonly<{
@@ -34,18 +34,25 @@ export const visibleChat = (chat: Chat, visibility: ChatVisibility): Chat => ({ 
 
 type StartedChatFields = { id: ChatId; name: Name; ownerId: MemberId }
 
-const continuedDevFieldsOf = (source: Chat, { id, name }: StartedChatFields, keepsBranch: boolean) =>
+const requireUsableBranch = (source: Chat, branch: string) => {
+  if (source.mode !== 'dev') throw new BranchNeedsRepository()
+  if (!isValidBranchName(branch)) throw new InvalidBranchName(branch)
+  if (branch === source.baseBranch) throw new BaseBranchNotWorkable(branch)
+}
+
+const continuedDevFieldsOf = (source: Chat, { id, name }: StartedChatFields, workingBranch: string | null) =>
   source.mode === 'dev'
     ? {
         mode: source.mode,
         repository: source.repository,
         baseBranch: source.baseBranch,
-        gitBranch: keepsBranch ? source.gitBranch : workingBranchOf(name, id),
+        gitBranch: workingBranch ?? workingBranchOf(name, id),
       }
     : { mode: null, gitBranch: null, repository: null, baseBranch: null }
 
-export const startRuntimeChat = (source: Chat, fields: StartedChatFields, keepsBranch: boolean): Chat => {
+export const startRuntimeChat = (source: Chat, fields: StartedChatFields, workingBranch: string | null): Chat => {
   if (source.archived) throw new SourceChatArchived()
+  if (workingBranch !== null) requireUsableBranch(source, workingBranch)
   return {
     ...fields,
     workspaceId: source.workspaceId,
@@ -53,7 +60,7 @@ export const startRuntimeChat = (source: Chat, fields: StartedChatFields, keepsB
     visibility: 'private',
     model: null,
     reasoningEffort: null,
-    ...continuedDevFieldsOf(source, fields, keepsBranch),
+    ...continuedDevFieldsOf(source, fields, workingBranch),
     originChatId: source.id,
     archived: false,
   }

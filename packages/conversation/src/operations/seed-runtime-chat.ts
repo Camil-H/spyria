@@ -15,7 +15,7 @@ type Seed = {
   memberId: MemberId
   header: string
   quoted: readonly Message[]
-  keepsBranch: boolean
+  workingBranch: string | null
 }
 
 const quotedMessagesOf = async (members: MemberDirectory, messages: readonly Message[]) => {
@@ -34,13 +34,13 @@ const totalSizeOf = (attachments: readonly { size: number }[]) =>
 export const seedRuntimeChat = async (
   { messages, members, attachments }: UnitOfWork,
   runtimeChatStarter: RuntimeChatStarter,
-  { id, workspaceId, chatId, sourceChatId, name, memberId, header, quoted, keepsBranch }: Seed,
+  { id, workspaceId, chatId, sourceChatId, name, memberId, header, quoted, workingBranch }: Seed,
 ) => {
   const seedId = toMessageId(id)
   const quotedMessages = await quotedMessagesOf(members, quoted)
   const carried = carriedAttachmentsOf(seedId, seedAttachmentsOf(quotedMessages))
   if (carried.length > 0) requireWorkspaceRoomFor(totalSizeOf(carried), await attachments.storedBytes(memberId))
-  await runtimeChatStarter.start({ id: chatId, sourceChatId, name, ownerId: memberId, keepsBranch })
+  await runtimeChatStarter.start({ id: chatId, sourceChatId, name, ownerId: memberId, workingBranch })
   await messages.record({
     type: 'message.posted',
     actor: memberActor(memberId),
