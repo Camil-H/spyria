@@ -936,7 +936,7 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
   }
 })
 
-test('cloud setup takes where members ask about the Enterprise plan from SPYRIA_ENTERPRISE_URL, keeps it, refuses anything but an https URL or a mailto: address, and an empty one removes it', async () => {
+test('cloud setup takes where members ask about the Enterprise plan from SPYRIA_ENTERPRISE_URL, trimmed, keeps it, refuses what the server would refuse at start, and an empty one removes it', async () => {
   const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
   try {
     const setupGcp = (environment = {}) =>
@@ -952,9 +952,19 @@ test('cloud setup takes where members ask about the Enterprise plan from SPYRIA_
       tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8')).enterprise_url
     expect(await setupGcp()).toBeUndefined()
     expect(enterpriseUrl()).toBeUndefined()
-    expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: 'http://example.com/enterprise' })).toBe(
-      'SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com',
-    )
+    for (const refused of [
+      'http://example.com/enterprise',
+      'mailto:sales',
+      'mailto:sales@',
+      'https://',
+      'https://exa mple.com',
+    ])
+      expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: refused })).toBe(
+        'SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com',
+      )
+    expect(enterpriseUrl()).toBeUndefined()
+    expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: ' mailto:sales@example.com ' })).toBeUndefined()
+    expect(enterpriseUrl()).toBe('mailto:sales@example.com')
     expect(await setupGcp({ SPYRIA_ENTERPRISE_URL: 'mailto:sales@example.com' })).toBeUndefined()
     expect(enterpriseUrl()).toBe('mailto:sales@example.com')
     expect(await setupGcp()).toBeUndefined()

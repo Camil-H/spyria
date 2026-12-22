@@ -242,6 +242,9 @@ export const retentionDaysFrom = (value: unknown) => {
   return value
 }
 
+export const keepsRecordsLonger = (chosenDays: number | null, savedDays: number | null) =>
+  chosenDays === null || (savedDays !== null && chosenDays > savedDays)
+
 export const auditCsvHeader = 'Time,Person,Action,Target,Details\n'
 
 export const auditCsvLinesOf = (entries: readonly AuditEntry[]) =>

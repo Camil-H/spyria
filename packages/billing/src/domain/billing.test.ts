@@ -22,7 +22,15 @@ test('the Enterprise link is an https URL or a mailto address, or none', () => {
   expect(enterpriseUrlOf(' ')).toBeUndefined()
   expect(enterpriseUrlOf(' https://example.com/enterprise ')).toBe('https://example.com/enterprise')
   expect(enterpriseUrlOf('mailto:sales@example.com')).toBe('mailto:sales@example.com')
-  for (const refused of ['http://example.com', 'javascript:alert(1)', 'mailto:sales', 'example.com'])
+  for (const refused of [
+    'http://example.com',
+    'javascript:alert(1)',
+    'mailto:sales',
+    'mailto:sales@',
+    'https://',
+    'https://exa mple.com',
+    'example.com',
+  ])
     expect(() => enterpriseUrlOf(refused)).toThrow(
       'SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com',
     )

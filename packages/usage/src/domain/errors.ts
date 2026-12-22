@@ -31,6 +31,6 @@ export const AuditExportNotOnPlan = errorKind(
 export const AuditRetentionNotOnPlan = errorKind(
   'audit_retention_not_on_plan',
   () =>
-    'Choosing how long audit records are kept is part of the Enterprise plan. Ask the people who run this Spyria to upgrade.',
+    'Keeping audit records for less time is part of the Enterprise plan: on this plan they can be kept longer, or forever. Ask the people who run this Spyria to upgrade.',
   UsageError,
 )

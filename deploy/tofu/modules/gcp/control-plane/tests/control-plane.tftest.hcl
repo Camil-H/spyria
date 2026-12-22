@@ -527,3 +527,19 @@ run "the_enterprise_url_is_an_https_url_or_a_mailto_address" {
   }
   expect_failures = [var.enterprise_url]
 }
+
+run "an_enterprise_mailto_without_an_address_is_refused" {
+  command = plan
+  variables {
+    enterprise_url = "mailto:sales"
+  }
+  expect_failures = [var.enterprise_url]
+}
+
+run "an_enterprise_https_url_without_a_host_is_refused" {
+  command = plan
+  variables {
+    enterprise_url = "https://"
+  }
+  expect_failures = [var.enterprise_url]
+}

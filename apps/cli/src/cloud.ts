@@ -302,9 +302,11 @@ const billingVariablesOf = (
   }
 }
 
+const enterpriseUrlPattern = /^(https:\/\/[^/?#\s]+([/?#]\S*)?|mailto:[^@\s]+@[^@\s?]+(\?\S*)?)$/
+
 const enterpriseUrlOf = (environment: ProcessEnvironment, saved: string) => {
-  const enterpriseUrl = environment.SPYRIA_ENTERPRISE_URL ?? saved
-  if (enterpriseUrl !== '' && !/^(https:\/\/|mailto:)/.test(enterpriseUrl))
+  const enterpriseUrl = (environment.SPYRIA_ENTERPRISE_URL ?? saved).trim()
+  if (enterpriseUrl !== '' && !(enterpriseUrlPattern.test(enterpriseUrl) && URL.parse(enterpriseUrl) !== null))
     throw new Error('SPYRIA_ENTERPRISE_URL must be an https URL or a mailto: address, such as mailto:sales@example.com')
   return enterpriseUrl
 }

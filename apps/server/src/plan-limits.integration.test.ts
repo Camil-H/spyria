@@ -328,7 +328,7 @@ test('signing in through the workspace sign-in of a full free workspace is refus
 const auditExportNotOnPlan =
   'Exporting the audit log is part of the Enterprise plan. Ask the people who run this Spyria to upgrade.'
 const auditRetentionNotOnPlan =
-  'Choosing how long audit records are kept is part of the Enterprise plan. Ask the people who run this Spyria to upgrade.'
+  'Keeping audit records for less time is part of the Enterprise plan: on this plan they can be kept longer, or forever. Ask the people who run this Spyria to upgrade.'
 const browserSiteRulesNotOnPlan =
   'Allowing and blocking sites is part of the Enterprise plan. The lists already saved stay in force, and addresses can be removed from them.'
 
@@ -392,4 +392,21 @@ test('As an Admin on Team, adding an allowed or blocked site is refused, removin
   await putAcmeOn('enterprise')
   expect(await saveBrowserAsAlice(billed, { allowedSites: ['wiki.example.com'] })).toEqual(succeeded)
   expect(await storedBrowserOfAcme()).toMatchObject({ allowedSites: ['wiki.example.com'] })
+})
+
+test('As an Admin of a workspace that fell from Enterprise to Team, I can keep audit records longer or forever, but not for less time', async () => {
+  const retentionOfAcme = async () =>
+    (await database.$client`select retention_days from audit_settings where workspace_id = ${acme}`)[0]?.retention_days
+  await putAcmeOn('enterprise')
+  expect((await postAsAlice(billed, auditRetentionPath, { retentionDays: 30 })).status).toBe(200)
+  await putAcmeOn('team')
+  expect(await postAsAlice(billed, auditRetentionPath, { retentionDays: 10 })).toEqual({
+    status: 403,
+    body: { error: 'audit_retention_not_on_plan', message: auditRetentionNotOnPlan },
+  })
+  expect(await retentionOfAcme()).toBe(30)
+  expect((await postAsAlice(billed, auditRetentionPath, { retentionDays: 90 })).status).toBe(200)
+  expect(await retentionOfAcme()).toBe(90)
+  expect((await postAsAlice(billed, auditRetentionPath, { retentionDays: null })).status).toBe(200)
+  expect(await retentionOfAcme()).toBeNull()
 })

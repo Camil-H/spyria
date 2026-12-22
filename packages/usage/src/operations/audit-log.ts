@@ -7,6 +7,7 @@ import {
   auditEntryOf,
   auditKindsOf,
   auditSweepIntervalMilliseconds,
+  keepsRecordsLonger,
   keptSince,
   retentionDaysFrom,
 } from '../domain/audit.ts'
@@ -57,8 +58,10 @@ export const setAuditRetention = (
   transactor.run(async (auditLog) => {
     await requireWorkspacePermission(auditLog, memberId, 'audit.manage')
     const days = retentionDaysFrom(retentionDays)
-    if (days === (await auditLog.retentionDays())) return days
-    if (!(await auditLog.planLimits()).auditRetention) throw new AuditRetentionNotOnPlan()
+    const savedDays = await auditLog.retentionDays()
+    if (days === savedDays) return days
+    if (!keepsRecordsLonger(days, savedDays) && !(await auditLog.planLimits()).auditRetention)
+      throw new AuditRetentionNotOnPlan()
     await auditLog.setRetentionDays(days, memberId)
     return days
   })

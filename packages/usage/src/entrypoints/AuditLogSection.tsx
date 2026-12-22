@@ -81,6 +81,24 @@ const RetentionForm = ({
       <div className="flex flex-col gap-2">
         <p className="text-sm text-muted">Audit records are kept: {retentionLabelOf(savedDays)}</p>
         {mayChange && <PlanFeatureNotice plan="enterprise" limit="Choosing how long audit records are kept:" />}
+        {mayChange && savedDays !== null && (
+          <button
+            type="button"
+            className={`self-start ${ghostButtonClass}`}
+            disabled={isPending}
+            onClick={async () => {
+              if (
+                await run(async () =>
+                  setSavedDays(await commands.saveAuditRetention({ workspaceId, retentionDays: null })),
+                )
+              )
+                onSaved()
+            }}
+          >
+            Keep audit records forever
+          </button>
+        )}
+        <ErrorMessage message={errorMessage} />
       </div>
     )
   return (

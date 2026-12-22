@@ -166,7 +166,7 @@ variable "enterprise_url" {
   type        = string
   default     = ""
   validation {
-    condition     = var.enterprise_url == "" || startswith(var.enterprise_url, "https://") || startswith(var.enterprise_url, "mailto:")
+    condition     = var.enterprise_url == "" || can(regex("^(https://[^/?#\\s]+([/?#]\\S*)?|mailto:[^@\\s]+@[^@\\s?]+(\\?\\S*)?)$", var.enterprise_url))
     error_message = "enterprise_url is an https URL or a mailto: address, such as mailto:sales@example.com."
   }
 }
