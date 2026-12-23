@@ -23,7 +23,7 @@ The App needs **Contents**, **Pull requests** and **Workflows** write, and **Iss
 
 When the runtime starts, Spyria clones the repository with a read-only token the agent never sees, and checks out the chat's working branch (`spyria/<chat name>-<id>`), continuing it when it is already on GitHub. Commits are authored by the chat owner. Rules files come with the clone: Pi and Codex read `AGENTS.md`, Claude Code `CLAUDE.md`.
 
-**Fork into my session** on a dev chat asks which branch the fork works on: **New branch from** the chat's working branch (the default), or **Use a branch**, picked from the repository's branches like the base branch of a new chat. The chat's base branch and the repository's default branch are not offered, and Spyria never pushes onto either: changes reach them through a pull request. A fork on the chat's own working branch carries its open pull request.
+**Fork into my session** on a dev chat asks which branch the fork works on: **New branch**, started from the chat's working branch (the default), or **Use a branch**, picked from the repository's branches like the base branch of a new chat. The chat's base branch and the repository's default branch are not offered, and Spyria never pushes onto either: changes reach them through a pull request. A fork on the chat's own working branch carries its open pull request.
 
 The setup command is set per repository in **Workspace settings > Runtimes > Setup commands**, with a default for the others; nothing runs without one, so set `sh .spyria/setup.sh` to run a script in the repository. Setup:
 

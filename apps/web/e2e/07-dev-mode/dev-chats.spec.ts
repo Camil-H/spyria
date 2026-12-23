@@ -55,7 +55,8 @@ test.describe('Dev chats', () => {
     }
 
     await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
-    await expect(forkDialog.getByRole('radio', { name: `New branch from ${workingBranch}` })).toBeChecked()
+    await expect(forkDialog.getByRole('radio', { name: 'New branch' })).toBeChecked()
+    await expect(forkDialog.getByText(`Starts from ${workingBranch}`)).toBeVisible()
     const newBranchFork = await forked()
     await expect(branchOf(page)).toHaveText(`spyria/fix-totals-fork-${newBranchFork.replace(/-/g, '').slice(0, 6)}`)
     await mainOf(page).getByRole('link', { name: 'Forked from Fix totals' }).click()
