@@ -168,10 +168,10 @@ test('on AWS, remove turns off the database protection, destroys, deletes the fi
   expect(deployment.tofuRuns).toEqual(['init -input=false', 'destroy -input=false -auto-approve'])
   expect(deployment.state()).toEqual([])
   expect(cloud.ran).toEqual([
-    'aws rds modify-db-instance --region eu-west-1 --db-instance-identifier spyria --no-deletion-protection --apply-immediately --output none',
+    'aws rds modify-db-instance --region eu-west-1 --db-instance-identifier spyria --no-deletion-protection --apply-immediately --output off',
     snapshotLookup,
     `aws rds wait db-snapshot-available ${ofSnapshot}`,
-    `aws rds delete-db-snapshot ${ofSnapshot} --output none`,
+    `aws rds delete-db-snapshot ${ofSnapshot} --output off`,
     versionsLookup,
     `aws s3api delete-objects ${ofBucket} --delete ${JSON.stringify({
       Objects: [
@@ -180,7 +180,7 @@ test('on AWS, remove turns off the database protection, destroys, deletes the fi
         { Key: 'spyria.example.com/terraform.tfstate', VersionId: 'v4' },
       ],
       Quiet: true,
-    })} --output none`,
+    })} --output off`,
     `aws s3api delete-bucket ${ofBucket}`,
   ])
   expect(existsSync(join(deployment.folder, 'state.tf.json'))).toBe(false)
@@ -212,7 +212,7 @@ test('with --keep-backups on AWS, the final backup stays; a state bucket holding
     `aws s3api delete-objects ${ofBucket} --delete ${JSON.stringify({
       Objects: [{ Key: 'spyria.example.com/terraform.tfstate', VersionId: 'v1' }],
       Quiet: true,
-    })} --output none`,
+    })} --output off`,
   )
   expect(output).toContain('Kept spyria-state-123-eu-west-1, which holds the state of another deployment.')
   expect(output).toContain('the final backup of the database, spyria-final, until you delete it in RDS')
@@ -242,7 +242,7 @@ test('a final backup kept by an earlier removal is deleted by a later one only o
   expect(questions).toEqual(['Type spyria.example.com to remove it'])
   expect(cloud.ran.slice(-2)).toEqual([
     `aws rds wait db-snapshot-available ${ofSnapshot}`,
-    `aws rds delete-db-snapshot ${ofSnapshot} --output none`,
+    `aws rds delete-db-snapshot ${ofSnapshot} --output off`,
   ])
   expect(deployment.tofuRuns).not.toContain('destroy -input=false -auto-approve')
 })
@@ -520,7 +520,7 @@ const awsServing = [
 ]
 const ofCluster = '--region eu-west-1 --cluster spyria'
 const awsServerStop = [
-  `aws ecs update-service ${ofCluster} --service server --desired-count 0 --output none`,
+  `aws ecs update-service ${ofCluster} --service server --desired-count 0 --output off`,
   `aws ecs wait services-stable ${ofCluster} --services server`,
 ]
 const awsCreatedHostLookup =
@@ -551,7 +551,7 @@ test('on AWS, remove stops Spyria, terminates the hosts it created, found by the
   expect(cloud.ran.slice(0, 7)).toEqual([
     ...awsServerStop,
     awsCreatedHostLookup,
-    'aws ec2 terminate-instances --region eu-west-1 --instance-ids i-0a1 i-0b2 --output none',
+    'aws ec2 terminate-instances --region eu-west-1 --instance-ids i-0a1 i-0b2 --output off',
     awsCreatedHostLookup,
     awsCreatedHostLookup,
     awsCreatedHostLookup,
