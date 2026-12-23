@@ -40,7 +40,7 @@ const profileCards: readonly ProfileCard[] = [
   },
   {
     path: 'connections',
-    title: 'Connections',
+    title: 'MCP connections',
     description: 'GitHub and the tools agents use as you',
     Page: ConnectionsSection,
   },

@@ -11,6 +11,7 @@ import { addLlmCredential } from '../operations/add-llm-credential.ts'
 import { isModelAllowed } from '../operations/ai-providers.ts'
 import { grantMemberTools } from '../operations/grant-tools.ts'
 import { toolKeyValueOf, virtualKeyValueOf } from '../operations/sync-member-gateway-key.ts'
+import { alwaysAllowCatalogueTool, alwaysAllowGitHubTool } from '../operations/tool-approvals.ts'
 import {
   catalogueServersOf,
   checkToolConnections,
@@ -92,6 +93,10 @@ export const createToolCallAccess = (transact: Transact, gateway: LlmGateway & T
       flagToolConnection(dependenciesOf(workspace, member), { tool }),
     toolCallPolicy: (workspace: WorkspaceId, owner: MemberId, prompter: MemberId, toolName: string) =>
       toolCallPolicy(dependenciesOf(workspace, prompter), { ownerId: owner, prompterId: prompter, toolName }),
+    alwaysAllowCatalogueTool: (workspace: WorkspaceId, member: MemberId, toolName: string) =>
+      alwaysAllowCatalogueTool(dependenciesOf(workspace, member), { toolName }),
+    alwaysAllowGitHubTool: (workspace: WorkspaceId, member: MemberId, tool: string) =>
+      alwaysAllowGitHubTool(dependenciesOf(workspace, member), { tool }),
     serverNameOf: (workspace: WorkspaceId, owner: MemberId, server: string) =>
       toolServerNameOf(dependenciesOf(workspace, owner), { tool: server }),
     catalogueServersOf: (workspace: WorkspaceId, member: MemberId) =>

@@ -40,3 +40,15 @@ export const approvalChangesOf = (
     .map((tool) => ({ tool, approval: choice === defaultApprovalOf(tool) ? null : choice }))
     .filter(({ tool, approval }) => approval !== ownApprovalOf(tool))
     .map(({ tool, approval }) => ({ tool: tool.name, approval }))
+
+export const customApproval = 'custom'
+export type KindApproval = ToolApproval | typeof customApproval
+
+export const kindApprovalOf = (
+  tools: readonly ConnectionTool[],
+  approvalOf: (tool: ConnectionTool) => ToolApproval,
+): KindApproval => {
+  const [first, ...others] = tools.map(approvalOf)
+  const isUniform = first !== undefined && first !== 'guest' && others.every((approval) => approval === first)
+  return isUniform ? first : customApproval
+}

@@ -4,7 +4,7 @@ const unavailableMessage = 'Spyria is briefly unavailable, probably restarting. 
 
 const cardsBySection = {
   Organization: ['Single sign-on', 'GitHub', 'Members and roles', 'Plan and billing', 'History'],
-  Agents: ['Runtimes', 'AI providers', 'Tools', 'Browser', 'Quality gates'],
+  Agents: ['Runtimes', 'AI providers', 'MCP tools', 'Browser', 'Quality gates'],
   Usage: ['Costs and AI budgets', 'Audit log'],
 }
 const sectionShownBy: Record<string, string> = {
@@ -44,7 +44,7 @@ test.describe('Settings', () => {
     await expect(cardOf(page, 'Single sign-on')).toContainText("Signs in with this deployment's Dex")
     await expect(cardOf(page, 'Members and roles')).toContainText('3 members')
     await expect(cardOf(page, 'Runtimes')).toContainText('1 runtime host')
-    await expect(cardOf(page, 'Tools')).toContainText('6 servers')
+    await expect(cardOf(page, 'MCP tools')).toContainText('6 servers')
     await expect(cardOf(page, 'AI providers')).toContainText('Every provider allowed')
     await expect(cardOf(page, 'Browser')).toContainText('On')
     await expect(cardOf(page, 'Quality gates')).toContainText('Off')

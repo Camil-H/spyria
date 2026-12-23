@@ -19,7 +19,7 @@ test.describe('Profile', () => {
     })
 
     await test.step('lists the cards with what each is for and its status', async () => {
-      for (const title of ['Account', 'LLM keys', 'My machine', 'Connections', 'Usage'])
+      for (const title of ['Account', 'LLM keys', 'My machine', 'MCP connections', 'Usage'])
         await expect(cardOf(page, title)).toBeVisible()
       await expect(cardOf(page, 'LLM keys')).toHaveAccessibleDescription('Your own keys, used when you prompt 1 key')
       await expect(cardOf(page, 'My machine')).toHaveAccessibleDescription(
@@ -51,7 +51,7 @@ test.describe('Profile', () => {
   })
 
   test('As a member, every field of my profile’s pages has an accessible label', async ({ page }) => {
-    for (const card of ['Account', 'LLM keys', 'My machine', 'Connections', 'Usage'] as const) {
+    for (const card of ['Account', 'LLM keys', 'My machine', 'MCP connections', 'Usage'] as const) {
       await openProfile(page, card)
       const unlabelledFields = await mainOf(page)
         .locator('input, select, textarea')

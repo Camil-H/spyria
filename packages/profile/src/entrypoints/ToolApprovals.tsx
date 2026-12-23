@@ -4,9 +4,9 @@ import {
   type ConnectionTool,
   defaultToolApprovalOf,
   ownValueOf,
-  serverApprovalOf,
   type ToolApproval,
   type ToolApprovalPreference,
+  toolApprovals,
   type WorkspaceId,
 } from '@spyria/kernel'
 import {
@@ -16,12 +16,19 @@ import {
   rowClass,
   rowListClass,
   SegmentedChoice,
-  smallGhostButtonClass,
   tabTriggerClass,
   useGuardedAction,
 } from '@spyria/ui'
 import { useState } from 'react'
-import { approvalChangesOf, type ToolKind, toolKindOf, toolKinds } from '../domain/tool-approval.ts'
+import {
+  approvalChangesOf,
+  customApproval,
+  type KindApproval,
+  kindApprovalOf,
+  type ToolKind,
+  toolKindOf,
+  toolKinds,
+} from '../domain/tool-approval.ts'
 import { type ConnectionSignIn, connectionSignIns } from '../domain/workspace-connection.ts'
 import { useProfileCommands } from './providers.tsx'
 
@@ -34,16 +41,24 @@ type ApprovalServer = {
 }
 
 const approvalLabels: Record<ToolApproval, string> = {
-  never: 'Never',
-  always: 'Always',
-  guest: "On a guest's prompt",
+  never: 'Always allow',
+  always: 'Ask each time',
+  guest: "Ask on a guest's prompt",
 }
+const kindApprovalLabels: Record<KindApproval, string> = { ...approvalLabels, custom: 'Custom' }
 const defaultChoice = 'default'
 
-const kindNotes: Record<ToolKind, string> = {
-  Read: 'By default, read tools run without waiting for your approval.',
-  Write: 'Write tools follow this choice, unless you choose otherwise for one below.',
-  Destructive: 'By default, tools the server marks destructive wait for your approval.',
+const kindNotes: Record<ConnectionSignIn, Record<ToolKind, string>> = {
+  member: {
+    Read: 'By default, read tools run without asking you.',
+    Write: 'By default, write tools run without asking you.',
+    Destructive: 'By default, tools the server marks destructive ask you each time.',
+  },
+  shared: {
+    Read: 'By default, read tools run without asking you.',
+    Write: "By default, write tools ask you on a guest's prompt.",
+    Destructive: 'By default, tools the server marks destructive ask you each time.',
+  },
 }
 
 export const ToolApprovals = ({
@@ -63,6 +78,10 @@ export const ToolApprovals = ({
   const choices = approvalChoicesOf(server)
   const ownApprovalOf = (tool: ConnectionTool) => ownValueOf(server.approvals?.toolApprovals, tool.name) ?? null
   const defaultApprovalOf = (tool: ConnectionTool) => defaultToolApprovalOf(server, tool, server.approvals)
+  const approvalOf = (tool: ConnectionTool) => ownApprovalOf(tool) ?? defaultApprovalOf(tool)
+  const uniformChoices = [toolApprovals.never, toolApprovals.always] as const
+  const kindChoicesOf = (current: KindApproval): readonly KindApproval[] =>
+    current === customApproval ? [...uniformChoices, customApproval] : uniformChoices
   const groups = toolKinds
     .map((kind) => ({ kind, tools: server.tools.filter((tool) => toolKindOf(tool) === kind) }))
     .filter(({ tools }) => tools.length > 0)
@@ -71,9 +90,8 @@ export const ToolApprovals = ({
     commands.setToolApproval({ workspaceId, connectionId: server.id, tool, approval })
   const chooseForTool = (tool: ConnectionTool, choice: string) =>
     run(() => setApproval(tool.name, choice === defaultChoice ? null : (choice as ToolApproval)))
-  const chooseForWriteTools = (choice: ToolApproval) =>
-    run(() => setApproval(null, choice === serverApprovalOf(server) ? null : choice))
-  const chooseForAll = (tools: readonly ConnectionTool[], choice: ToolApproval) =>
+  const chooseForKind = (tools: readonly ConnectionTool[], choice: KindApproval) =>
+    choice !== customApproval &&
     run(async () => {
       const changes = approvalChangesOf(tools, choice, { ownApprovalOf, defaultApprovalOf })
       await Promise.all(changes.map(({ tool, approval }) => setApproval(tool, approval)))
@@ -103,35 +121,18 @@ export const ToolApprovals = ({
         </List>
         {groups.map(({ kind, tools }) => {
           const shownTools = tools.filter(isShown)
+          const kindApproval = kindApprovalOf(tools, approvalOf)
           return (
             <Content key={kind} value={kind} className="flex flex-col gap-3">
-              <p className="text-sm text-muted">{kindNotes[kind]}</p>
-              {kind === 'Write' ? (
-                <SegmentedChoice
-                  label={`Write tools of ${server.name}`}
-                  name={`write-approval-${server.id}`}
-                  options={choices}
-                  labels={approvalLabels}
-                  value={server.approvals?.serverApproval ?? serverApprovalOf(server)}
-                  onChange={chooseForWriteTools}
-                />
-              ) : (
-                <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                  Set all to
-                  {choices.map((choice) => (
-                    <button
-                      key={choice}
-                      type="button"
-                      aria-label={`Set all ${kind.toLowerCase()} tools to ${approvalLabels[choice]}`}
-                      disabled={isPending}
-                      className={smallGhostButtonClass}
-                      onClick={() => chooseForAll(tools, choice)}
-                    >
-                      {approvalLabels[choice]}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <p className="text-sm text-muted">{kindNotes[server.signIn][kind]}</p>
+              <SegmentedChoice
+                label={`${kind} tools of ${server.name}`}
+                name={`${kind.toLowerCase()}-approval-${server.id}`}
+                options={kindChoicesOf(kindApproval)}
+                labels={kindApprovalLabels}
+                value={kindApproval}
+                onChange={(choice) => chooseForKind(tools, choice)}
+              />
               <div className="flex flex-wrap items-center gap-3">
                 <input
                   type="search"
