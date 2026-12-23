@@ -74,10 +74,11 @@ const ForkDialog = ({
             label={branchQuestion}
             name="fork-branch"
             options={['new', 'existing'] as const}
-            labels={{ new: `New branch from ${branch}`, existing: 'Use a branch' }}
+            labels={{ new: 'New branch', existing: 'Use a branch' }}
             value={choice}
             onChange={choose}
           />
+          {!isExisting && <p className="text-xs break-all text-muted">Starts from {branch}</p>}
         </div>
         {isExisting && (
           <label className={labelClass}>
