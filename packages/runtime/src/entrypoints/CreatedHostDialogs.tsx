@@ -40,70 +40,76 @@ const idleStopMinutesOf = (value: string) => (value === keptOn ? null : Number(v
 
 export const isCreatedHostRow = (host: RuntimeHostRow) => host.machineState != null
 
-export const CreatedHostDialog = ({
-  host,
-  save,
-  onClose,
-}: {
-  host?: RuntimeHostRow
-  save: (choices: CreatedHostChoices & { name: string }) => Promise<unknown>
-  onClose: () => void
-}) => {
-  const [name, setName] = useState(host?.name ?? '')
+export const useCreatedHostChoices = (host?: RuntimeHostRow) => {
   const [size, setSize] = useState<MachineSize>(host?.machinePendingSize ?? host?.machineSize ?? 'small')
   const [idleStop, setIdleStop] = useState(
     idleStopValueOf(host ? (host.idleStopMinutes ?? null) : defaultIdleStopMinutes),
   )
+  const choices: CreatedHostChoices = { size, idleStopMinutes: idleStopMinutesOf(idleStop) }
+  return { size, setSize, idleStop, setIdleStop, choices }
+}
+
+export const CreatedHostFields = ({
+  host,
+  choices: { size, setSize, idleStop, setIdleStop },
+}: {
+  host?: RuntimeHostRow
+  choices: ReturnType<typeof useCreatedHostChoices>
+}) => (
+  <>
+    <div className={labelClass}>
+      Size
+      <SegmentedChoice
+        label="Size"
+        name="machine-size"
+        options={machineSizes}
+        labels={machineSizeLabels}
+        value={size}
+        onChange={setSize}
+      />
+      <span className="text-sm text-muted">{machineSizeHints[size]}</span>
+    </div>
+    {host?.machineState === 'running' && size !== host.machineSize && (
+      <p className="text-sm text-muted">The new size applies the next time the host starts.</p>
+    )}
+    <label className={labelClass}>
+      When idle
+      <select className={fieldClass} value={idleStop} onChange={(event) => setIdleStop(event.target.value)}>
+        {[...idleStopMinuteChoices.map(String), keptOn].map((value) => (
+          <option key={value} value={value}>
+            {idleStopLabels[value]}
+          </option>
+        ))}
+      </select>
+    </label>
+  </>
+)
+
+export const EditCreatedHostDialog = ({
+  host,
+  save,
+  onClose,
+}: {
+  host: RuntimeHostRow
+  save: (choices: CreatedHostChoices) => Promise<unknown>
+  onClose: () => void
+}) => {
+  const createdHost = useCreatedHostChoices(host)
   const { errorMessage, run } = useGuardedAction()
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     await run(async () => {
-      await save({ name, size, idleStopMinutes: idleStopMinutesOf(idleStop) })
+      await save(createdHost.choices)
       onClose()
     })
   }
   return (
-    <Dialog label={host ? 'Edit host' : 'Create a host'} subject={host?.name} onClose={onClose}>
+    <Dialog label="Edit host" subject={host.name} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        {!host && (
-          <p className="text-sm text-muted">
-            Spyria creates a machine for this workspace in its cloud account. Its running hours are counted.
-          </p>
-        )}
-        {!host && (
-          <label className={labelClass}>
-            Host name
-            <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} />
-          </label>
-        )}
-        <div className={labelClass}>
-          Size
-          <SegmentedChoice
-            label="Size"
-            name="machine-size"
-            options={machineSizes}
-            labels={machineSizeLabels}
-            value={size}
-            onChange={setSize}
-          />
-          <span className="text-sm text-muted">{machineSizeHints[size]}</span>
-        </div>
-        {host?.machineState === 'running' && size !== host.machineSize && (
-          <p className="text-sm text-muted">The new size applies the next time the host starts.</p>
-        )}
-        <label className={labelClass}>
-          When idle
-          <select className={fieldClass} value={idleStop} onChange={(event) => setIdleStop(event.target.value)}>
-            {[...idleStopMinuteChoices.map(String), keptOn].map((value) => (
-              <option key={value} value={value}>
-                {idleStopLabels[value]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CreatedHostFields host={host} choices={createdHost} />
         <ErrorMessage message={errorMessage} />
-        <button type="submit" className={buttonClass} disabled={name.trim() === ''}>
-          {host ? 'Save' : 'Create'}
+        <button type="submit" className={buttonClass}>
+          Save
         </button>
       </form>
     </Dialog>

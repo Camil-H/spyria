@@ -17,7 +17,7 @@ Both are added with one command to run on the machine, `curl -fsSL <your Spyria 
 
 ## Hosts Spyria creates
 
-On a cloud install that keeps its state in its own cloud account, **Create a host** in **Workspace settings > Runtimes** has Spyria create a runtime host VM for the workspace, with no machine or command to bring ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)). The button shows to whoever may manage runtime hosts, until the workspace has as many created hosts as the install allows (`created_hosts`, 1 by default). A Docker Compose install, or a cloud install with its own OpenTofu backend, never shows it.
+On a cloud install that keeps its state in its own cloud account, **Add runtime host** in **Workspace settings > Runtimes** offers **Hosted by Spyria**, chosen first, next to **On your own machine**: Spyria creates a runtime host VM for the workspace, with no machine or command to bring ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)). The choice shows to whoever may manage runtime hosts, until the workspace has as many created hosts as the install allows (`created_hosts`, 1 by default). A Docker Compose install, or a cloud install with its own OpenTofu backend, never shows it: there **Add runtime host** only gives the command for a machine of your own.
 
 - **Size:** Small, Medium or Large, about 6, 14 or 30 chats at once. **Edit** changes it; on a running host, the new size applies at its next start.
 - **When idle:** stop after 30 minutes, 1 hour (the default) or 4 hours without a chat running, or keep it on. A chat sent while the host is stopped or stopping starts it, and says "Starting the runtime host: this takes about a minute".
@@ -30,9 +30,9 @@ On a cloud install that keeps its state in its own cloud account, **Create a hos
 - **Update needed**: the host is too old for this Spyria and takes no work until it is updated. A host from the release that brought **Update now** or later stays connected and **Online**, runs no chat, and **Update now** updates it; an older one is refused and shows **Offline**. A chat waiting on such a host says so ("Your machine needs an update" on a member's machine, "The runtime host needs an update" on a workspace host), and the Runtimes card of Workspace settings counts the workspace hosts that need one.
 - **Update available**: the host still works, but a newer version exists.
 
-Both badges open the update command, to run on the host's machine. Runtimes switch to the new version at their next start and keep their files.
+Both badges open the update dialog. Runtimes switch to the new version at their next start and keep their files.
 
-**Update now**, above the command, updates a connected host from Spyria, including a host too old for this Spyria that stays connected for it: the host pulls this Spyria's version of its own image, starts its replacement with the same settings, and hands over its connection; if the new host does not connect within five minutes, the old one takes over again. Whoever may manage the host sees it: an admin for a workspace host, the owner for their machine. Only the command shows when:
+**Update now** updates a connected host from Spyria, including a host too old for this Spyria that stays connected for it: the host pulls this Spyria's version of its own image, starts its replacement with the same settings, and hands over its connection; if the new host does not connect within five minutes, the old one takes over again. Whoever may manage the host sees it: an admin for a workspace host, the owner for their machine. The command to run on the host's machine stays behind **Update with a command instead**, and shows by itself once **Update now** is refused. Only the command shows when:
 
 - the host is **Offline**;
 - the host is older than the release that brought **Update now**: run the command once, and the next updates can use the button;

@@ -76,7 +76,7 @@ test.describe('Host updates from Spyria', () => {
     await openSettings(page, 'Runtimes')
   })
 
-  test('As an Admin, I update an out-of-date runtime host from Spyria: Update now asks the host to update to this Spyria’s version and the badge goes away once it reconnects', {
+  test('As an Admin, I update an out-of-date runtime host from Spyria: Update now asks the host to update to this Spyria’s version and the badge goes away once it reconnects, while the command stays hidden until I ask for it', {
     tag: ['@spec-58'],
   }, async ({ page, hosts }) => {
     const host = hosts.fake(
@@ -86,7 +86,11 @@ test.describe('Host updates from Spyria', () => {
     )
     const dialog = await openUpdateDialog(page, 'Updating box')
     await expect(dialog).toContainText(`This host runs ${outOfDateVersion} and Spyria is ${e2eSpyriaVersion}`)
-    await expect(dialog.getByRole('textbox', { name: 'Command' })).toBeVisible()
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Update with a command instead' }).click()
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveValue(/ sh -s -- --update$/)
+    await dialog.getByRole('button', { name: 'Hide the command' }).click()
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Update now' }).click()
     await expect(dialog.getByRole('button', { name: 'Updating…' })).toBeDisabled()
     await expect.poll(() => host.updateRequests).toEqual([e2eSpyriaVersion])
@@ -96,7 +100,7 @@ test.describe('Host updates from Spyria', () => {
     await expect(hostRowOf(page, 'Updating box').getByRole('button', { name: /^Update / })).toHaveCount(0)
   })
 
-  test('As an Admin whose host cannot update itself, I see why and keep the command to run on that machine', {
+  test('As an Admin whose host cannot update itself, I see why and the command to run on that machine shows', {
     tag: ['@spec-58'],
   }, async ({ page, hosts }) => {
     const reason = 'This host runs a local image: update it with the command in Spyria'
@@ -110,6 +114,7 @@ test.describe('Host updates from Spyria', () => {
       },
     )
     const dialog = await openUpdateDialog(page, 'Local image box')
+    await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Update now' }).click()
     await expect(dialog.getByRole('button', { name: 'Updating…' })).toBeDisabled()
     host.finishUpdate()
