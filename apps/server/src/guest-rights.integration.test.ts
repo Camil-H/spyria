@@ -212,7 +212,7 @@ const approvalOf = async (frames: string[], count: number) => {
   await waitFor(() => shown().length >= count)
   return shown()[count - 1]
 }
-const answerAs = async (userId: string, chatId: string, questionId: string, approve: boolean) =>
+const answerAs = async (userId: string, chatId: string, questionId: string, approve: boolean, always?: boolean) =>
   (
     await approvals.app.request(`/api/chats/${chatId}/questions/${questionId}`, {
       method: 'POST',
@@ -220,7 +220,7 @@ const answerAs = async (userId: string, chatId: string, questionId: string, appr
         authorization: `Bearer ${await sessionTokenOf(database, acme, userId)}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ approve }),
+      body: JSON.stringify({ approve, always }),
     })
   ).status
 const guestTurnWithApprovals = async (name: string) => {
@@ -412,6 +412,33 @@ test('on a shared login the owner’s approval choices decide which calls wait: 
   } finally {
     await chooseApproval(aliceInAcme, testCrmConnection.id, 'update', null)
     await chooseApproval(aliceInAcme, testCrmConnection.id, null, null)
+  }
+})
+
+test('Always allow on a card runs the call and saves the tool as allowed for the owner, so the next guest call runs without asking; it is refused with a denial', async () => {
+  try {
+    const { host, chatId, token, frames } = await guestTurnWithApprovals('Always allow host')
+    const firstCall = mcpCall(host, token, update)
+    const asked = await approvalOf(frames, 1)
+    expect(asked).toMatchObject({ approval: { tool: 'update', answererId: alice, mayAlwaysAllow: true } })
+    expect(await answerAs(alice, chatId, asked.questionId, false, true)).toBe(400)
+    expect(await answerAs(bob, chatId, asked.questionId, true, true)).toBe(403)
+    expect(await answerAs(alice, chatId, asked.questionId, true, true)).toBe(200)
+    expect(textOf((await firstCall).result)).toBe('ran update')
+    expect([
+      ...(await database.$client`
+        select user_id, server_approval, tool_approvals from tool_approvals
+        where workspace_id = ${acme} and connection_id = ${testCrmConnection.id}`),
+    ]).toEqual([{ user_id: alice, server_approval: null, tool_approvals: { update: 'never' } }])
+
+    expect(textOf((await mcpCall(host, token, update)).result)).toBe('ran update')
+    const audited = { prompter_id: bob, owner_id: alice, server: sharedToolServer, tool: 'update', read_only: false }
+    expect(await toolCallRows(chatId, 2)).toEqual([
+      { ...audited, decision: 'approved', decided_by: alice, status: 'succeeded' },
+      { ...audited, decision: 'not_needed', decided_by: null, status: 'succeeded' },
+    ])
+  } finally {
+    await chooseApproval(aliceInAcme, testCrmConnection.id, 'update', null)
   }
 })
 

@@ -94,41 +94,45 @@ test.describe('Tool connections', () => {
     })
   })
 
-  test('As a member, I choose approvals for a shared-login server by kind of tool: all its read tools at once, and only my changes on demand', async ({
+  test('As a member, I choose approvals for a shared-login server with the same choice on each kind of tool: Always allow, Ask each time, or Custom when one tool differs', async ({
     page,
   }) => {
     await openProfile(page, 'MCP connections')
     await chooseConnectionAction(page, 'CRM', 'Approvals')
     const approvals = approvalsOf(page, 'CRM')
+    const kindChoiceOf = (kind: string) => approvals.getByRole('radiogroup', { name: `${kind} tools of CRM` })
     const lookupApproval = approvals.getByRole('combobox', { name: 'Approval for lookup' })
+    const updateApproval = approvals.getByRole('combobox', { name: 'Approval for update' })
 
-    await test.step('opens on the write tools, with a tab per kind of tool and its count', async () => {
+    await test.step('opens on the write tools, which ask on a guest’s prompt by default and so read as Custom', async () => {
       await expect(approvals.getByRole('tab')).toHaveText(['Read 1', 'Write 1'])
       await expect(approvals.getByRole('tab', { name: 'Write 1' })).toHaveAttribute('aria-selected', 'true')
-      await expect(
-        approvals
-          .getByRole('radiogroup', { name: 'Write tools of CRM' })
-          .getByRole('radio', { name: "On a guest's prompt" }),
-      ).toBeChecked()
+      await expect(kindChoiceOf('Write').getByRole('radio', { name: 'Custom' })).toBeChecked()
     })
 
-    await test.step('sets every read tool to Always at once, and shows only those I changed on demand', async () => {
+    await test.step('sets every read tool to Ask each time at once, and shows only those I changed on demand', async () => {
       await approvals.getByRole('tab', { name: 'Read 1' }).click()
-      await expect(lookupApproval).toHaveValue('default')
-      await approvals.getByRole('button', { name: 'Set all read tools to Always' }).click()
+      await expect(kindChoiceOf('Read').getByRole('radio', { name: 'Always allow' })).toBeChecked()
+      await expect(kindChoiceOf('Read').getByRole('radio', { name: 'Custom' })).toHaveCount(0)
+      await kindChoiceOf('Read').getByRole('radio', { name: 'Ask each time' }).check()
       await expect(lookupApproval).toHaveValue('always')
       await approvals.getByRole('checkbox', { name: 'Only my changes' }).check()
       await expect(approvals.getByRole('list', { name: 'Read tools' }).getByRole('listitem')).toHaveCount(1)
-      await approvals.getByRole('tab', { name: 'Write 1' }).click()
-      await expect(approvals.getByRole('tabpanel')).toContainText('No tool matches')
+      await approvals.getByRole('checkbox', { name: 'Only my changes' }).uncheck()
     })
 
-    await test.step('sets them back to their default, Never', async () => {
-      await approvals.getByRole('tab', { name: 'Read 1' }).click()
-      await approvals.getByRole('button', { name: 'Set all read tools to Never' }).click()
-      await expect(approvals.getByRole('tabpanel')).toContainText('No tool matches')
-      await approvals.getByRole('checkbox', { name: 'Only my changes' }).uncheck()
+    await test.step('sets them back to Always allow, their default', async () => {
+      await kindChoiceOf('Read').getByRole('radio', { name: 'Always allow' }).check()
       await expect(lookupApproval).toHaveValue('default')
+    })
+
+    await test.step('allows every write tool, then reads Custom again once update is back on its default', async () => {
+      await approvals.getByRole('tab', { name: 'Write 1' }).click()
+      await kindChoiceOf('Write').getByRole('radio', { name: 'Always allow' }).check()
+      await expect(kindChoiceOf('Write').getByRole('radio', { name: 'Custom' })).toHaveCount(0)
+      await expect(updateApproval).toHaveValue('never')
+      await updateApproval.selectOption('default')
+      await expect(kindChoiceOf('Write').getByRole('radio', { name: 'Custom' })).toBeChecked()
     })
   })
 

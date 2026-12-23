@@ -55,6 +55,7 @@ export type ToolApproval = {
   prompterName: string
   answererId: string
   answererName: string
+  mayAlwaysAllow?: boolean
 }
 export type AgentQuestion = {
   id: string

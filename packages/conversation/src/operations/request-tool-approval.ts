@@ -28,7 +28,13 @@ export const requestToolApproval = async (
     decided.resolve(outcome)
   }
   const cancel = () => decide({ decision: 'cancelled', decidedBy: null })
-  pendingApprovals.set(question.questionId, { chat, promptId, answererId, decide })
+  pendingApprovals.set(question.questionId, {
+    chat,
+    promptId,
+    answererId,
+    mayAlwaysAllow: approval.mayAlwaysAllow === true,
+    decide,
+  })
   eventSockets.showQuestion(chat, { promptId: promptId ?? '', question: { sessionUpdate: 'question', ...question } })
   const timer = setTimeout(() => decide({ decision: 'expired', decidedBy: null }), approvalWindowMilliseconds)
   signal?.addEventListener('abort', cancel)
@@ -73,9 +79,10 @@ export const answerToolApproval = async (
   if (pending.answererId !== memberId) return forbiddenStatus
   const permissions = await transactor.run(({ chats }) => chats.permissions(chat.chatId, memberId))
   if (!can(permissions, 'chat.post')) return forbiddenStatus
-  const { approve } = answer as { approve?: unknown }
-  if (typeof approve !== 'boolean') return invalidStatus
+  const { approve, always = false } = answer as { approve?: unknown; always?: unknown }
+  if (typeof approve !== 'boolean' || typeof always !== 'boolean') return invalidStatus
+  if (always && (!approve || !pending.mayAlwaysAllow)) return invalidStatus
   if (pendingApprovals.get(questionId) !== pending) return undefined
-  pending.decide({ decision: approve ? 'approved' : 'denied', decidedBy: memberId })
+  pending.decide({ decision: approve ? 'approved' : 'denied', decidedBy: memberId, isAlwaysAllowed: always })
   return 200
 }

@@ -8,6 +8,10 @@ import { QuestionAnswererContext } from './providers.tsx'
 
 type QuestionStep = Extract<AgentStep, { type: 'question' }>
 
+const alwaysAllowAnswer = { approve: true, always: true }
+const allowOnceAnswer = { approve: true }
+const denyAnswer = { approve: false }
+
 const closedLabels = { stopped: 'Stopped', cancelled: 'Cancelled', turn_end: 'Closed at turn end', expired: 'Expired' }
 const refusalNotices: Record<number, string> = {
   403: 'You cannot answer in this chat',
@@ -51,8 +55,11 @@ const QuestionCard = ({ message }: { message: ConversationMessage }) => {
     if (status !== 200) setSentAnswer(undefined)
     setNotice(status === 200 ? undefined : (refusalNotices[status] ?? 'The answer could not be sent'))
   }
-  const labelOf = (isApproving: boolean, label: string, pendingLabel: string) =>
-    sentAnswer && 'approve' in sentAnswer && sentAnswer.approve === isApproving ? (
+  const labelOf = (answer: { approve: boolean; always?: boolean }, label: string, pendingLabel: string) =>
+    sentAnswer &&
+    'approve' in sentAnswer &&
+    sentAnswer.approve === answer.approve &&
+    sentAnswer.always === answer.always ? (
       <span className="flex items-center gap-1.5">
         <Spinner />
         {pendingLabel}
@@ -106,17 +113,27 @@ const QuestionCard = ({ message }: { message: ConversationMessage }) => {
         </p>
         <pre className="overflow-x-auto rounded-md bg-app px-2 py-1 font-mono text-xs">{step.approval.arguments}</pre>
         {canAnswer && (
-          <div className="flex gap-2">
-            <button type="button" className={buttonClass} disabled={isSending} onClick={() => send({ approve: true })}>
-              {labelOf(true, 'Approve', 'Approving…')}
-            </button>
+          <div className="flex flex-wrap gap-2">
+            {step.approval.mayAlwaysAllow && (
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={isSending}
+                onClick={() => send(alwaysAllowAnswer)}
+              >
+                {labelOf(alwaysAllowAnswer, 'Always allow', 'Allowing…')}
+              </button>
+            )}
             <button
               type="button"
-              className={ghostButtonClass}
+              className={step.approval.mayAlwaysAllow ? ghostButtonClass : buttonClass}
               disabled={isSending}
-              onClick={() => send({ approve: false })}
+              onClick={() => send(allowOnceAnswer)}
             >
-              {labelOf(false, 'Deny', 'Denying…')}
+              {labelOf(allowOnceAnswer, 'Allow this time', 'Allowing…')}
+            </button>
+            <button type="button" className={ghostButtonClass} disabled={isSending} onClick={() => send(denyAnswer)}>
+              {labelOf(denyAnswer, 'Deny', 'Denying…')}
             </button>
           </div>
         )}

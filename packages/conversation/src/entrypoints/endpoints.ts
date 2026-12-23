@@ -9,7 +9,7 @@ import { chooseHistoryPeriod, readHistoryPeriod } from '../operations/history-pe
 import { uploadAttachment } from '../operations/upload-attachment.ts'
 
 const questionAnswer = z.union([
-  z.object({ approve: z.boolean() }),
+  z.object({ approve: z.boolean(), always: z.optional(z.boolean()) }),
   z.object({
     answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
     free: z.optional(z.record(z.string(), z.string())),

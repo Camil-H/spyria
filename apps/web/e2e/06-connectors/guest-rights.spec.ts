@@ -73,11 +73,11 @@ test.describe('Guest rights', () => {
     await expect(approvalCardOf(page)).toContainText("The agent asks to run update (CRM) on Bob's prompt")
     await expect(approvalCardOf(page)).toContainText('{"text":"Renewal on 1 May"}')
     await expect(approvalCardOf(bobPage)).toContainText("Waiting for Alice's approval")
-    await expect(approvalCardOf(bobPage).getByRole('button', { name: 'Approve' })).toHaveCount(0)
+    await expect(approvalCardOf(bobPage).getByRole('button', { name: 'Allow this time' })).toHaveCount(0)
     await expect(messageItemsOf(bobPage).getByRole('button', { name: 'Waiting to use update (CRM)' })).toBeVisible()
     await expect(updateStepOf(bobPage)).toHaveCount(0)
 
-    await approvalCardOf(page).getByRole('button', { name: 'Approve' }).click()
+    await approvalCardOf(page).getByRole('button', { name: 'Allow this time' }).click()
     await expect(approvalCardOf(bobPage)).toContainText('Approved by Alice')
     await expect(workingIndicatorOf(bobPage)).toHaveCount(0)
     await updateStepOf(bobPage).click()
@@ -101,13 +101,38 @@ test.describe('Guest rights', () => {
     await bobPage.context().close()
   })
 
-  test('As a chat owner, I set CRM’s update to Always in my approvals, and my own prompt waits for my approval before it runs', {
+  test('As a chat owner, I choose Always allow on a guest’s write call: it runs, the guest’s next one runs without asking me, and my approvals show update on Always allow', {
+    tag: ['@spec-58'],
+  }, async ({ page, browser, workerStack, agentScript }) => {
+    const bobPage = await openPrompterWithKey(browser, workerStack, research)
+    await agentScript(research, {
+      steps: [
+        { tool: 'crm-update', arguments: { text: 'Renewal on 1 May' } },
+        { tool: 'crm-update', arguments: { text: 'Renewal on 2 May' } },
+      ],
+      text: 'Updated the record twice.',
+    })
+    await sendMessage(bobPage, 'Bob asks to update the record twice')
+    await approvalCardOf(page).getByRole('button', { name: 'Always allow' }).click()
+    await expect(approvalCardOf(bobPage)).toContainText('Approved by Alice')
+    await expect(workingIndicatorOf(bobPage)).toHaveCount(0)
+    await expect(messageItemsOf(bobPage).filter({ hasText: 'Updated the record twice.' })).toHaveCount(1)
+    await expect(updateStepOf(bobPage)).toHaveCount(2)
+    await expect(approvalCardOf(bobPage)).toHaveCount(1)
+
+    await openProfile(page, 'MCP connections')
+    await chooseConnectionAction(page, 'CRM', 'Approvals')
+    await expect(approvalsOf(page, 'CRM').getByRole('combobox', { name: 'Approval for update' })).toHaveValue('never')
+    await bobPage.context().close()
+  })
+
+  test('As a chat owner, I set CRM’s update to Ask each time in my approvals, and my own prompt waits for my approval before it runs', {
     tag: ['@spec-58'],
   }, async ({ page, agentScript }) => {
     await openProfile(page, 'MCP connections')
     await chooseConnectionAction(page, 'CRM', 'Approvals')
     const updateApproval = approvalsOf(page, 'CRM').getByRole('combobox', { name: 'Approval for update' })
-    await expect(updateApproval.locator('option:checked')).toHaveText("Default (On a guest's prompt)")
+    await expect(updateApproval.locator('option:checked')).toHaveText("Default (Ask on a guest's prompt)")
     await updateApproval.selectOption('always')
     await expect(updateApproval).toHaveValue('always')
     await approvalsOf(page, 'CRM').getByRole('button', { name: 'Done' }).click()
@@ -116,14 +141,14 @@ test.describe('Guest rights', () => {
     await agentScript(research, updateScript('Updated the record.'))
     await sendMessage(page, 'Alice updates the record')
     await expect(approvalCardOf(page)).toContainText("The agent asks to run update (CRM) on Alice's prompt")
-    await approvalCardOf(page).getByRole('button', { name: 'Approve' }).click()
+    await approvalCardOf(page).getByRole('button', { name: 'Allow this time' }).click()
     await expect(approvalCardOf(page)).toContainText('Approved by Alice')
     await expect(workingIndicatorOf(page)).toHaveCount(0)
     await updateStepOf(page).click()
     await expect(messageItemsOf(page).filter({ hasText: 'ran update' })).not.toHaveCount(0)
   })
 
-  test('As a chat owner, my Approve reads Approving… while it is sent, and when my other page denies first, the late Approve is refused and the card keeps Denied by Alice', {
+  test('As a chat owner, my Allow this time reads Allowing… while it is sent, and when my other page denies first, the late answer is refused and the card keeps Denied by Alice', {
     tag: ['@spec-35'],
   }, async ({ page, browser, workerStack, agentScript }) => {
     const bobPage = await openPrompterWithKey(browser, workerStack, research)
@@ -139,8 +164,8 @@ test.describe('Guest rights', () => {
       await isAnswerSent
       await route.continue()
     })
-    await approvalCardOf(page).getByRole('button', { name: 'Approve' }).click()
-    await expect(approvalCardOf(page).getByRole('button', { name: 'Approving…' })).toBeDisabled()
+    await approvalCardOf(page).getByRole('button', { name: 'Allow this time' }).click()
+    await expect(approvalCardOf(page).getByRole('button', { name: 'Allowing…' })).toBeDisabled()
     await expect(approvalCardOf(page).getByRole('button', { name: 'Deny' })).toBeDisabled()
 
     await approvalCardOf(secondAlicePage).getByRole('button', { name: 'Deny' }).click()

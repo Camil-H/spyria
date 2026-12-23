@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type ConnectionTool, type ToolApproval, workspaceId } from '@spyria/kernel'
-import { approvalChangesOf, preferenceWith, toolKindOf } from './tool-approval.ts'
+import { approvalChangesOf, kindApprovalOf, preferenceWith, toolKindOf } from './tool-approval.ts'
 import type { WorkspaceConnection } from './workspace-connection.ts'
 
 const docs: WorkspaceConnection = {
@@ -66,4 +66,13 @@ test('clears the tools’ own choices when the choice is their default, and chan
       defaultApprovalOf: () => 'never',
     }),
   ).toEqual([{ tool: 'lookup', approval: null }])
+})
+
+test('a kind of tools reads as one choice when every tool has it, and as Custom when one differs or waits on guests', () => {
+  const approvals: Record<string, ToolApproval> = { lookup: 'never', search: 'never', purge: 'always' }
+  const approvalOf = (tool: ConnectionTool) => approvals[tool.name] ?? 'guest'
+  expect(kindApprovalOf([lookup, search], approvalOf)).toBe('never')
+  expect(kindApprovalOf([purge], approvalOf)).toBe('always')
+  expect(kindApprovalOf([lookup, purge], approvalOf)).toBe('custom')
+  expect(kindApprovalOf([toolOf('update')], approvalOf)).toBe('custom')
 })

@@ -34,7 +34,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0028](0028-generic-oidc-must-confirm-addresses.md) | A generic OIDC provider must confirm the address it returns, with no per-workspace exception (amended by 0042) |
 | [0029](0029-account-sign-in-and-workspace-sso.md) | Sign in with an account; a workspace may enforce its own SSO (amended by 0035, 0045 and 0048) |
 | [0030](0030-workspace-tools-catalogue.md) | Tools come from a per-workspace catalogue, signed in to by each member or through one shared login (access revised by 0031) |
-| [0031](0031-tool-access-levels-and-approvals.md) | Tools are granted per role at a level, after an admin confirms what each tool does, and members choose their approvals (approvals amended by 0033, access by 0036) |
+| [0031](0031-tool-access-levels-and-approvals.md) | Tools are granted per role at a level, after an admin confirms what each tool does, and members choose their approvals (approvals amended by 0033 and 0056, access by 0036) |
 | [0032](0032-runtimes-kept-ready-and-setup-snapshots.md) | Runtimes kept ready and setup snapshots per repository |
 | [0033](0033-tools-on-the-prompters-account.md) | The agent calls tools with the prompter's own account, and GitHub's tools are granted like the catalogue's (access amended by 0036) |
 | [0034](0034-catalogue-tools-found-not-declared.md) | Catalogue tools are found when needed instead of declared on every call: code mode for Pi, per-chat switches and the spyria command |
@@ -59,3 +59,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0053](0053-plans-and-billing.md) | A hosted instance sells plans per workspace, billed by the day through Stripe |
 | [0054](0054-history-retention.md) | A workspace keeps its history for a period: hidden when it ends, deleted 7 days later |
 | [0055](0055-slack-import.md) | Enterprise workspaces import a Slack export |
+| [0056](0056-always-allow-from-the-approval-card.md) | A tool is always allowed from its approval card, and each kind of tool has one approval choice (amends 0031) |
