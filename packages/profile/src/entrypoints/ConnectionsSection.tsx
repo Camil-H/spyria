@@ -35,7 +35,7 @@ export const ConnectionsSection = ({ workspaceId, memberId }: { workspaceId: Wor
     if (await run(() => commands.disconnectTool({ workspaceId, tool }))) setDisconnectedTool(tool)
   }
   return (
-    <section aria-label="Connections" className="flex flex-col gap-3">
+    <section aria-label="MCP connections" className="flex flex-col gap-3">
       <p className="text-sm text-muted">
         The accounts agents use as you, and which of their calls wait for your approval.
       </p>

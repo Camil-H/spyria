@@ -61,7 +61,7 @@ test.describe('Tool connections', () => {
   test('As a member, I see the workspace’s tools in one list: a shared login with the tools I may use, and each server I sign in to with its status and Connect', async ({
     page,
   }) => {
-    await openProfile(page, 'Connections')
+    await openProfile(page, 'MCP connections')
 
     await test.step('lists my GitHub account and every tool of the catalogue, without tabs', async () => {
       await expect(connectionsOf(page).getByRole('listitem', { name: 'GitHub account' })).toBeVisible()
@@ -97,7 +97,7 @@ test.describe('Tool connections', () => {
   test('As a member, I choose approvals for a shared-login server by kind of tool: all its read tools at once, and only my changes on demand', async ({
     page,
   }) => {
-    await openProfile(page, 'Connections')
+    await openProfile(page, 'MCP connections')
     await chooseConnectionAction(page, 'CRM', 'Approvals')
     const approvals = approvalsOf(page, 'CRM')
     const lookupApproval = approvals.getByRole('combobox', { name: 'Approval for lookup' })
@@ -135,7 +135,7 @@ test.describe('Tool connections', () => {
   test('As a member, I connect and disconnect a tool, and the chat’s Connected tools panel follows', async ({
     page,
   }) => {
-    await openProfile(page, 'Connections')
+    await openProfile(page, 'MCP connections')
 
     await test.step('connects a server of the catalogue', async () => {
       await inPopup(page, () =>
@@ -153,7 +153,7 @@ test.describe('Tool connections', () => {
     })
 
     await test.step('disconnects it and offers to connect it again', async () => {
-      await openProfile(page, 'Connections')
+      await openProfile(page, 'MCP connections')
       await chooseConnectionAction(page, 'Linear', 'Disconnect')
       await expect(toolRowOf(page, 'Linear')).toContainText('Not connected')
       await expect(toolRowOf(page, 'Linear').getByRole('button', { name: 'Connect Linear', exact: true })).toBeVisible()

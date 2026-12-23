@@ -87,7 +87,7 @@ test.describe('Tools catalogue', () => {
     return gatewayName
   }
   const addCrm = async (page: Page, workerStack: WorkerStack) => {
-    await openSettings(page, 'Tools')
+    await openSettings(page, 'MCP tools')
     await settingsSectionOf(page).getByRole('button', { name: 'Add server' }).click()
     const form = settingsSectionOf(page).getByRole('form', { name: 'Add server' })
     await form.getByLabel('Name').fill('CRM')
@@ -145,7 +145,7 @@ test.describe('Tools catalogue', () => {
     await expect(checkbox).not.toBeChecked()
   }
   const profileCrmOf = async (page: Page) => {
-    await openProfile(page, 'Connections')
+    await openProfile(page, 'MCP connections')
     return connectionsOf(page).getByRole('listitem', { name: 'CRM' })
   }
 
@@ -293,7 +293,7 @@ test.describe('Tools catalogue', () => {
     tag: ['@spec-38'],
   }, async ({ page, browser, workerStack }) => {
     await logInAtFakeProvider(page.context(), accountOf('alice-admin'))
-    await openSettings(page, 'Tools')
+    await openSettings(page, 'MCP tools')
     await settingsSectionOf(page).getByRole('button', { name: 'Add server' }).click()
     const form = settingsSectionOf(page).getByRole('form', { name: 'Add server' })
     await form.getByLabel('Name').fill('Docs')
@@ -310,7 +310,7 @@ test.describe('Tools catalogue', () => {
     const bobPage = await openPageAs(browser, workerStack, 'member-bob')
     const bobAccount = accountOf('bob')
     await logInAtFakeProvider(bobPage.context(), bobAccount)
-    await openProfile(bobPage, 'Connections')
+    await openProfile(bobPage, 'MCP connections')
     const docsRow = connectionsOf(bobPage).getByRole('listitem', { name: 'Docs' })
     await expect(docsRow).toContainText('Not connected')
     await inPopup(bobPage, () => docsRow.getByRole('button', { name: 'Connect Docs' }).click())
@@ -323,7 +323,7 @@ test.describe('Tools catalogue', () => {
   const unregisteredUrl = `http://host.docker.internal:${new URL(fakeMcpUrl).port}/unregistered/mcp`
   const organizationAppQuestion = "Do you have the client ID and secret of your organization's OAuth app for localhost?"
   const askForOrganizationApp = async (page: Page, name: string) => {
-    await openSettings(page, 'Tools')
+    await openSettings(page, 'MCP tools')
     await settingsSectionOf(page).getByRole('button', { name: 'Add server' }).click()
     const form = settingsSectionOf(page).getByRole('form', { name: 'Add server' })
     await form.getByLabel('Name').fill(name)
@@ -369,7 +369,7 @@ test.describe('Tools catalogue', () => {
   test('As a member who can manage the tools catalogue, I find Spyria’s built-in tools as the first server, folded, with what they do and nothing to edit, and GitHub as a server whose tools are ticked per role, linked both ways with GitHub settings', {
     tag: ['@spec-58'],
   }, async ({ page, browser, workerStack }) => {
-    await openSettings(page, 'Tools')
+    await openSettings(page, 'MCP tools')
 
     await test.step('lists the built-in tools first, folded to one row, then by kind with what they do, given to every role with nothing to edit, and the quality gates’ tools set in Quality gates', async () => {
       const servers = settingsSectionOf(page)
@@ -412,7 +412,7 @@ test.describe('Tools catalogue', () => {
       await expect(page).toHaveURL(/\/settings\/quality-gates$/)
     })
 
-    await openSettings(page, 'Tools')
+    await openSettings(page, 'MCP tools')
     const github = serverCardOf(page, 'GitHub')
     await test.step('shows GitHub among the servers, folded, then every role given every tool until set, with nothing to edit or remove', async () => {
       await expect(github).toContainText('9 tools · 6 read · 3 write')
@@ -435,7 +435,7 @@ test.describe('Tools catalogue', () => {
     await test.step('unticks the write tools of GitHub for the Member role, so a member chooses approvals for its read tools only', async () => {
       await setAllTools(page, 'Member', 'Write', false, 'GitHub')
       const bobPage = await openPageAs(browser, workerStack, 'member-bob')
-      await openProfile(bobPage, 'Connections')
+      await openProfile(bobPage, 'MCP connections')
       await chooseConnectionAction(bobPage, 'GitHub', 'Approvals')
       const approvals = approvalsOf(bobPage, 'GitHub')
       await expect(approvals.getByRole('combobox', { name: 'Approval for read_checks' })).toBeVisible()
@@ -446,7 +446,7 @@ test.describe('Tools catalogue', () => {
     await test.step('links to GitHub settings for its setup, which links back to Tools', async () => {
       await github.getByRole('link', { name: 'Set up in GitHub' }).click()
       await expect(page).toHaveURL(/\/settings\/github$/)
-      await githubSectionOf(page).getByRole('link', { name: 'Tools', exact: true }).click()
+      await githubSectionOf(page).getByRole('link', { name: 'MCP tools', exact: true }).click()
       await expect(page).toHaveURL(/\/settings\/tools$/)
     })
   })

@@ -20,7 +20,7 @@ On Pi, the model is chosen once, at the first prompt, among the models the promp
 
 The agent has Spyria's own tools and the workspace's tools catalogue, which also works from the runtime's shell through `spyria`.
 
-Each member sets which calls wait for their approval in **Profile > Connections** (**Approvals** in a server's **⋯** menu), per tool:
+Each member sets which calls wait for their approval in **Profile > MCP connections** (**Approvals** in a server's **⋯** menu), per tool:
 
 | Tools | Default |
 |---|---|
@@ -52,4 +52,4 @@ Admins set daily, weekly and monthly AI budgets per workspace role, each member 
 
 ## Keys
 
-LLM keys are added per workspace in **Profile > LLM keys**. Without one you can read AI chats but not prompt on Pi. **Profile > Connections** links your GitHub account and your sign-ins to the catalogue's servers, each shown with its service's logo; for a service not in the catalogue, ask a workspace admin to add it.
+LLM keys are added per workspace in **Profile > LLM keys**. Without one you can read AI chats but not prompt on Pi. **Profile > MCP connections** links your GitHub account and your sign-ins to the catalogue's servers, each shown with its service's logo; for a service not in the catalogue, ask a workspace admin to add it.

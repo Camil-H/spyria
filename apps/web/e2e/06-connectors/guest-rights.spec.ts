@@ -104,7 +104,7 @@ test.describe('Guest rights', () => {
   test('As a chat owner, I set CRM’s update to Always in my approvals, and my own prompt waits for my approval before it runs', {
     tag: ['@spec-58'],
   }, async ({ page, agentScript }) => {
-    await openProfile(page, 'Connections')
+    await openProfile(page, 'MCP connections')
     await chooseConnectionAction(page, 'CRM', 'Approvals')
     const updateApproval = approvalsOf(page, 'CRM').getByRole('combobox', { name: 'Approval for update' })
     await expect(updateApproval.locator('option:checked')).toHaveText("Default (On a guest's prompt)")

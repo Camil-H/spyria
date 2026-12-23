@@ -148,7 +148,7 @@ export const expectModelMetered = async (page: Page, workerStack: WorkerStack, m
   expect(Number(requests)).toBeGreaterThan(0)
 }
 
-export type ProfileCard = 'Account' | 'LLM keys' | 'My machine' | 'Connections' | 'Usage'
+export type ProfileCard = 'Account' | 'LLM keys' | 'My machine' | 'MCP connections' | 'Usage'
 export const openProfile = async (page: Page, card: ProfileCard) => {
   await sidebarOf(page).getByRole('link', { name: 'Profile' }).click()
   await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
@@ -264,7 +264,7 @@ export const switchWorkspace = async (page: Page, workspaceName: string) => {
   await expect(switcherOf(page)).toContainText(workspaceName)
 }
 
-export const connectionsOf = (page: Page) => mainOf(page).getByRole('region', { name: 'Connections' })
+export const connectionsOf = (page: Page) => mainOf(page).getByRole('region', { name: 'MCP connections' })
 export const openMyConnections = async (page: Page, workspace = 'workspace-acme') => {
   await page.goto(`/w/${workspace}/profile/connections`)
 }

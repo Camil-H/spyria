@@ -114,7 +114,7 @@ const cardSections: readonly { title: string; cards: readonly SettingsCard[] }[]
       },
       {
         path: 'tools',
-        title: 'Tools',
+        title: 'MCP tools',
         description: 'The tool servers members may use, and how they sign in',
         permissions: ['tools.manage'],
         Page: WorkspaceConnectionsSection,
