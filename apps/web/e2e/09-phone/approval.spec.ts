@@ -41,7 +41,7 @@ test.describe('Phone approvals', () => {
       .getByRole('link', { name: /The agent asks for your approval/ })
       .tap()
     await expect(approvalCardOf(page)).toBeInViewport()
-    const approve = approvalCardOf(page).getByRole('button', { name: 'Approve' })
+    const approve = approvalCardOf(page).getByRole('button', { name: 'Allow this time' })
     expect((await approve.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     await approve.tap()
     await expect(approvalCardOf(page)).toContainText('Approved by Alice')

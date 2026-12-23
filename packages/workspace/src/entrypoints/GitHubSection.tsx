@@ -204,10 +204,10 @@ export const GitHubSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => 
   const placeholder = settings ? 'Set: enter a new value to replace it' : 'Not set'
   const toolsLink = mayManageTools ? (
     <Link to={`/w/${workspaceId}/settings/tools`} className="text-ink underline">
-      Tools
+      MCP tools
     </Link>
   ) : (
-    'Tools'
+    'MCP tools'
   )
   return (
     <section aria-label="GitHub" className="flex max-w-3xl flex-col gap-6">

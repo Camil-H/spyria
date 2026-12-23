@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { ChatId } from '@spyria/kernel'
 import { fakeGitHubAppId } from './testing/fake-github.ts'
 import { gitIn, startGitHubStack } from './testing/github-stack.ts'
-import { alice, bob, lee, rpcOf, runtimeTurn, textOf } from './testing/testing.ts'
+import { acme, alice, bob, bobInAcme, lee, rpcOf, runtimeTurn, succeeded, textOf, waitFor } from './testing/testing.ts'
 
 setDefaultTimeout(40_000)
 const {
@@ -309,6 +309,51 @@ test('the agent pushes and opens a pull request with its tools on the prompter�
   expect(JSON.parse(initialized.body).result.instructions).toStartWith(
     'This runtime has no GitHub credentials, by design',
   )
+})
+
+test('Always allow on a GitHub tool’s approval runs the call and saves the tool as allowed for the prompter, so their next call runs without asking', async () => {
+  const { host } = await stack.agentHost('GitHub always allow host', { routesModelCalls: true })
+  const guest = await guestTurnOn(host, 'spyria/always-allow')
+  const { frames } = await stack.openStream(guest.chatId as ChatId)
+  const chooseListIssues = (approval: string | null) =>
+    stack.mutate(bobInAcme, 'profile.setToolApproval', {
+      workspaceId: acme,
+      connectionId: 'github',
+      tool: 'list_issues',
+      approval,
+    })
+  const approvalsShown = () =>
+    frames.map((frame) => JSON.parse(frame).question).filter((question) => question?.kind === 'approval')
+  try {
+    expect(await chooseListIssues('always')).toEqual(succeeded)
+    const firstCall = guestToolCall(host, guest.token, 'list_issues', {})
+    await waitFor(() => approvalsShown().length === 1)
+    const [asked] = approvalsShown()
+    expect(asked).toMatchObject({ approval: { tool: 'list_issues', answererId: bob, mayAlwaysAllow: true } })
+    expect(
+      await request(bob, 'POST', `/api/chats/${guest.chatId}/questions/${asked.questionId}`, {
+        approve: true,
+        always: true,
+      }),
+    ).toMatchObject({ status: 200 })
+    expect((await firstCall).isError).toBeFalsy()
+    expect([
+      ...(await database.$client`
+        select tool_approvals from tool_approvals
+        where workspace_id = ${acme} and user_id = ${bob} and connection_id = 'github'`),
+    ]).toEqual([{ tool_approvals: { list_issues: 'never' } }])
+
+    expect((await guestToolCall(host, guest.token, 'list_issues', {})).isError).toBeFalsy()
+    expect(approvalsShown()).toHaveLength(1)
+    expect(
+      (await toolCallRows(guest.chatId as ChatId)).map(({ tool, decision, status }) => ({ tool, decision, status })),
+    ).toEqual([
+      { tool: 'list_issues', decision: 'approved', status: 'succeeded' },
+      { tool: 'list_issues', decision: 'not_needed', status: 'succeeded' },
+    ])
+  } finally {
+    expect(await chooseListIssues(null)).toEqual(succeeded)
+  }
 })
 
 test('a signed webhook updates the card’s checks; a bad signature, a duplicate delivery, an unknown pull request and a ping change nothing', async () => {

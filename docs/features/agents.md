@@ -20,16 +20,16 @@ On Pi, the model is chosen once, at the first prompt, among the models the promp
 
 The agent has Spyria's own tools and the workspace's tools catalogue, which also works from the runtime's shell through `spyria`.
 
-Each member sets which calls wait for their approval in **Profile > Connections** (**Approvals** in a server's **⋯** menu), per tool:
+Each member sets which calls wait for their approval in **Profile > MCP connections** (**Approvals** in a server's **⋯** menu). Each tab (**Read**, **Write**, **Destructive**) has one choice for all its tools: **Always allow** (the call runs without asking) or **Ask each time**. It reads **Custom** when one tool in the tab is set otherwise, which each tool's own list allows, including **Ask on a guest's prompt** on shared-login servers. The defaults:
 
 | Tools | Default |
 |---|---|
-| Read | **Never** |
-| Marked destructive | **Always** |
-| Others, on servers each member signs in to and GitHub | **Never** |
-| Others, on shared-login servers | **On a guest's prompt** |
+| Read | **Always allow** |
+| Marked destructive | **Ask each time** |
+| Others, on servers each member signs in to and GitHub | **Always allow** |
+| Others, on shared-login servers | **Ask on a guest's prompt** |
 
-An unanswered call expires after 5 minutes.
+An approval card offers **Always allow**, **Allow this time** and **Deny**. **Always allow** runs the call and sets that tool to **Always allow** for the person answering, so the next calls run without asking. An unanswered call expires after 5 minutes.
 
 ### Servers that need your organization's app
 
@@ -52,4 +52,4 @@ Admins set daily, weekly and monthly AI budgets per workspace role, each member 
 
 ## Keys
 
-LLM keys are added per workspace in **Profile > LLM keys**. Without one you can read AI chats but not prompt on Pi. **Profile > Connections** links your GitHub account and your sign-ins to the catalogue's servers, each shown with its service's logo; for a service not in the catalogue, ask a workspace admin to add it.
+LLM keys are added per workspace in **Profile > LLM keys**. Without one you can read AI chats but not prompt on Pi. **Profile > MCP connections** links your GitHub account and your sign-ins to the catalogue's servers, each shown with its service's logo; for a service not in the catalogue, ask a workspace admin to add it.

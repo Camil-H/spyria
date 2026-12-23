@@ -307,7 +307,11 @@ export const createModelCallRelay = ({
             toolArguments: rpc.params?.arguments,
             signal,
           },
-          { policyOf: (prompter) => handlers.githubToolPolicy({ chat, memberId: prompter, toolName }) },
+          {
+            policyOf: (prompter) => handlers.githubToolPolicy({ chat, memberId: prompter, toolName }),
+            alwaysAllow: (answerer) =>
+              databaseAccess(database).tools.alwaysAllowGitHubTool(host.workspaceId, answerer, toolName),
+          },
         )
         const { isRefused, text, status } = refusal
           ? ({ isRefused: true, text: refusal, status: 'refused' } as const)
@@ -562,7 +566,10 @@ export const createModelCallRelay = ({
         if (isToolCall) {
           const { refusal, ...authorization } = await handlers.authorizeToolCall(
             { turn, tool, serverName, toolArguments: rpc?.params?.arguments, signal },
-            { policyOf: (prompter) => tools.toolCallPolicy(host.workspaceId, ownerId, prompter, toolName) },
+            {
+              policyOf: (prompter) => tools.toolCallPolicy(host.workspaceId, ownerId, prompter, toolName),
+              alwaysAllow: (answerer) => tools.alwaysAllowCatalogueTool(host.workspaceId, answerer, toolName),
+            },
           )
           Object.assign(call, authorization)
           if (refusal) return toolError(refusal)

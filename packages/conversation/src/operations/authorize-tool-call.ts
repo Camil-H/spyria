@@ -1,4 +1,4 @@
-import type { MemberId, MessageId, ToolApproval } from '@spyria/kernel'
+import { log, type MemberId, type MessageId, type ToolApproval } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ToolCallDecision } from '../contracts/repositories.ts'
 import {
@@ -28,7 +28,10 @@ type ToolCallPolicy = {
   approval: ToolApproval
   answerer: 'prompter' | 'owner'
 }
-type Checks = { policyOf: (prompterId: MemberId) => Promise<ToolCallPolicy> }
+type Checks = {
+  policyOf: (prompterId: MemberId) => Promise<ToolCallPolicy>
+  alwaysAllow: (answererId: MemberId) => Promise<void>
+}
 type Authorization = {
   refusal?: string
   readOnly: boolean | null
@@ -41,7 +44,7 @@ const notNeeded = { decision: 'not_needed', decidedBy: null } as const
 export const authorizeToolCall = async (
   dependencies: AgentDependencies,
   { turn, tool, serverName, toolArguments, signal }: Input,
-  { policyOf }: Checks,
+  { policyOf, alwaysAllow }: Checks,
 ): Promise<Authorization> => {
   const { chat, promptId, ownerId, ownerName } = turn
   const prompterId = turn.prompterId ?? ownerId
@@ -65,9 +68,20 @@ export const authorizeToolCall = async (
       prompterName,
       answererId,
       answererName,
+      mayAlwaysAllow: true,
     },
   })
-  if (decided.decision !== 'approved') return { readOnly, ...decided, refusal: notApprovedOf(answererName) }
+  const { isAlwaysAllowed, ...decision } = decided
+  if (decision.decision !== 'approved') return { readOnly, ...decision, refusal: notApprovedOf(answererName) }
+  if (isAlwaysAllowed)
+    await alwaysAllow(answererId).catch((error) =>
+      log.error({
+        event: 'tool_approval.always_allow_failed',
+        body: 'Saving an always allowed tool failed',
+        attributes: { 'workspace.id': chat.workspaceId, 'chat.id': chat.chatId, 'tool.name': tool },
+        error,
+      }),
+    )
   const isTurnActive =
     promptId === null ||
     (await dependencies.transactor.run(
@@ -76,6 +90,6 @@ export const authorizeToolCall = async (
         !(await agentJobs.isInterruptRequested(chat.chatId, promptId)),
     ))
   return isTurnActive
-    ? { readOnly, ...decided }
+    ? { readOnly, ...decision }
     : { readOnly, decision: 'cancelled', decidedBy: null, refusal: stoppedBeforeCall }
 }

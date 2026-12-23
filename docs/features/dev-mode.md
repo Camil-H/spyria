@@ -7,7 +7,7 @@ A dev chat is an AI chat on a GitHub repository: the agent works in a clone in t
 | Piece | Set up by | Used for |
 |---|---|---|
 | The workspace's GitHub App | an admin, in **Workspace settings > GitHub** | listing the repositories, cloning and fetching with short-lived read-only tokens, pull request and check events |
-| A member's GitHub account | each member, in **Profile > Connections** | pushes and pull requests, authored by that member |
+| A member's GitHub account | each member, in **Profile > MCP connections** | pushes and pull requests, authored by that member |
 | The runtime | the chat's first prompt | the clone, where the agent edits, builds and commits |
 | The Spyria server | always | pushing and calling GitHub's API |
 
