@@ -168,7 +168,7 @@ const awsCreatedHostCleanupOf = ({ resources, variables, runner }: Removal): Cre
         runner,
         [
           ...['aws', 'ecs', 'update-service', ...ofCluster],
-          ...['--service', 'server', '--desired-count', '0', '--output', 'none'],
+          ...['--service', 'server', '--desired-count', '0', '--output', 'off'],
         ],
         'Stopping Spyria',
       )
@@ -194,7 +194,7 @@ const awsCreatedHostCleanupOf = ({ resources, variables, runner }: Removal): Cre
     deleteMachines: (instances) =>
       mustRun(
         runner,
-        ['aws', 'ec2', 'terminate-instances', ...ofRegion, '--instance-ids', ...instances, '--output', 'none'],
+        ['aws', 'ec2', 'terminate-instances', ...ofRegion, '--instance-ids', ...instances, '--output', 'off'],
         'Deleting the runtime hosts Spyria created',
       ),
   }
@@ -212,7 +212,7 @@ const removeFromAws = async (removal: Removal) => {
       [
         ...['aws', 'rds', 'modify-db-instance', '--region', region],
         ...['--db-instance-identifier', textOf(database.values.identifier)],
-        ...['--no-deletion-protection', '--apply-immediately', '--output', 'none'],
+        ...['--no-deletion-protection', '--apply-immediately', '--output', 'off'],
       ],
       'Turning off the deletion protection of the database',
     )
@@ -222,7 +222,7 @@ const removeFromAws = async (removal: Removal) => {
   const ofSnapshot = ['--region', region, '--db-snapshot-identifier', finalBackup]
   say.step(`Deleting the final backup of the database, ${finalBackup}, once RDS has finished it`)
   mustRun(runner, ['aws', 'rds', 'wait', 'db-snapshot-available', ...ofSnapshot], 'Waiting for the final backup')
-  mustRun(runner, ['aws', 'rds', 'delete-db-snapshot', ...ofSnapshot, '--output', 'none'], 'Deleting the final backup')
+  mustRun(runner, ['aws', 'rds', 'delete-db-snapshot', ...ofSnapshot, '--output', 'off'], 'Deleting the final backup')
 }
 
 const outlivesGoogleServices = (resource: StateResource) =>
@@ -492,7 +492,7 @@ const removeAwsState = (backend: StateBackend, runner: CommandRunner) => {
       [
         ...['aws', 's3api', 'delete-objects', ...ofBucket],
         ...['--delete', JSON.stringify({ Objects: ours.slice(start, start + 1000), Quiet: true })],
-        ...['--output', 'none'],
+        ...['--output', 'off'],
       ],
       'Deleting the state',
     )
