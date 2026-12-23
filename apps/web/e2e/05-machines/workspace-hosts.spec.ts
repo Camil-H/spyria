@@ -73,8 +73,11 @@ test.describe('Workspace hosts', () => {
     tag: ['@spec-07', '@stage-g'],
   }, async ({ page }) => {
     await openSettings(page, 'Runtimes')
-    await expect(hostsSectionOf(page).getByRole('button', { name: 'Add runtime host' })).toBeVisible()
-    await expect(hostsSectionOf(page).getByRole('button', { name: 'Create a host' })).toHaveCount(0)
+    await hostsSectionOf(page).getByRole('button', { name: 'Add runtime host' }).click()
+    await expect(addDialogOf(page).getByRole('textbox', { name: 'Host name' })).toBeVisible()
+    await expect(addDialogOf(page).getByRole('radiogroup', { name: 'Where it runs' })).toHaveCount(0)
+    await expect(addDialogOf(page)).not.toContainText('Hosted by Spyria')
+    await addDialogOf(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(hostsSectionOf(page)).not.toContainText('Machine hours this month')
   })
 

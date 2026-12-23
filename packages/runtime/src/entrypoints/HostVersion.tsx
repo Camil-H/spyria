@@ -1,6 +1,6 @@
 import type { RuntimeHostRow } from '@spyria/db'
 import { useSession } from '@spyria/session'
-import { buttonClass, Dialog, ErrorMessage, useGuardedAction } from '@spyria/ui'
+import { buttonClass, Dialog, ErrorMessage, inlineActionClass, useGuardedAction } from '@spyria/ui'
 import { useState } from 'react'
 import { hostCommandOf } from '../domain/host-command.ts'
 import { canUpdateFromSpyria, hostUpdateOf, updateMessageOf } from '../domain/host-version.ts'
@@ -15,11 +15,21 @@ type VersionedHost = Pick<
   'workspaceId' | 'id' | 'status' | 'hostVersion' | 'protocolVersion' | 'ownerId'
 >
 
-const UpdateNow = ({ host, onUpdated }: { host: VersionedHost; onUpdated: () => void }) => {
+const UpdateNow = ({
+  host,
+  onUpdated,
+  onRefused,
+}: {
+  host: VersionedHost
+  onUpdated: () => void
+  onRefused: () => void
+}) => {
   const commands = useRuntimeCommands()
   const { errorMessage, isPending, run } = useGuardedAction()
   const update = async () => {
-    if (await run(() => commands.updateHost({ workspaceId: host.workspaceId, hostId: host.id }))) onUpdated()
+    const isUpdated = await run(() => commands.updateHost({ workspaceId: host.workspaceId, hostId: host.id }))
+    if (isUpdated) onUpdated()
+    else onRefused()
   }
   return (
     <>
@@ -27,17 +37,31 @@ const UpdateNow = ({ host, onUpdated }: { host: VersionedHost; onUpdated: () => 
         {isPending ? 'Updating…' : 'Update now'}
       </button>
       <ErrorMessage message={errorMessage} />
-      <p className="text-sm text-muted">Or run this on that machine:</p>
     </>
   )
 }
 
+const CommandToggle = ({ isShown, onToggle }: { isShown: boolean; onToggle: () => void }) => (
+  <button
+    type="button"
+    aria-expanded={isShown}
+    className={`self-start text-sm ${inlineActionClass}`}
+    onClick={onToggle}
+  >
+    {isShown ? 'Hide the command' : 'Update with a command instead'}
+  </button>
+)
+
 export const HostVersion = ({ host }: { host: VersionedHost }) => {
   const { deployment, version } = useSession()
   const [isDialogOpen, setDialogOpen] = useState(false)
+  const [isCommandShown, setCommandShown] = useState(false)
   const update = hostUpdateOf(host, version)
   if (host.hostVersion === null && !update) return null
-  const closeDialog = () => setDialogOpen(false)
+  const closeDialog = () => {
+    setDialogOpen(false)
+    setCommandShown(false)
+  }
   const updatesFromSpyria = canUpdateFromSpyria(host)
   return (
     <>
@@ -54,16 +78,23 @@ export const HostVersion = ({ host }: { host: VersionedHost }) => {
       {update && isDialogOpen && (
         <Dialog label={updateLabels[update]} closeLabel="Close" onClose={closeDialog}>
           <p className="text-sm text-muted">{updateMessageOf(host, update, version)}</p>
-          {updatesFromSpyria && <UpdateNow host={host} onUpdated={closeDialog} />}
-          <CommandBox
-            runsHostScript
-            command={hostCommandOf({
-              deployment,
-              origin: location.origin,
-              personal: host.ownerId !== null,
-              update: true,
-            })}
-          />
+          {updatesFromSpyria && (
+            <>
+              <UpdateNow host={host} onUpdated={closeDialog} onRefused={() => setCommandShown(true)} />
+              <CommandToggle isShown={isCommandShown} onToggle={() => setCommandShown(!isCommandShown)} />
+            </>
+          )}
+          {(isCommandShown || !updatesFromSpyria) && (
+            <CommandBox
+              runsHostScript
+              command={hostCommandOf({
+                deployment,
+                origin: location.origin,
+                personal: host.ownerId !== null,
+                update: true,
+              })}
+            />
+          )}
           {host.status === 'online' && !updatesFromSpyria && (
             <p className="text-sm text-muted">After this update, you can update this host from here.</p>
           )}

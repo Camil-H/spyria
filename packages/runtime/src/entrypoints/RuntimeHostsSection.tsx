@@ -4,13 +4,9 @@ import type { RuntimeHostId, WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
   AddButton,
-  buttonClass,
   cardClass,
-  Dialog,
   ErrorMessage,
-  fieldClass,
   LabelledSection,
-  labelClass,
   PlanFeatureNotice,
   RowMenu,
   rowClass,
@@ -21,10 +17,16 @@ import {
   smallButtonClass,
   useGuardedAction,
 } from '@spyria/ui'
-import { type SubmitEvent, useState } from 'react'
+import { useState } from 'react'
 import { isClaimExpired } from '../domain/claim.ts'
 import { listRuntimeHosts, localSessionsOf, machineCountsOf } from '../queries/list-runtime-hosts.ts'
-import { CreatedHostDialog, isCreatedHostRow, MachineHours, RemoveCreatedHostDialog } from './CreatedHostDialogs.tsx'
+import { AddHostDialog } from './AddHostDialog.tsx'
+import {
+  EditCreatedHostDialog,
+  isCreatedHostRow,
+  MachineHours,
+  RemoveCreatedHostDialog,
+} from './CreatedHostDialogs.tsx'
 import { HostCommandDialog } from './HostCommandDialog.tsx'
 import { HostVersion } from './HostVersion.tsx'
 import { useRuntimeCommands } from './providers.tsx'
@@ -32,7 +34,6 @@ import { RemoveHostDialog } from './RemoveHostDialog.tsx'
 
 type OpenDialog =
   | { kind: 'add' }
-  | { kind: 'create' }
   | { kind: 'edit'; host: RuntimeHostRow }
   | { kind: 'command'; label: string; hostId: RuntimeHostId; code: string }
   | { kind: 'remove'; host: RuntimeHostRow }
@@ -81,29 +82,6 @@ export const hostStatusOf = (host: RuntimeHostRow): HostStatus =>
     : host.status)
 
 export const statusLabelOf = (host: RuntimeHostRow) => statusLabels[hostStatusOf(host)]
-
-const AddHostDialog = ({ add, onClose }: { add: (name: string) => Promise<void>; onClose: () => void }) => {
-  const [name, setName] = useState('')
-  const { errorMessage, run } = useGuardedAction()
-  const submit = async (event: SubmitEvent) => {
-    event.preventDefault()
-    await run(() => add(name))
-  }
-  return (
-    <Dialog label="Add runtime host" onClose={onClose}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <label className={labelClass}>
-          Host name
-          <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <ErrorMessage message={errorMessage} />
-        <button type="submit" className={buttonClass} disabled={name.trim() === ''}>
-          Add
-        </button>
-      </form>
-    </Dialog>
-  )
-}
 
 export const MemberLocalRuntimesSection = ({ workspaceId }: { workspaceId: WorkspaceId }) => {
   const commands = useRuntimeCommands()
@@ -200,23 +178,11 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
     <LabelledSection title="Runtime hosts">
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">The machines that run agent sessions in containers</p>
-        <span className="flex items-center gap-2">
-          {canCreateHost && (
-            <button
-              type="button"
-              className={smallButtonClass}
-              disabled={!hasRuntimeHostsOnPlan}
-              onClick={() => setOpenDialog({ kind: 'create' })}
-            >
-              Create a host
-            </button>
-          )}
-          <AddButton
-            label="Add runtime host"
-            isDisabled={!hasRuntimeHostsOnPlan}
-            onClick={() => setOpenDialog({ kind: 'add' })}
-          />
-        </span>
+        <AddButton
+          label="Add runtime host"
+          isDisabled={!hasRuntimeHostsOnPlan}
+          onClick={() => setOpenDialog({ kind: 'add' })}
+        />
       </div>
       {!hasRuntimeHostsOnPlan && (
         <PlanFeatureNotice plan="team" limit="Runtime hosts, for Pi chats and dev chats with quality gates:" />
@@ -261,15 +227,10 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
         </ul>
       )}
       {createdHostLimit > 0 && createdHosts.length > 0 && <MachineHours workspaceId={workspaceId} />}
-      {openDialog?.kind === 'create' && (
-        <CreatedHostDialog save={(choices) => commands.createHost({ workspaceId, ...choices })} onClose={closeDialog} />
-      )}
       {openDialog?.kind === 'edit' && (
-        <CreatedHostDialog
+        <EditCreatedHostDialog
           host={openDialog.host}
-          save={({ size, idleStopMinutes }) =>
-            commands.editCreatedHost({ workspaceId, hostId: openDialog.host.id, size, idleStopMinutes })
-          }
+          save={(choices) => commands.editCreatedHost({ workspaceId, hostId: openDialog.host.id, ...choices })}
           onClose={closeDialog}
         />
       )}
@@ -286,6 +247,7 @@ export const RuntimeHostsSection = ({ workspaceId }: { workspaceId: WorkspaceId 
             const { id, code } = await commands.addHost({ workspaceId, name })
             showCommand('Add runtime host', id, code)
           }}
+          create={canCreateHost ? (choices) => commands.createHost({ workspaceId, ...choices }) : undefined}
           onClose={closeDialog}
         />
       )}
