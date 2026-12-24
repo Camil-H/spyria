@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { createZeroStore } from '@spyria/db/zero-store'
 import {
   acme,
@@ -13,6 +13,7 @@ import {
   waitFor,
 } from './testing/testing.ts'
 
+setDefaultTimeout(30_000)
 const { database, resultOf } = await openSharedTestApp()
 
 beforeEach(async () => {

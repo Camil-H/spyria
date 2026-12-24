@@ -175,6 +175,7 @@ const adapterCloseWaitMilliseconds = 2_000
 
 const inheritedEnvironmentOf = (): Record<string, string> =>
   Object.fromEntries(inheritedEnvironment.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])))
+const lockFreeReadEnvironmentOf = () => ({ ...inheritedEnvironmentOf(), GIT_OPTIONAL_LOCKS: '0' })
 
 const secretEnvironmentOf = (secrets: Launch['secrets']) =>
   Object.fromEntries(Object.entries(secrets ?? {}).map(([name, secret]) => [name, String(secret?.value ?? '')]))
@@ -772,7 +773,7 @@ export const startAgent = ({
   }
 
   const readWorkspace = async (read: string, parameters: URLSearchParams) => {
-    const environment = inheritedEnvironmentOf()
+    const environment = lockFreeReadEnvironmentOf()
     const path = parameters.get('path') ?? ''
     if (read === 'checks') return Response.json(checksRunner.status())
     if (read === 'chunk') {
