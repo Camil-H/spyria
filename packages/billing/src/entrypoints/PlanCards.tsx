@@ -108,20 +108,13 @@ const SeatsDialog = ({
     : direction === 'add'
       ? seatsAddedEffectsOf(seats, count, renewal)
       : seatsRemovedEffectsOf(seats, count, renewal)
-  const addSeats = async () => {
-    const { seatsAtRenewal, seatsToBuy } = seatAdditionOf(seats, count)
-    let view: BillingView | undefined
-    if (seatsAtRenewal !== null) view = await commands.setSeatsAtRenewal({ workspaceId, seats: seatsAtRenewal })
-    if (seatsToBuy > 0) view = await commands.buySeats({ workspaceId, seats: seatsToBuy })
-    if (view) onChange(view)
-  }
+  const addSeats = async () => onChange(await commands.addSeats({ workspaceId, seats: count }))
   const removeSeats = async () =>
     onChange(await commands.setSeatsAtRenewal({ workspaceId, seats: seats.seatsAtRenewal - count }))
   const submitLabel = `${direction === 'add' ? 'Add' : 'Remove'} ${isCountValid ? seatsLabelOf(count) : 'seats'}`
   return (
     <Dialog label="Change seats" onClose={onClose}>
       <form
-        aria-label="Change seats"
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()

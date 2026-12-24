@@ -21,9 +21,9 @@ import {
   billingWebhookPath,
   checkoutFromRequest,
   runtimeLimitFromRequest,
+  seatAdditionFromRequest,
   seatNoticeFromRequest,
   seatPurchaseDismissalFromRequest,
-  seatPurchaseFromRequest,
   seatsAtRenewalFromRequest,
 } from '@spyria/billing/server'
 import {
@@ -993,8 +993,8 @@ export const createApp = ({
     )
     .post(billingSeatsPath, async (context) => {
       const body = await context.req.json().catch(() => null)
-      return endpointResponse('Buying seats', 200, async () => {
-        await seatPurchaseFromRequest(context.get('transact'), context.get('zeroContext'), body)
+      return endpointResponse('Adding seats', 200, async () => {
+        await seatAdditionFromRequest(context.get('transact'), context.get('zeroContext'), body)
         return billingFromRequest(context.get('transact'), context.get('zeroContext'), billingSettings)
       })
     })

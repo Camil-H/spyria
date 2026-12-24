@@ -52,7 +52,7 @@ export type SeatPlan = Readonly<{
   mostRemovable: number
 }>
 
-export type SeatAddition = Readonly<{ seatsKept: number; seatsAtRenewal: number | null; seatsToBuy: number }>
+export type SeatAddition = Readonly<{ seatsKept: number; seatsToBuy: number }>
 
 export const seatPlanOf = (count: SeatCount, keptAtRenewal: number | null): SeatPlan => {
   const seatsAtRenewal = renewalSeatsOf(count, keptAtRenewal)
@@ -66,9 +66,5 @@ export const seatPlanOf = (count: SeatCount, keptAtRenewal: number | null): Seat
 
 export const seatAdditionOf = (plan: SeatPlan, seats: number): SeatAddition => {
   const seatsKept = Math.min(seats, plan.endingAtRenewal)
-  return {
-    seatsKept,
-    seatsAtRenewal: seatsKept > 0 ? plan.seatsAtRenewal + seatsKept : null,
-    seatsToBuy: seats - seatsKept,
-  }
+  return { seatsKept, seatsToBuy: seats - seatsKept }
 }

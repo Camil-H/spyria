@@ -60,10 +60,10 @@ test('the seats kept at renewal go from the seats in use to the seats paid, and 
 test('adding seats first keeps free seats that would end at renewal, then buys the rest', () => {
   const ending = seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, null)
   expect(ending).toEqual({ available: 2, endingAtRenewal: 2, seatsAtRenewal: 3, mostRemovable: 0 })
-  expect(seatAdditionOf(ending, 1)).toEqual({ seatsKept: 1, seatsAtRenewal: 4, seatsToBuy: 0 })
-  expect(seatAdditionOf(ending, 4)).toEqual({ seatsKept: 2, seatsAtRenewal: 5, seatsToBuy: 2 })
+  expect(seatAdditionOf(ending, 1)).toEqual({ seatsKept: 1, seatsToBuy: 0 })
+  expect(seatAdditionOf(ending, 4)).toEqual({ seatsKept: 2, seatsToBuy: 2 })
   const kept = seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 5)
-  expect(seatAdditionOf(kept, 2)).toEqual({ seatsKept: 0, seatsAtRenewal: null, seatsToBuy: 2 })
+  expect(seatAdditionOf(kept, 2)).toEqual({ seatsKept: 0, seatsToBuy: 2 })
   expect(seatPlanOf({ seatsInUse: 4, seatsPaid: 3 }, null)).toMatchObject({ available: 0, endingAtRenewal: 0 })
 })
 

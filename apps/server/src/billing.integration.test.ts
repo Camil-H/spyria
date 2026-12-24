@@ -448,6 +448,32 @@ test('As an Admin, I buy seats in advance, which are kept at renewal, and choose
   expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 0 })).status).toBe(400)
 })
 
+test('As an Admin, I add seats: in one step, free seats set to end at renewal are kept first and only the rest are bought', async () => {
+  const subscriptionId = await startTeam({ isPaid: true })
+  expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 2 })).status).toBe(200)
+  expect((await requestAs(alice, 'POST', billingRenewalSeatsPath, { seats: 3 })).status).toBe(200)
+  await runBillingJob(billingJobTypes.sendSeats)
+  const { status, body } = await requestAs(alice, 'POST', billingSeatsPath, { seats: 3 })
+  expect(status).toBe(200)
+  expect(body).toMatchObject({ plan: { seatsPaid: 6, seatsAtRenewal: 6 } })
+  expect(await seatPurchasesOfAcme()).toEqual([
+    { memberId: null, seats: 2, seatsAfter: 5, sentAt: expect.anything() },
+    { memberId: null, seats: 1, seatsAfter: 6, sentAt: null },
+  ])
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges.at(-1)).toEqual(expect.objectContaining({ subscriptionId, seats: 1, seatsAfter: 6 }))
+  expect(fakeStripe.renewals.at(-1)).toEqual({ subscriptionId, seats: 6 })
+})
+
+test('As an Admin, adding only seats set to end at renewal buys nothing', async () => {
+  await startTeam({ isPaid: true })
+  expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 2 })).status).toBe(200)
+  expect((await requestAs(alice, 'POST', billingRenewalSeatsPath, { seats: 3 })).status).toBe(200)
+  expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 1 })).status).toBe(200)
+  expect(await planOfAcme()).toMatchObject({ seatsPaid: 5, seatsAtRenewal: 4 })
+  expect(await seatPurchasesOfAcme()).toHaveLength(1)
+})
+
 test('the inviter is told when an invite adds a paid seat', async () => {
   await startTeam({ isPaid: true })
   expect((await requestAs(alice, 'GET', billingSeatNoticePath)).body).toEqual({ addsPaidSeat: true })
