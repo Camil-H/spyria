@@ -175,6 +175,30 @@ variable "enterprise_url" {
   }
 }
 
+variable "terms_url" {
+  description = "The Terms of Service a person accepts to create a free workspace, an https URL; empty asks for none. Set it with privacy_url"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.terms_url == "" || can(regex("^https://[^/?#\\s]+([/?#]\\S*)?$", var.terms_url))
+    error_message = "terms_url is an https URL, such as https://example.com/terms."
+  }
+}
+
+variable "privacy_url" {
+  description = "The Privacy Policy a person accepts to create a free workspace, an https URL; empty asks for none. Set it with terms_url"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.privacy_url == "" || can(regex("^https://[^/?#\\s]+([/?#]\\S*)?$", var.privacy_url))
+    error_message = "privacy_url is an https URL, such as https://example.com/privacy."
+  }
+  validation {
+    condition     = (var.terms_url == "") == (var.privacy_url == "")
+    error_message = "Set both terms_url and privacy_url, or neither: free workspaces ask to accept both."
+  }
+}
+
 variable "stripe_webhook_secret" {
   description = "With billing = stripe, the signing secret (whsec_) of the Stripe webhook endpoint at https://<hostname>/api/billing/webhook"
   type        = string

@@ -47,6 +47,8 @@ variable "runtime_hours_medium" { type = string }
 variable "runtime_hours_large" { type = string }
 variable "runtime_trial_days" { type = string }
 variable "enterprise_url" { type = string }
+variable "terms_url" { type = string }
+variable "privacy_url" { type = string }
 variable "secrets" {
   type      = map(string)
   sensitive = true
@@ -139,6 +141,8 @@ output "server_environment" {
     SPYRIA_RUNTIME_HOURS_LARGE              = var.runtime_hours_large
     SPYRIA_RUNTIME_TRIAL_DAYS               = var.runtime_trial_days
     SPYRIA_ENTERPRISE_URL                   = var.enterprise_url
+    SPYRIA_TERMS_URL                        = var.terms_url
+    SPYRIA_PRIVACY_URL                      = var.privacy_url
     DATABASE_POOL_MAX                       = "20"
     DATABASE_IDLE_TIMEOUT_SECONDS           = "60"
     DATABASE_MAX_LIFETIME_SECONDS           = "1800"

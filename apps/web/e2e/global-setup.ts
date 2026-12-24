@@ -209,6 +209,8 @@ export default async function globalSetup() {
             SPYRIA_APP_ORIGIN: billedViteUrl,
             SPYRIA_ORGANIZATIONS: 'several',
             SPYRIA_BILLING: 'stripe',
+            SPYRIA_TERMS_URL: 'https://example.com/terms',
+            SPYRIA_PRIVACY_URL: 'https://example.com/privacy',
           },
           `${billedServerUrl}/health`,
         ),

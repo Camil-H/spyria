@@ -1,7 +1,7 @@
 import { DomainError, log } from '@spyria/kernel'
 import type { Context, MiddlewareHandler } from 'hono'
 
-type Budget = { count: number; perMilliseconds: number; per: 'address' | 'workspace' | 'member' }
+type Budget = { count: number; perMilliseconds: number; per: 'address' | 'workspace' | 'member' | 'instance' }
 type Requester = { address?: string; workspaceId?: string; userId?: string; databaseName?: string | undefined }
 type RequestIp = { requestIP?: (request: Request) => { address: string } | null }
 export type TrustedProxy = 'cloudflare' | { forwardedHops: number } | undefined
@@ -18,6 +18,7 @@ export const trustedProxyOf = (setting: string | undefined): TrustedProxy => {
 
 const minute = 60_000
 const hour = 60 * minute
+const day = 24 * hour
 const maximumBuckets = 10_000
 const sweepIntervalMilliseconds = 10_000
 
@@ -29,6 +30,8 @@ export const rateBudgets = {
   emailCodeChecks: { count: 30, perMilliseconds: hour, per: 'address' },
   emailCodeChecksPerEmail: { count: 20, perMilliseconds: hour, per: 'address' },
   workspaceCreation: { count: 5, perMilliseconds: hour, per: 'address' },
+  freeWorkspaces: { count: 3, perMilliseconds: day, per: 'address' },
+  freeWorkspacesOnInstance: { count: 200, perMilliseconds: day, per: 'instance' },
   operatorRequests: { count: 600, perMilliseconds: minute, per: 'address' },
   ssoChanges: { count: 10, perMilliseconds: hour, per: 'address' },
   domainClaims: { count: 30, perMilliseconds: hour, per: 'address' },
@@ -75,6 +78,26 @@ export class RateLimited extends DomainError {
   }
 }
 
+export class FreeWorkspacesFromAddressLimited extends RateLimited {
+  constructor(retryAfterSeconds: number) {
+    super(
+      retryAfterSeconds,
+      'free_workspaces_from_address_limited',
+      'Too many free workspaces were created from your network today: try again later.',
+    )
+  }
+}
+
+export class FreeWorkspacesPaused extends RateLimited {
+  constructor(retryAfterSeconds: number) {
+    super(
+      retryAfterSeconds,
+      'free_workspaces_paused',
+      'This Spyria is not creating more free workspaces today: try again later.',
+    )
+  }
+}
+
 export class WorkspaceRateLimited extends RateLimited {
   constructor(retryAfterSeconds: number) {
     super(
@@ -93,7 +116,10 @@ const bucketKeyOf = (
   name: RateLimitName,
   per: Budget['per'],
   { address = '', workspaceId = '', userId = '' }: Requester,
-) => `${name} ${per === 'address' ? address : per === 'workspace' ? workspaceId : `${workspaceId} ${userId}`}`
+) => {
+  if (per === 'instance') return name
+  return `${name} ${per === 'address' ? address : per === 'workspace' ? workspaceId : `${workspaceId} ${userId}`}`
+}
 
 const secondsUntilRefilled = (bucket: Bucket, { count, perMilliseconds }: Budget) =>
   Math.ceil(((1 - bucket.tokens) * perMilliseconds) / count / 1000)
@@ -104,7 +130,7 @@ const logHit = (name: RateLimitName, per: Budget['per'], { workspaceId = '', use
     body: 'A rate limit was hit',
     attributes: {
       'rate_limit.name': name,
-      ...(per !== 'address' && { 'workspace.id': workspaceId }),
+      ...((per === 'workspace' || per === 'member') && { 'workspace.id': workspaceId }),
       ...(per === 'member' && { 'user.id': userId }),
     },
   })
@@ -164,14 +190,46 @@ export const clientAddressOf = (request: Request, socketAddress: string | undefi
   socketAddress ||
   ''
 
+export const requestAddressOf = (context: Context, trustedProxy: TrustedProxy) =>
+  clientAddressOf(
+    context.req.raw,
+    (context.env as RequestIp | undefined)?.requestIP?.(context.req.raw)?.address,
+    trustedProxy,
+  )
+
+const rethrownAs = (error: unknown, Refusal: new (retryAfterSeconds: number) => RateLimited) =>
+  error instanceof RateLimited ? new Refusal(error.retryAfterSeconds) : error
+
+export const createFreeWorkspaceLimit = (limit: RateLimiter, budgets: RateBudgets) => {
+  let isInstanceCapReached = false
+  return (address: string) => {
+    try {
+      limit('freeWorkspaces', { address })
+    } catch (error) {
+      throw rethrownAs(error, FreeWorkspacesFromAddressLimited)
+    }
+    try {
+      limit('freeWorkspacesOnInstance', {})
+      isInstanceCapReached = false
+    } catch (error) {
+      if (error instanceof RateLimited && !isInstanceCapReached)
+        log.warn({
+          event: 'workspace.free_workspaces_cap_reached',
+          body: 'This instance created as many free workspaces as it allows in a day: it refuses more until the cap refills',
+          attributes: { 'rate_limit.count': budgets.freeWorkspacesOnInstance.count },
+        })
+      isInstanceCapReached ||= error instanceof RateLimited
+      throw rethrownAs(error, FreeWorkspacesPaused)
+    }
+  }
+}
+export type FreeWorkspaceLimit = ReturnType<typeof createFreeWorkspaceLimit>
+
 export const rateLimitedBy =
   (limit: RateLimiter, trustedProxy: TrustedProxy) =>
   (name: RateLimitName, requesterAddressOf?: (context: Context) => Promise<string>): MiddlewareHandler =>
   async (context: Context, next) => {
-    const socketAddress = (context.env as RequestIp | undefined)?.requestIP?.(context.req.raw)?.address
-    const address = requesterAddressOf
-      ? await requesterAddressOf(context)
-      : clientAddressOf(context.req.raw, socketAddress, trustedProxy)
+    const address = requesterAddressOf ? await requesterAddressOf(context) : requestAddressOf(context, trustedProxy)
     try {
       limit(name, {
         address,

@@ -358,3 +358,9 @@ export const BrowserSiteRulesNotOnPlan = errorKind(
     'Allowing and blocking sites is part of the Enterprise plan. The lists already saved stay in force, and addresses can be removed from them.',
   WorkspaceError,
 )
+
+export const TermsNotAccepted = errorKind(
+  'terms_not_accepted',
+  () => 'Accept the Terms of Service and the Privacy Policy to create your workspace.',
+  WorkspaceError,
+)

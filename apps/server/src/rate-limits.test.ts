@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { type LogEvent, setLogOutput } from '@spyria/kernel'
 import {
   clientAddressOf,
+  createFreeWorkspaceLimit,
   createRateLimiter,
   limitOfMutation,
   RateLimited,
@@ -167,4 +168,35 @@ test('the least recently used bucket is evicted first, so a member in use keeps 
   }
   expect(limit.bucketCount()).toBe(10_000)
   expect(refusalOf(() => limit('prompts', { workspaceId: 'acme', userId: 'alice' }))).toBeInstanceOf(RateLimited)
+})
+
+test('free workspaces are limited to 3 a day from one address and 200 a day on the instance, each refused with its own plain reason, and the instance cap is logged once each time it is reached', () => {
+  const time = clock()
+  const events: LogEvent[] = []
+  setLogOutput((_, logEvent) => events.push(logEvent))
+  const limitFreeWorkspace = createFreeWorkspaceLimit(createRateLimiter(rateBudgets, time.now), rateBudgets)
+  for (let created = 0; created < 3; created++) limitFreeWorkspace('203.0.113.7')
+  expect(refusalOf(() => limitFreeWorkspace('203.0.113.7'))).toMatchObject({
+    code: 'free_workspaces_from_address_limited',
+    message: 'Too many free workspaces were created from your network today: try again later.',
+  })
+  for (let created = 3; created < 200; created++) limitFreeWorkspace(`198.51.100.${created}`)
+  for (const attempt of [1, 2])
+    expect(refusalOf(() => limitFreeWorkspace(`192.0.2.${attempt}`))).toMatchObject({
+      code: 'free_workspaces_paused',
+      message: 'This Spyria is not creating more free workspaces today: try again later.',
+    })
+  const capReached = () => events.filter(({ event }) => event === 'workspace.free_workspaces_cap_reached')
+  expect(capReached()).toEqual([
+    {
+      event: 'workspace.free_workspaces_cap_reached',
+      body: 'This instance created as many free workspaces as it allows in a day: it refuses more until the cap refills',
+      attributes: { 'rate_limit.count': 200 },
+    },
+  ])
+  time.advance(24 * 60 * 60_000)
+  limitFreeWorkspace('192.0.2.1')
+  for (let created = 1; created < 200; created++) limitFreeWorkspace(`198.51.100.${created}`)
+  expect(refusalOf(() => limitFreeWorkspace('192.0.2.2'))).toMatchObject({ code: 'free_workspaces_paused' })
+  expect(capReached()).toHaveLength(2)
 })

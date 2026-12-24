@@ -56,13 +56,19 @@ export const fakeIdpSignInOf = ({
       userId?: string
       sessions: { workspaceId: string; token: string }[]
     }
-  const callbackAfter = async (idp: FakeIdp, started: Response, claims: JWTPayload, server = app) => {
+  const callbackAfter = async (
+    idp: FakeIdp,
+    started: Response,
+    claims: JWTPayload,
+    server = app,
+    headers: Record<string, string> = {},
+  ) => {
     const location = new URL(started.headers.get('location') ?? '')
     expect(location.origin).toBe(idp.origin)
     const code = `code-${++codeCount}`
     idp.claimsByCode.set(code, { nonce: location.searchParams.get('nonce') ?? '', ...claims })
     const response = await server.request(`/auth/callback?code=${code}&state=${location.searchParams.get('state')}`, {
-      headers: { cookie: cookieHeaderOf(started) },
+      headers: { ...headers, cookie: cookieHeaderOf(started) },
     })
     const cookie = cookieHeaderOf(response)
     return {

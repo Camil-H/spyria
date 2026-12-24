@@ -28,6 +28,7 @@ const umbrella: InstanceWorkspace = {
   machineHours: 12.46,
   plan: 'enterprise',
   includedRuntimeHours: { small: 400, medium: 100, large: 20 },
+  createdThrough: 'first-workspace',
 }
 const stark: InstanceWorkspace = {
   ...umbrella,
@@ -40,6 +41,7 @@ const stark: InstanceWorkspace = {
   isBeingRemoved: true,
   machineHours: undefined,
   plan: undefined,
+  createdThrough: undefined,
 }
 const wayne: InstanceWorkspace = {
   ...umbrella,
@@ -49,6 +51,20 @@ const wayne: InstanceWorkspace = {
   isSuspended: true,
   plan: 'grandfathered',
   includedRuntimeHours: null,
+  createdThrough: 'operator-link',
+}
+const olive: InstanceWorkspace = {
+  ...umbrella,
+  id: 'w-olive',
+  name: 'Olive',
+  memberCount: 1,
+  signIn: 'account',
+  signInIssuer: null,
+  claimedDomains: [],
+  machineHours: 0,
+  plan: 'starter',
+  includedRuntimeHours: null,
+  createdThrough: 'self-serve',
 }
 const contract = Buffer.from('the signed contract of Umbrella and its scans')
 const exported: Record<string, Record<string, unknown>[]> = {
@@ -152,12 +168,13 @@ test('workspace-remove takes one workspace id, and archives it in the current fo
     )
 })
 
-test('the workspace list shows metadata only: id, name with whether it is being deleted or suspended, creation day, members, sign-in, plan, machine hours this month, nothing from a server older than them, and claimed domains', () => {
-  expect(workspaceLinesOf([umbrella, stark, wayne])).toEqual([
-    'Id          Name                   Created     Members  Sign-in                  Plan                                                                  Machine hours this month  Claimed domains',
-    'w-umbrella  Umbrella               2026-12-01  12       OIDC (idp.umbrella.com)  Enterprise, 400 small, 100 medium and 20 large runtime hours a month  12.5 h                    umbrella.com, umbrella.org',
-    'w-stark     Stark (being deleted)  2026-12-01  1        Their own accounts       -                                                                     -                         -',
-    'w-wayne     Wayne (suspended)      2026-12-01  12       OIDC (idp.umbrella.com)  Grandfathered                                                         12.5 h                    -',
+test('the workspace list shows metadata only: id, name with whether it is being deleted or suspended, creation day, how it was created, members, sign-in, plan, machine hours this month, nothing from a server older than them, and claimed domains', () => {
+  expect(workspaceLinesOf([umbrella, stark, wayne, olive])).toEqual([
+    'Id          Name                   Created     Created through  Members  Sign-in                  Plan                                                                  Machine hours this month  Claimed domains',
+    'w-umbrella  Umbrella               2026-12-01  First workspace  12       OIDC (idp.umbrella.com)  Enterprise, 400 small, 100 medium and 20 large runtime hours a month  12.5 h                    umbrella.com, umbrella.org',
+    'w-stark     Stark (being deleted)  2026-12-01  -                1        Their own accounts       -                                                                     -                         -',
+    'w-wayne     Wayne (suspended)      2026-12-01  Workspace link   12       OIDC (idp.umbrella.com)  Grandfathered                                                         12.5 h                    -',
+    'w-olive     Olive                  2026-12-01  Self-serve       1        Their own accounts       Starter                                                               0 h                       -',
   ])
   expect(workspaceLinesOf([])).toEqual(['This Spyria has no workspace yet'])
 })

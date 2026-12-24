@@ -276,16 +276,34 @@ export const operatorLog = table(
     targetWorkspaceName: text().notNull(),
     archive: jsonb().$type<{ file: string; bytes: number; sha256: string; counts: Record<string, number> }>(),
     plan: jsonb().$type<{ plan: WorkspacePlanName; includedRuntimeHours: IncludedRuntimeHours | null }>(),
+    selfServe: jsonb().$type<{ email: string; asksForTeam: boolean }>(),
     recordedAt: instant().notNull().defaultNow(),
   },
   (table) => [
     index().on(table.recordedAt),
     check(
       'operator_log_action',
-      sql`action in ('closed', 'exported', 'removed', 'erased', 'suspended', 'resumed', 'plan_set')`,
+      sql`action in ('closed', 'exported', 'removed', 'erased', 'suspended', 'resumed', 'plan_set', 'self_serve_created')`,
     ),
     check('operator_log_plan_set', sql`(action = 'plan_set') = (plan is not null)`),
+    check('operator_log_self_serve_created', sql`(action = 'self_serve_created') = (self_serve is not null)`),
   ],
+)
+
+export const termsAcceptances = table(
+  'terms_acceptances',
+  {
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.workspaceId),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    termsUrl: text().notNull(),
+    privacyUrl: text().notNull(),
+    acceptedAt: instant().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.userId] })],
 )
 
 export const workspacePlans = table(

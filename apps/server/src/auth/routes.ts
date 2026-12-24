@@ -1,3 +1,4 @@
+import { FreeWorkspaceAlreadyCreated } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { createBoundedCache, DomainError, log } from '@spyria/kernel'
 import {
@@ -26,7 +27,7 @@ import { HTTPException } from 'hono/http-exception'
 import { htmlTextOf } from '../html-text.ts'
 import { guestEmailCodeMailOf } from '../mail/guest-email-code-mail.ts'
 import type { Mailer } from '../mail/mailer.ts'
-import type { RateLimitName } from '../rate-limits.ts'
+import type { FreeWorkspaceLimit, RateLimitName } from '../rate-limits.ts'
 import { claimsDomainOf } from './domain-claims.ts'
 import {
   consumeGuestEmailCode,
@@ -62,6 +63,7 @@ import {
   confirmSsoSettings,
   createFirstWorkspace,
   type FirstWorkspace,
+  freeWorkspaceCreatedBy,
   hasNoWorkspace,
   isSameSignInApp,
   isSelfServeOpen,
@@ -92,15 +94,17 @@ type AuthRouteSettings = {
   authenticate: (authorization: string | undefined) => Promise<Authentication>
   testDatabaseByName?: (databaseName: string) => Database
   rateLimited: (name: RateLimitName, requesterAddressOf?: (context: Context) => Promise<string>) => MiddlewareHandler
+  limitFreeWorkspace?: FreeWorkspaceLimit
+  requestAddressOf?: (context: Context) => string
   mailer?: Mailer
 }
 type TestSettings = { db?: string; user?: string; tokenSeconds?: number }
 type PopupResult =
-  | { status: 'signed_in' }
+  | { status: 'signed_in'; workspaceId?: string }
   | { status: 'not_invited'; email: string }
   | { status: 'no_workspace' }
   | { status: 'failed' }
-  | { status: 'refused'; message: string }
+  | { status: 'refused'; message: string; workspaceId?: string }
 type LoginContext = {
   workspaceId?: string
   providerWorkspaceId?: string
@@ -182,9 +186,11 @@ export const createAuthRoutes = ({
   authenticate,
   testDatabaseByName,
   rateLimited,
+  limitFreeWorkspace,
+  requestAddressOf = () => '',
   mailer,
 }: AuthRouteSettings) => {
-  const { organizations = 'several', billing = 'off', enterpriseUrl } = sso
+  const { organizations = 'several', billing = 'off', enterpriseUrl, legalLinks } = sso
   const offersFreeWorkspaces = isSelfServeOpen({ billing, organizations })
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
@@ -290,7 +296,11 @@ export const createAuthRoutes = ({
       ...throughSameApp.opened,
     ]
     for (const session of opened) setSessionCookie(context, appOrigin, session)
-    if (opened.length > 0) return popup(context, { status: 'signed_in' })
+    if (opened.length > 0)
+      return popup(context, {
+        status: 'signed_in',
+        ...(workspaceId && opened.some((session) => session.workspaceId === workspaceId) && { workspaceId }),
+      })
     const planRefusal = joinRefusal ?? throughSameApp.joinRefusal
     if (planRefusal) return refusedPopup(context, planRefusal)
     const suspendedName = userId && (await suspendedWorkspaceNameOf(scope.database, userId, workspaceId))
@@ -461,6 +471,26 @@ export const createAuthRoutes = ({
     return act({ ...authentication, scope: scopeOf(context, authentication.databaseName) })
   }
 
+  const openFreeWorkspaceAfterRefusal = async (
+    context: Context,
+    scope: ReturnType<typeof scopeOf>,
+    identity: VerifiedIdentity,
+    refusal: Error,
+  ) => {
+    const signedIn = await signInWithAccount(scope.database, identity, billing).catch(domainErrorOnly)
+    const userId = signedIn instanceof Error ? undefined : signedIn.userId
+    const workspaceId = userId && (await freeWorkspaceCreatedBy(scope.database, userId))
+    const opened = workspaceId
+      ? await openSessions(scope.database, userId, workspaceId, null, userAgentOf(context))
+      : []
+    for (const session of opened) setSessionCookie(context, appOrigin, session)
+    return popup(
+      context,
+      { status: 'refused', message: refusal.message, ...(opened.length > 0 && workspaceId && { workspaceId }) },
+      403,
+    )
+  }
+
   const sendGuestEmailCode = async (scopedDatabase: Database, email: string) => {
     const workspaces = await eligibleGuestWorkspacesOf(scopedDatabase, email)
     if (!mailer || workspaces.length === 0) return
@@ -513,6 +543,7 @@ export const createAuthRoutes = ({
         organizations,
         billing,
         ...(enterpriseUrl && { enterpriseUrl }),
+        ...(legalLinks && { legalLinks }),
         canCreateWorkspace: isBeingSetUp
           ? isSetupToken(setup)
           : !servesOneOrganization && (await canCreateFromLink(scopeOf(context).database, setup)),
@@ -623,7 +654,10 @@ export const createAuthRoutes = ({
           : popup(context, { status: 'failed' }, 400)
       }
       const signedIn = await (firstWorkspace
-        ? createFirstWorkspace(scope.database, firstWorkspace, identity, sso).then((created) => ({
+        ? createFirstWorkspace(scope.database, firstWorkspace, identity, {
+            ...sso,
+            limitFreeWorkspace: () => limitFreeWorkspace?.(requestAddressOf(context)),
+          }).then((created) => ({
             ...created,
             email: confirmedEmailOf(identity),
             providerWorkspaceId: firstWorkspace.provider ? created.workspaceId : null,
@@ -646,6 +680,8 @@ export const createAuthRoutes = ({
                 providerWorkspaceId: null,
               }))
       ).catch(domainErrorOnly)
+      if (signedIn instanceof FreeWorkspaceAlreadyCreated)
+        return openFreeWorkspaceAfterRefusal(context, scope, identity, signedIn)
       if (signedIn instanceof Error)
         return refusedPopup(
           context,

@@ -30,6 +30,7 @@ export type InstanceWorkspace = {
   machineHours: number
   plan: WorkspacePlanName | 'grandfathered'
   includedRuntimeHours: WorkspacePlan['includedRuntimeHours']
+  createdThrough: 'first-workspace' | 'operator-link' | 'self-serve'
 }
 type NamedWorkspace = { workspaceId: string; confirmedName: string }
 type ArchivedWorkspace = NamedWorkspace & { archivedCounts: unknown; archive: ArchiveReference }
@@ -61,7 +62,12 @@ export const listInstanceWorkspaces = (sql: Sql) =>
         where created_host_periods.workspace_id = workspaces.workspace_id
           and coalesce(stopped_at, now()) > month_start) as "machineHours",
       coalesce(workspace_plans.plan, 'grandfathered') as plan,
-      workspace_plans.included_runtime_hours as "includedRuntimeHours"
+      workspace_plans.included_runtime_hours as "includedRuntimeHours",
+      case
+        when workspace_plans.self_serve_creator_id is not null then 'self-serve'
+        when workspaces.created_at = (select min(created_at) from workspaces) then 'first-workspace'
+        else 'operator-link'
+      end as "createdThrough"
     from workspaces left join workspace_sso using (workspace_id) left join workspace_plans using (workspace_id)
     order by workspaces.created_at, workspaces.workspace_id`
 

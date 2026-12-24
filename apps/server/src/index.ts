@@ -6,7 +6,7 @@ import { deploymentOf, log } from '@spyria/kernel'
 import { createLlmGateway } from '@spyria/profile/server'
 import { hostUpdateCommandOf } from '@spyria/runtime/server'
 import { createBifrostUsageLogs } from '@spyria/usage/server'
-import { organizationsOf } from '@spyria/workspace/server'
+import { legalLinksOf, organizationsOf } from '@spyria/workspace/server'
 import { createAgentBridge } from './agent-bridge/bridge.ts'
 import { createApp, sessionClassifierOf } from './app.ts'
 import { isSameSecret } from './auth/same-secret.ts'
@@ -87,6 +87,7 @@ const createdHosts = createdHostSettingsOf(process.env, { deployment, hostImage,
 const rateLimiter = createRateLimiter(rateBudgets)
 const billing = billingOf(process.env.SPYRIA_BILLING)
 const enterpriseUrl = enterpriseUrlOf(process.env.SPYRIA_ENTERPRISE_URL)
+const legalLinks = legalLinksOf({ terms: process.env.SPYRIA_TERMS_URL, privacy: process.env.SPYRIA_PRIVACY_URL })
 const runtimeHosts = createRuntimeHostGateway({
   spyriaAgentImage,
   billing,
@@ -160,6 +161,7 @@ const app = createApp({
   organizations,
   billing,
   enterpriseUrl,
+  legalLinks,
   billingProvider,
   billingEvents,
   createdHosts,

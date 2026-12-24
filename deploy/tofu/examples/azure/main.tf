@@ -114,6 +114,14 @@ variable "enterprise_url" {
   type    = string
   default = ""
 }
+variable "terms_url" {
+  type    = string
+  default = ""
+}
+variable "privacy_url" {
+  type    = string
+  default = ""
+}
 variable "secret_admin_object_ids" {
   type    = list(string)
   default = []
@@ -171,6 +179,8 @@ module "control_plane" {
   runtime_hours_large              = var.runtime_hours_large
   runtime_trial_days               = var.runtime_trial_days
   enterprise_url                   = var.enterprise_url
+  terms_url                        = var.terms_url
+  privacy_url                      = var.privacy_url
   secret_admin_object_ids          = var.secret_admin_object_ids
   size                             = var.size
   created_hosts                    = var.created_hosts
@@ -197,6 +207,8 @@ module "control_plane" {
       runtime_hours_large              = var.runtime_hours_large
       runtime_trial_days               = var.runtime_trial_days
       enterprise_url                   = var.enterprise_url
+      terms_url                        = var.terms_url
+      privacy_url                      = var.privacy_url
       size                             = var.size
       state_backend                    = var.state_backend
       secret_admin_object_ids          = jsonencode(var.secret_admin_object_ids)

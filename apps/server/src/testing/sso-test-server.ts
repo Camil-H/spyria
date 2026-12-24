@@ -1,7 +1,7 @@
 import { billingOf } from '@spyria/billing/server'
 import { createDatabase, type Database } from '@spyria/db/postgres'
 import { databaseUrlOf } from '@spyria/db/testing'
-import { organizationsOf } from '@spyria/workspace/server'
+import { legalLinksOf, organizationsOf } from '@spyria/workspace/server'
 import { getCookie } from 'hono/cookie'
 import { createApp } from '../app.ts'
 import { testCookie } from '../auth/routes.ts'
@@ -37,6 +37,7 @@ const app = createApp({
   secretsKeyring: testSecretsKeyring,
   organizations: organizationsOf(process.env.SPYRIA_ORGANIZATIONS),
   billing,
+  legalLinks: legalLinksOf({ terms: process.env.SPYRIA_TERMS_URL, privacy: process.env.SPYRIA_PRIVACY_URL }),
   ...(billing === 'stripe' && { billingProvider: fakeStripe.provider, billingEvents: fakeStripe.verifier }),
   testDatabaseByName: databaseNamed,
   instanceSignInApps: {

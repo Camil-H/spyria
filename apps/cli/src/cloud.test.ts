@@ -936,6 +936,47 @@ test('cloud setup writes billing through Stripe with its lookup keys and keys, k
   }
 })
 
+test('cloud setup takes the terms and privacy links of free workspaces from SPYRIA_TERMS_URL and SPYRIA_PRIVACY_URL, trimmed, keeps them, refuses what the server would refuse at start, and empty ones remove them', async () => {
+  const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
+  try {
+    const setupGcp = (environment = {}) =>
+      setupCloud(
+        parseFlags([
+          ...['setup', '--cloud', 'gcp', '--unattended', '--no-start', '--folder', cloudFolder, '--version', '1.2.0'],
+          ...['--hostname', 'spyria.example.com', '--project', 'acme-prod'],
+        ]),
+        'gcp',
+        { environment, release },
+      ).catch((error: Error) => error.message)
+    const legalLinks = () => {
+      const { terms_url, privacy_url } = tfVariablesFrom(readFileSync(join(cloudFolder, 'terraform.tfvars'), 'utf8'))
+      return { terms_url, privacy_url }
+    }
+    const both = { SPYRIA_TERMS_URL: ' https://example.com/terms ', SPYRIA_PRIVACY_URL: 'https://example.com/privacy' }
+    expect(await setupGcp()).toBeUndefined()
+    expect(legalLinks()).toEqual({ terms_url: undefined, privacy_url: undefined })
+    for (const refused of ['http://example.com/terms', 'mailto:legal@example.com', 'https://', 'https://exa mple.com'])
+      expect(await setupGcp({ ...both, SPYRIA_TERMS_URL: refused })).toBe(
+        'SPYRIA_TERMS_URL must be an https URL, such as https://example.com/terms',
+      )
+    expect(await setupGcp({ ...both, SPYRIA_PRIVACY_URL: 'http://example.com/privacy' })).toBe(
+      'SPYRIA_PRIVACY_URL must be an https URL, such as https://example.com/privacy',
+    )
+    expect(await setupGcp({ SPYRIA_TERMS_URL: 'https://example.com/terms' })).toBe(
+      'Set both SPYRIA_TERMS_URL and SPYRIA_PRIVACY_URL, or neither: free workspaces ask to accept both',
+    )
+    expect(legalLinks()).toEqual({ terms_url: undefined, privacy_url: undefined })
+    expect(await setupGcp(both)).toBeUndefined()
+    expect(legalLinks()).toEqual({ terms_url: 'https://example.com/terms', privacy_url: 'https://example.com/privacy' })
+    expect(await setupGcp()).toBeUndefined()
+    expect(legalLinks()).toEqual({ terms_url: 'https://example.com/terms', privacy_url: 'https://example.com/privacy' })
+    expect(await setupGcp({ SPYRIA_TERMS_URL: '', SPYRIA_PRIVACY_URL: '' })).toBeUndefined()
+    expect(legalLinks()).toEqual({ terms_url: undefined, privacy_url: undefined })
+  } finally {
+    rmSync(cloudFolder, { recursive: true, force: true })
+  }
+})
+
 test('cloud setup takes where members ask about the Enterprise plan from SPYRIA_ENTERPRISE_URL, trimmed, keeps it, refuses what the server would refuse at start, and an empty one removes it', async () => {
   const cloudFolder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
   try {

@@ -3,12 +3,12 @@ import { type MemberId, refusalOf, type WorkspaceId } from '@spyria/kernel'
 
 type SignInProvider = { id: string; kind: 'google' | 'microsoft' | 'oidc'; isWorkspaceSso: boolean }
 type SignInResult =
-  | { status: 'signed_in' }
+  | { status: 'signed_in'; workspaceId?: WorkspaceId }
   | { status: 'not_invited'; email: string; hasAccountSignIn: boolean; emailCode: boolean }
   | { status: 'no_workspace' }
   | { status: 'failed' }
   | { status: 'closed' }
-  | { status: 'refused'; message: string }
+  | { status: 'refused'; message: string; workspaceId?: WorkspaceId }
   | { status: 'choose_provider'; providers: SignInProvider[]; emailCode: boolean }
   | { status: 'code_sent' }
 
@@ -53,6 +53,7 @@ export const loadAuthMode = async (
   canCreateFreeWorkspace: boolean
   billing: 'off' | 'stripe'
   enterpriseUrl?: string
+  legalLinks?: { termsUrl: string; privacyUrl: string }
   accountProviders: ('google' | 'microsoft' | 'oidc')[]
   callbackOrigin: string
   instanceApps: ('google' | 'microsoft' | 'oidc')[]
