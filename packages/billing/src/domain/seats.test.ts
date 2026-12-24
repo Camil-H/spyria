@@ -4,6 +4,7 @@ import {
   freeSeatsOf,
   prorationDateOf,
   renewalSeatsOf,
+  seatControlsOf,
   seatsAtRenewalFrom,
   seatsToBuyFrom,
   seatTakingOf,
@@ -53,4 +54,21 @@ test('the seats kept at renewal go from the seats in use to the seats paid, and 
   expect(renewalSeatsOf({ seatsInUse: 4, seatsPaid: 7 }, 6)).toBe(6)
   expect(renewalSeatsOf({ seatsInUse: 6, seatsPaid: 7 }, 5)).toBe(6)
   expect(renewalSeatsOf({ seatsInUse: 0, seatsPaid: 0 }, null)).toBe(1)
+})
+
+test('adding a seat first keeps a free seat that would end at renewal, then buys one; removing one ends a free seat at renewal, never one in use', () => {
+  expect(seatControlsOf({ seatsInUse: 3, seatsPaid: 5 }, 5)).toEqual({
+    available: 2,
+    endingAtRenewal: 0,
+    add: { kind: 'buy' },
+    remove: { kind: 'keep', seatsAtRenewal: 4 },
+  })
+  expect(seatControlsOf({ seatsInUse: 3, seatsPaid: 5 }, null)).toEqual({
+    available: 2,
+    endingAtRenewal: 2,
+    add: { kind: 'keep', seatsAtRenewal: 4 },
+    remove: null,
+  })
+  expect(seatControlsOf({ seatsInUse: 0, seatsPaid: 1 }, null)).toMatchObject({ endingAtRenewal: 0, remove: null })
+  expect(seatControlsOf({ seatsInUse: 4, seatsPaid: 3 }, null)).toMatchObject({ available: 0, add: { kind: 'buy' } })
 })

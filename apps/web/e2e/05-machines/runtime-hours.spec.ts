@@ -56,9 +56,10 @@ test.describe('Runtime hours', () => {
 
     await page.goto('/')
     await openSettings(page, 'Plan and billing')
-    await expect(mainOf(page)).toContainText(
-      '0.1 hours used of 0.05 hours included this month. 0.05 hours extra, $1.80 so far.',
-    )
+    const smallHosts = mainOf(page).getByRole('region', { name: 'Small hosts' })
+    await expect(smallHosts).toContainText('0.1 hours')
+    await expect(smallHosts).toContainText('used of 0.05 hours included this month')
+    await expect(smallHosts).toContainText('0.05 hours extra, $1.80 so far')
     await expect(mainOf(page)).toContainText('Extra hours cost $1.80 so far this month, of a limit of $100.00.')
 
     const limitForm = mainOf(page).getByRole('form', { name: 'Monthly limit on extra hours' })

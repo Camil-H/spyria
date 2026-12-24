@@ -1,5 +1,6 @@
 import type { WorkspaceId } from '@spyria/kernel'
 import {
+  cardClass,
   ErrorMessage,
   fieldClass,
   ghostButtonClass,
@@ -18,11 +19,25 @@ import { useBillingCommands } from './providers.tsx'
 
 const sizeTitles: Record<HostSize, string> = { small: 'Small hosts', medium: 'Medium hosts', large: 'Large hosts' }
 
-const sizeDescriptionOf = (month: RuntimeMonth, size: RuntimeSizeMonth) => {
-  const used = `${hoursLabelOf(size.usedSeconds)} used of ${hoursLabelOf(size.allowanceSeconds)} included ${month.isTrial ? 'in the trial' : 'this month'}`
-  if (month.isTrial) return used
-  return `${used}. ${hoursLabelOf(size.extraSeconds)} extra, ${costLabelOf(size.extraCost, month.currency)} so far.`
-}
+const howItWorksOf = (month: RuntimeMonth) =>
+  month.isTrial
+    ? `The trial includes ${daysLabelOf(month.trialDays)} of each size's monthly hours, shared by the workspace, with no extra hours. Once a size's hours are used, its hosts wait for the first paid month.`
+    : "Team includes hours of each size of host each month, shared by the workspace. Extra hours are billed monthly, up to the limit below; once a size's hours and the limit are used, its hosts stop."
+
+const SizeCard = ({ month, size }: { month: RuntimeMonth; size: RuntimeSizeMonth }) => (
+  <section aria-label={sizeTitles[size.size]} className={`${cardClass} flex flex-col gap-1 p-4 text-sm`}>
+    <h3 className="font-medium">{sizeTitles[size.size]}</h3>
+    <p className="text-heading">{hoursLabelOf(size.usedSeconds)}</p>
+    <p className="text-xs text-muted">
+      used of {hoursLabelOf(size.allowanceSeconds)} included {month.isTrial ? 'in the trial' : 'this month'}
+    </p>
+    {size.extraSeconds > 0 && (
+      <p className="text-xs text-muted">
+        {hoursLabelOf(size.extraSeconds)} extra, {costLabelOf(size.extraCost, month.currency)} so far
+      </p>
+    )}
+  </section>
+)
 
 const savedLimitAmountOf = ({ limit, defaultLimit }: RuntimeMonth) =>
   limit.kind === 'none' ? null : limit.kind === 'amount' ? limit.amount : defaultLimit
@@ -112,32 +127,25 @@ export const RuntimeHoursSection = ({
   month: RuntimeMonth
   onChange: (view: BillingView) => void
 }) => (
-  <LabelledSection title="Runtime hours">
-    <div className={rowListClass}>
+  <LabelledSection title="Runtime usage">
+    <p className="-mt-1 text-sm text-muted">{howItWorksOf(month)}</p>
+    <div className="grid gap-3 md:grid-cols-3">
       {month.sizes.map((size) => (
-        <SettingRow key={size.size} title={sizeTitles[size.size]} description={sizeDescriptionOf(month, size)} />
+        <SizeCard key={size.size} month={month} size={size} />
       ))}
-      {month.isTrial ? (
-        <SettingRow
-          title="Trial"
-          description={`The trial includes ${daysLabelOf(month.trialDays)} of each size's monthly hours, with no extra hours. Once they are used, no host of that size starts until the first paid month.`}
-        />
-      ) : (
+    </div>
+    {!month.isTrial && (
+      <div className={rowListClass}>
         <SettingRow title="Monthly limit on extra hours" description={limitDescriptionOf(month)}>
           <LimitForm workspaceId={workspaceId} month={month} onChange={onChange} />
         </SettingRow>
-      )}
-      {month.isExtraPaused && (
-        <SettingRow
-          title="Extra hours paused"
-          description="The last invoice of extra hours is not paid. Until it is, each size stops at its included hours, whatever the limit."
-        />
-      )}
-    </div>
-    <p className="text-sm text-muted">
-      The Team plan includes hours of each size of host Spyria creates each month, shared by the workspace. Hours beyond
-      them are billed every month. Once a size's hours and the limit are used up, no host of that size starts and
-      running ones stop.
-    </p>
+        {month.isExtraPaused && (
+          <SettingRow
+            title="Extra hours paused"
+            description="The last invoice of extra hours is not paid. Until it is, each size stops at its included hours, whatever the limit."
+          />
+        )}
+      </div>
+    )}
   </LabelledSection>
 )

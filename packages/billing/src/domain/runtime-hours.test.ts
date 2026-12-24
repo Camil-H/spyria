@@ -34,9 +34,9 @@ const monthOf = (
   })
 
 test("each size's monthly allowance is the plan's fixed hours of that size, in seconds, and never uses another size's", () => {
-  expect(allowanceSecondsOf(offer, null)).toEqual({ small: 30 * hour, medium: 12 * hour, large: 1.5 * hour })
+  expect(allowanceSecondsOf(offer, false)).toEqual({ small: 30 * hour, medium: 12 * hour, large: 1.5 * hour })
   expect(
-    extraSecondsOf(allowanceSecondsOf(offer, null), { small: 31 * hour, medium: 2 * hour, large: 1.5 * hour + 1 }),
+    extraSecondsOf(allowanceSecondsOf(offer, false), { small: 31 * hour, medium: 2 * hour, large: 1.5 * hour + 1 }),
   ).toEqual({ small: hour, medium: 0, large: 1 })
 })
 
@@ -80,14 +80,16 @@ test('while the invoice of extra hours is past due, each size stops at its allow
   expect(monthOf({ small: 30 * hour + hour }, paused)).toMatchObject({ limitAmount: 0, usedUpSizes: ['small'] })
 })
 
-test('the trial caps each size at its trial days of included hours, 7 by default, with no extra billed whatever the limit', () => {
+test('the trial caps each size at its trial days of included hours, 7 by default, counted on a 4-week month and rounded to whole hours, with no extra billed whatever the limit', () => {
   const trialStart = new Date('2026-11-10T08:00:00Z')
-  const trialAllowance = Math.floor(30 * hour * (7 / 30))
-  expect(allowanceSecondsOf(offer, trialStart).small).toBe(trialAllowance)
-  expect(allowanceSecondsOf({ ...offer, trialDays: 14 }, trialStart).small).toBe(Math.floor(30 * hour * (14 / 30)))
-  expect(allowanceSecondsOf({ ...offer, trialDays: 0 }, trialStart)).toEqual(noSeconds)
+  expect(allowanceSecondsOf(offer, true)).toEqual({ small: 8 * hour, medium: 3 * hour, large: 0 })
+  const listedOffer = { ...offer, includedHours: { small: 40, medium: 20, large: 5 } }
+  const trialAllowance = 10 * hour
+  expect(allowanceSecondsOf(listedOffer, true)).toEqual({ small: trialAllowance, medium: 5 * hour, large: hour })
+  expect(allowanceSecondsOf({ ...offer, trialDays: 14 }, true).small).toBe(15 * hour)
+  expect(allowanceSecondsOf({ ...offer, trialDays: 0 }, true)).toEqual(noSeconds)
   expect(monthOf({}, { trialStart, offer: { ...offer, trialDays: 14 } }).trialDays).toBe(14)
-  const inTrial = { trialStart, limit: { kind: 'none' } } as const
+  const inTrial = { trialStart, offer: listedOffer, limit: { kind: 'none' } } as const
   expect(monthOf({ small: trialAllowance - 1 }, inTrial)).toMatchObject({ isTrial: true, usedUpSizes: [] })
   const used = monthOf({ small: trialAllowance + hour }, inTrial)
   expect(used).toMatchObject({ isTrial: true, extraCost: 0, limitAmount: 0, usedUpSizes: ['small'] })

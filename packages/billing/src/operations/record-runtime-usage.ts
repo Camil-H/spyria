@@ -12,7 +12,7 @@ import {
 const recordDay = async (ledger: BillingLedger, offer: RuntimeOffer, { day, now }: { day: Date; now: Date }) => {
   const monthStart = monthStartOf(day)
   const extra = extraSecondsOf(
-    allowanceSecondsOf(offer, null),
+    allowanceSecondsOf(offer, false),
     await ledger.teamHostSecondsUntilNow(monthStart, endOfUtcDay(day)),
   )
   const reported = await ledger.reportedRuntimeSeconds(monthStart, day)

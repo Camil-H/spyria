@@ -119,7 +119,10 @@ test.describe('Free workspaces', () => {
     await expect(switcherOf(page)).toContainText('Olive studio')
     await expect(page).toHaveURL(/\/w\/[^/]+$/)
     await openSettings(page, 'Plan and billing')
-    await expect(mainOf(page).getByText('Free', { exact: true })).toBeVisible()
+    await expect(mainOf(page).getByRole('region', { name: 'Free', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
   })
 
   test('As a visitor, I start from /start?plan=team and land in my new workspace with the Team offer in front', {
@@ -134,7 +137,10 @@ test.describe('Free workspaces', () => {
     await createFreeWorkspace(page, 'Olive studio', 'olive@example.com')
     await expect(switcherOf(page)).toContainText('Olive studio')
     await expect(page).toHaveURL(/\/w\/[^/]+\/settings\/billing$/)
-    await expect(mainOf(page).getByText('Free', { exact: true })).toBeVisible()
+    await expect(mainOf(page).getByRole('region', { name: 'Free', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     await expect(mainOf(page).getByRole('button', { name: 'Upgrade to Team' })).toBeVisible()
   })
 

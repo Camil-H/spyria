@@ -426,13 +426,14 @@ test('a cancellation falls to Starter with the members over the limit kept and n
   )
 })
 
-test('As an Admin, I buy seats in advance and choose how many free seats to keep at renewal', async () => {
+test('As an Admin, I buy seats in advance, which are kept at renewal, and choose how many free seats to keep', async () => {
   const subscriptionId = await startTeam({ isPaid: true })
   expect((await requestAs(alice, 'POST', billingSeatsPath, { seats: 2 })).status).toBe(200)
   expect(await seatPurchasesOfAcme()).toEqual([{ memberId: null, seats: 2, seatsAfter: 5, sentAt: null }])
   await runBillingJob(billingJobTypes.sendSeats)
   expect(fakeStripe.seatCharges).toEqual([expect.objectContaining({ subscriptionId, seats: 2, seatsAfter: 5 })])
-  expect(fakeStripe.renewals.at(-1)).toEqual({ subscriptionId, seats: 3 })
+  expect(fakeStripe.renewals.at(-1)).toEqual({ subscriptionId, seats: 5 })
+  expect((await planOfAcme())?.seatsAtRenewal).toBe(5)
   expect((await requestAs(alice, 'POST', billingRenewalSeatsPath, { seats: 4 })).status).toBe(200)
   expect((await planOfAcme())?.seatsAtRenewal).toBe(4)
   await runBillingJob(billingJobTypes.sendSeats)

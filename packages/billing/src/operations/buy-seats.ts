@@ -2,7 +2,7 @@ import { type MemberId, requireWorkspacePermission } from '@spyria/kernel'
 import type { BillingTransactor } from '../contracts/billing-ledger.ts'
 import { NoSubscription } from '../domain/errors.ts'
 import { hasLiveSubscription, type PlanBilling } from '../domain/plan-billing.ts'
-import { prorationDateOf, seatsAtRenewalFrom, seatsToBuyFrom } from '../domain/seats.ts'
+import { prorationDateOf, renewalSeatsOf, seatsAtRenewalFrom, seatsToBuyFrom } from '../domain/seats.ts'
 
 type Dependencies = { transactor: BillingTransactor }
 
@@ -20,7 +20,9 @@ export const buySeats = (
     await requireWorkspacePermission(ledger, memberId, 'billing.manage')
     const count = seatsToBuyFrom(seats)
     const plan = requireLiveTeam(await ledger.lockPlan())
-    const seatsAfter = Math.max(plan.seatsPaid, await ledger.countSeatsInUse()) + count
+    const seatsInUse = await ledger.countSeatsInUse()
+    const seatsAfter = Math.max(plan.seatsPaid, seatsInUse) + count
+    const seatsAtRenewal = renewalSeatsOf({ seatsInUse, seatsPaid: plan.seatsPaid }, plan.seatsAtRenewal) + count
     await ledger.recordPurchase({
       id: crypto.randomUUID(),
       subscriptionId: plan.subscriptionId,
@@ -31,7 +33,7 @@ export const buySeats = (
       purchasedAt: now,
       proratedFrom: prorationDateOf(now, plan.currentPeriodStart),
     })
-    await ledger.savePlan({ ...plan, seatsPaid: seatsAfter })
+    await ledger.savePlan({ ...plan, seatsPaid: seatsAfter, seatsAtRenewal: Math.min(seatsAtRenewal, seatsAfter) })
     await ledger.sendSeatsLater()
   })
 
