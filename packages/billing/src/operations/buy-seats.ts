@@ -2,7 +2,14 @@ import { type MemberId, requireWorkspacePermission } from '@spyria/kernel'
 import type { BillingTransactor } from '../contracts/billing-ledger.ts'
 import { NoSubscription } from '../domain/errors.ts'
 import { hasLiveSubscription, type PlanBilling } from '../domain/plan-billing.ts'
-import { prorationDateOf, renewalSeatsOf, seatsAtRenewalFrom, seatsToBuyFrom } from '../domain/seats.ts'
+import {
+  prorationDateOf,
+  renewalSeatsOf,
+  seatAdditionOf,
+  seatPlanOf,
+  seatsAtRenewalFrom,
+  seatsToBuyFrom,
+} from '../domain/seats.ts'
 
 type Dependencies = { transactor: BillingTransactor }
 
@@ -12,7 +19,7 @@ const requireLiveTeam = (plan: PlanBilling | undefined) => {
   return { ...plan, currentPeriodStart: plan.currentPeriodStart, subscriptionId: plan.subscriptionId }
 }
 
-export const buySeats = (
+export const addSeats = (
   { transactor }: Dependencies,
   { memberId, seats, now }: { memberId: MemberId; seats: unknown; now: Date },
 ) =>
@@ -20,20 +27,22 @@ export const buySeats = (
     await requireWorkspacePermission(ledger, memberId, 'billing.manage')
     const count = seatsToBuyFrom(seats)
     const plan = requireLiveTeam(await ledger.lockPlan())
-    const seatsInUse = await ledger.countSeatsInUse()
-    const seatsAfter = Math.max(plan.seatsPaid, seatsInUse) + count
-    const seatsAtRenewal = renewalSeatsOf({ seatsInUse, seatsPaid: plan.seatsPaid }, plan.seatsAtRenewal) + count
-    await ledger.recordPurchase({
-      id: crypto.randomUUID(),
-      subscriptionId: plan.subscriptionId,
-      memberId: null,
-      purchasedBy: memberId,
-      seats: seatsAfter - plan.seatsPaid,
-      seatsAfter,
-      purchasedAt: now,
-      proratedFrom: prorationDateOf(now, plan.currentPeriodStart),
-    })
-    await ledger.savePlan({ ...plan, seatsPaid: seatsAfter, seatsAtRenewal: Math.min(seatsAtRenewal, seatsAfter) })
+    const seatCount = { seatsInUse: await ledger.countSeatsInUse(), seatsPaid: plan.seatsPaid }
+    const { seatsToBuy } = seatAdditionOf(seatPlanOf(seatCount, plan.seatsAtRenewal), count)
+    const seatsPaid = seatsToBuy > 0 ? Math.max(plan.seatsPaid, seatCount.seatsInUse) + seatsToBuy : plan.seatsPaid
+    const seatsAtRenewal = renewalSeatsOf(seatCount, plan.seatsAtRenewal) + count
+    if (seatsToBuy > 0)
+      await ledger.recordPurchase({
+        id: crypto.randomUUID(),
+        subscriptionId: plan.subscriptionId,
+        memberId: null,
+        purchasedBy: memberId,
+        seats: seatsPaid - plan.seatsPaid,
+        seatsAfter: seatsPaid,
+        purchasedAt: now,
+        proratedFrom: prorationDateOf(now, plan.currentPeriodStart),
+      })
+    await ledger.savePlan({ ...plan, seatsPaid, seatsAtRenewal: Math.min(seatsAtRenewal, seatsPaid) })
     await ledger.sendSeatsLater()
   })
 

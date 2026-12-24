@@ -14,12 +14,11 @@ const BillingAccountSection = ({ workspaceId }: { workspaceId: WorkspaceId }) =>
     <LabelledSection title="Billing">
       <button
         type="button"
-        className={`${cardClass} flex flex-col gap-0.5 px-4 py-3 text-left text-sm hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60 md:w-1/3 ${focusRing}`}
+        className={`${cardClass} flex flex-col gap-0.5 px-4 py-3 cursor-pointer text-left text-sm hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60 md:w-1/3 ${focusRing}`}
         disabled={isPending}
         onClick={() => run(async () => location.assign((await commands.openBillingPortal({ workspaceId })).url))}
       >
-        <span className="font-medium">Card and invoices</span>
-        <span className="text-muted">The card, invoices, billing address and tax id</span>
+        <span className="font-medium">Invoices &amp; payment methods</span>
       </button>
       <ErrorMessage message={errorMessage} />
     </LabelledSection>

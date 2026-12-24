@@ -31,7 +31,7 @@ export const createHttpBillingCommands = (postAsMember: PostAsMember, getAsMembe
     bodyOf<{ url: string }>(await postAsMember(workspaceId, billingCheckoutPath, JSON.stringify({ offer }))),
   openBillingPortal: async ({ workspaceId }: { workspaceId: WorkspaceId }) =>
     bodyOf<{ url: string }>(await postAsMember(workspaceId, billingPortalPath)),
-  buySeats: async ({ workspaceId, seats }: { workspaceId: WorkspaceId; seats: number }) =>
+  addSeats: async ({ workspaceId, seats }: { workspaceId: WorkspaceId; seats: number }) =>
     bodyOf<BillingView>(await postAsMember(workspaceId, billingSeatsPath, JSON.stringify({ seats }))),
   setSeatsAtRenewal: async ({ workspaceId, seats }: { workspaceId: WorkspaceId; seats: number }) =>
     bodyOf<BillingView>(await postAsMember(workspaceId, billingRenewalSeatsPath, JSON.stringify({ seats }))),

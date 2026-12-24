@@ -7,7 +7,7 @@ import { BillingNotOn } from '../domain/errors.ts'
 import type { WorkspaceOrigin } from '../domain/plans.ts'
 import { createPostgresBillingTransactor } from '../integrations/postgres-billing-ledger.ts'
 import { createPostgresWorkspacePlanTransactor } from '../integrations/postgres-workspace-plans.ts'
-import { buySeats, dismissSeatPurchase, setSeatsAtRenewal } from '../operations/buy-seats.ts'
+import { addSeats, dismissSeatPurchase, setSeatsAtRenewal } from '../operations/buy-seats.ts'
 import { cancelSubscriptionLater } from '../operations/cancel-deleted-workspace-subscription.ts'
 import { lockPlanLimits } from '../operations/lock-plan-limits.ts'
 import { readBilling, readSeatNotice } from '../operations/read-billing.ts'
@@ -105,8 +105,8 @@ export const billingPortalFromRequest = (transact: Transact, context: ZeroContex
     { memberId: context.userId, returnUrl: settings.returnUrlOf(context.workspaceId) },
   )
 
-export const seatPurchaseFromRequest = (transact: Transact, context: ZeroContext, body: unknown) =>
-  buySeats(
+export const seatAdditionFromRequest = (transact: Transact, context: ZeroContext, body: unknown) =>
+  addSeats(
     { transactor: transactorOf(transact, context.workspaceId) },
     { memberId: context.userId, seats: (body as { seats?: unknown } | null)?.seats, now: new Date() },
   )

@@ -45,22 +45,26 @@ export const seatsAtRenewalFrom = (value: unknown, { seatsInUse, seatsPaid }: Se
 export const renewalSeatsOf = ({ seatsInUse }: SeatCount, keptAtRenewal: number | null) =>
   Math.max(seatsInUse, keptAtRenewal ?? 0, 1)
 
-export type SeatStep = Readonly<{ kind: 'buy' } | { kind: 'keep'; seatsAtRenewal: number }>
-
-export type SeatControls = Readonly<{
+export type SeatPlan = Readonly<{
   available: number
   endingAtRenewal: number
-  add: SeatStep
-  remove: SeatStep | null
+  seatsAtRenewal: number
+  mostRemovable: number
 }>
 
-export const seatControlsOf = (count: SeatCount, keptAtRenewal: number | null): SeatControls => {
-  const renewal = renewalSeatsOf(count, keptAtRenewal)
-  const fewest = Math.max(count.seatsInUse, 1)
+export type SeatAddition = Readonly<{ seatsKept: number; seatsToBuy: number }>
+
+export const seatPlanOf = (count: SeatCount, keptAtRenewal: number | null): SeatPlan => {
+  const seatsAtRenewal = renewalSeatsOf(count, keptAtRenewal)
   return {
     available: freeSeatsOf(count),
-    endingAtRenewal: Math.max(count.seatsPaid - renewal, 0),
-    add: renewal < count.seatsPaid ? { kind: 'keep', seatsAtRenewal: renewal + 1 } : { kind: 'buy' },
-    remove: renewal > fewest ? { kind: 'keep', seatsAtRenewal: renewal - 1 } : null,
+    endingAtRenewal: Math.max(count.seatsPaid - seatsAtRenewal, 0),
+    seatsAtRenewal,
+    mostRemovable: seatsAtRenewal - Math.max(count.seatsInUse, 1),
   }
+}
+
+export const seatAdditionOf = (plan: SeatPlan, seats: number): SeatAddition => {
+  const seatsKept = Math.min(seats, plan.endingAtRenewal)
+  return { seatsKept, seatsToBuy: seats - seatsKept }
 }

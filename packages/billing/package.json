@@ -16,6 +16,7 @@
     "@spyria/db": "workspace:*",
     "@spyria/kernel": "workspace:*",
     "@spyria/ui": "workspace:*",
+    "lucide-react": "1.49.0",
     "react": "19.3.0"
   },
   "devDependencies": {

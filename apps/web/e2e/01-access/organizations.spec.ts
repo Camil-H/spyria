@@ -119,7 +119,7 @@ test.describe('Free workspaces', () => {
     await expect(switcherOf(page)).toContainText('Olive studio')
     await expect(page).toHaveURL(/\/w\/[^/]+$/)
     await openSettings(page, 'Plan and billing')
-    await expect(mainOf(page).getByRole('region', { name: 'Free', exact: true })).toHaveAttribute(
+    await expect(mainOf(page).getByRole('region', { name: 'Starter', exact: true })).toHaveAttribute(
       'aria-current',
       'true',
     )
@@ -137,7 +137,7 @@ test.describe('Free workspaces', () => {
     await createFreeWorkspace(page, 'Olive studio', 'olive@example.com')
     await expect(switcherOf(page)).toContainText('Olive studio')
     await expect(page).toHaveURL(/\/w\/[^/]+\/settings\/billing$/)
-    await expect(mainOf(page).getByRole('region', { name: 'Free', exact: true })).toHaveAttribute(
+    await expect(mainOf(page).getByRole('region', { name: 'Starter', exact: true })).toHaveAttribute(
       'aria-current',
       'true',
     )
