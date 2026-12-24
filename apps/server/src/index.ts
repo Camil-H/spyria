@@ -9,6 +9,7 @@ import { createBifrostUsageLogs } from '@spyria/usage/server'
 import { legalLinksOf, organizationsOf } from '@spyria/workspace/server'
 import { createAgentBridge } from './agent-bridge/bridge.ts'
 import { createApp, sessionClassifierOf } from './app.ts'
+import { warnWhenFreeSignUpCannotWork } from './auth/free-sign-up.ts'
 import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, secretsKeyringFrom } from './auth/secret-box.ts'
 import { enqueueSweeps } from './auth/sessions.ts'
@@ -129,6 +130,7 @@ await assertOrganizationsServed(database, organizations)
 const billingRefusal = billingRefusalOf(billing, organizations === 'several')
 if (billingRefusal) throw new Error(billingRefusal)
 const { billingProvider, billingEvents } = await billingAdaptersOf(billing, process.env)
+warnWhenFreeSignUpCannotWork({ billing, organizations, authMode, instanceApps: instanceSignInApps })
 const app = createApp({
   database,
   tokenSecret,
