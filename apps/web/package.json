@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@fontsource-variable/outfit": "5.3.0",
+    "@fontsource/roboto": "5.3.1",
+    "@spyria/billing": "workspace:*",
     "@spyria/conversation": "workspace:*",
     "@spyria/db": "workspace:*",
     "@spyria/kernel": "workspace:*",
@@ -20,7 +22,6 @@
     "@spyria/runtime": "workspace:*",
     "@spyria/session": "workspace:*",
     "@spyria/ui": "workspace:*",
-    "@spyria/billing": "workspace:*",
     "@spyria/usage": "workspace:*",
     "@spyria/workspace": "workspace:*",
     "lucide-react": "1.49.0",

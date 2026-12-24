@@ -4,6 +4,7 @@ import { TermsNotAccepted } from '../domain/errors.ts'
 import type { LegalLinks } from '../domain/legal-links.ts'
 import type { AccountProvider, SsoPreset } from '../domain/sso.ts'
 import { AuthScreen } from './AuthScreen.tsx'
+import { ProviderSignInButton } from './ProviderSignInButton.tsx'
 import { continueLabelOf, emptyProvider, isInstanceAppIn, ProviderFields } from './SignInSection.tsx'
 
 type SignInProvider = { id: string; kind: SsoPreset; isWorkspaceSso: boolean }
@@ -18,8 +19,8 @@ type SignInOutcome = {
 }
 
 const accountProviderLabels: Record<AccountProvider, string> = {
-  google: 'Continue with Google',
-  microsoft: 'Continue with Microsoft',
+  google: 'Sign in with Google',
+  microsoft: 'Sign in with Microsoft',
   oidc: 'Continue with single sign-on',
 }
 const workspaceProviderLabels: Record<SsoPreset, string> = {
@@ -210,11 +211,19 @@ const FirstWorkspaceForm = ({
               usesInstanceApp={usesInstanceApp}
               onUsesInstanceAppChange={setUsesInstanceApp}
             />
-            <button type="submit" className={`${buttonClass} mt-2`} disabled={isCreating}>
-              {isInstanceAppIn(instanceApps, provider.preset, usesInstanceApp)
-                ? continueLabelOf(provider.preset)
-                : 'Create and sign in'}
-            </button>
+            {isInstanceAppIn(instanceApps, provider.preset, usesInstanceApp) ? (
+              <ProviderSignInButton
+                type="submit"
+                provider={provider.preset}
+                label={continueLabelOf(provider.preset)}
+                className="mt-2"
+                disabled={isCreating}
+              />
+            ) : (
+              <button type="submit" className={`${buttonClass} mt-2`} disabled={isCreating}>
+                Create and sign in
+              </button>
+            )}
             {accountProviders.length > 0 && (
               <button type="button" className={ghostButtonClass} onClick={() => setUsesOwnProvider(false)}>
                 Sign in with your own account instead
@@ -225,9 +234,14 @@ const FirstWorkspaceForm = ({
           <>
             <input type="hidden" name="accountProvider" />
             {accountProviders.map((kind) => (
-              <button key={kind} type="submit" value={kind} className={buttonClass} disabled={isCreating}>
-                {accountProviderLabels[kind]}
-              </button>
+              <ProviderSignInButton
+                key={kind}
+                type="submit"
+                value={kind}
+                provider={kind}
+                label={accountProviderLabels[kind]}
+                disabled={isCreating}
+              />
             ))}
             {origin !== 'free' && (
               <button type="button" className={ghostButtonClass} onClick={() => setUsesOwnProvider(true)}>
@@ -420,15 +434,14 @@ export const SignInScreen = ({
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">{email}</p>
           {providers.map((provider) => (
-            <button
+            <ProviderSignInButton
               key={provider.id}
               type="button"
-              className={buttonClass}
+              provider={provider.isWorkspaceSso ? undefined : provider.kind}
+              label={labelOf(provider)}
               disabled={isSigningIn}
               onClick={() => signInThrough(provider)}
-            >
-              {labelOf(provider)}
-            </button>
+            />
           ))}
           {offersEmailCode && (
             <button

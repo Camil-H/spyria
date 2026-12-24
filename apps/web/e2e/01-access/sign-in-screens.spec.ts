@@ -53,8 +53,8 @@ test.describe('Sign-in screens', () => {
     ])
     await page.getByRole('textbox', { name: 'Email' }).fill('pat@example.com')
     await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Continue with/ })).toHaveText([
-      'Continue with Google',
       "Continue with your organization's sign-in",
       "Continue with your organization's Google Workspace",
       "Continue with your organization's Microsoft Entra",
@@ -166,16 +166,16 @@ test.describe('Sign-in screens', () => {
     await expect(page.getByText('No workspace exists on this Spyria yet. You become its Admin.')).toBeVisible()
     const form = page.getByRole('form', { name: 'Create a workspace' })
     await expect(form.getByRole('textbox', { name: 'Workspace name' })).toBeVisible()
-    await expect(form.getByRole('button', { name: /^Continue with/ })).toHaveText([
-      'Continue with Google',
-      'Continue with Microsoft',
+    await expect(form.getByRole('button', { name: /^Sign in with (Google|Microsoft)$/ })).toHaveText([
+      'Sign in with Google',
+      'Sign in with Microsoft',
     ])
     await expect(form.getByLabel('Provider')).toHaveCount(0)
     await form.getByRole('button', { name: "Use your organization's provider instead" }).click()
     await expect(form.getByLabel('Provider')).toBeVisible()
-    await expect(form.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0)
+    await expect(form.getByRole('button', { name: 'Sign in with Google' })).toHaveCount(0)
     await form.getByRole('button', { name: 'Sign in with your own account instead' }).click()
-    await expect(form.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
+    await expect(form.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
   })
 
   test("As the first person on a Spyria without accounts of its own, I create the workspace with my organization's provider, through the Google app of this Spyria or my own app", {
@@ -192,7 +192,7 @@ test.describe('Sign-in screens', () => {
     await expect(form.getByLabel('Provider')).toHaveValue('google')
     await expect(form).toContainText('Members sign in through the Google app of this Spyria')
     await expect(form.getByLabel('Client id')).toHaveCount(0)
-    await expect(form.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
+    await expect(form.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
     await expect(form.getByRole('button', { name: 'Sign in with your own account instead' })).toHaveCount(0)
     await form.getByRole('button', { name: 'Use your own app' }).click()
     await expect(form.getByLabel('Client id')).toBeVisible()

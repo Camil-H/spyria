@@ -6,7 +6,7 @@ The theme defines the only utilities that exist: Tailwind's default colours, fon
 
 ## Typography
 
-One typeface: **Outfit**, a variable font served with the app (`@fontsource-variable/outfit`), never loaded from a third party. `font-sans` is Outfit; `font-mono` (code, commit hashes, paths, command output) is the system monospace stack. Keyboard keys (`kbd`) use `font-sans`.
+One typeface: **Outfit**, a variable font served with the app (`@fontsource-variable/outfit`), never loaded from a third party. `font-sans` is Outfit; `font-mono` (code, commit hashes, paths, command output) is the system monospace stack. Keyboard keys (`kbd`) use `font-sans`. The Google and Microsoft sign-in buttons alone follow their brand guidelines: `font-google` is Roboto Medium, served with the app (`@fontsource/roboto`, Latin, weight 500 only), and `font-microsoft` is Segoe UI where the system has it.
 
 The body text is 14 px (`text-sm`): text without a size class is body text. Below 768 px the theme raises body text to 15 px and captions and overlines to 13 px, so a phone held at arm's length stays readable; components keep the same classes.
 
@@ -47,6 +47,7 @@ Components use semantic colours only. A token that differs between themes resolv
 | Chart | `chart-1` to `chart-6`, `chart-other` | Chart series in order, then everything grouped as "other"; a single series uses `chart-1` |
 | Code | `code-keyword`, `code-string`, `code-number`, `code-title`, `code-built-in` | Syntax highlighting |
 | Brand scenery | `spire-*`, `card-edge`, `card-glow` | The sign-in and empty-state backgrounds only |
+| Sign-in brands | `google-surface`, `google-surface-hover`, `google-edge`, `google-ink`, `microsoft-surface`, `microsoft-surface-hover`, `microsoft-edge`, `microsoft-ink` | The Google and Microsoft sign-in buttons only (`ProviderSignInButton`), in the colours of their brand guidelines |
 | Fixed | `white`, `black` | Scrims (`backdrop:bg-black/40`), text on an image, a web page's own white background, the hairline ring of a toast |
 
 Colour never carries meaning alone: a status dot sits next to its word (`StatusBadge`), an icon has an accessible name.
