@@ -45,7 +45,8 @@ const switchLinkClass = `self-start text-sm text-link underline ${focusRing}`
 
 export const isInstanceAppIn = (instanceApps: readonly SsoPreset[], preset: SsoPreset, usesInstanceApp: boolean) =>
   usesInstanceApp && instanceApps.includes(preset)
-export const continueLabelOf = (preset: SsoPreset) => `Continue with ${instanceAppNames[preset]}`
+export const continueLabelOf = (preset: SsoPreset) =>
+  preset === 'oidc' ? `Continue with ${instanceAppNames[preset]}` : `Sign in with ${instanceAppNames[preset]}`
 
 const RedirectUri = ({ preset, callbackOrigin }: { preset: SsoPreset; callbackOrigin: string }) => {
   const redirectUri = `${callbackOrigin}/auth/callback`

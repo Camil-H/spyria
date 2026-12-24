@@ -6,7 +6,7 @@ The theme defines the only utilities that exist: Tailwind's default colours, fon
 
 ## Typography
 
-One typeface: **Outfit**, a variable font served with the app (`@fontsource-variable/outfit`), never loaded from a third party. `font-sans` is Outfit; `font-mono` (code, commit hashes, paths, command output) is the system monospace stack. Keyboard keys (`kbd`) use `font-sans`.
+One typeface: **Outfit**, a variable font served with the app (`@fontsource-variable/outfit`), never loaded from a third party. `font-sans` is Outfit; `font-mono` (code, commit hashes, paths, command output) is the system monospace stack. Keyboard keys (`kbd`) use `font-sans`. The Google and Microsoft sign-in buttons alone follow their brand guidelines: `font-google` is Roboto Medium, served with the app (`@fontsource/roboto`, Latin, weight 500 only), and `font-microsoft` is Segoe UI where the system has it.
 
 The body text is 14 px (`text-sm`): text without a size class is body text. Below 768 px the theme raises body text to 15 px and captions and overlines to 13 px, so a phone held at arm's length stays readable; components keep the same classes.
 
@@ -47,6 +47,7 @@ Components use semantic colours only. A token that differs between themes resolv
 | Chart | `chart-1` to `chart-6`, `chart-other` | Chart series in order, then everything grouped as "other"; a single series uses `chart-1` |
 | Code | `code-keyword`, `code-string`, `code-number`, `code-title`, `code-built-in` | Syntax highlighting |
 | Brand scenery | `spire-*`, `card-edge`, `card-glow` | The sign-in and empty-state backgrounds only |
+| Sign-in brands | `google-surface`, `google-surface-hover`, `google-edge`, `google-ink`, `microsoft-surface`, `microsoft-surface-hover`, `microsoft-edge`, `microsoft-ink` | The Google and Microsoft sign-in buttons only (`ProviderSignInButton`), in the colours of their brand guidelines |
 | Fixed | `white`, `black` | Scrims (`backdrop:bg-black/40`), text on an image, a web page's own white background, the hairline ring of a toast |
 
 Colour never carries meaning alone: a status dot sits next to its word (`StatusBadge`), an icon has an accessible name.
@@ -83,7 +84,7 @@ Every element you can tab to shows keyboard focus with `focusRing`, which the bu
 - **Elevation:** surfaces sit on `raised` with a `line` border. Shadows mark what floats: `shadow-md` for a floating button, `shadow-lg` for menus and tooltips, `shadow-xl` for toasts and the sign-in cards, `shadow-2xl` for dialogs.
 - **Spacing:** Tailwind's 4 px scale. `gap-1` to `gap-3` inside a component, `gap-4` to `gap-6` between the blocks of a page, `px-4 py-3` in rows and callouts.
 - **Narrow screens and touch:** below 768 px (`max-md:`, or `useIsNarrow` in code) the app shows one screen at a time: the chat list, then a chat, then one of its screens; dialogs fill the screen, and a sheet (`isSheetOnNarrow`) closes on a tap outside it. A table with more than three columns becomes stacked rows (its header hidden, each value labelled) or drops its least useful columns, never a squeezed grid. On touch screens (`pointer-coarse:`) anything you tap is at least 44 px, and the shared classes (`iconButtonClass`, `fieldClass`) already are. Keep `h-dvh`, not `h-screen`, so the phone's address bar and keyboard never hide the bottom of a page.
-- **Icons:** [Lucide](https://lucide.dev) only, `size-4` next to body text, `size-3.5` next to captions, 18 px inside an `IconButton` (16 px when small), `aria-hidden` when a word says the same thing. The one exception is a tool server's logo: `ServiceIcon` finds the service by the server's address and then its name (`service-brands.ts`) and draws its logo from [Simple Icons](https://simpleicons.org) in its brand colour (the text colour for a near-black logo, so it shows in dark mode), or the brand's official mark, unaltered, from `apps/web/public/service-marks` for a service Simple Icons leaves out (Microsoft 365, Slack, Canva, Granola, Salesforce, Firecrawl). An unknown server shows its name's first letter. Brand colours are the only colours outside the tokens.
+- **Icons:** [Lucide](https://lucide.dev) only, `size-4` next to body text, `size-3.5` next to captions, 18 px inside an `IconButton` (16 px when small), `aria-hidden` when a word says the same thing. The one exception is a tool server's logo: `ServiceIcon` finds the service by the server's address and then its name (`service-brands.ts`) and draws its logo from [Simple Icons](https://simpleicons.org) in its brand colour (the text colour for a near-black logo, so it shows in dark mode), or the brand's official mark, unaltered, from `apps/web/public/service-marks` for a service Simple Icons leaves out (Microsoft 365, Slack, Canva, Granola, Salesforce, Firecrawl). An unknown server shows its name's first letter. The Google and Microsoft sign-in buttons (`ProviderSignInButton`) likewise draw those brands' official marks, unaltered, in their own colours. Brand colours in a logo are the only colours outside the tokens.
 
 ## Words
 

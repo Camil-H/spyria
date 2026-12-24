@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/outfit";
+@import "@fontsource/roboto/latin-500.css";
 @plugin "tailwind-scrollbar";
 @source "../../../../packages";
 @custom-variant dark {
@@ -19,6 +20,8 @@
   --color-black: #000;
   --font-*: initial;
   --font-sans: "Outfit Variable", system-ui, sans-serif;
+  --font-google: "Roboto", system-ui, sans-serif;
+  --font-microsoft: "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --font-weight-*: initial;
   --font-weight-normal: 400;
@@ -127,6 +130,20 @@
   --color-chart-5: light-dark(#e87ba4, #d55181);
   --color-chart-6: #008300;
   --color-chart-other: light-dark(#a3a29d, #6f6e69);
+  --color-google-surface: light-dark(#fff, #131314);
+  --color-google-surface-hover: light-dark(
+    color-mix(in oklab, #1f1f1f 8%, #fff),
+    color-mix(in oklab, #e3e3e3 8%, #131314)
+  );
+  --color-google-edge: light-dark(#747775, #8e918f);
+  --color-google-ink: light-dark(#1f1f1f, #e3e3e3);
+  --color-microsoft-surface: light-dark(#fff, #2f2f2f);
+  --color-microsoft-surface-hover: light-dark(
+    color-mix(in oklab, #5e5e5e 8%, #fff),
+    color-mix(in oklab, #fff 8%, #2f2f2f)
+  );
+  --color-microsoft-edge: light-dark(#8c8c8c, #2f2f2f);
+  --color-microsoft-ink: light-dark(#5e5e5e, #fff);
   --color-focus: light-dark(var(--palette-primary-800), var(--palette-primary-500));
   --color-spire-far: light-dark(
     color-mix(in oklab, var(--palette-light-neutral-800) 30%, transparent),

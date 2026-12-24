@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -403,6 +404,18 @@ test('the status counts commits against the base and the pushed head, uncommitte
   })
   for (const head of ['HEAD', '0'.repeat(40)])
     expect((await call('POST', '/api/workspace/pushed', { head })).status).toBe(422)
+})
+
+test('status, changes and commits reads never rewrite the index, so they hold no lock a commit in the runtime needs', async () => {
+  const copy = workingCopyOf('lock-free', source)
+  const index = join(copy, '.git', 'index')
+  const indexBefore = readFileSync(index)
+  const later = new Date(statSync(index).mtimeMs + 5_000)
+  utimesSync(join(copy, 'src/app.ts'), later, later)
+  const { call } = started({ workspaceDirectory: copy })
+  for (const path of ['status', 'changes', 'commits'])
+    expect((await call('GET', `/api/workspace/${path}?base=main`)).status).toBe(200)
+  expect(readFileSync(index).equals(indexBefore)).toBe(true)
 })
 
 test('an update fetches the base from a thin bundle into refs/spyria/base only and merges it with a merge commit', async () => {

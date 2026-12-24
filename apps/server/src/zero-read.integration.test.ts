@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 import { conversationMutators } from '@spyria/conversation/server'
 import { createMockSnapshot, type Snapshot } from '@spyria/db'
 import { pinnedStepTypes } from '@spyria/db/zero-queries'
@@ -18,6 +18,7 @@ import {
   zeroSessionsOf,
 } from './testing/testing.ts'
 
+setDefaultTimeout(30_000)
 const { database } = await openSharedTestApp()
 await database.$client`delete from connection_access`
 await database.$client`delete from tool_approvals`

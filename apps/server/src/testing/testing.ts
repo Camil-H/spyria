@@ -666,6 +666,7 @@ export const startAgentStack = async ({
   const testApp = await openSharedTestApp()
   const { database, llmGateway } = testApp
   const rateLimiter = createRateLimiter(testAuthSettings.rateLimits)
+  const reconciledHellosByHost = new Map<string, number>()
   const runtimeHosts = createRuntimeHostGateway({
     secretsKeyring,
     databases: () => [database],
@@ -673,9 +674,10 @@ export const startAgentStack = async ({
     relayModelCall: routing
       ? createModelCallRelay({ llmGateway, gatewayUrlOf, agentBridge: () => agentBridge, limit: rateLimiter })
       : undefined,
-    afterHello: promptsWaitingAfterHello
-      ? (helloDatabase, host) => agentBridge.forDatabase(helloDatabase).resumeHost(host)
-      : undefined,
+    afterHello: async (helloDatabase, host) => {
+      reconciledHellosByHost.set(host.hostId, (reconciledHellosByHost.get(host.hostId) ?? 0) + 1)
+      if (promptsWaitingAfterHello) await agentBridge.forDatabase(helloDatabase).resumeHost(host)
+    },
   })
   const agentBridge = createAgentBridge({
     sandboxProvider: runtimeHosts.sandboxProvider,
@@ -710,7 +712,11 @@ export const startAgentStack = async ({
     agentBridge,
     billing,
   })
-  const { fakeHost, disconnectFakeHosts } = createFakeHosts({ port: Number(server.port), database })
+  const { fakeHost, disconnectFakeHosts } = createFakeHosts({
+    port: Number(server.port),
+    database,
+    reconciledHellosOf: (hostId) => reconciledHellosByHost.get(hostId) ?? 0,
+  })
   const browserSockets: WebSocket[] = []
   const relays: ReturnType<typeof createSpyriaAgentRelay>[] = []
   afterEach(async () => {
@@ -1076,7 +1082,15 @@ const createFakeBrowsers = () => {
   }
 }
 
-export const createFakeHosts = ({ port, database }: { port: number; database: Database }) => {
+export const createFakeHosts = ({
+  port,
+  database,
+  reconciledHellosOf,
+}: {
+  port: number
+  database: Database
+  reconciledHellosOf?: (hostId: string) => number
+}) => {
   const connectedHosts = new Set<FakeHost>()
   const hostStatus = async (hostId: string) =>
     (await database.$client`select status from runtime_hosts where id = ${hostId}`)[0]?.status
@@ -1205,6 +1219,7 @@ export const createFakeHosts = ({ port, database }: { port: number; database: Da
         for (const tool of tools) credentialsChangedAt[tool] = (credentialsChangedAt[tool] ?? 0) + 1
       },
       connect: async ({ afterHello }: { afterHello?: () => void } = {}) => {
+        const reconciledBefore = reconciledHellosOf?.(id) ?? 0
         const opened = new WebSocket(`ws://localhost:${port}/host`)
         socket = opened
         closed = new Promise((resolve) => opened.addEventListener('close', () => resolve()))
@@ -1342,6 +1357,7 @@ export const createFakeHosts = ({ port, database }: { port: number; database: Da
         })
         afterHello?.()
         await waitFor(async () => (await hostStatus(id)) === 'online')
+        if (reconciledHellosOf) await waitFor(() => reconciledHellosOf(id) > reconciledBefore)
         connectedHosts.add(host)
       },
       disconnect: async () => {
