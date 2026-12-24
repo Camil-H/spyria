@@ -257,18 +257,16 @@ test('As an Admin, a size with hours left still starts while another size is use
 })
 
 test('in the Team trial, each size is capped at 7 days of its included hours with no extra, whatever the limit, and nothing is billed for runtime hours', async () => {
-  fakeStripe.setRuntimeOffer(tinyOffer(0.3))
-  const startedAt = new Date(Date.now() - 10 * 60_000)
+  fakeStripe.setRuntimeOffer(tinyOffer(4))
+  const startedAt = new Date(Date.now() - 90 * 60_000)
   await startTeam({ isPaid: false, startedAt })
   const hostId = await stoppedHost()
-  const monthDays = new Date(Date.UTC(startedAt.getUTCFullYear(), startedAt.getUTCMonth() + 1, 0)).getUTCDate()
-  const trialAllowance = Math.floor(0.3 * 3600 * (7 / monthDays))
   expect(await runtimeHoursOfAcme()).toMatchObject({ isTrial: true, usedUpSizes: [] })
   expect((await runtimeHoursOfAcme())?.sizes).toEqual(
-    expect.arrayContaining([expect.objectContaining({ size: 'small', allowanceSeconds: trialAllowance })]),
+    expect.arrayContaining([expect.objectContaining({ size: 'small', allowanceSeconds: 3600 })]),
   )
 
-  await ranFor(hostId, 'small', '9 minutes', '1 minute')
+  await ranFor(hostId, 'small', '62 minutes', '1 minute')
   expect(await setLimit({ kind: 'none' })).toMatchObject({ status: 200 })
   expect(await runtimeHoursOfAcme()).toMatchObject({
     isTrial: true,

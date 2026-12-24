@@ -24,13 +24,19 @@ const subscriptionIdOf = async (workerStack: WorkerStack) =>
       select provider_subscription_id as id from workspace_plans where workspace_id = 'workspace-acme'`
   )[0]?.id ?? ''
 
+const planCardOf = (page: Page, name: string) => mainOf(page).getByRole('region', { name, exact: true })
+
 const startTeamTrial = async (page: Page) => {
   await openSettings(page, 'Plan and billing')
-  await expect(mainOf(page).getByText('Free', { exact: true })).toBeVisible()
-  await mainOf(page).getByRole('button', { name: 'Upgrade to Team' }).click()
+  await expect(planCardOf(page, 'Free')).toHaveAttribute('aria-current', 'true')
+  await planCardOf(page, 'Team').getByRole('button', { name: 'Upgrade to Team' }).click()
+  await page
+    .getByRole('dialog', { name: 'Upgrade to Team' })
+    .getByRole('button', { name: 'Continue to payment' })
+    .click()
   await expect(page).toHaveURL(/\/settings\/billing\?checkout=done$/)
   await expect(mainOf(page).getByRole('button', { name: 'Upgrade to Team' })).toHaveCount(0)
-  await expect(mainOf(page).getByText('Team, billed monthly', { exact: true })).toBeVisible()
+  await expect(planCardOf(page, 'Team')).toHaveAttribute('aria-current', 'true')
 }
 
 test.describe('Plan and billing', () => {
@@ -38,15 +44,30 @@ test.describe('Plan and billing', () => {
 
   test.beforeEach(({ workerStack }) => resetToStarter(workerStack))
 
-  test('As an Admin, I start the Team trial: the checkout returns to Plan and billing, which shows the Team plan in its 7-day trial with its seats and the billing portal', {
+  test('As an Admin, I start the Team trial: the checkout returns to Plan and billing, which shows the Team plan in its 7-day trial with its seats and the card and invoices', {
     tag: ['@spec-53'],
   }, async ({ page }) => {
     await page.goto('/')
     await startTeamTrial(page)
-    await expect(mainOf(page).getByText(/^Trial until .+, then the card is charged$/)).toBeVisible()
-    await expect(mainOf(page).getByRole('form', { name: 'Seats to buy' })).toBeVisible()
-    await expect(mainOf(page).getByRole('button', { name: 'Upgrade to Team' })).toHaveCount(0)
-    await mainOf(page).getByRole('button', { name: 'Open the billing portal' }).click()
+    const team = planCardOf(page, 'Team')
+    await expect(team.getByText(/^Trial until .+, then the card is charged$/)).toBeVisible()
+    await expect(team.getByText('Used seats')).toBeVisible()
+    await expect(team.getByRole('button', { name: 'Buy a seat' })).toBeEnabled()
+    await mainOf(page)
+      .getByRole('button', { name: /Card and invoices/ })
+      .click()
+    await expect(page.getByRole('heading', { name: 'Billing portal' })).toBeVisible()
+  })
+
+  test('As an Admin on Team, I choose the free plan, am warned of what stops on it, and cancel in the billing account', {
+    tag: ['@spec-53'],
+  }, async ({ page }) => {
+    await page.goto('/')
+    await startTeamTrial(page)
+    await planCardOf(page, 'Free').getByRole('button', { name: 'Move to the free plan' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Move to the free plan' })
+    await expect(dialog.getByRole('alert')).toContainText('On the free plan, members beyond 5 keep their access')
+    await dialog.getByRole('button', { name: 'Cancel the subscription' }).click()
     await expect(page.getByRole('heading', { name: 'Billing portal' })).toBeVisible()
   })
 

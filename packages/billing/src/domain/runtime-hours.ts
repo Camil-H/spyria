@@ -46,17 +46,19 @@ export const noSeconds: SizeFigures = { small: 0, medium: 0, large: 0 }
 
 export const monthStartOf = (instant: Date) => new Date(Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth(), 1))
 
-const daysInMonthOf = (instant: Date) =>
-  new Date(Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth() + 1, 0)).getUTCDate()
+const trialMonthDays = 28
 
-export const allowanceSecondsOf = (offer: RuntimeOffer, trialStart: Date | null): SizeFigures => {
-  const share = trialStart ? offer.trialDays / daysInMonthOf(trialStart) : 1
-  const allowanceOf = (size: HostSize) => Math.floor(offer.includedHours[size] * secondsPerHour * share)
+const trialHoursOf = (offer: RuntimeOffer, size: HostSize) =>
+  Math.round((offer.includedHours[size] * offer.trialDays) / trialMonthDays)
+
+export const allowanceSecondsOf = (offer: RuntimeOffer, isTrial: boolean): SizeFigures => {
+  const allowanceOf = (size: HostSize) =>
+    Math.floor((isTrial ? trialHoursOf(offer, size) : offer.includedHours[size]) * secondsPerHour)
   return { small: allowanceOf('small'), medium: allowanceOf('medium'), large: allowanceOf('large') }
 }
 
 export const monthlyAllowancePriceOf = (offer: RuntimeOffer) => {
-  const allowance = allowanceSecondsOf(offer, null)
+  const allowance = allowanceSecondsOf(offer, false)
   return Math.round(
     hostSizes.reduce((total, size) => total + (allowance[size] / secondsPerHour) * offer.pricePerHour[size], 0),
   )
@@ -82,7 +84,7 @@ export const runtimeMonthOf = ({
   isExtraPaused: boolean
 }): RuntimeMonth => {
   const isTrial = trialStart !== null
-  const allowance = allowanceSecondsOf(offer, trialStart)
+  const allowance = allowanceSecondsOf(offer, isTrial)
   const extra = isTrial ? noSeconds : extraSecondsOf(allowance, usedSeconds)
   const sizes = hostSizes.map((size) => ({
     size,

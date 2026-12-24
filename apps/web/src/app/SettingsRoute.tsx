@@ -42,6 +42,7 @@ type SettingsCard = PageCard & {
     instanceApps: readonly ('google' | 'microsoft' | 'oidc')[]
     callbackOrigin: string
     permissions: readonly WorkspacePermission[]
+    enterpriseUrl: string | undefined
   }>
 }
 
@@ -81,7 +82,7 @@ const cardSections: readonly { title: string; cards: readonly SettingsCard[] }[]
       {
         path: 'billing',
         title: 'Plan and billing',
-        description: 'The plan, its seats and trial, and the card and invoices',
+        description: 'The plan and its seats, runtime usage, and the card and invoices',
         permissions: ['billing.manage'],
         isSoldPlansOnly: true,
         Page: PlanAndBillingSection,
@@ -235,6 +236,7 @@ const SettingsRoute = () => {
             instanceApps={authMode.instanceApps}
             callbackOrigin={authMode.callbackOrigin}
             permissions={permissions}
+            enterpriseUrl={authMode.enterpriseUrl}
           />
         </UpgradeLinks>
       </CardPage>
