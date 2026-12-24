@@ -4,7 +4,8 @@ import {
   freeSeatsOf,
   prorationDateOf,
   renewalSeatsOf,
-  seatControlsOf,
+  seatAdditionOf,
+  seatPlanOf,
   seatsAtRenewalFrom,
   seatsToBuyFrom,
   seatTakingOf,
@@ -56,19 +57,18 @@ test('the seats kept at renewal go from the seats in use to the seats paid, and 
   expect(renewalSeatsOf({ seatsInUse: 0, seatsPaid: 0 }, null)).toBe(1)
 })
 
-test('adding a seat first keeps a free seat that would end at renewal, then buys one; removing one ends a free seat at renewal, never one in use', () => {
-  expect(seatControlsOf({ seatsInUse: 3, seatsPaid: 5 }, 5)).toEqual({
-    available: 2,
-    endingAtRenewal: 0,
-    add: { kind: 'buy' },
-    remove: { kind: 'keep', seatsAtRenewal: 4 },
-  })
-  expect(seatControlsOf({ seatsInUse: 3, seatsPaid: 5 }, null)).toEqual({
-    available: 2,
-    endingAtRenewal: 2,
-    add: { kind: 'keep', seatsAtRenewal: 4 },
-    remove: null,
-  })
-  expect(seatControlsOf({ seatsInUse: 0, seatsPaid: 1 }, null)).toMatchObject({ endingAtRenewal: 0, remove: null })
-  expect(seatControlsOf({ seatsInUse: 4, seatsPaid: 3 }, null)).toMatchObject({ available: 0, add: { kind: 'buy' } })
+test('adding seats first keeps free seats that would end at renewal, then buys the rest', () => {
+  const ending = seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, null)
+  expect(ending).toEqual({ available: 2, endingAtRenewal: 2, seatsAtRenewal: 3, mostRemovable: 0 })
+  expect(seatAdditionOf(ending, 1)).toEqual({ seatsKept: 1, seatsAtRenewal: 4, seatsToBuy: 0 })
+  expect(seatAdditionOf(ending, 4)).toEqual({ seatsKept: 2, seatsAtRenewal: 5, seatsToBuy: 2 })
+  const kept = seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 5)
+  expect(seatAdditionOf(kept, 2)).toEqual({ seatsKept: 0, seatsAtRenewal: null, seatsToBuy: 2 })
+  expect(seatPlanOf({ seatsInUse: 4, seatsPaid: 3 }, null)).toMatchObject({ available: 0, endingAtRenewal: 0 })
+})
+
+test('removing seats ends free seats at renewal, never one in use and never the last one', () => {
+  expect(seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 5)).toMatchObject({ seatsAtRenewal: 5, mostRemovable: 2 })
+  expect(seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 4)).toMatchObject({ seatsAtRenewal: 4, mostRemovable: 1 })
+  expect(seatPlanOf({ seatsInUse: 0, seatsPaid: 1 }, null)).toMatchObject({ endingAtRenewal: 0, mostRemovable: 0 })
 })

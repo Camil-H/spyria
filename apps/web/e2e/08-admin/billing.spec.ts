@@ -28,7 +28,7 @@ const planCardOf = (page: Page, name: string) => mainOf(page).getByRole('region'
 
 const startTeamTrial = async (page: Page) => {
   await openSettings(page, 'Plan and billing')
-  await expect(planCardOf(page, 'Free')).toHaveAttribute('aria-current', 'true')
+  await expect(planCardOf(page, 'Starter')).toHaveAttribute('aria-current', 'true')
   await planCardOf(page, 'Team').getByRole('button', { name: 'Upgrade to Team' }).click()
   await page
     .getByRole('dialog', { name: 'Upgrade to Team' })
@@ -44,7 +44,7 @@ test.describe('Plan and billing', () => {
 
   test.beforeEach(({ workerStack }) => resetToStarter(workerStack))
 
-  test('As an Admin, I start the Team trial: the checkout returns to Plan and billing, which shows the Team plan in its 7-day trial with its seats and the card and invoices', {
+  test('As an Admin, I start the Team trial: the checkout returns to Plan and billing, which shows the Team plan in its 7-day trial with its seats and the invoices and payment methods', {
     tag: ['@spec-53'],
   }, async ({ page }) => {
     await page.goto('/')
@@ -52,21 +52,54 @@ test.describe('Plan and billing', () => {
     const team = planCardOf(page, 'Team')
     await expect(team.getByText(/^Trial until .+, then the card is charged$/)).toBeVisible()
     await expect(team.getByText('Used seats')).toBeVisible()
-    await expect(team.getByRole('button', { name: 'Buy a seat' })).toBeEnabled()
-    await mainOf(page)
-      .getByRole('button', { name: /Card and invoices/ })
-      .click()
+    await expect(team.getByRole('button', { name: 'Change seats' })).toBeEnabled()
+    await mainOf(page).getByRole('button', { name: 'Invoices & payment methods' }).click()
     await expect(page.getByRole('heading', { name: 'Billing portal' })).toBeVisible()
   })
 
-  test('As an Admin on Team, I choose the free plan, am warned of what stops on it, and cancel in the billing account', {
+  test('As an Admin on Team, I add seats from the seats dialog, which says what is charged, then set one to end at the renewal', {
     tag: ['@spec-53'],
   }, async ({ page }) => {
     await page.goto('/')
     await startTeamTrial(page)
-    await planCardOf(page, 'Free').getByRole('button', { name: 'Move to the free plan' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Move to the free plan' })
-    await expect(dialog.getByRole('alert')).toContainText('On the free plan, members beyond 5 keep their access')
+    const team = planCardOf(page, 'Team')
+    const availableSeats = team.locator('dl', { hasText: 'Available seats' })
+    await expect(availableSeats).toContainText('0')
+
+    await test.step('two seats are bought', async () => {
+      await team.getByRole('button', { name: 'Change seats' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Change seats' })
+      await dialog.getByRole('spinbutton', { name: 'Seats to add' }).fill('2')
+      await expect(dialog.getByText(/^2 seats are bought, charged from today until the renewal on .+\.$/)).toBeVisible()
+      await dialog.getByRole('button', { name: 'Add 2 seats' }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(availableSeats).toContainText('2')
+    })
+
+    await test.step('one seat is set to end at the renewal', async () => {
+      await team.getByRole('button', { name: 'Change seats' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Change seats' })
+      await dialog.getByRole('radio', { name: 'Remove seats' }).check()
+      await expect(dialog.getByRole('spinbutton', { name: 'Seats to remove' })).toHaveValue('1')
+      await expect(
+        dialog.getByText(/^1 seat ends at the renewal on .+\. It stays usable until then, with no refund\.$/),
+      ).toBeVisible()
+      await expect(dialog.getByText('From then on, the workspace pays for 2 seats.')).toBeVisible()
+      await dialog.getByRole('button', { name: 'Remove 1 seat' }).click()
+      await expect(dialog).toHaveCount(0)
+      await team.getByRole('button', { name: 'Change seats' }).click()
+      await expect(page.getByRole('dialog', { name: 'Change seats' })).toContainText('1 ending at the renewal on')
+    })
+  })
+
+  test('As an Admin on Team, I choose Starter, am warned of what stops on it, and cancel in the billing account', {
+    tag: ['@spec-53'],
+  }, async ({ page }) => {
+    await page.goto('/')
+    await startTeamTrial(page)
+    await planCardOf(page, 'Starter').getByRole('button', { name: 'Move to Starter' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Move to Starter' })
+    await expect(dialog.getByRole('alert')).toContainText('On Starter, members beyond 5 keep their access')
     await dialog.getByRole('button', { name: 'Cancel the subscription' }).click()
     await expect(page.getByRole('heading', { name: 'Billing portal' })).toBeVisible()
   })
