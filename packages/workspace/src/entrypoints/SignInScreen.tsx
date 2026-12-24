@@ -94,7 +94,7 @@ const SignedInChoice = ({
       description={
         asksForTeam
           ? 'You can move your workspace to the Team plan from its plan and billing settings. Most teams need only one workspace.'
-          : 'Most people need only one workspace: open yours, or create another one.'
+          : 'Do you still want to create another workspace?'
       }
     >
       <button type="button" className={buttonClass} disabled={isOpening} onClick={open}>
