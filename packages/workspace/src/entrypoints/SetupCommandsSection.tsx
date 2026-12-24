@@ -1,16 +1,17 @@
 import { useQuery } from '@spyria/db/react'
 import { maximumWarmRuntimes, type SetupCommand, type WorkspaceId } from '@spyria/kernel'
 import {
-  buttonClass,
   calloutClass,
   cardClass,
   ErrorMessage,
   fieldClass,
-  ghostButtonClass,
+  iconButtonClass,
   LabelledSection,
   labelClass,
+  smallButtonClass,
   useGuardedAction,
 } from '@spyria/ui'
+import { Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { RepositoryListing } from '../domain/github.ts'
 import { setupCommandsOf } from '../queries/get-setup-commands.ts'
@@ -157,22 +158,24 @@ export const SetupCommandsSection = ({ workspaceId }: { workspaceId: WorkspaceId
           </div>
         )}
         <div className="flex items-center gap-3">
-          <button type="submit" className={buttonClass} disabled={isPending}>
+          <button type="submit" className={smallButtonClass} disabled={isPending}>
             Save
           </button>
+          {isSaved && <span className="text-sm text-muted">Saved</span>}
           {selected !== newRepositoryTab && row && row.repository !== null && (
             <button
               type="button"
-              className={ghostButtonClass}
+              aria-label={`Delete the setup command of ${row.repository}`}
+              title={`Delete the setup command of ${row.repository}`}
+              className={`ml-auto ${iconButtonClass}`}
               onClick={() => {
                 edit(rows.filter((known) => known !== row))
                 setSelected(null)
               }}
             >
-              Delete the setup command of {row.repository}
+              <Trash2 aria-hidden size={16} />
             </button>
           )}
-          {isSaved && <span className="text-sm text-muted">Saved</span>}
         </div>
         {blankRepository && <ErrorMessage message={`Give ${blankRepository} a setup command, or delete it`} />}
       </form>
