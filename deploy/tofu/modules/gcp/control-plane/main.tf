@@ -66,6 +66,8 @@ module "settings" {
   runtime_hours_large              = var.runtime_hours_large
   runtime_trial_days               = var.runtime_trial_days
   enterprise_url                   = var.enterprise_url
+  terms_url                        = var.terms_url
+  privacy_url                      = var.privacy_url
   secrets                          = module.secrets.values
   database = {
     host              = local.database_dns_name

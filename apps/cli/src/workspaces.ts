@@ -19,6 +19,7 @@ export type InstanceWorkspace = {
   machineHours?: number
   plan?: string
   includedRuntimeHours?: IncludedRuntimeHours | null
+  createdThrough?: 'first-workspace' | 'operator-link' | 'self-serve'
 }
 export type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
 export type ArchiveCounts = Record<string, number>
@@ -32,6 +33,11 @@ type RemovalSteps = {
 }
 
 const signInNames = { account: 'Their own accounts', google: 'Google', microsoft: 'Microsoft', oidc: 'OIDC' }
+const creationNames = {
+  'first-workspace': 'First workspace',
+  'operator-link': 'Workspace link',
+  'self-serve': 'Self-serve',
+}
 const archiveKindNames: Record<string, string> = {
   member: 'members',
   chat: 'chats',
@@ -85,11 +91,22 @@ const machineHoursOf = ({ machineHours }: InstanceWorkspace) =>
 export const workspaceLinesOf = (workspaces: readonly InstanceWorkspace[]) => {
   if (workspaces.length === 0) return ['This Spyria has no workspace yet']
   return tableLinesOf(
-    ['Id', 'Name', 'Created', 'Members', 'Sign-in', 'Plan', 'Machine hours this month', 'Claimed domains'],
+    [
+      'Id',
+      'Name',
+      'Created',
+      'Created through',
+      'Members',
+      'Sign-in',
+      'Plan',
+      'Machine hours this month',
+      'Claimed domains',
+    ],
     workspaces.map((workspace) => [
       workspace.id,
       nameWithStateOf(workspace),
       workspace.createdAt.slice(0, 10),
+      workspace.createdThrough ? creationNames[workspace.createdThrough] : '-',
       String(workspace.memberCount),
       signInOf(workspace),
       workspace.plan ? planDescriptionOf(workspace.plan, workspace.includedRuntimeHours) : '-',

@@ -19,6 +19,7 @@ import {
 import { addInstallHostIn } from '@spyria/runtime/server'
 import {
   type AccountProvider,
+  acceptsLegalLinks,
   DomainClaimedElsewhere,
   displayNameFrom,
   domainOfEmail,
@@ -28,6 +29,7 @@ import {
   InstanceBeingSetUp,
   InvalidSsoSettings,
   instanceAppFor,
+  type LegalLinks,
   MicrosoftSignInNameMismatch,
   Name,
   NoAccountSignIn,
@@ -44,11 +46,13 @@ import {
   type SsoSettingsView,
   ssoSettingsFrom,
   ssoSuggestionOf,
+  TermsNotAccepted,
   tenantIdOf,
   tooManyWorkspacesFor,
   WorkspaceCreationClosed,
   WorkspaceLinkNotValid,
 } from '@spyria/workspace/server'
+import { recordOperatorAction } from '../operator/operator-log.ts'
 import { discoverIssuer } from './oidc.ts'
 import type { SecretBox } from './secret-box.ts'
 import {
@@ -78,6 +82,7 @@ export type SsoDependencies = {
   organizations?: Organizations
   billing?: Billing
   enterpriseUrl?: string
+  legalLinks?: LegalLinks
 }
 type Member = { workspaceId: string; userId: string }
 type OwnProvider = Omit<SsoProvider, 'workspaceId'>
@@ -391,7 +396,13 @@ const insertWorkspace = async (
   return workspaceId
 }
 
-export type FirstWorkspace = { workspaceName: Name; workspaceLink?: WorkspaceLink; isSelfServe?: boolean } & (
+export type FirstWorkspace = {
+  workspaceName: Name
+  workspaceLink?: WorkspaceLink
+  isSelfServe?: boolean
+  acceptedLegalLinks?: LegalLinks
+  asksForTeam?: boolean
+} & (
   | { accountProvider: AccountProvider; provider?: undefined }
   | { accountProvider?: undefined; provider: OwnProvider }
 )
@@ -440,8 +451,17 @@ export const prepareFirstWorkspace = async (
     throw new WorkspaceLinkNotValid()
   const workspaceName = Name(formField(form, 'name'))
   const accountProvider = accountProviders.find((provider) => provider === formField(form, 'accountProvider'))
-  if (accountProvider) return { workspaceName, workspaceLink, isSelfServe, accountProvider }
-  if (isSelfServe) throw new FreeWorkspaceNeedsAccount()
+  if (isSelfServe && !accountProvider) throw new FreeWorkspaceNeedsAccount()
+  if (isSelfServe && dependencies.legalLinks && !acceptsLegalLinks(form.acceptsTerms)) throw new TermsNotAccepted()
+  if (accountProvider && isSelfServe)
+    return {
+      workspaceName,
+      isSelfServe,
+      accountProvider,
+      acceptedLegalLinks: dependencies.legalLinks,
+      asksForTeam: formField(form, 'plan') === 'team',
+    }
+  if (accountProvider) return { workspaceName, workspaceLink, accountProvider }
   return { workspaceName, workspaceLink, provider: await ownProviderFrom(form, dependencies) }
 }
 
@@ -460,16 +480,34 @@ const accountUserOf = async (sql: Sql, identity: VerifiedIdentity, email: string
   return (await bindAccountByEmail(sql, identity, email)) ?? ''
 }
 
+const recordSelfServeCreation = async (
+  sql: Sql,
+  { workspaceId, userId, email }: { workspaceId: string; userId: string; email: string },
+  { acceptedLegalLinks, asksForTeam = false }: Pick<FirstWorkspace, 'acceptedLegalLinks' | 'asksForTeam'>,
+) => {
+  if (acceptedLegalLinks)
+    await sql`
+      insert into terms_acceptances (workspace_id, user_id, terms_url, privacy_url, accepted_at)
+      values (${workspaceId}, ${userId}, ${acceptedLegalLinks.termsUrl}, ${acceptedLegalLinks.privacyUrl}, now())`
+  await recordOperatorAction(sql, { action: 'self_serve_created', workspaceId, selfServe: { email, asksForTeam } })
+}
+
 export const createFirstWorkspace = async (
   database: Database,
-  { workspaceName, workspaceLink, isSelfServe, provider }: FirstWorkspace,
+  firstWorkspace: FirstWorkspace,
   identity: VerifiedIdentity,
   {
     installHostToken,
     organizations,
     billing = 'off',
-  }: Pick<SsoDependencies, 'installHostToken' | 'organizations' | 'billing'> = {},
+    legalLinks,
+    limitFreeWorkspace,
+  }: Pick<SsoDependencies, 'installHostToken' | 'organizations' | 'billing' | 'legalLinks'> & {
+    limitFreeWorkspace?: () => void
+  } = {},
 ) => {
+  const { workspaceName, workspaceLink, isSelfServe, provider } = firstWorkspace
+  if (isSelfServe && legalLinks && !firstWorkspace.acceptedLegalLinks) throw new TermsNotAccepted()
   const email = confirmedEmailOf(identity)
   return database.$client.begin(async (sql) => {
     await sql`lock table workspaces in share row exclusive mode`
@@ -487,6 +525,10 @@ export const createFirstWorkspace = async (
         selfServeCreator: isSelfServe ? memberId(userId) : undefined,
       }),
     )
+    if (isSelfServe) {
+      limitFreeWorkspace?.()
+      await recordSelfServeCreation(sql, { workspaceId, userId, email }, firstWorkspace)
+    }
     if (provider) {
       await storeSsoSettings(sql, workspaceId, memberActor(memberId(userId)), provider)
       await sql`
@@ -504,6 +546,14 @@ export const createFirstWorkspace = async (
     return { workspaceId, userId }
   })
 }
+
+export const freeWorkspaceCreatedBy = async (database: Database, userId: string) =>
+  (
+    await database.$client<{ workspaceId: string }[]>`
+      select workspace_id as "workspaceId" from workspace_plans join workspaces using (workspace_id)
+      where self_serve_creator_id = ${userId} and plan = 'starter' and workspaces.deleted_at is null
+      order by workspaces.created_at limit 1`
+  )[0]?.workspaceId
 
 export const assertInstanceAppsConfigured = async (database: Database, instanceApps: InstanceApps) => {
   const missing = (

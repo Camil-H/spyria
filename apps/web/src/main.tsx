@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@spyria/kernel'
 import {
   AppUpdatedScreen,
   forgetFailedStartups,
@@ -16,6 +17,7 @@ import {
   requestEmailCode,
   ServerRefused,
   ServerUnreachable,
+  sharedAuthMode,
   signInWithEmail,
   signInWithEmailCode,
   signInWithPopup,
@@ -49,11 +51,16 @@ const sessionMissing = {
   message: 'Sign-in finished without opening your workspace. Try again.',
 } as const
 
-const openApp = async () => {
+const startPath = '/start'
+const startSearch = new URLSearchParams(location.search)
+const isStartLink = location.pathname === startPath
+const asksForTeam = isStartLink && startSearch.get('plan') === 'team'
+
+const openApp = async (preferredWorkspaceId?: WorkspaceId) => {
   const loaded = await loadSessions()
   if (!loaded.userId) return 'signed_out'
   const { userId, sessions, ...instance } = loaded
-  const [defaultSession] = sessions
+  const defaultSession = sessions.find(({ workspaceId }) => workspaceId === preferredWorkspaceId) ?? sessions[0]
   if (!defaultSession) return 'signed_out'
   const [{ createApp }, { App }] = await (earlyAppModules ?? appModules())
   rememberSignedIn()
@@ -66,22 +73,39 @@ const openApp = async () => {
   return 'opened'
 }
 
-const openAppWhenSignedIn = async (result: Awaited<ReturnType<typeof signInWithEmail>>) => {
+type SignInResult = Awaited<ReturnType<typeof signInWithEmail>>
+
+const openAppWhenSignedIn = async (result: SignInResult) => {
   if (result.status !== 'signed_in') return result
-  const opened = await openApp()
+  const opened = await openApp(result.workspaceId)
   if (opened === 'opened') return result
   if (opened !== 'session_ended') return sessionMissing
   await showSignIn(sessionEndedNotice)
   return { status: 'refused', message: sessionEndedNotice } as const
 }
 
-const showSignIn = async (notice?: string) => {
-  const setupToken = new URLSearchParams(location.search).get('setup') ?? undefined
+const landingPathOf = (workspaceId: WorkspaceId, opensPlans: boolean) =>
+  opensPlans ? `/w/${workspaceId}/settings/billing` : `/w/${workspaceId}`
+
+const openCreatedWorkspace = async (result: SignInResult) => {
+  if (result.status === 'signed_in' && result.workspaceId)
+    history.replaceState(null, '', landingPathOf(result.workspaceId, asksForTeam))
+  return openAppWhenSignedIn(result)
+}
+
+const openWorkspace = (workspaceId: WorkspaceId) => {
+  history.replaceState(null, '', landingPathOf(workspaceId, asksForTeam))
+  return openAppWhenSignedIn({ status: 'signed_in', workspaceId })
+}
+
+const showSignIn = async (notice?: string, signedInWorkspaceId?: WorkspaceId) => {
+  const setupToken = startSearch.get('setup') ?? undefined
   const {
     authMode,
     isBeingSetUp,
     canCreateWorkspace,
     canCreateFreeWorkspace,
+    legalLinks,
     accountProviders,
     instanceApps,
     callbackOrigin,
@@ -93,6 +117,10 @@ const showSignIn = async (notice?: string) => {
       isBeingSetUp={isBeingSetUp}
       canCreateWorkspace={canCreateWorkspace}
       canCreateFreeWorkspace={canCreateFreeWorkspace}
+      startsWithFreeWorkspace={isStartLink}
+      asksForTeam={asksForTeam}
+      signedInWorkspaceId={signedInWorkspaceId}
+      legalLinks={legalLinks}
       setupToken={setupToken}
       accountProviders={accountProviders}
       instanceApps={instanceApps}
@@ -102,12 +130,19 @@ const showSignIn = async (notice?: string) => {
       requestEmailCode={requestEmailCode}
       signInWithEmailCode={async (email, code) => openAppWhenSignedIn(await signInWithEmailCode(email, code))}
       signIn={async (target) => openAppWhenSignedIn(await signInWithPopup(target))}
-      createFirstWorkspace={async (form) => openAppWhenSignedIn(await submitInPopup(form, '/auth/first-workspace'))}
+      createFirstWorkspace={async (form) => openCreatedWorkspace(await submitInPopup(form, '/auth/first-workspace'))}
+      openWorkspace={(workspaceId) => openWorkspace(workspaceId as WorkspaceId)}
     />,
   )
 }
 
+const startsFreeWorkspace = async () => isStartLink && (await sharedAuthMode()).canCreateFreeWorkspace
+
 const boot = async () => {
+  if (await startsFreeWorkspace()) {
+    const [signedInSession] = (await loadSessions()).sessions
+    return showSignIn(undefined, signedInSession?.workspaceId)
+  }
   const opened = await openApp()
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }

@@ -33,6 +33,7 @@ export {
   SsoAccountOfAnotherMember,
   SsoAddressMismatch,
   SsoDiscoveryFailed,
+  TermsNotAccepted,
   VerificationRecordNotFound,
   WorkspaceCreationClosed,
   WorkspaceLinkNotValid,
@@ -56,6 +57,7 @@ export {
   requireRepositoryForMember,
 } from './domain/github.ts'
 export { displayNameFrom, normalizedEmail } from './domain/invitation.ts'
+export { acceptsLegalLinks, type LegalLinks, legalLinksOf } from './domain/legal-links.ts'
 export { Name } from './domain/name.ts'
 export { type Organizations, organizationsOf, tooManyWorkspacesFor } from './domain/organizations.ts'
 export { joinRefusalOf } from './domain/plan-limits.ts'

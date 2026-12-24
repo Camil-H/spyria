@@ -1,5 +1,7 @@
-import { buttonClass, fieldClass, ghostButtonClass, labelClass, unexpectedFailureMessage } from '@spyria/ui'
+import { buttonClass, fieldClass, focusRing, ghostButtonClass, labelClass, unexpectedFailureMessage } from '@spyria/ui'
 import { type SubmitEvent, useState } from 'react'
+import { TermsNotAccepted } from '../domain/errors.ts'
+import type { LegalLinks } from '../domain/legal-links.ts'
 import type { AccountProvider, SsoPreset } from '../domain/sso.ts'
 import { AuthScreen } from './AuthScreen.tsx'
 import { continueLabelOf, emptyProvider, isInstanceAppIn, ProviderFields } from './SignInSection.tsx'
@@ -11,6 +13,7 @@ type SignInOutcome = {
   hasAccountSignIn?: boolean
   emailCode?: boolean
   message?: string
+  workspaceId?: string
   providers?: readonly SignInProvider[]
 }
 
@@ -64,6 +67,67 @@ const creationDescriptions: Record<CreationOrigin, string> = {
   link: 'This link creates one workspace, once. You become its Admin.',
   free: 'Your workspace starts on the free plan. You become its Admin.',
 }
+const teamCreationDescription =
+  'Your workspace starts on the free plan, then shows you the Team plan to upgrade to. You become its Admin.'
+const legalLinkClass = `text-ink underline ${focusRing}`
+
+const SignedInChoice = ({
+  asksForTeam,
+  openWorkspace,
+  createAnother,
+}: {
+  asksForTeam: boolean
+  openWorkspace: () => Promise<SignInOutcome>
+  createAnother: () => void
+}) => {
+  const [isOpening, setIsOpening] = useState(false)
+  const [refusal, setRefusal] = useState<string>()
+  const open = async () => {
+    setIsOpening(true)
+    const outcome = await outcomeOrFailureOf(openWorkspace)
+    setIsOpening(false)
+    setRefusal(refusalOf(outcome))
+  }
+  return (
+    <AuthScreen
+      title="You are already signed in"
+      description={
+        asksForTeam
+          ? 'You can move your workspace to the Team plan from its plan and billing settings. Most teams need only one workspace.'
+          : 'Do you still want to create another workspace?'
+      }
+    >
+      <button type="button" className={buttonClass} disabled={isOpening} onClick={open}>
+        {asksForTeam ? 'See the Team plan for your workspace' : 'Open your workspace'}
+      </button>
+      <button type="button" className={ghostButtonClass} disabled={isOpening} onClick={createAnother}>
+        Create another workspace
+      </button>
+      {refusal && <p className="text-sm text-muted">{refusal}</p>}
+    </AuthScreen>
+  )
+}
+
+const LegalLinksAcceptance = ({ termsUrl, privacyUrl }: LegalLinks) => (
+  <label className="flex items-start gap-2 text-sm text-muted">
+    <input type="checkbox" name="acceptsTerms" value="yes" className="mt-1" />
+    <span>
+      I accept the{' '}
+      <a href={termsUrl} target="_blank" rel="noreferrer" className={legalLinkClass}>
+        Terms of Service
+      </a>{' '}
+      and the{' '}
+      <a href={privacyUrl} target="_blank" rel="noreferrer" className={legalLinkClass}>
+        Privacy Policy
+      </a>
+    </span>
+  </label>
+)
+
+const hasAcceptedLegalLinks = (form: HTMLFormElement) => {
+  const acceptance = form.elements.namedItem('acceptsTerms')
+  return !(acceptance instanceof HTMLInputElement) || acceptance.checked
+}
 
 const FirstWorkspaceForm = ({
   origin,
@@ -72,7 +136,11 @@ const FirstWorkspaceForm = ({
   instanceApps,
   callbackOrigin,
   createFirstWorkspace,
+  openWorkspace,
   backToSignIn,
+  backLabel = 'Back to sign in',
+  legalLinks,
+  asksForTeam = false,
 }: {
   origin: CreationOrigin
   setupToken?: string
@@ -80,7 +148,11 @@ const FirstWorkspaceForm = ({
   instanceApps: readonly SsoPreset[]
   callbackOrigin: string
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
+  openWorkspace?: (workspaceId: string) => Promise<SignInOutcome>
   backToSignIn?: () => void
+  backLabel?: string
+  legalLinks?: LegalLinks
+  asksForTeam?: boolean
 }) => {
   const [isCreating, setIsCreating] = useState(false)
   const [usesOwnProvider, setUsesOwnProvider] = useState(origin !== 'free' && accountProviders.length === 0)
@@ -88,25 +160,40 @@ const FirstWorkspaceForm = ({
   const [clientSecret, setClientSecret] = useState('')
   const [usesInstanceApp, setUsesInstanceApp] = useState(true)
   const [refusal, setRefusal] = useState<string>()
+  const [openableWorkspaceId, setOpenableWorkspaceId] = useState<string>()
+  const settle = (outcome: SignInOutcome) => {
+    setIsCreating(false)
+    setRefusal(creationRefusalOf(outcome))
+    setOpenableWorkspaceId(outcome.status === 'refused' ? outcome.workspaceId : undefined)
+  }
   const create = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = event.currentTarget
+    if (!hasAcceptedLegalLinks(form)) return setRefusal(new TermsNotAccepted().message)
     const chosen = form.elements.namedItem('accountProvider')
     if (chosen instanceof HTMLInputElement)
       chosen.value = (event.nativeEvent as globalThis.SubmitEvent).submitter?.getAttribute('value') ?? ''
     setIsCreating(true)
-    const outcome = await outcomeOrFailureOf(() => createFirstWorkspace(form))
-    setIsCreating(false)
-    setRefusal(creationRefusalOf(outcome))
+    settle(await outcomeOrFailureOf(() => createFirstWorkspace(form)))
+  }
+  const openCreatedWorkspace = async (workspaceId: string) => {
+    if (!openWorkspace) return
+    setIsCreating(true)
+    settle(await outcomeOrFailureOf(() => openWorkspace(workspaceId)))
   }
   return (
-    <AuthScreen title="Create a workspace" description={creationDescriptions[origin]}>
+    <AuthScreen
+      title="Create a workspace"
+      description={asksForTeam ? teamCreationDescription : creationDescriptions[origin]}
+    >
       <form aria-label="Create a workspace" onSubmit={create} className="flex flex-col gap-3">
         <input type="hidden" name="setupToken" value={setupToken ?? ''} />
+        {asksForTeam && <input type="hidden" name="plan" value="team" />}
         <label className={labelClass}>
           Workspace name
           <input name="name" required className={fieldClass} />
         </label>
+        {origin === 'free' && legalLinks && <LegalLinksAcceptance {...legalLinks} />}
         {usesOwnProvider ? (
           <>
             <p className="text-sm text-muted">
@@ -151,11 +238,21 @@ const FirstWorkspaceForm = ({
         )}
         {backToSignIn && (
           <button type="button" className={ghostButtonClass} onClick={backToSignIn}>
-            Back to sign in
+            {backLabel}
           </button>
         )}
       </form>
       {refusal && <p className="text-sm text-muted">{refusal}</p>}
+      {openableWorkspaceId && openWorkspace && (
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={isCreating}
+          onClick={() => openCreatedWorkspace(openableWorkspaceId)}
+        >
+          Open your workspace
+        </button>
+      )}
     </AuthScreen>
   )
 }
@@ -165,6 +262,10 @@ export const SignInScreen = ({
   isBeingSetUp = false,
   canCreateWorkspace,
   canCreateFreeWorkspace = false,
+  startsWithFreeWorkspace = false,
+  asksForTeam = false,
+  signedInWorkspaceId,
+  legalLinks,
   setupToken,
   accountProviders = [],
   instanceApps = [],
@@ -175,11 +276,16 @@ export const SignInScreen = ({
   signInWithEmailCode,
   signIn,
   createFirstWorkspace,
+  openWorkspace,
 }: {
   isEmailFirst: boolean
   isBeingSetUp?: boolean
   canCreateWorkspace: boolean
   canCreateFreeWorkspace?: boolean
+  startsWithFreeWorkspace?: boolean
+  asksForTeam?: boolean
+  signedInWorkspaceId?: string
+  legalLinks?: LegalLinks
   setupToken?: string
   accountProviders?: readonly AccountProvider[]
   instanceApps?: readonly SsoPreset[]
@@ -190,9 +296,12 @@ export const SignInScreen = ({
   signInWithEmailCode: (email: string, code: string) => Promise<SignInOutcome>
   signIn: (target: { email?: string; provider?: string }) => Promise<SignInOutcome>
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
+  openWorkspace?: (workspaceId: string) => Promise<SignInOutcome>
 }) => {
   const [isSigningIn, setIsSigningIn] = useState(false)
-  const [isCreatingFreeWorkspace, setIsCreatingFreeWorkspace] = useState(false)
+  const [isCreatingFreeWorkspace, setIsCreatingFreeWorkspace] = useState(
+    canCreateFreeWorkspace && startsWithFreeWorkspace && !signedInWorkspaceId,
+  )
   const [email, setEmail] = useState('')
   const [providers, setProviders] = useState<readonly SignInProvider[]>()
   const [refusal, setRefusal] = useState(notice)
@@ -257,6 +366,14 @@ export const SignInScreen = ({
         createFirstWorkspace={createFirstWorkspace}
       />
     )
+  if (signedInWorkspaceId && openWorkspace && !isCreatingFreeWorkspace)
+    return (
+      <SignedInChoice
+        asksForTeam={asksForTeam}
+        openWorkspace={() => openWorkspace(signedInWorkspaceId)}
+        createAnother={() => setIsCreatingFreeWorkspace(true)}
+      />
+    )
   if (isCreatingFreeWorkspace)
     return (
       <FirstWorkspaceForm
@@ -265,7 +382,11 @@ export const SignInScreen = ({
         instanceApps={instanceApps}
         callbackOrigin={callbackOrigin}
         createFirstWorkspace={createFirstWorkspace}
+        openWorkspace={openWorkspace}
+        legalLinks={legalLinks}
+        asksForTeam={asksForTeam}
         backToSignIn={() => setIsCreatingFreeWorkspace(false)}
+        backLabel={signedInWorkspaceId ? 'Back' : undefined}
       />
     )
   return (

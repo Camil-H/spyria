@@ -113,6 +113,14 @@ variable "enterprise_url" {
   type    = string
   default = ""
 }
+variable "terms_url" {
+  type    = string
+  default = ""
+}
+variable "privacy_url" {
+  type    = string
+  default = ""
+}
 variable "size" {
   type    = string
   default = "small"
@@ -163,6 +171,8 @@ module "control_plane" {
   runtime_hours_large              = var.runtime_hours_large
   runtime_trial_days               = var.runtime_trial_days
   enterprise_url                   = var.enterprise_url
+  terms_url                        = var.terms_url
+  privacy_url                      = var.privacy_url
   size                             = var.size
   created_hosts                    = var.created_hosts
   upgrade = var.state_backend == "" ? null : {
@@ -187,6 +197,8 @@ module "control_plane" {
       runtime_hours_large              = var.runtime_hours_large
       runtime_trial_days               = var.runtime_trial_days
       enterprise_url                   = var.enterprise_url
+      terms_url                        = var.terms_url
+      privacy_url                      = var.privacy_url
       size                             = var.size
       state_backend                    = var.state_backend
       binds_hostname                   = tostring(var.binds_hostname)

@@ -138,6 +138,7 @@ import {
   githubSettingsPath,
   githubWebhooksPath,
   type InstanceApps,
+  type LegalLinks,
   type Organizations,
   spyriaUpgradePath,
   spyriaVersionPath,
@@ -188,12 +189,14 @@ import { createModelCallRelay } from './llm-relay.ts'
 import type { Mailer } from './mail/mailer.ts'
 import { createOperatorRoutes } from './operator/operator-routes.ts'
 import {
+  createFreeWorkspaceLimit,
   createRateLimiter,
   limitOfMutation,
   type RateBudgets,
   type RateLimiter,
   rateBudgets,
   rateLimitedBy,
+  requestAddressOf,
   type TrustedProxy,
 } from './rate-limits.ts'
 import { createRuntimeHostGateway, type RuntimeHostGateway } from './runtime-hosts/gateway.ts'
@@ -346,6 +349,7 @@ export const createApp = ({
   organizations = 'several',
   billing = 'off',
   enterpriseUrl,
+  legalLinks,
   billingProvider,
   billingEvents,
   createdHosts,
@@ -398,6 +402,7 @@ export const createApp = ({
   organizations?: Organizations
   billing?: Billing
   enterpriseUrl?: string
+  legalLinks?: LegalLinks
   billingProvider?: BillingProvider
   billingEvents?: BillingEventVerifier
   createdHosts?: CreatedHostSettings
@@ -431,6 +436,7 @@ export const createApp = ({
     organizations,
     billing,
     enterpriseUrl,
+    legalLinks,
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }
@@ -715,6 +721,8 @@ export const createApp = ({
         authenticate,
         testDatabaseByName,
         rateLimited,
+        limitFreeWorkspace: createFreeWorkspaceLimit(limit, rateLimits),
+        requestAddressOf: (context) => requestAddressOf(context, trustedProxy),
         mailer,
       }),
     )

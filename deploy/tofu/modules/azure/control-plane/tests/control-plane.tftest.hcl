@@ -631,3 +631,32 @@ run "an_enterprise_https_url_without_a_host_is_refused" {
   }
   expect_failures = [var.enterprise_url]
 }
+
+run "the_terms_and_privacy_urls_reach_the_server" {
+  command = plan
+  variables {
+    terms_url   = "https://example.com/terms"
+    privacy_url = "https://example.com/privacy"
+  }
+  assert {
+    condition     = module.settings.server_environment.SPYRIA_TERMS_URL == "https://example.com/terms" && module.settings.server_environment.SPYRIA_PRIVACY_URL == "https://example.com/privacy"
+    error_message = "The server gets the terms and privacy links that free workspaces ask to accept as settings"
+  }
+}
+
+run "a_terms_url_that_is_not_https_is_refused" {
+  command = plan
+  variables {
+    terms_url   = "http://example.com/terms"
+    privacy_url = "https://example.com/privacy"
+  }
+  expect_failures = [var.terms_url]
+}
+
+run "a_terms_url_without_a_privacy_url_is_refused" {
+  command = plan
+  variables {
+    terms_url = "https://example.com/terms"
+  }
+  expect_failures = [var.privacy_url]
+}

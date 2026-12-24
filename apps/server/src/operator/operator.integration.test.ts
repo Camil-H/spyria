@@ -159,7 +159,7 @@ test('a request without the operator signature, signed with another secret, sign
   expect(await database.$client`select 1 from workspace_links`).toHaveLength(0)
 })
 
-test('the operator lists every workspace with its metadata only: name, creation date, members, sign-in, plan and verified domains', async () => {
+test('the operator lists every workspace with its metadata only: name, creation date, how it was created, members, sign-in, plan and verified domains', async () => {
   await claimDomain(acme, 'acme.com')
   await claimDomain(acme, 'acme.org', { isVerified: false })
   const memberCounts = Object.fromEntries(
@@ -176,6 +176,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
     expect(Object.keys(workspace).sort()).toEqual([
       'claimedDomains',
       'createdAt',
+      'createdThrough',
       'id',
       'includedRuntimeHours',
       'isBeingRemoved',
@@ -200,6 +201,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       machineHours: 0,
       plan: 'grandfathered',
       includedRuntimeHours: null,
+      createdThrough: 'first-workspace',
     },
     {
       id: globex,
@@ -213,6 +215,7 @@ test('the operator lists every workspace with its metadata only: name, creation 
       machineHours: 0,
       plan: 'grandfathered',
       includedRuntimeHours: null,
+      createdThrough: 'operator-link',
     },
   ])
 })
@@ -527,7 +530,14 @@ test('removing a workspace its Admin already deleted keeps its one purge job and
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
 })
 
-type LoggedAction = { action: string; workspaceId: string; workspaceName: string; archive: unknown; plan: unknown }
+type LoggedAction = {
+  action: string
+  workspaceId: string
+  workspaceName: string
+  archive: unknown
+  plan: unknown
+  selfServe: unknown
+}
 const operatorLogOf = async (workspaceId: string) => {
   const response = await asOperator('GET', '/operator/log')
   expect(response.status).toBe(200)
@@ -568,16 +578,17 @@ test('removing a workspace needs the reference of its archive, and the operator 
   expect((await purge(wayne, 'Wayne', manifest.counts)).status).toBe(200)
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
   expect(await operatorLogOf(wayne)).toEqual([
-    { action: 'closed', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
-    { action: 'exported', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
+    { action: 'closed', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null, selfServe: null },
+    { action: 'exported', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null, selfServe: null },
     {
       action: 'removed',
       workspaceId: wayne,
       workspaceName: 'Wayne',
       archive: { ...archiveReference, counts: manifest.counts },
       plan: null,
+      selfServe: null,
     },
-    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
+    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null, selfServe: null },
   ])
 })
 
@@ -596,7 +607,7 @@ test('a workspace its Admin deleted is in the operator log once it is erased', a
       and type in ('workspace.halt', 'workspace.purge')`
   await waitFor(async () => (await isDeleted(wayne)) === undefined)
   expect(await operatorLogOf(wayne)).toEqual([
-    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null },
+    { action: 'erased', workspaceId: wayne, workspaceName: 'Wayne', archive: null, plan: null, selfServe: null },
   ])
 })
 
@@ -773,6 +784,7 @@ test('the operator sets a plan with the exact name of the workspace, and the ope
       workspaceName: 'Wayne',
       archive: null,
       plan: { plan: 'enterprise', includedRuntimeHours: hours },
+      selfServe: null,
     },
     {
       action: 'plan_set',
@@ -780,6 +792,7 @@ test('the operator sets a plan with the exact name of the workspace, and the ope
       workspaceName: 'Wayne',
       archive: null,
       plan: { plan: 'enterprise', includedRuntimeHours: null },
+      selfServe: null,
     },
     {
       action: 'plan_set',
@@ -787,6 +800,7 @@ test('the operator sets a plan with the exact name of the workspace, and the ope
       workspaceName: 'Wayne',
       archive: null,
       plan: { plan: 'starter', includedRuntimeHours: null },
+      selfServe: null,
     },
   ])
 })

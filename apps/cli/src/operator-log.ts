@@ -4,11 +4,12 @@ import { tableLinesOf } from './terminal.ts'
 import type { ArchiveReference } from './workspaces.ts'
 
 export type OperatorLogEntry = {
-  action: 'closed' | 'exported' | 'removed' | 'erased' | 'suspended' | 'resumed' | 'plan_set'
+  action: 'closed' | 'exported' | 'removed' | 'erased' | 'suspended' | 'resumed' | 'plan_set' | 'self_serve_created'
   workspaceId: string
   workspaceName: string
   archive: ArchiveReference | null
   plan?: { plan: string; includedRuntimeHours: IncludedRuntimeHours | null } | null
+  selfServe?: { email: string; asksForTeam: boolean } | null
   recordedAt: string
 }
 
@@ -20,6 +21,7 @@ const actionNames: Record<OperatorLogEntry['action'], string> = {
   suspended: 'Suspended',
   resumed: 'Turned back on',
   plan_set: 'Plan set',
+  self_serve_created: 'Created by sign-up',
 }
 
 export const listOperatorLog = async (settings: OperatorSettings, fetcher: Fetcher = fetch) => {
@@ -27,8 +29,9 @@ export const listOperatorLog = async (settings: OperatorSettings, fetcher: Fetch
   return ((await response.json()) as { entries: OperatorLogEntry[] }).entries
 }
 
-const detailsOf = ({ archive, plan }: OperatorLogEntry) => {
+const detailsOf = ({ archive, plan, selfServe }: OperatorLogEntry) => {
   if (archive) return `${archive.file}, ${archive.bytes} bytes, SHA-256 ${archive.sha256}`
+  if (selfServe) return `By ${selfServe.email}${selfServe.asksForTeam ? ', came for the Team plan' : ''}`
   return plan ? planDescriptionOf(plan.plan, plan.includedRuntimeHours) : '-'
 }
 

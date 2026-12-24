@@ -1322,6 +1322,7 @@ export const workspaceTablesInPurgeOrder = [
   'billing_events',
   'billing_customers',
   'trial_claims',
+  'terms_acceptances',
   'workspace_plan_changes',
   'workspace_plans',
   'workspaces',

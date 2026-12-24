@@ -55,8 +55,9 @@ Each record states one decision: the context that called for it, what was decide
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
 | [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051 and 0052) |
 | [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks (amended by 0053) |
-| [0052](0052-workspace-suspension-and-operator-log.md) | The operator suspends a workspace, and keeps a log that outlives it |
-| [0053](0053-plans-and-billing.md) | A hosted instance sells plans per workspace, billed by the day through Stripe |
+| [0052](0052-workspace-suspension-and-operator-log.md) | The operator suspends a workspace, and keeps a log that outlives it (amended by 0057) |
+| [0053](0053-plans-and-billing.md) | A hosted instance sells plans per workspace, billed by the day through Stripe (amended by 0057) |
 | [0054](0054-history-retention.md) | A workspace keeps its history for a period: hidden when it ends, deleted 7 days later |
 | [0055](0055-slack-import.md) | Enterprise workspaces import a Slack export |
 | [0056](0056-always-allow-from-the-approval-card.md) | A tool is always allowed from its approval card, and each kind of tool has one approval choice (amends 0031) |
+| [0057](0057-self-serve-sign-up.md) | Self-serve sign-up starts from a link, accepts the operator's terms, and is limited per address and per instance (amends 0052 and 0053) |

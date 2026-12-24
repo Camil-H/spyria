@@ -312,6 +312,28 @@ const enterpriseUrlOf = (environment: ProcessEnvironment, saved: string) => {
   return enterpriseUrl
 }
 
+const httpsUrlPattern = /^https:\/\/[^/?#\s]+([/?#]\S*)?$/
+
+const httpsUrlSettingOf = (environment: ProcessEnvironment, name: string, saved: string, example: string) => {
+  const value = (environment[name] ?? saved).trim()
+  if (value !== '' && !(httpsUrlPattern.test(value) && URL.parse(value) !== null))
+    throw new Error(`${name} must be an https URL, such as ${example}`)
+  return value
+}
+
+const legalLinksOf = (environment: ProcessEnvironment, was: (name: string) => string) => {
+  const terms_url = httpsUrlSettingOf(environment, 'SPYRIA_TERMS_URL', was('terms_url'), 'https://example.com/terms')
+  const privacy_url = httpsUrlSettingOf(
+    environment,
+    'SPYRIA_PRIVACY_URL',
+    was('privacy_url'),
+    'https://example.com/privacy',
+  )
+  if ((terms_url === '') !== (privacy_url === ''))
+    throw new Error('Set both SPYRIA_TERMS_URL and SPYRIA_PRIVACY_URL, or neither: free workspaces ask to accept both')
+  return { terms_url, privacy_url }
+}
+
 const sizes = ['small', 'medium', 'large'] as const
 const choiceOf = <Choice extends string>(choices: readonly [Choice, ...Choice[]], previous: string) =>
   choices.find((choice) => choice === previous) ?? choices[0]
@@ -558,6 +580,7 @@ export const setupCloud = async (
     organizations,
     ...billingVariablesOf(asker, existing, { hostname, organizations, isUnattended }),
     enterprise_url: enterpriseUrlOf(environment, was('enterprise_url')),
+    ...legalLinksOf(environment, was),
     created_hosts: createdHostsOf(asker, existing, hasOwnBackend(folder)),
     ...mailVariablesOf(asker, existing, isUnattended),
   }

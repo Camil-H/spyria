@@ -65,7 +65,9 @@ spyria workspace-link --revoke '<link>'        # before it is used
 
 The link is signed with `SPYRIA_TOKEN_SECRET`: changing that secret voids every unused link. Spyria records each link, with its note, when it is printed, so it must be running ([decision 0050](../decisions/0050-operator-view-and-offboarding.md)).
 
-With billing on, the sign-in screen also offers **Create a free workspace** to anyone with an account of the instance (Google, Microsoft or the instance's single sign-on), once its first workspace exists. The workspace starts on Starter; its Admin can then make the organization's provider its way in. An address creates one free workspace: a second is refused while the first is on Starter, and allowed once that one is on Team or Enterprise, or erased. A workspace created from a link is not counted ([decision 0053](../decisions/0053-plans-and-billing.md#self-serve-workspaces)).
+With billing on, the sign-in screen also offers **Create a free workspace** to anyone with an account of the instance (Google, Microsoft or the instance's single sign-on), once its first workspace exists. The workspace starts on Starter; its Admin can then make the organization's provider its way in. An address creates one free workspace: a second is refused while the first is on Starter, and allowed once that one is on Team or Enterprise, or erased; the refusal offers to open the one it has. A workspace created from a link is not counted ([decision 0053](../decisions/0053-plans-and-billing.md#self-serve-workspaces)).
+
+Link to sign-up from your own site with `https://<hostname>/start`, which opens the creation of a free workspace directly (someone already signed in is first offered their workspace, and creates another only on request), or `https://<hostname>/start?plan=team`, which creates it on Starter too and then opens **Workspace settings › Plan and billing** with the Team plan to upgrade to. With `SPYRIA_TERMS_URL` and `SPYRIA_PRIVACY_URL` set ([install guide](install.md#settings)), the creator must accept both, and the instance records who accepted which URLs for which workspace, and when. Each address may create 3 free workspaces a day, and the instance 500; beyond that, creations are refused until the next day, and the server logs `workspace.free_workspaces_cap_reached` when the instance's cap is reached ([decision 0057](../decisions/0057-self-serve-sign-up.md)).
 
 ## Workspaces on this Spyria
 
@@ -75,7 +77,7 @@ To see who is on the instance:
 spyria workspaces              # add --cloud aws, azure or gcp for a cloud install
 ```
 
-It lists each workspace's id, name, creation date, member count, sign-in, plan, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list`, `workspace-remove`, `workspace-suspend`, `workspace-resume`, `workspace-plan` and `operator-log`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
+It lists each workspace's id, name, creation date, how it was created (**First workspace**, **Workspace link** or **Self-serve**), member count, sign-in, plan, machine hours this month and claimed domains: metadata only, never what is in a workspace. Machine hours are the hours the runtime hosts Spyria created for the workspace ran since the first of the month (UTC) ([decision 0051](../decisions/0051-hosts-created-by-the-instance.md)); a server older than them shows `-`. Like `--list`, `workspace-remove`, `workspace-suspend`, `workspace-resume`, `workspace-plan` and `operator-log`, it signs its request with the key of `SPYRIA_TOKEN_SECRET`, and needs this machine's clock within five minutes of the server's.
 
 To remove a client's workspace:
 
@@ -115,7 +117,7 @@ To see what was done to workspaces, for example to prove that a client was offbo
 spyria operator-log
 ```
 
-It lists each time a workspace was closed, exported, removed, suspended, turned back on or given a plan with these commands, and each time any workspace was erased, including one an Admin deleted: the time (UTC), the workspace's id and name and, for a removal, the archive's file name, size and SHA-256, or the plan set. The log stays on the instance after the workspace is erased, and nothing changes or deletes its rows.
+It lists each time a workspace was closed, exported, removed, suspended, turned back on or given a plan with these commands, each free workspace created by sign-up, and each time any workspace was erased, including one an Admin deleted: the time (UTC), the workspace's id and name and, for a removal, the archive's file name, size and SHA-256, the plan set, or the address that signed up and whether it came from `/start?plan=team`. The log stays on the instance after the workspace is erased, and nothing changes or deletes its rows.
 
 ## Account providers
 
