@@ -10,6 +10,7 @@ import {
   IconButton,
   labelClass,
   SegmentedChoice,
+  TooltipProvider,
   useGuardedAction,
   useNotifiedRun,
 } from '@spyria/ui'
@@ -187,7 +188,9 @@ const TeamSeats = ({
     <>
       <SeatRow label="Available seats">
         <span className="min-w-6 text-right">{seats.available}</span>
-        <IconButton label="Change seats" icon={Pencil} isSmall onClick={() => setIsEditing(true)} />
+        <TooltipProvider delayDuration={300}>
+          <IconButton label="Change seats" icon={Pencil} isSmall onClick={() => setIsEditing(true)} />
+        </TooltipProvider>
       </SeatRow>
       {isEditing && (
         <SeatsDialog
