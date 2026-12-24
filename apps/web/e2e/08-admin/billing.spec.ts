@@ -63,6 +63,8 @@ test.describe('Plan and billing', () => {
     await page.goto('/')
     await startTeamTrial(page)
     const team = planCardOf(page, 'Team')
+    const usedSeats = Number(await team.locator('dl', { hasText: 'Used seats' }).locator('dd').textContent())
+    expect(usedSeats).toBeGreaterThan(0)
     const availableSeats = team.locator('dl', { hasText: 'Available seats' })
     await expect(availableSeats).toContainText('0')
 
@@ -84,7 +86,7 @@ test.describe('Plan and billing', () => {
       await expect(
         dialog.getByText(/^1 seat ends at the renewal on .+\. It stays usable until then, with no refund\.$/),
       ).toBeVisible()
-      await expect(dialog.getByText('From then on, the workspace pays for 2 seats.')).toBeVisible()
+      await expect(dialog.getByText(`From then on, the workspace pays for ${usedSeats + 1} seats.`)).toBeVisible()
       await dialog.getByRole('button', { name: 'Remove 1 seat' }).click()
       await expect(dialog).toHaveCount(0)
       await team.getByRole('button', { name: 'Change seats' }).click()
