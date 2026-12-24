@@ -13,7 +13,7 @@ import type { CreatedHostChoices } from './commands.ts'
 
 const hostPlaces = ['hosted', 'ownMachine'] as const
 type HostPlace = (typeof hostPlaces)[number]
-const hostPlaceLabels: Record<HostPlace, string> = { hosted: 'Hosted by Spyria', ownMachine: 'On your own machine' }
+const hostPlaceLabels: Record<HostPlace, string> = { hosted: 'Hosted by Spyria', ownMachine: 'Our machines' }
 const hostPlaceHints: Record<HostPlace, string> = {
   hosted: 'Spyria creates a machine for this workspace in its cloud account. Its running hours are counted.',
   ownMachine: 'You run one command on a machine with Docker, and it connects to Spyria.',
