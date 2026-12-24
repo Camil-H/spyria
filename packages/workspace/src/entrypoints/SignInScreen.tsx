@@ -71,6 +71,43 @@ const teamCreationDescription =
   'Your workspace starts on the free plan, then shows you the Team plan to upgrade to. You become its Admin.'
 const legalLinkClass = `text-ink underline ${focusRing}`
 
+const SignedInChoice = ({
+  asksForTeam,
+  openWorkspace,
+  createAnother,
+}: {
+  asksForTeam: boolean
+  openWorkspace: () => Promise<SignInOutcome>
+  createAnother: () => void
+}) => {
+  const [isOpening, setIsOpening] = useState(false)
+  const [refusal, setRefusal] = useState<string>()
+  const open = async () => {
+    setIsOpening(true)
+    const outcome = await outcomeOrFailureOf(openWorkspace)
+    setIsOpening(false)
+    setRefusal(refusalOf(outcome))
+  }
+  return (
+    <AuthScreen
+      title="You are already signed in"
+      description={
+        asksForTeam
+          ? 'You can move your workspace to the Team plan from its plan and billing settings. Most teams need only one workspace.'
+          : 'Most people need only one workspace: open yours, or create another one.'
+      }
+    >
+      <button type="button" className={buttonClass} disabled={isOpening} onClick={open}>
+        {asksForTeam ? 'See the Team plan for your workspace' : 'Open your workspace'}
+      </button>
+      <button type="button" className={ghostButtonClass} disabled={isOpening} onClick={createAnother}>
+        Create another workspace
+      </button>
+      {refusal && <p className="text-sm text-muted">{refusal}</p>}
+    </AuthScreen>
+  )
+}
+
 const LegalLinksAcceptance = ({ termsUrl, privacyUrl }: LegalLinks) => (
   <label className="flex items-start gap-2 text-sm text-muted">
     <input type="checkbox" name="acceptsTerms" value="yes" className="mt-1" />
@@ -101,6 +138,7 @@ const FirstWorkspaceForm = ({
   createFirstWorkspace,
   openWorkspace,
   backToSignIn,
+  backLabel = 'Back to sign in',
   legalLinks,
   asksForTeam = false,
 }: {
@@ -112,6 +150,7 @@ const FirstWorkspaceForm = ({
   createFirstWorkspace: (form: HTMLFormElement) => Promise<SignInOutcome>
   openWorkspace?: (workspaceId: string) => Promise<SignInOutcome>
   backToSignIn?: () => void
+  backLabel?: string
   legalLinks?: LegalLinks
   asksForTeam?: boolean
 }) => {
@@ -199,7 +238,7 @@ const FirstWorkspaceForm = ({
         )}
         {backToSignIn && (
           <button type="button" className={ghostButtonClass} onClick={backToSignIn}>
-            Back to sign in
+            {backLabel}
           </button>
         )}
       </form>
@@ -225,6 +264,7 @@ export const SignInScreen = ({
   canCreateFreeWorkspace = false,
   startsWithFreeWorkspace = false,
   asksForTeam = false,
+  signedInWorkspaceId,
   legalLinks,
   setupToken,
   accountProviders = [],
@@ -244,6 +284,7 @@ export const SignInScreen = ({
   canCreateFreeWorkspace?: boolean
   startsWithFreeWorkspace?: boolean
   asksForTeam?: boolean
+  signedInWorkspaceId?: string
   legalLinks?: LegalLinks
   setupToken?: string
   accountProviders?: readonly AccountProvider[]
@@ -259,7 +300,7 @@ export const SignInScreen = ({
 }) => {
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [isCreatingFreeWorkspace, setIsCreatingFreeWorkspace] = useState(
-    canCreateFreeWorkspace && startsWithFreeWorkspace,
+    canCreateFreeWorkspace && startsWithFreeWorkspace && !signedInWorkspaceId,
   )
   const [email, setEmail] = useState('')
   const [providers, setProviders] = useState<readonly SignInProvider[]>()
@@ -325,6 +366,14 @@ export const SignInScreen = ({
         createFirstWorkspace={createFirstWorkspace}
       />
     )
+  if (signedInWorkspaceId && openWorkspace && !isCreatingFreeWorkspace)
+    return (
+      <SignedInChoice
+        asksForTeam={asksForTeam}
+        openWorkspace={() => openWorkspace(signedInWorkspaceId)}
+        createAnother={() => setIsCreatingFreeWorkspace(true)}
+      />
+    )
   if (isCreatingFreeWorkspace)
     return (
       <FirstWorkspaceForm
@@ -337,6 +386,7 @@ export const SignInScreen = ({
         legalLinks={legalLinks}
         asksForTeam={asksForTeam}
         backToSignIn={() => setIsCreatingFreeWorkspace(false)}
+        backLabel={signedInWorkspaceId ? 'Back' : undefined}
       />
     )
   return (

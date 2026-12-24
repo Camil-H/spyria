@@ -148,9 +148,16 @@ test.describe('Free workspaces', () => {
       await expect(switcherOf(page)).toContainText('Olive studio')
     })
 
-    await test.step('signed in, /start opens the creation straight away', async () => {
+    await test.step('signed in, /start first offers the workspace I am in, and creates another only if I ask', async () => {
       await page.goto('/start')
+      await expect(page.getByRole('heading', { name: 'You are already signed in' })).toBeVisible()
+      await expect(creationFormOf(page)).toBeHidden()
+      await page.getByRole('button', { name: 'Create another workspace' }).click()
       await expect(creationFormOf(page)).toBeVisible()
+      await creationFormOf(page).getByRole('button', { name: 'Back' }).click()
+      await page.getByRole('button', { name: 'Open your workspace' }).click()
+      await expect(switcherOf(page)).toContainText('Olive studio')
+      await expect(page).toHaveURL(/\/w\/[^/]+$/)
     })
 
     await test.step('starting again with the same address says why, and opens the workspace I have', async () => {

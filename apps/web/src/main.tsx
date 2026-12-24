@@ -94,11 +94,11 @@ const openCreatedWorkspace = async (result: SignInResult) => {
 }
 
 const openWorkspace = (workspaceId: WorkspaceId) => {
-  history.replaceState(null, '', landingPathOf(workspaceId, false))
+  history.replaceState(null, '', landingPathOf(workspaceId, asksForTeam))
   return openAppWhenSignedIn({ status: 'signed_in', workspaceId })
 }
 
-const showSignIn = async (notice?: string) => {
+const showSignIn = async (notice?: string, signedInWorkspaceId?: WorkspaceId) => {
   const setupToken = startSearch.get('setup') ?? undefined
   const {
     authMode,
@@ -119,6 +119,7 @@ const showSignIn = async (notice?: string) => {
       canCreateFreeWorkspace={canCreateFreeWorkspace}
       startsWithFreeWorkspace={isStartLink}
       asksForTeam={asksForTeam}
+      signedInWorkspaceId={signedInWorkspaceId}
       legalLinks={legalLinks}
       setupToken={setupToken}
       accountProviders={accountProviders}
@@ -138,7 +139,10 @@ const showSignIn = async (notice?: string) => {
 const startsFreeWorkspace = async () => isStartLink && (await sharedAuthMode()).canCreateFreeWorkspace
 
 const boot = async () => {
-  if (await startsFreeWorkspace()) return showSignIn()
+  if (await startsFreeWorkspace()) {
+    const [signedInSession] = (await loadSessions()).sessions
+    return showSignIn(undefined, signedInSession?.workspaceId)
+  }
   const opened = await openApp()
   if (opened !== 'opened') await showSignIn(opened === 'session_ended' ? sessionEndedNotice : undefined)
 }

@@ -170,7 +170,7 @@ test('the least recently used bucket is evicted first, so a member in use keeps 
   expect(refusalOf(() => limit('prompts', { workspaceId: 'acme', userId: 'alice' }))).toBeInstanceOf(RateLimited)
 })
 
-test('free workspaces are limited to 3 a day from one address and 200 a day on the instance, each refused with its own plain reason, and the instance cap is logged once each time it is reached', () => {
+test('free workspaces are limited to 3 a day from one address and 500 a day on the instance, each refused with its own plain reason, and the instance cap is logged once each time it is reached', () => {
   const time = clock()
   const events: LogEvent[] = []
   setLogOutput((_, logEvent) => events.push(logEvent))
@@ -180,7 +180,7 @@ test('free workspaces are limited to 3 a day from one address and 200 a day on t
     code: 'free_workspaces_from_address_limited',
     message: 'Too many free workspaces were created from your network today: try again later.',
   })
-  for (let created = 3; created < 200; created++) limitFreeWorkspace(`198.51.100.${created}`)
+  for (let created = 3; created < 500; created++) limitFreeWorkspace(`198.51.100.${created}`)
   for (const attempt of [1, 2])
     expect(refusalOf(() => limitFreeWorkspace(`192.0.2.${attempt}`))).toMatchObject({
       code: 'free_workspaces_paused',
@@ -191,12 +191,12 @@ test('free workspaces are limited to 3 a day from one address and 200 a day on t
     {
       event: 'workspace.free_workspaces_cap_reached',
       body: 'This instance created as many free workspaces as it allows in a day: it refuses more until the cap refills',
-      attributes: { 'rate_limit.count': 200 },
+      attributes: { 'rate_limit.count': 500 },
     },
   ])
   time.advance(24 * 60 * 60_000)
   limitFreeWorkspace('192.0.2.1')
-  for (let created = 1; created < 200; created++) limitFreeWorkspace(`198.51.100.${created}`)
+  for (let created = 1; created < 500; created++) limitFreeWorkspace(`198.51.100.${created}`)
   expect(refusalOf(() => limitFreeWorkspace('192.0.2.2'))).toMatchObject({ code: 'free_workspaces_paused' })
   expect(capReached()).toHaveLength(2)
 })
