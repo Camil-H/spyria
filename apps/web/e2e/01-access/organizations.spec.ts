@@ -34,7 +34,7 @@ const createFreeWorkspace = async (page: Page, name: string, email: string) => {
 test.describe('One organization', () => {
   test.use({ baseURL: oneOrganizationViteUrl, signedInAs: null, runtimeHost: false, warmRuntimes: false })
 
-  test('As the person installing Spyria for my organization, I create its workspace from the setup link; a workspace link or the setup link then creates no other, and says this Spyria serves one organization', {
+  test('As the person installing Spyria for my organization, I create its workspace from the setup link; a workspace link or the setup link then creates no other, and says this Spyria serves one organization, while /start says it offers no free workspace', {
     tag: ['@spec-51', '@spec-53'],
   }, async ({ page, browser, workerStack }) => {
     await workerStack.removeAllWorkspaces()
@@ -60,6 +60,18 @@ test.describe('One organization', () => {
         await expect(visitor.getByText(oneOrganizationNotice)).toBeVisible()
         await expect(creationFormOf(visitor)).toHaveCount(0)
       }
+      await visitor.context().close()
+    })
+
+    await test.step('a visitor following a sign-up link to /start is told this Spyria offers no free workspace, and can still sign in', async () => {
+      const visitor = await openPageAs(browser, workerStack, null, oneOrganizationViteUrl)
+      await visitor.goto('/start')
+      await expect(
+        visitor.getByRole('heading', { name: 'This Spyria does not offer free workspaces yet' }),
+      ).toBeVisible()
+      await expect(visitor.getByRole('form', { name: 'Sign in' })).toHaveCount(0)
+      await visitor.getByRole('button', { name: 'Sign in' }).click()
+      await expect(visitor.getByRole('heading', { name: 'Sign in to Spyria' })).toBeVisible()
       await visitor.context().close()
     })
   })

@@ -302,6 +302,7 @@ export const SignInScreen = ({
   const [isCreatingFreeWorkspace, setIsCreatingFreeWorkspace] = useState(
     canCreateFreeWorkspace && startsWithFreeWorkspace && !signedInWorkspaceId,
   )
+  const [signsInWithoutFreeWorkspace, setSignsInWithoutFreeWorkspace] = useState(false)
   const [email, setEmail] = useState('')
   const [providers, setProviders] = useState<readonly SignInProvider[]>()
   const [refusal, setRefusal] = useState(notice)
@@ -365,6 +366,17 @@ export const SignInScreen = ({
         callbackOrigin={callbackOrigin}
         createFirstWorkspace={createFirstWorkspace}
       />
+    )
+  if (startsWithFreeWorkspace && !canCreateFreeWorkspace && !signsInWithoutFreeWorkspace)
+    return (
+      <AuthScreen
+        title="This Spyria does not offer free workspaces yet"
+        description="If you already have a workspace here, sign in to open it."
+      >
+        <button type="button" className={buttonClass} onClick={() => setSignsInWithoutFreeWorkspace(true)}>
+          Sign in
+        </button>
+      </AuthScreen>
     )
   if (signedInWorkspaceId && openWorkspace && !isCreatingFreeWorkspace)
     return (
