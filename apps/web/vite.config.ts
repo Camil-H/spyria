@@ -1,5 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import babel from '@rolldown/plugin-babel'
@@ -11,6 +12,35 @@ const serverUrl = process.env.SPYRIA_SERVER_URL ?? 'http://localhost:3000'
 const compressedFilePattern = /\.(js|css|html|svg|json)$/
 const gzipped = promisify(gzip)
 const brotliCompressed = promisify(brotliCompress)
+
+const simpleIconFilesPath = '/simple-icons/'
+const simpleIconFilePattern = /^\/[a-z0-9]+\.svg$/
+const simpleIconsFolder = join(dirname(createRequire(import.meta.url).resolve('simple-icons')), 'icons')
+
+const simpleIconFiles = (): Plugin => ({
+  name: 'spyria-simple-icon-files',
+  configureServer: (server) => {
+    server.middlewares.use(simpleIconFilesPath, (request, response, next) => {
+      const fileName = request.url ?? ''
+      if (!simpleIconFilePattern.test(fileName)) return next()
+      readFile(join(simpleIconsFolder, fileName)).then(
+        (icon) => {
+          response.setHeader('content-type', 'image/svg+xml')
+          response.end(icon)
+        },
+        () => next(),
+      )
+    })
+  },
+  generateBundle: async function () {
+    for (const fileName of await readdir(simpleIconsFolder))
+      this.emitFile({
+        type: 'asset',
+        fileName: `${simpleIconFilesPath.slice(1)}${fileName}`,
+        source: await readFile(join(simpleIconsFolder, fileName)),
+      })
+  },
+})
 
 const precompressedAssets = (): Plugin => ({
   name: 'spyria-precompressed-assets',
@@ -33,7 +63,13 @@ const precompressedAssets = (): Plugin => ({
 })
 
 export default defineConfig({
-  plugins: [tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] }), precompressedAssets()],
+  plugins: [
+    tailwindcss(),
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+    simpleIconFiles(),
+    precompressedAssets(),
+  ],
   server: {
     port: 5173,
     strictPort: true,

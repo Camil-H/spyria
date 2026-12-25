@@ -55,7 +55,15 @@ const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.toLow
 
 const isOnHost = (hostname: string) => (host: string) => hostname === host || hostname.endsWith(`.${host}`)
 
-const compactNameOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
+const wordsOf = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+
+const compactNameOf = (name: string) => wordsOf(name).join('')
 
 export const serviceBrandOf = (name: string, url = '') => {
   const hostname = hostOf(url)
@@ -64,6 +72,46 @@ export const serviceBrandOf = (name: string, url = '') => {
     serviceBrands.find((brand) => brand.hosts.some(isOnHost(hostname))) ??
     serviceBrands.find((brand) => brand.names.some((brandName) => compactName.includes(brandName)))
   )
+}
+
+export const brandNamesOf = (name: string) => {
+  const words = wordsOf(name)
+  return words.map((_, dropped) => words.slice(0, words.length - dropped).join(''))
+}
+
+type SimpleIconFile = { slug: string; hex: string; file: string }
+
+export type SimpleIconsByName = ReadonlyMap<string, SimpleIconFile>
+
+const simpleIconFilesPath = '/simple-icons/'
+
+export const simpleIconsByNameOf = (icons: readonly { title: string; slug: string; hex: string }[]) => {
+  const named = icons.map(({ title, slug, hex }) => ({
+    title,
+    icon: { slug, hex, file: `${simpleIconFilesPath}${slug}.svg` },
+  }))
+  return new Map([
+    ...named.map(({ title, icon }) => [compactNameOf(title), icon] as const),
+    ...named.map(({ icon }) => [icon.slug, icon] as const),
+  ]) satisfies SimpleIconsByName
+}
+
+export const simpleIconNamed = (name: string, iconsByName: SimpleIconsByName) =>
+  brandNamesOf(name)
+    .map((brandName) => iconsByName.get(brandName))
+    .find(Boolean)
+
+let loadingSimpleIcons: Promise<SimpleIconsByName> | undefined
+
+export const loadSimpleIconsByName = () => {
+  loadingSimpleIcons ??= import('simple-icons/icons.json').then(
+    ({ default: icons }) => simpleIconsByNameOf(icons),
+    (error: unknown) => {
+      loadingSimpleIcons = undefined
+      throw error
+    },
+  )
+  return loadingSimpleIcons
 }
 
 const darkestShownLuminance = 0.05
@@ -76,4 +124,5 @@ const luminanceOf = (hex: string) => {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-export const logoColorOf = ({ hex }: SimpleIcon) => (luminanceOf(hex) < darkestShownLuminance ? undefined : `#${hex}`)
+export const logoColorOf = ({ hex }: { hex: string }) =>
+  luminanceOf(hex) < darkestShownLuminance ? undefined : `#${hex}`

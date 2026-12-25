@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { siFigma, siGmail, siGoogledrive, siNotion, siVercel } from 'simple-icons'
-import { logoColorOf, serviceBrandOf, serviceBrands } from './service-brands.ts'
+import simpleIcons from 'simple-icons/icons.json'
+import {
+  brandNamesOf,
+  logoColorOf,
+  serviceBrandOf,
+  serviceBrands,
+  simpleIconNamed,
+  simpleIconsByNameOf,
+} from './service-brands.ts'
 
 const webPublicFolder = join(import.meta.dir, '../../../apps/web/public')
 
@@ -37,6 +45,47 @@ describe('serviceBrandOf', () => {
 
   test('knows nothing of an unknown server', () => {
     expect(serviceBrandOf('Billing', 'https://billing.internal.example/mcp')).toBeUndefined()
+  })
+})
+
+describe('brandNamesOf', () => {
+  test('tries the whole name, then fewer and fewer of its first words', () => {
+    expect(brandNamesOf('Google Maps MCP')).toEqual(['googlemapsmcp', 'googlemaps', 'google'])
+  })
+
+  test('ignores accents, case and punctuation', () => {
+    expect(brandNamesOf('  Citroën (fleet)  ')).toEqual(['citroenfleet', 'citroen'])
+  })
+})
+
+describe('simpleIconNamed', () => {
+  const iconsByName = simpleIconsByNameOf(simpleIcons)
+
+  test('finds the logo of any brand Simple Icons draws, by the name of the server', () => {
+    expect(simpleIconNamed('Linear', iconsByName)).toEqual({
+      slug: 'linear',
+      hex: '5E6AD2',
+      file: '/simple-icons/linear.svg',
+    })
+    expect(simpleIconNamed('Stripe (production)', iconsByName)?.slug).toBe('stripe')
+    expect(simpleIconNamed('sentry-mcp', iconsByName)?.slug).toBe('sentry')
+  })
+
+  test('recognises a brand by its title as well as its slug', () => {
+    expect(simpleIconNamed('Google BigQuery', iconsByName)?.slug).toBe('googlebigquery')
+    expect(simpleIconNamed('Hugging Face', iconsByName)?.slug).toBe('huggingface')
+  })
+
+  test('prefers the longest brand name that matches', () => {
+    expect(simpleIconNamed('Google Maps', iconsByName)?.slug).toBe('googlemaps')
+  })
+
+  test('does not take a brand named only in the middle of the name', () => {
+    expect(simpleIconNamed('Team Stripe', iconsByName)).toBeUndefined()
+  })
+
+  test('knows nothing of a name that is not a brand', () => {
+    expect(simpleIconNamed('Billing', iconsByName)).toBeUndefined()
   })
 })
 
