@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test'
 import { type BranchPullRequest, branchPullRequestsOf, checksLabelOf } from './pull-requests.ts'
 
-const pullRequest = (number: number, headBranch?: string): BranchPullRequest & { type: 'pull_request' } => ({
+const pullRequest = (
+  number: number,
+  headBranch?: string,
+  state: BranchPullRequest['state'] = 'merged',
+): BranchPullRequest & { type: 'pull_request' } => ({
   type: 'pull_request',
   number,
   title: `Change ${number}`,
   url: `https://github.com/acme/app/pull/${number}`,
-  state: 'merged',
+  state,
   checks: {},
   ...(headBranch && { headBranch }),
 })
@@ -19,11 +23,18 @@ test("the working branch's pull request is the newest one on it, and every other
     current: timings,
     earlier: [shards, first],
   })
-  expect(branchPullRequestsOf([shards, first, { type: 'dev_loop' }], 'spyria/timings-0d3c9a')).toEqual({
-    current: first,
-    earlier: [shards],
-  })
   expect(branchPullRequestsOf([shards], 'spyria/timings-0d3c9a')).toEqual({ current: undefined, earlier: [shards] })
+})
+
+test('a pull request recorded without its branch is on the working branch only while it is open', () => {
+  const merged = pullRequest(9)
+  const open = pullRequest(9, undefined, 'open')
+  const shards = pullRequest(12, 'spyria/shards-0d3c9a')
+  expect(branchPullRequestsOf([merged, { type: 'dev_loop' }], 'spyria/timings-0d3c9a')).toEqual({
+    current: undefined,
+    earlier: [merged],
+  })
+  expect(branchPullRequestsOf([shards, open], 'spyria/timings-0d3c9a')).toEqual({ current: open, earlier: [shards] })
 })
 
 test('checks read failing over running over passing, and nothing when none reported', () => {

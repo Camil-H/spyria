@@ -18,9 +18,14 @@ export const pullRequestStateLabels: Record<BranchPullRequest['state'], string> 
 const isPullRequest = (step: unknown): step is BranchPullRequest & { type: 'pull_request' } =>
   (step as { type?: unknown } | null)?.type === 'pull_request'
 
+const closedStates: readonly BranchPullRequest['state'][] = ['merged', 'closed']
+
+const isOnBranch = ({ headBranch, state }: BranchPullRequest, workingBranch: string | null) =>
+  headBranch === undefined ? !closedStates.includes(state) : headBranch === workingBranch
+
 export const branchPullRequestsOf = (stepsNewestFirst: readonly unknown[], workingBranch: string | null) => {
   const pullRequests = stepsNewestFirst.filter(isPullRequest)
-  const current = pullRequests.find(({ headBranch }) => headBranch === undefined || headBranch === workingBranch)
+  const current = pullRequests.find((pullRequest) => isOnBranch(pullRequest, workingBranch))
   return { current, earlier: pullRequests.filter((pullRequest) => pullRequest !== current) }
 }
 
