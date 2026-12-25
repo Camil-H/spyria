@@ -8,7 +8,7 @@ The theme defines the only utilities that exist: Tailwind's default colours, fon
 
 One typeface: **Outfit**, a variable font served with the app (`@fontsource-variable/outfit`), never loaded from a third party. `font-sans` is Outfit; `font-mono` (code, commit hashes, paths, command output) is the system monospace stack. Keyboard keys (`kbd`) use `font-sans`. The Google and Microsoft sign-in buttons alone follow their brand guidelines: `font-google` is Roboto Medium, served with the app (`@fontsource/roboto`, Latin, weight 500 only), and `font-microsoft` is Segoe UI where the system has it.
 
-The body text is 14 px (`text-sm`): text without a size class is body text. Below 768 px the theme raises body text to 15 px and captions and overlines to 13 px, so a phone held at arm's length stays readable; components keep the same classes.
+The body text is 14 px (`text-sm`): text without a size class is body text. Below 768 px the theme raises body text to 16 px and captions and overlines to 14 px, so a phone held at arm's length stays readable; components keep the same classes.
 
 | Role | Class | Size / line height | Weight | Used for |
 |---|---|---|---|---|
@@ -17,10 +17,10 @@ The body text is 14 px (`text-sm`): text without a size class is body text. Belo
 | Subheading | `text-subheading` | 16 / 24 | medium | Dialog titles |
 | Subsection | `text-sm font-medium` | 14 / 20 | medium | `h3` and `h4` titling a block inside a section, side panel titles, form group titles |
 | Group title | `text-xs font-medium text-muted` | 12 / 16 | medium | A small title above a group of rows: a commit in the changes list, the parts of a chart |
-| Body | `text-sm` | 14 / 20 (15 / 22 below 768 px) | normal | Paragraphs, rows, fields, menus, buttons, Markdown |
+| Body | `text-sm` | 14 / 20 (16 / 24 below 768 px) | normal | Paragraphs, rows, fields, menus, buttons, Markdown |
 | Touch field | `pointer-coarse:text-input` | 16 / 24 | normal | Text fields and the composer on touch screens, where a smaller size makes phones zoom in on focus (`fieldClass` includes it) |
-| Caption | `text-xs` | 12 / 16 (13 / 18 below 768 px) | normal | Metadata, timestamps, counts, hints, small buttons, tooltips, table column headers (`rowHeaderClass`) |
-| Overline | `overlineClass` | 12 / 16 (13 / 18 below 768 px), tracked, uppercase | medium | Group labels above a list: sidebar groups, tool groups, the Spyria wordmark |
+| Caption | `text-xs` | 12 / 16 (14 / 20 below 768 px) | normal | Metadata, timestamps, counts, hints, small buttons, tooltips, table column headers (`rowHeaderClass`) |
+| Overline | `overlineClass` | 12 / 16 (14 / 20 below 768 px), tracked, uppercase | medium | Group labels above a list: sidebar groups, tool groups, the Spyria wordmark |
 | Chart label | `text-chart-label` | 11, in chart units | normal | Axis and value labels inside an SVG chart, sized to its `viewBox` |
 
 The headings carry their weight: write `text-heading`, not `text-heading font-semibold`. Three weights exist:
