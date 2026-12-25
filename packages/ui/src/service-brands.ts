@@ -66,6 +66,81 @@ export const serviceBrandOf = (name: string, url = '') => {
   )
 }
 
+const mcpSubdomain = 'mcp'
+const hostingDomains = new Set([
+  'codesandbox.io',
+  'deno.dev',
+  'deno.net',
+  'github.io',
+  'gitlab.io',
+  'gitpod.io',
+  'glitch.me',
+  'koyeb.app',
+  'modal.run',
+  'netlify.app',
+  'ngrok.app',
+  'ngrok.io',
+  'railway.app',
+  'replit.app',
+  'stackblitz.io',
+  'tailscale.net',
+  'vercel.app',
+  'windsurf.build',
+])
+const countryEndingPattern = /^[a-z]{2}$/
+const countrySecondLevels = new Set(['ac', 'co', 'com', 'edu', 'go', 'gob', 'gov', 'ne', 'net', 'or', 'org'])
+
+const isCountrySecondLevel = (domainName: string, ending: string) =>
+  countryEndingPattern.test(ending) && countrySecondLevels.has(domainName)
+
+export const brandDomainOf = (url: string) => {
+  const labels = hostOf(url).split('.')
+  const brandLabels = labels[0] === mcpSubdomain ? labels.slice(1) : labels
+  const [domainName = '', ...ending] = brandLabels
+  const [topLevel = ''] = ending
+  const isHostedDeployment = brandLabels !== labels && hostingDomains.has(brandLabels.join('.'))
+  const isBrandDomain =
+    ending.length === 1 &&
+    /[a-z]/.test(domainName) &&
+    !isCountrySecondLevel(domainName, topLevel) &&
+    !isHostedDeployment
+  return isBrandDomain ? domainName : ''
+}
+
+type SimpleIconFile = { slug: string; hex: string; file: string }
+
+export type SimpleIconsBySlug = ReadonlyMap<string, SimpleIconFile>
+
+const simpleIconFilesPath = '/simple-icons/'
+const simpleIconHexBySlugPath = `${simpleIconFilesPath}hex-by-slug.json`
+
+export const simpleIconsBySlugOf = (hexBySlug: Readonly<Record<string, string>>): SimpleIconsBySlug =>
+  new Map(
+    Object.entries(hexBySlug).map(([slug, hex]) => [slug, { slug, hex, file: `${simpleIconFilesPath}${slug}.svg` }]),
+  )
+
+const fetchSimpleIconHexBySlug = async () => {
+  const response = await fetch(simpleIconHexBySlugPath)
+  if (!response.ok) throw new Error(`simple icons index answered ${response.status}`)
+  const hexBySlug: Record<string, string> = await response.json()
+  return hexBySlug
+}
+
+export const simpleIconOfDomain = (url: string, iconsBySlug: SimpleIconsBySlug) => {
+  const brandDomain = brandDomainOf(url)
+  return brandDomain ? iconsBySlug.get(brandDomain) : undefined
+}
+
+let loadingSimpleIcons: Promise<SimpleIconsBySlug> | undefined
+
+export const loadSimpleIconsBySlug = () => {
+  loadingSimpleIcons ??= fetchSimpleIconHexBySlug().then(simpleIconsBySlugOf, (error: unknown) => {
+    loadingSimpleIcons = undefined
+    throw error
+  })
+  return loadingSimpleIcons
+}
+
 const darkestShownLuminance = 0.05
 
 const luminanceOf = (hex: string) => {
@@ -76,4 +151,5 @@ const luminanceOf = (hex: string) => {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-export const logoColorOf = ({ hex }: SimpleIcon) => (luminanceOf(hex) < darkestShownLuminance ? undefined : `#${hex}`)
+export const logoColorOf = ({ hex }: { hex: string }) =>
+  luminanceOf(hex) < darkestShownLuminance ? undefined : `#${hex}`
