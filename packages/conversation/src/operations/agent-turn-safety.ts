@@ -62,7 +62,6 @@ export const reopenAgentTurn = async (
   if (!endpoint && (await runtimes.isWaitingOnHost(chat))) return undefined
   const conversation = endpoint?.conversationId ? { ...endpoint, conversationId: endpoint.conversationId } : undefined
   const executionStatus = conversation && (await agentClient.statusOf(conversation))
-  if (executionStatus === 'running') await runtimes.touch(chat)
   if (conversation && executionStatus !== undefined)
     return { conversation, promptId, outcome: reopenedTurnOutcomeOf(executionStatus) }
   await closeWithNotice(transactor, chat, promptId, agentNotices.stoppedEarly)

@@ -40,7 +40,7 @@ Conventions used below:
 
 `runtimes` (`packages/runtime/src/domain/runtime.ts`), one row per runtime chat.
 
-**States:** `creating`, `starting`, `installing`, `running`, `stopping`, `stopped`, `removing`, `removed`, `failed`. `failure` qualifies `failed`: `no_host`, `host_out_of_date`, `no_capacity`, `no_image`, `create_failed`, `start_failed`, `remove_failed`, `lost`, `outdated`, `install_failed: <reason>`. `hostOnline` mirrors the host's connection.
+**States:** `creating`, `starting`, `installing`, `running`, `stopping`, `stopped`, `removing`, `removed`, `failed`. `failure` qualifies `failed`: `no_host`, `host_out_of_date`, `no_capacity`, `no_image`, `create_failed`, `start_failed`, `remove_failed`, `lost`, `outdated`, `install_failed: <reason>`. `hostOnline` mirrors the host's connection; the hello that brings it back restarts `lastActiveAt` of a running runtime, so the idle stop counts only time the host was reachable.
 
 **Invariants**
 
@@ -156,7 +156,7 @@ A refused step, on the job's last attempt, sets `failed` with the cloud's reason
 | waiting | running | `beginAgentTurn`, from the `agent.prompt` job | chat lock free; not frozen; prompt not expired; author may post and has a key |
 | waiting | skipped (a notice replies to it) | `beginAgentTurn`; `promptAgent` for a frozen chat | as above |
 | running | waiting | `releaseAgentTurn` + `requeue` | runtime not ready, or a job error before the last attempt |
-| running | finished or failed | `closeAgentTurn`: the agent's `turn_end`, a refusal, a last-attempt failure, the agent sweep (10 silent minutes; a day while its runtime is only waiting for its offline host, so a question asked before a machine sleeps can be answered after it wakes, and the reopen on the wake counts as runtime activity so the idle stop does not stop it first), a lost `turn_end` | lock equals the prompt |
+| running | finished or failed | `closeAgentTurn`: the agent's `turn_end`, a refusal, a last-attempt failure, the agent sweep (10 silent minutes; a day while its runtime is only waiting for its offline host, so a question asked before a machine sleeps can be answered after it wakes, and the host's hello restarts the idle clock of its running runtimes so the idle stop does not stop it first), a lost `turn_end` | lock equals the prompt |
 | running | stopped | Stop (`stopAgent` queues `agent.interrupt`), member removal (`interruptOwnedTurns`) | lock equals the prompt |
 | finished, stopped | next prompt queued | `finishAgentTurn` → `requestNextPrompt` | — |
 

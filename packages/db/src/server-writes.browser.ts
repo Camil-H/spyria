@@ -73,6 +73,7 @@ export const runtimeChatOfLlmTokenHash = skippedOnClient
 export const pendingPrompts = async () => []
 export const openTaskStepsOf = async () => []
 export const activeAgentTurns = async () => []
+export const setRuntimesHostOffline = skippedOnClient
 export const setRuntimesHostOnline = skippedOnClient
 export const isChatEventStored = async () => false
 export const lastAgentEvent = skippedOnClient

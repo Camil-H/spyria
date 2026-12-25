@@ -76,11 +76,11 @@ export const recordHostHello = async (
     }
     await runtimeHosts.save({ ...host, status: 'online', ...versions, capacity, lastSeenAt: now })
     if (awaitsUpdate) {
-      await runtimes.setHostOnline(host.workspaceId, host.id, false)
+      await runtimes.setHostOffline(host.workspaceId, host.id)
       for (const warm of await warmRuntimes.lockOnHost(host.workspaceId, host.id)) await warmRuntimes.delete(warm)
       return { awaitsUpdate: connected }
     }
-    await runtimes.setHostOnline(host.workspaceId, host.id, true)
+    await runtimes.setHostOnline(host.workspaceId, host.id, now)
     if (!personal) await jobs.enqueue(host.workspaceId, runtimeJobTypes.warm, {})
     return connected
   })

@@ -21,6 +21,7 @@ import {
   runtimeChatOfLlmTokenHash,
   serverOnlyRuntimeValueOf,
   setRuntimeHostSecretHash,
+  setRuntimesHostOffline,
   setRuntimesHostOnline,
   setServerOnlyRuntimeValue,
   updateWarmRuntime,
@@ -210,8 +211,11 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
       add: (runtime) => tx.mutate.runtimes.insert(runtime),
       save: (runtime) => tx.mutate.runtimes.update(runtime),
       delete: (runtime) => tx.mutate.runtimes.delete(runtime),
-      setHostOnline: async (workspaceId, hostId, isOnline) => {
-        await setRuntimesHostOnline(tx, workspaceId, hostId, isOnline)
+      setHostOffline: async (workspaceId, hostId) => {
+        await setRuntimesHostOffline(tx, workspaceId, hostId)
+      },
+      setHostOnline: async (workspaceId, hostId, now) => {
+        await setRuntimesHostOnline(tx, workspaceId, hostId, now)
       },
       agentConversationOf: (runtime) =>
         serverOnlyRuntimeValueOf(tx, runtime.workspaceId, runtime.id, 'agentConversation'),

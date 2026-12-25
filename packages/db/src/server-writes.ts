@@ -836,12 +836,21 @@ export const activeAgentTurns = (tx: Transaction, workspaceId: string) =>
     [workspaceId],
   )
 
-export const setRuntimesHostOnline = (tx: Transaction, workspaceId: string, hostId: string, isOnline: boolean) =>
-  onServer(tx, 'update runtimes set host_online = $3 where workspace_id = $1 and host_id = $2 and host_online <> $3', [
+export const setRuntimesHostOffline = (tx: Transaction, workspaceId: string, hostId: string) =>
+  onServer(tx, 'update runtimes set host_online = false where workspace_id = $1 and host_id = $2 and host_online', [
     workspaceId,
     hostId,
-    isOnline,
   ])
+
+export const setRuntimesHostOnline = (tx: Transaction, workspaceId: string, hostId: string, now: number) =>
+  onServer(
+    tx,
+    `update runtimes set host_online = true,
+       last_active_at = case when state = 'running'
+         then greatest(last_active_at, to_timestamp($3::double precision / 1000)) else last_active_at end
+     where workspace_id = $1 and host_id = $2 and not host_online`,
+    [workspaceId, hostId, now],
+  )
 
 export const isChatEventStored = async (tx: Transaction, workspaceId: string, eventId: string) =>
   (await onServer(tx, 'select 1 from events where workspace_id = $1 and id = $2', [workspaceId, eventId])).length > 0

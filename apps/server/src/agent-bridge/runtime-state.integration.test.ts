@@ -404,8 +404,8 @@ test('a question asked before its host goes to sleep stays open past the silence
   clockOffsetMilliseconds = 0
 
   await host.connect()
-  await waitFor(() => questionIds().length === 2)
   expect(Date.now() - new Date((await runtimeOf(chat)).last_active_at).getTime()).toBeLessThan(minute)
+  await waitFor(() => questionIds().length === 2)
   const [questionId = ''] = questionIds()
   expect(questionIds()).toEqual([questionId, questionId])
   const answered = await stack.app.request(`/api/chats/${chat}/questions/${questionId}`, {
