@@ -1091,15 +1091,28 @@ const biomeBeforeAnyInstall = () => {
   return biomeCopy
 }
 
+export const lockfilesToRegenerate = (changed: string[], workspaceManifests: string[]) => {
+  const workspace = changed.some(
+    (file) => workspaceManifests.includes(file) || file === 'bun.lock' || file === 'apps/host/bun.lock',
+  )
+  return {
+    workspace,
+    host: workspace,
+    npmDirectories: npmLockedDirectories.filter(
+      (directory) =>
+        changed.includes(`${directory}/package.json`) || changed.includes(`${directory}/package-lock.json`),
+    ),
+  }
+}
+
 const refreshLockfiles = () => {
-  const changed = changedFiles()
-  if (changed.some((file) => workspaceManifestFiles().includes(file))) run(['bun', 'install', '--ignore-scripts'])
-  if (changed.includes(hostManifestFile)) regenerateHostLock()
-  for (const directory of npmLockedDirectories)
-    if (changed.includes(`${directory}/package.json`))
-      run(['npm', 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], {
-        cwd: join(repositoryRoot, directory),
-      })
+  const regenerate = lockfilesToRegenerate(changedFiles(), workspaceManifestFiles())
+  if (regenerate.workspace) run(['bun', 'install', '--ignore-scripts'])
+  if (regenerate.host) regenerateHostLock()
+  for (const directory of regenerate.npmDirectories)
+    run(['npm', 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], {
+      cwd: join(repositoryRoot, directory),
+    })
   const formatted = changedFiles().filter((file) => /\.(ts|json)$/.test(file))
   if (formatted.length > 0)
     run([biomeBeforeAnyInstall(), 'format', '--write', '--no-errors-on-unmatched', ...formatted])
@@ -1224,15 +1237,15 @@ const writeLocally = (outcomes: Outcome[], groupId: string) => {
 const openPullRequests = (outcomes: Outcome[]) => {
   for (const outcome of outcomes) {
     const { group, changes, error } = outcome
-    run(['git', 'checkout', '--quiet', '--force', '--detach', `origin/${baseBranch}`])
-    const openPullRequest = error ? undefined : openPullRequestOf(branchOf(group.id))
-    const step = stepOf({
-      failed: error !== undefined,
-      changes,
-      hasOpenPullRequest: openPullRequest !== undefined,
-      hasWorkflowToken: pushesWithPersonalToken,
-    })
     try {
+      run(['git', 'checkout', '--quiet', '--force', '--detach', `origin/${baseBranch}`])
+      const openPullRequest = error ? undefined : openPullRequestOf(branchOf(group.id))
+      const step = stepOf({
+        failed: error !== undefined,
+        changes,
+        hasOpenPullRequest: openPullRequest !== undefined,
+        hasWorkflowToken: pushesWithPersonalToken,
+      })
       if (step === 'close' && openPullRequest) closeStalePullRequest(group, openPullRequest)
       if (step === 'needs-token')
         console.log(`${group.title}: changes workflow files, which only PIN_BUMPS_TOKEN may push; skipped`)

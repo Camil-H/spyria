@@ -16,6 +16,7 @@ import {
   imageReferencesIn,
   isDigest,
   isMajorChange,
+  lockfilesToRegenerate,
   newerTagsOf,
   nodeTextEdits,
   npmGroupOf,
@@ -326,4 +327,25 @@ test('merging develop into an open bump branch resolves conflicts in the group f
   const files = ['apps/host/src/harnesses.json', 'bun.lock']
   expect(conflictsOutside(['bun.lock'], files)).toEqual([])
   expect(conflictsOutside(['bun.lock', 'apps/host/src/main.ts'], files)).toEqual(['apps/host/src/main.ts'])
+})
+
+test('a lockfile that changed on its own, such as one taken from develop in a merge conflict, is regenerated', () => {
+  const manifests = ['package.json', 'apps/host/package.json', 'apps/web/package.json']
+  expect(lockfilesToRegenerate(['apps/agent/pi/package-lock.json'], manifests)).toEqual({
+    workspace: false,
+    host: false,
+    npmDirectories: ['apps/agent/pi'],
+  })
+  expect(lockfilesToRegenerate(['bun.lock'], manifests)).toEqual({ workspace: true, host: true, npmDirectories: [] })
+  expect(lockfilesToRegenerate(['apps/host/bun.lock'], manifests).host).toBe(true)
+  expect(lockfilesToRegenerate(['apps/web/package.json', 'apps/agent/browser/package.json'], manifests)).toEqual({
+    workspace: true,
+    host: true,
+    npmDirectories: ['apps/agent/browser'],
+  })
+  expect(lockfilesToRegenerate(['README.md', '.github/workflows/ci.yml'], manifests)).toEqual({
+    workspace: false,
+    host: false,
+    npmDirectories: [],
+  })
 })
