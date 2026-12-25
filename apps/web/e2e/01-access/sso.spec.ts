@@ -103,6 +103,9 @@ test.describe('SSO', () => {
     await expect(creationFormOf(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: organizationSignInLabel })).toHaveCount(0)
     await expect(page.getByText(/Acme|Globex/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create a free workspace' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Sign in with another account' }).click()
+    await expect(page.getByRole('heading', { name: 'Sign in to Spyria' })).toBeVisible()
   })
 
   test('As an invitee of a workspace enforcing SSO, I see its sign-in after typing my email and join through it', {

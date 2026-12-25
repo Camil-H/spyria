@@ -1,6 +1,7 @@
 import { openPageAs } from '../stack'
 import { billedViteUrl, e2eSetupToken, oneOrganizationViteUrl } from '../stack-ports'
 import {
+  continueWith,
   creationFormOf,
   expect,
   mainOf,
@@ -18,6 +19,8 @@ const oneOrganizationNotice =
   'This Spyria serves one organization, which has its workspace already: ask one of its Admins to invite you'
 const freeWorkspaceAlreadyCreated =
   'This address already created a workspace on the free plan. Once that workspace is on Team, or has been erased, this address can create another.'
+const noWorkspaceFreeNotice =
+  'No workspace has invited this address yet. Create your own free workspace, or ask an Admin of an existing one to invite this address.'
 const termsAcceptance = 'I accept the Terms of Service and the Privacy Policy'
 const termsNotAccepted = 'Accept the Terms of Service and the Privacy Policy to create your workspace.'
 
@@ -100,6 +103,28 @@ test.describe('Free workspaces', () => {
       await expect(visitor.getByText(freeWorkspaceAlreadyCreated)).toBeVisible()
       await visitor.context().close()
     })
+  })
+
+  test('As a new visitor who signs in before having a workspace, I am offered a free one, can go back from its form, and can sign in with another account', {
+    tag: ['@spec-53'],
+  }, async ({ page }) => {
+    await page.goto('/')
+    await signInThroughPopup(page, () => continueWith(page, 'olive@example.com'), 'olive@example.com')
+    await expect(page.getByRole('heading', { name: 'You have no workspace yet' })).toBeVisible()
+    await expect(page.getByText(noWorkspaceFreeNotice)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Create a free workspace' }).click()
+    await expect(creationFormOf(page)).toBeVisible()
+    await creationFormOf(page).getByRole('button', { name: 'Back' }).click()
+    await expect(page.getByRole('heading', { name: 'You have no workspace yet' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sign in with another account' }).click()
+    await expect(page.getByRole('heading', { name: 'Sign in to Spyria' })).toBeVisible()
+    await expect(page.getByRole('form', { name: 'Sign in' }).getByRole('textbox', { name: 'Email' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Create a free workspace' }).click()
+    await createFreeWorkspace(page, 'Olive studio', 'olive@example.com')
+    await expect(switcherOf(page)).toContainText('Olive studio')
   })
 
   test('As a visitor, I start free from /start, accept the terms and land in my Starter workspace as its Admin', {
