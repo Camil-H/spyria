@@ -1,8 +1,8 @@
 locals {
   sizes = {
-    small  = { cpu = "1", memory = "2Gi", database_tier = "db-custom-2-7680", zero_cpu = "1", zero_memory = "4Gi", zero_replica = "2Gi" }
-    medium = { cpu = "2", memory = "4Gi", database_tier = "db-custom-4-15360", zero_cpu = "2", zero_memory = "8Gi", zero_replica = "5Gi" }
-    large  = { cpu = "2", memory = "8Gi", database_tier = "db-custom-8-30720", zero_cpu = "4", zero_memory = "12Gi", zero_replica = "8Gi" }
+    small  = { cpu = "1", memory = "2Gi", database_tier = "db-custom-1-3840", database_max_connections = "200", zero_cpu = "0.5", zero_memory = "3Gi", zero_replica = "2Gi", gateway_cpu = "0.25", configure_cpu = "0.25" }
+    medium = { cpu = "2", memory = "4Gi", database_tier = "db-custom-4-15360", database_max_connections = null, zero_cpu = "2", zero_memory = "8Gi", zero_replica = "5Gi", gateway_cpu = "1", configure_cpu = "1" }
+    large  = { cpu = "2", memory = "8Gi", database_tier = "db-custom-8-30720", database_max_connections = null, zero_cpu = "4", zero_memory = "12Gi", zero_replica = "8Gi", gateway_cpu = "1", configure_cpu = "1" }
   }
   size         = local.sizes[var.size]
   service_name = "${var.name}-server"
@@ -172,6 +172,13 @@ resource "google_sql_database_instance" "postgres" {
       name  = "ssl_min_protocol_version"
       value = "TLSv1.3"
     }
+    dynamic "database_flags" {
+      for_each = local.size.database_max_connections == null ? [] : [local.size.database_max_connections]
+      content {
+        name  = "max_connections"
+        value = database_flags.value
+      }
+    }
     backup_configuration {
       enabled                        = true
       point_in_time_recovery_enabled = true
@@ -235,6 +242,22 @@ resource "google_artifact_registry_repository" "ghcr" {
       custom_repository {
         uri = "https://ghcr.io"
       }
+    }
+  }
+  cleanup_policy_dry_run = false
+  cleanup_policies {
+    id     = "keep-recent-versions"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 3
+    }
+  }
+  cleanup_policies {
+    id     = "delete-older-versions"
+    action = "DELETE"
+    condition {
+      tag_state  = "ANY"
+      older_than = "2592000s"
     }
   }
   depends_on = [google_project_service.api]

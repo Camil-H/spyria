@@ -100,6 +100,40 @@ run "the_control_plane_runs_one_always_allocated_server_behind_the_load_balancer
   }
 }
 
+run "the_small_size_runs_on_two_vcpu_in_all_with_a_one_vcpu_database_that_allows_200_connections" {
+  command = apply
+  variables {
+    size = "small"
+  }
+  assert {
+    condition     = sum([for container in google_cloud_run_v2_service.server.template[0].containers : tonumber(container.resources[0].limits.cpu)]) == 2 && { for container in google_cloud_run_v2_service.server.template[0].containers : container.name => container.resources[0].limits.cpu } == { server = "1", zero-cache = "0.5", gateway = "0.25", configure = "0.25" }
+    error_message = "A small server instance holds 2 vCPU in all: 1 for the server, half for zero-cache and a quarter each for the gateway and its configuration"
+  }
+  assert {
+    condition     = google_sql_database_instance.postgres.settings[0].tier == "db-custom-1-3840" && one([for flag in google_sql_database_instance.postgres.settings[0].database_flags : flag.value if flag.name == "max_connections"]) == "200"
+    error_message = "A small database has 1 vCPU and 3.75 GB, and allows 200 connections so two server revisions fit during an upgrade"
+  }
+}
+
+run "the_medium_size_keeps_whole_vcpus_and_the_database_default_connections" {
+  command = apply
+  variables {
+    size = "medium"
+  }
+  assert {
+    condition     = sum([for container in google_cloud_run_v2_service.server.template[0].containers : tonumber(container.resources[0].limits.cpu)]) == 6 && google_sql_database_instance.postgres.settings[0].tier == "db-custom-4-15360" && length([for flag in google_sql_database_instance.postgres.settings[0].database_flags : flag if flag.name == "max_connections"]) == 0
+    error_message = "A medium server instance holds 6 vCPU, and its database keeps Cloud SQL's default connections"
+  }
+}
+
+run "the_image_mirror_keeps_the_3_latest_versions_of_each_image_and_deletes_the_rest_after_30_days" {
+  command = apply
+  assert {
+    condition     = !google_artifact_registry_repository.ghcr.cleanup_policy_dry_run && { for policy in google_artifact_registry_repository.ghcr.cleanup_policies : policy.id => policy.action } == { keep-recent-versions = "KEEP", delete-older-versions = "DELETE" } && one([for policy in google_artifact_registry_repository.ghcr.cleanup_policies : policy.most_recent_versions[0].keep_count if policy.id == "keep-recent-versions"]) == 3 && one([for policy in google_artifact_registry_repository.ghcr.cleanup_policies : policy.condition[0].older_than if policy.id == "delete-older-versions"]) == "2592000s"
+    error_message = "The ghcr.io mirror keeps the 3 latest versions of each image and deletes older ones after 30 days, so it stops growing with every release"
+  }
+}
+
 run "it_names_the_record_to_create_at_any_dns_provider" {
   command = apply
   assert {
