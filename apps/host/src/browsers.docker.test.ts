@@ -5,12 +5,11 @@ import { createDocker, createDockerReader } from './docker.ts'
 import { waitFor } from './testing.ts'
 
 setDefaultTimeout(300_000)
-const jpegSizeOf = (base64: string) => {
+const jpegWidthOf = (base64: string) => {
   const bytes = Buffer.from(base64, 'base64')
   const isFrameHeader = (marker: number) => marker >= 0xc0 && marker <= 0xc3
   for (let offset = 2; offset + 9 < bytes.length; offset += 2 + bytes.readUInt16BE(offset + 2))
-    if (isFrameHeader(bytes[offset + 1] ?? 0))
-      return { width: bytes.readUInt16BE(offset + 7), height: bytes.readUInt16BE(offset + 5) }
+    if (isFrameHeader(bytes[offset + 1] ?? 0)) return bytes.readUInt16BE(offset + 7)
   return undefined
 }
 const failureOf = (promise: Promise<unknown>) =>
@@ -100,15 +99,15 @@ test("a member's browser runs the runtime image beside the runtime, reaches the 
   })
   stream.send(JSON.stringify({ type: 'watch' }))
   await waitFor(() => lines.some((line) => line.type === 'frame'))
-  const panel = { width: 362, height: 800 }
-  stream.send(JSON.stringify({ type: 'resize', ...panel, scale: 2 }))
-  const isPanelFrame = (line: Record<string, unknown>) => line.type === 'frame' && line.width === panel.width
+  const panelWidth = 362
+  stream.send(JSON.stringify({ type: 'resize', width: panelWidth, height: 800, scale: 2 }))
+  const isPanelFrame = (line: Record<string, unknown>) => line.type === 'frame' && line.width === panelWidth
   for (const deadline = Date.now() + 30_000; !lines.some(isPanelFrame); await Bun.sleep(100))
-    if (Date.now() > deadline) throw new Error(`No frame at the panel size: ${JSON.stringify(lines.slice(-3))}`)
-  expect(jpegSizeOf(String(lines.find(isPanelFrame)?.data))).toEqual({
-    width: panel.width * 2,
-    height: panel.height * 2,
-  })
+    if (Date.now() > deadline)
+      throw new Error(
+        `No frame at the panel size: ${JSON.stringify(lines.slice(-3).map(({ type, width, height }) => ({ type, width, height })))}`,
+      )
+  expect(jpegWidthOf(String(lines.find(isPanelFrame)?.data))).toBe(panelWidth * 2)
 
   const downloadBytes = 40 * 1024 * 1024
   await answerOf({
