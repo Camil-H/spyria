@@ -371,6 +371,30 @@ test('a failed creation, on its last attempt, shows the cloud’s reason, and Tr
   expect(second).not.toBe(first)
 })
 
+test('a machine that fails to stop stops counting its hours, since Spyria no longer runs it, and Start opens a new period at the size it starts at', async () => {
+  const hostId = await runningCreatedHost()
+  expect((await periodsOf(hostId)).map(({ stoppedAt }) => stoppedAt)).toEqual([null])
+  await database.$client`update runtime_hosts set machine_desired_state = 'stopped' where id = ${hostId}`
+  fakeCloud.refuse('stop', 'EC2 StopInstances answered 500: InternalError')
+  await reconcile(hostId, { isLastAttempt: true })
+  fakeCloud.allow('stop')
+  expect(await hostRow(hostId)).toMatchObject({
+    machine_state: 'failed',
+    machine_failure: 'EC2 StopInstances answered 500: InternalError',
+  })
+  expect((await periodsOf(hostId)).map(({ stoppedAt }) => stoppedAt !== null)).toEqual([true])
+
+  await database.$client`update runtime_hosts set machine_pending_size = 'large' where id = ${hostId}`
+  fakeCloud.states.set(hostId, 'stopped')
+  expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
+  await reconcile(hostId)
+  expect((await hostRow(hostId)).machine_state).toBe('running')
+  expect(await periodsOf(hostId)).toEqual([
+    { size: 'small', stoppedAt: expect.any(Date) },
+    { size: 'large', stoppedAt: null },
+  ])
+})
+
 test('a running host with no chat running for its idle time is wanted stopped, its machine stops and its hours stop counting; a host kept on does not', async () => {
   const hostId = await runningCreatedHost()
   await pairHost(hostId)

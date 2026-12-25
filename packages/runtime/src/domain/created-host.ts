@@ -124,6 +124,12 @@ export const isReconcileDue = (host: CreatedHost, now: number) =>
 
 export const sizeAtStartOf = (host: CreatedHost) => host.machinePendingSize ?? host.machineSize
 
+export const startedAt = (host: CreatedHost, size: MachineSize): CreatedHost => ({
+  ...host,
+  machineSize: size,
+  machinePendingSize: host.machinePendingSize === size ? null : host.machinePendingSize,
+})
+
 const isGoingUp = (host: CreatedHost) =>
   (host.machineDesiredState === 'running' || host.machineDesiredState === 'restarted') &&
   host.machineState !== 'running' &&

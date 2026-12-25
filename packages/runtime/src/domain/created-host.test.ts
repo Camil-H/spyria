@@ -20,6 +20,7 @@ import {
   requireHoursLeft,
   settled,
   sizeAtStartOf,
+  startedAt,
   takesNewRuntimes,
   unpairedFailure,
   withMachineState,
@@ -260,4 +261,16 @@ test('a running host of a size that used up its hours stops, as when its idle ti
     isRunningOnUsedUpHours({ ...host, machineDesiredState: 'stopped' }, { sizes: ['small'], reason: 'limit' }),
   ).toBe(false)
   expect(isRunningOnUsedUpHours({ ...host, removedAt: now }, { sizes: ['small'], reason: 'limit' })).toBe(false)
+})
+
+test('a started machine takes the size it started at, and keeps a new size chosen while it was starting for its next start', () => {
+  expect(startedAt({ ...host, machinePendingSize: 'large' }, 'large')).toMatchObject({
+    machineSize: 'large',
+    machinePendingSize: null,
+  })
+  expect(startedAt({ ...host, machinePendingSize: 'medium' }, 'large')).toMatchObject({
+    machineSize: 'large',
+    machinePendingSize: 'medium',
+  })
+  expect(startedAt(host, 'small')).toMatchObject({ machineSize: 'small', machinePendingSize: null })
 })
