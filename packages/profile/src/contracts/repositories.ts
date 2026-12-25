@@ -33,7 +33,7 @@ export type MemberRepository = {
 }
 
 export type LlmCredentialRepository = {
-  add(credential: LlmCredential, key: GatewayKey): Promise<void>
+  replace(credential: LlmCredential, key: GatewayKey): Promise<GatewayKey[]>
   remove(credentialId: CredentialId): Promise<GatewayKey | undefined>
   removeAll(): Promise<GatewayKey[]>
   gatewayKeys(): Promise<GatewayKey[]>

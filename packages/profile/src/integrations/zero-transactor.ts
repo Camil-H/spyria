@@ -25,6 +25,7 @@ import {
 } from '@spyria/db/zero-queries'
 import {
   aiProviderAllowListFrom,
+  type GatewayKey,
   gatewayKeyOf,
   type MemberId,
   MemberNotFound,
@@ -101,8 +102,19 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Pro
       setAllowList: (aiProviderAllowList) => tx.mutate.workspaces.update({ workspaceId, aiProviderAllowList }),
     },
     llmCredentials: {
-      add: async ({ id, provider, last4 }, key) => {
+      replace: async ({ id, provider, last4 }, key) => {
+        const replaced = await tx.run(
+          zql.llmCredentials.where('workspaceId', workspaceId).where('userId', userId).where('provider', provider),
+        )
+        const replacedKeys: GatewayKey[] = []
+        for (const row of replaced) {
+          const storedRef = await gatewayKeyRefOf(tx, workspaceId, row.id)
+          const replacedKey = storedRef ? gatewayKeyOf(storedRef) : undefined
+          if (replacedKey) replacedKeys.push(replacedKey)
+          await tx.mutate.llmCredentials.delete({ workspaceId, id: row.id })
+        }
         await insertLlmCredential(tx, { workspaceId, id, userId, provider, last4, secretRef: refOf(key) })
+        return replacedKeys
       },
       remove: async (id) => {
         const row = await tx.run(
