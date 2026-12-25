@@ -1,5 +1,5 @@
 name: Playwright
-description: Chromium cached by Playwright version, and the e2e web build cached by its sources
+description: Chromium cached by Playwright version, installed without apt since the runner image has its libraries
 runs:
   using: composite
   steps:
@@ -14,11 +14,3 @@ runs:
     - shell: bash
       working-directory: apps/web
       run: bunx playwright install chromium
-    - id: web-build
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: apps/web/node_modules/.e2e-dist
-        key: e2e-web-${{ runner.os }}-${{ hashFiles('bun.lock', 'package.json', 'tsconfig.base.json', 'apps/web/**', 'packages/**', '!apps/web/e2e/**', '!**/node_modules/**', '!**/*.test.ts', '!**/*.test.tsx') }}
-    - if: steps.web-build.outputs.cache-hit == 'true'
-      shell: bash
-      run: echo "SPYRIA_E2E_WEB_BUILT=true" >> "$GITHUB_ENV"
