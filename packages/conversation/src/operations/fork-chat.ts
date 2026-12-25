@@ -1,5 +1,5 @@
 import { type ChatId, type MemberId, memberActor, messageId, requireChatPermission } from '@spyria/kernel'
-import type { RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
+import type { BranchChoice, RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
 import { NotForkable } from '../domain/errors.ts'
 import { newMessage } from '../domain/message.ts'
@@ -14,12 +14,12 @@ type Input = {
   chatId: ChatId
   sourceChatId: ChatId
   memberId: MemberId
-  workingBranch: string | null
+  branch: BranchChoice
 }
 
 export const forkChat = (
   { transactor, runtimeChatStarter }: Dependencies,
-  { id, chatId, sourceChatId, memberId, workingBranch }: Input,
+  { id, chatId, sourceChatId, memberId, branch }: Input,
 ) =>
   transactor.run(async (unitOfWork) => {
     await requireChatPermission(unitOfWork.chats, sourceChatId, memberId, 'chat.read')
@@ -34,10 +34,10 @@ export const forkChat = (
       memberId,
       header: runtimeChatHeaderOf(source.name),
       quoted: await unitOfWork.messages.history(sourceChatId),
-      workingBranch,
+      branch,
     })
     const latestCard =
-      workingBranch !== null && workingBranch === source.gitBranch
+      branch.workingBranch !== null && branch.workingBranch === source.gitBranch
         ? await unitOfWork.messages.pullRequestCard(sourceChatId)
         : undefined
     const card = latestCard && (await unitOfWork.messages.findKept(latestCard.id))

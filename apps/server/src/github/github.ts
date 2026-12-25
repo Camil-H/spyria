@@ -559,7 +559,7 @@ const chatRepositoryOf = async (database: Database, { workspaceId, chatId }: Age
       }[]
     >`
       select chats.repository, chats.base_branch as "baseBranch", chats.git_branch as "workingBranch",
-        origin.git_branch as "startBranch"
+        coalesce(chats.start_branch, origin.git_branch) as "startBranch"
       from chats left join chats origin on origin.workspace_id = chats.workspace_id
         and origin.id = chats.origin_chat_id and origin.repository = chats.repository
       where chats.workspace_id = ${workspaceId} and chats.id = ${chatId}`

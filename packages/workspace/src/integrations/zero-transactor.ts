@@ -103,11 +103,12 @@ const toInvitation = (row: InvitationRow): Invitation => ({
 })
 
 const eventPayloadOf: Record<ChatChange['type'], (chat: Chat) => object> = {
-  'chat.created': ({ name, type, originChatId, repository, baseBranch }) => ({
+  'chat.created': ({ name, type, originChatId, repository, baseBranch, startBranch }) => ({
     name,
     type,
     ...(originChatId && { originChatId }),
     ...(repository && { repository, baseBranch }),
+    ...(startBranch && { startBranch }),
   }),
   'chat.renamed': ({ name }) => ({ name }),
   'chat.archived': () => ({}),

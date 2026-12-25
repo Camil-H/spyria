@@ -536,7 +536,7 @@ test('a dev chat clones its repository with a read-only installation token kept 
   expect(gitConfig).toContain(`name = Alice\n\temail = ${alice}@users.noreply.spyria`)
 }, 30_000)
 
-test('a fork of a dev chat works on the branch the forker chose: the original working branch with its open pull request card, a new branch built on it, or another branch of the repository but never the base branch, whoever forks it', async () => {
+test('a fork of a dev chat works on the branch the forker chose: the original working branch with its open pull request card, a new branch built on it or on the base branch, or another branch of the repository but never the base branch, whoever forks it', async () => {
   const { launches, relay } = await stack.agentHost('fork host')
   await ensureGitHubApp(webhookSecret)
   const created = await request(alice, 'POST', '/api/dev-chats', {
@@ -582,15 +582,20 @@ test('a fork of a dev chat works on the branch the forker chose: the original wo
     insert into messages (workspace_id, chat_id, id, seq, kind, author_id, body, step, created_at)
     values (${acme}, ${source}, ${`message-${crypto.randomUUID()}`}, 1, 'step', ${alice}, 'pull_request',
       ${JSON.stringify(card)}::jsonb, now())`
-  const forkingOf = (workingBranch: string | null) => ({
+  const forkingOf = (workingBranch: string | null, startBranch: string | null = null) => ({
     workspaceId: acme,
     id: `message-${crypto.randomUUID()}`,
     chatId: chatId(crypto.randomUUID()),
     sourceChatId: source,
     workingBranch,
+    startBranch,
   })
-  const forkAs = async (member: typeof aliceInAcme, workingBranch: string | null) => {
-    const forking = forkingOf(workingBranch)
+  const forkAs = async (
+    member: typeof aliceInAcme,
+    workingBranch: string | null,
+    startBranch: string | null = null,
+  ) => {
+    const forking = forkingOf(workingBranch, startBranch)
     const forked = forking.chatId
     expect(await stack.mutate(member, 'conversation.forkChat', forking)).toEqual(succeeded)
     await stack.mutate(member, 'conversation.updateChatRouting', {
@@ -642,7 +647,21 @@ test('a fork of a dev chat works on the branch the forker chose: the original wo
   expect(onRelease.answer).not.toContain('totals.ts')
   expect(onRelease.cards).toEqual([])
 
+  const fromBase = await forkAs(aliceInAcme, null, 'main')
+  expect(fromBase.row).toMatchObject({ mode: 'dev', repository: 'acme/app', baseBranch: 'main', startBranch: 'main' })
+  expect(fromBase.row?.gitBranch).toMatch(/^spyria\/fix-totals-fork-[0-9a-f]{6}$/)
+  expect(fromBase.repository).toMatchObject({
+    base_branch: 'main',
+    working_branch: fromBase.row?.gitBranch,
+    start_branch: 'main',
+  })
+  expect(fromBase.answer).not.toContain('totals.ts')
+  expect(fromBase.cards).toEqual([])
+
   expect(await stack.mutate(aliceInAcme, 'conversation.forkChat', forkingOf('main'))).toEqual(
     failedWith('main is the base branch of this chat: choose another branch for the fork'),
+  )
+  expect(await stack.mutate(aliceInAcme, 'conversation.forkChat', forkingOf('release', 'main'))).toEqual(
+    failedWith('A fork either works on a branch or starts a new branch from one, not both'),
   )
 }, 90_000)

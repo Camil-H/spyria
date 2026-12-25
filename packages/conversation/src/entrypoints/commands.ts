@@ -38,7 +38,7 @@ export type ConversationCommands = {
   restartSession: Command<{ chatId: ChatId }>
   stopRuntime: Command<{ chatId: ChatId }>
   startRuntimeFromMessage: Command<{ messageId: MessageId }>
-  forkChat: Command<{ sourceChatId: ChatId; workingBranch: string | null }>
+  forkChat: Command<{ sourceChatId: ChatId; workingBranch: string | null; startBranch: string | null }>
   listBranches: Command<{ repository: string }, string[]>
   listRepositories: Command<object, { fullName: string; defaultBranch: string }[]>
   inviteMember: Command<{ chatId: ChatId; memberId: MemberId; roleId: string }>

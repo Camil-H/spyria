@@ -162,6 +162,11 @@ export const BaseBranchNotWorkable = errorKind(
   (branch: string) => `${branch} is the base branch of this chat: choose another branch for the fork`,
   WorkspaceError,
 )
+export const BranchChoiceConflict = errorKind(
+  'branch_choice_conflict',
+  () => 'A fork either works on a branch or starts a new branch from one, not both',
+  WorkspaceError,
+)
 export const BranchNeedsRepository = errorKind(
   'branch_needs_repository',
   () => 'Only a fork of a chat on a repository works on a branch',

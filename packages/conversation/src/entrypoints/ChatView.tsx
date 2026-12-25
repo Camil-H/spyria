@@ -19,7 +19,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { isAnswerableBy } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
-import { forkableBranchesOf } from '../domain/fork-branches.ts'
+import { forkableBranchesOf, startBranchesOf } from '../domain/fork-branches.ts'
 import { chatHistoryNoticeOf } from '../domain/history.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
@@ -31,7 +31,7 @@ import { Composer } from './Composer.tsx'
 import { ContextChip } from './ContextChip.tsx'
 import type { QuestionAnswer } from './endpoints.ts'
 import { FindBar } from './FindBar.tsx'
-import { ForkButton } from './ForkButton.tsx'
+import { type ForkAction, ForkButton } from './ForkButton.tsx'
 import { MessageList } from './MessageList.tsx'
 import { linkedMessageParam } from './message-link.ts'
 import {
@@ -190,20 +190,24 @@ export const ChatView = ({
   const answerQuestion = (questionId: string, answer: QuestionAnswer) =>
     commands.answerQuestion({ workspaceId, chatId, questionId, answer })
   const { repository } = conversation
-  const forkAction = {
-    branch: repository ? conversation.gitBranch : null,
-    listForkableBranches: async () => {
-      if (!repository) return []
+  const { baseBranch } = conversation
+  const chatBranch = repository ? conversation.gitBranch : null
+  const forkAction: ForkAction = {
+    branch: chatBranch,
+    baseBranch,
+    listBranches: async () => {
+      if (!repository) return { startBranches: [], workingBranches: [] }
       const [branches, repositories] = await Promise.all([
         commands.listBranches({ workspaceId, repository }),
         commands.listRepositories({ workspaceId }),
       ])
-      return forkableBranchesOf(branches, { repository, baseBranch: conversation.baseBranch, repositories })
+      return {
+        startBranches: startBranchesOf(branches, { baseBranch, chatBranch }),
+        workingBranches: forkableBranchesOf(branches, { repository, baseBranch, repositories }),
+      }
     },
-    fork: async (workingBranch: string | null) =>
-      navigate(
-        `/w/${workspaceId}/chats/${await commands.forkChat({ workspaceId, sourceChatId: chatId, workingBranch })}`,
-      ),
+    fork: async (branch) =>
+      navigate(`/w/${workspaceId}/chats/${await commands.forkChat({ workspaceId, sourceChatId: chatId, ...branch })}`),
   }
   const remoteImagesLoadedHere = loadedRemoteImages?.chatId === chatId ? loadedRemoteImages.sources : new Set<string>()
   const loadRemoteImage = (source: string) =>
