@@ -434,15 +434,23 @@ test('after a server restart, a start that runs before the host reconnects leave
   expect((await runtimeOf(chat)).id).toBe(runtime.id)
 })
 
-test('the sweep stops runtimes idle for more than an hour only, and touchRuntime postpones it', async () => {
+test('the sweep stops runtimes idle for more than an hour only, and touchRuntime or an open agent turn postpones it', async () => {
   const host = await fakeHost('Sweeping host')
-  const [idleChat, activeChat, touchedChat] = [await newRuntimeChat(), await newRuntimeChat(), await newRuntimeChat()]
+  const [idleChat, activeChat, touchedChat, turnChat] = [
+    await newRuntimeChat(),
+    await newRuntimeChat(),
+    await newRuntimeChat(),
+    await newRuntimeChat(),
+  ]
   const idle = await runningRuntime(idleChat)
   await runningRuntime(activeChat)
   await runningRuntime(touchedChat)
+  await runningRuntime(turnChat)
   await idleFor(idleChat, '61 minutes')
   await idleFor(activeChat, '59 minutes')
   await idleFor(touchedChat, '61 minutes')
+  await idleFor(turnChat, '2 hours')
+  await database.$client`update chats set agent_turn_message_id = ${crypto.randomUUID()} where id = ${turnChat}`
   await touch(touchedChat)
   const touchedAt = new Date((await runtimeOf(touchedChat)).last_active_at)
   expect(Date.now() - touchedAt.getTime()).toBeLessThan(5000)
@@ -453,6 +461,7 @@ test('the sweep stops runtimes idle for more than an hour only, and touchRuntime
   await runtimeIn(idleChat, 'stopped')
   expect((await runtimeOf(activeChat)).state).toBe('running')
   expect((await runtimeOf(touchedChat)).state).toBe('running')
+  expect((await runtimeOf(turnChat)).state).toBe('running')
   expect(host.commands.filter((command) => command.op === 'stop').map((command) => command.runtimeId)).toEqual([
     idle.id,
   ])

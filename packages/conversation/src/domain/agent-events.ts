@@ -65,6 +65,7 @@ export const hasOutlivedWait = (prompt: { createdAt: Date }, now: number) =>
 export const stoppedByPrefix = 'Stopped by '
 export const stoppedByNoticeOf = (memberName: string) => `${stoppedByPrefix}${memberName}`
 export const silentTurnMilliseconds = 10 * 60_000
+export const offlineHostTurnMilliseconds = 24 * 60 * 60_000
 export const agentSweepIntervalMilliseconds = 60_000
 export const agentJobTypes = {
   prompt: 'agent.prompt',

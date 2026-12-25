@@ -416,6 +416,8 @@ const runtimeLocks = {
       where chats.workspace_id = $1 and chats.local_session is not true and runtime_hosts.id = $2
         and runtime_hosts.owner_id is null)) for update`,
   idle: `(state = 'running' and last_active_at < to_timestamp($2::double precision / 1000)
+      and not exists (select 1 from chats where chats.workspace_id = runtimes.workspace_id
+        and chats.id = runtimes.chat_id and chats.agent_turn_message_id is not null)
     or (state = 'stopped' or state = 'failed' and host_id is not null)
       and last_active_at < to_timestamp($3::double precision / 1000)) for update skip locked`,
   abandoned: `state in ('creating', 'starting', 'installing', 'stopping', 'removing')

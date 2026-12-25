@@ -59,7 +59,7 @@ Conventions used below:
 | creating, starting | installing | `bringUpRuntime` | `recordIfUnchanged` |
 | creating, starting, installing | running | `bringUpRuntime` | `recordIfUnchanged` |
 | creating, starting, installing | failed, or stopped if it ran and its host is offline | `bringUpRuntime` on its last attempt, an install failure or an outdated agent (`failedBringUpOf`) | `recordIfUnchanged` |
-| running | stopping | Stop, member removal (`haltChatRuntime`), sweep after 60 minutes idle on an online host | state check under lock |
+| running | stopping | Stop, member removal (`haltChatRuntime`), sweep after 60 minutes idle on an online host while its chat has no open agent turn | state check under lock |
 | stopping | stopped | `stopRuntime`, also on its last attempt (the container may still run) | `recordIfUnchanged`; an offline host keeps the job retrying |
 | running ↔ stopped | — | host hello (`reconcileHostRuntimes`), a call that finds the container missing | `reconciledStateOf` |
 | any but stopping | removing, or removed when it has no host or its host is gone | archive, halt of a runtime that is starting, sweep after 7 days idle, workspace release | `removalStepOf` (`canTransition`) |
@@ -156,7 +156,7 @@ A refused step, on the job's last attempt, sets `failed` with the cloud's reason
 | waiting | running | `beginAgentTurn`, from the `agent.prompt` job | chat lock free; not frozen; prompt not expired; author may post and has a key |
 | waiting | skipped (a notice replies to it) | `beginAgentTurn`; `promptAgent` for a frozen chat | as above |
 | running | waiting | `releaseAgentTurn` + `requeue` | runtime not ready, or a job error before the last attempt |
-| running | finished or failed | `closeAgentTurn`: the agent's `turn_end`, a refusal, a last-attempt failure, the agent sweep (10 silent minutes), a lost `turn_end` | lock equals the prompt |
+| running | finished or failed | `closeAgentTurn`: the agent's `turn_end`, a refusal, a last-attempt failure, the agent sweep (10 silent minutes; a day while its runtime is only waiting for its offline host, so a question asked before a machine sleeps can be answered after it wakes; the runtime idle stop skips a runtime whose chat has an open turn), a lost `turn_end` | lock equals the prompt |
 | running | stopped | Stop (`stopAgent` queues `agent.interrupt`), member removal (`interruptOwnedTurns`) | lock equals the prompt |
 | finished, stopped | next prompt queued | `finishAgentTurn` → `requestNextPrompt` | — |
 

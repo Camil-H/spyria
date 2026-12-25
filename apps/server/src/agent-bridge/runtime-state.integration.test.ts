@@ -10,6 +10,7 @@ import {
   type ContainerAgent,
   globex,
   missingPermission,
+  sessionTokenOf,
   startAgentStack,
   succeeded,
   waitFor,
@@ -291,7 +292,7 @@ test('Retry replaces a failed runtime and answers the waiting prompts in order; 
   expect((await runtimeOf(chat))?.state).toBe('running')
 })
 
-test('a turn ends with a notice when its runtime stops, its host stays offline past the silence bound or its host is removed', async () => {
+test('a turn ends with a notice when its runtime stops, its host stays offline for a day or its host is removed; Stop ends one held for its offline host', async () => {
   const { relay, host } = await agentHost()
   const stopping = await newRuntimeChat()
   const stopped = await prompt(stopping, 'stub:long Keep working')
@@ -301,19 +302,28 @@ test('a turn ends with a notice when its runtime stops, its host stays offline p
   await turnIs(stopping, null)
   await endsWith(stopped, stoppedEarly.body)
 
-  const losing = await newRuntimeChat()
-  const lost = await prompt(losing, 'stub:long Keep working')
-  await commandShown(lost)
+  const held = await newRuntimeChat()
+  const heldPrompt = await prompt(held, 'stub:long Keep working')
+  await commandShown(heldPrompt)
+  const abandoned = await newRuntimeChat()
+  const abandonedPrompt = await prompt(abandoned, 'stub:long Keep working')
+  await commandShown(abandonedPrompt)
   await host.disconnect()
   await Bun.sleep(offlineReopenMilliseconds)
-  expect(await turnOf(losing)).toBe(lost)
   clockOffsetMilliseconds = 11 * minute
   await sweepAgentTurns()
-  await endsWith(lost, stoppedEarly.body)
-  expect(await turnOf(losing)).toBeNull()
+  expect(await turnOf(held)).toBe(heldPrompt)
+  expect(await turnOf(abandoned)).toBe(abandonedPrompt)
+  expect(await command(aliceInAcme, 'stopAgent', held)).toEqual(succeeded)
+  await turnIs(held, null)
+  await endsWith(heldPrompt, 'Stopped by Alice')
+  clockOffsetMilliseconds = 25 * 60 * minute
+  await sweepAgentTurns()
+  await turnIs(abandoned, null)
+  await endsWith(abandonedPrompt, stoppedEarly.body)
   clockOffsetMilliseconds = 0
-
   await host.connect()
+
   const removing = await newRuntimeChat()
   const removed = await prompt(removing, 'stub:long Keep working')
   await commandShown(removed)
@@ -372,6 +382,45 @@ test('a host blip during a turn keeps the turn, which ends with its reply once t
   await holds.release('linger')
   await turnIs(chat, null)
   expect(await repliesTo(held)).toEqual([agentReply(1)])
+})
+
+test('a question asked before its host goes to sleep stays open past the silence bound and continues the turn once answered after the wake', async () => {
+  const { host } = await agentHost()
+  const chat = await newRuntimeChat()
+  const frames = await stack.subscribedFrames(chat)
+  const questionIds = () =>
+    frames
+      .map((frame) => JSON.parse(frame) as { question?: { questionId?: string } })
+      .flatMap(({ question }) => (question?.questionId ? [question.questionId] : []))
+  const asked = await prompt(chat, 'stub:ask')
+  await waitFor(() => questionIds().length === 1, firstTurnMilliseconds)
+  await host.disconnect()
+  await Bun.sleep(offlineReopenMilliseconds)
+  clockOffsetMilliseconds = 11 * minute
+  await sweepAgentTurns()
+  expect(await turnOf(chat)).toBe(asked)
+  expect(await noticesOf(asked)).toEqual([])
+  clockOffsetMilliseconds = 0
+
+  await host.connect()
+  await waitFor(() => questionIds().length === 2)
+  const [questionId = ''] = questionIds()
+  expect(questionIds()).toEqual([questionId, questionId])
+  const answered = await stack.app.request(`/api/chats/${chat}/questions/${questionId}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${await sessionTokenOf(database, acme, alice)}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ answers: { answer: 'SQLite' } }),
+  })
+  expect(answered.status).toBe(200)
+  await turnIs(chat, null)
+  expect(await noticesOf(asked)).toEqual([])
+  expect((await repliesTo(asked)).at(-1)).toMatchObject({
+    kind: 'agent',
+    body: expect.stringContaining('The member answered: SQLite'),
+  })
 })
 
 test("a turn end arriving after its turn was closed does not end the next prompt's turn", async () => {
