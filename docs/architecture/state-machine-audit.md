@@ -7,7 +7,7 @@ Paths are relative to the repository root; `runtime/` stands for `packages/runti
 ## How state changes in general
 
 - **Isolation**: every transaction runs at Postgres's default, read committed. A guard is only as good as the row lock or compare-and-set under it.
-- **Jobs run at least once**: a job is retried up to 5 times; a job whose worker died is reclaimed after its 5-minute lease; a job still running after 30 minutes stops extending its lease and can be claimed again while it runs (`server/job-worker.ts`). Handlers that are not transactional commit their effects before the job is marked done, so a crash in between runs them again. Every handler must therefore be idempotent, and every write that depends on an earlier read must recheck that read under a lock.
+- **Jobs run at least once**: a job is retried up to 5 times; a job whose worker died is reclaimed after its 5-minute lease; a running job keeps extending its lease for as long as it runs, and logs `job.running_long` after 30 minutes (`server/job-worker.ts`). Handlers that are not transactional commit their effects before the job is marked done, so a crash in between runs them again. Every handler must therefore be idempotent, and every write that depends on an earlier read must recheck that read under a lock.
 - **Compare-and-set** in use: runtimes compare `state` and `stateChangedAt` (`runtime/operations/record-if-unchanged.ts`); jobs compare `claimed_at` (the lease) on completion; delegations compare `status = 'running'` in SQL; workspace links and invitations compare their open condition in the `update … where` clause.
 
 ## 1. Job queue (`jobs`)
@@ -39,7 +39,7 @@ Invariants: `purge_at` is set exactly when `deleted_at` is; a closed workspace a
 | From | To | Trigger | Guard |
 |---|---|---|---|
 | active, suspended | closed | admin `deleteWorkspace`, operator close | update `where deleted_at is null`; ends sessions, cancels queued non-cleanup jobs, enqueues the halt (after a lease) and the purge `release` stage at `purge_at` |
-| active | suspended | operator suspend | `for update`, update `where suspended_at is null and deleted_at is null` |
+| active | suspended | operator suspend | `for no key update`, update `where suspended_at is null and deleted_at is null` |
 | suspended | active | operator resume | `deleted_at is null`; sweeps enqueued again |
 | closed | active or suspended | `workspace:restore` | `purge_at > now()`; deletes the purge jobs |
 | closed | purging | time, `workspace:purge`, operator remove | `purge_at` moved, queued purge and halt jobs re-timed |
@@ -101,7 +101,7 @@ Invariants:
 | any | failed, closing the period | last attempt, or 300 passes still changing | under lock |
 | failed, stopped | starting, desired running | Start, Try again | not removed, hours left |
 | running | desired restarted → running, closing and reopening the period | Restart | no chat running |
-| running | desired stopped | idle, hours used up, billing halt, workspace closed | rechecked under lock (billing halt and close read without a lock) |
+| running | desired stopped | idle, host offline for 30 minutes, hours used up, billing halt, workspace closed | rechecked under lock (billing halt and close read without a lock) |
 | any | stopping, desired absent, removed | remove host, remove member machine, purge | lock (member machine and purge read without a lock) |
 
 ## 5. Billing (`workspace_plans`, `billing_invoices`, `seat_purchases`)
@@ -220,6 +220,17 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 - Fix: both lock the row `for no key update`, which still serializes with close, suspend and the other changes but lets foreign-key checks through (`apps/server/src/operator/instance-workspaces.ts`, `lockHistorySetting`). The purge keeps `for update`, since it must block inserts.
 - Test: `server/operator/operator.integration.test.ts`, "the operator’s plan on a workspace that still pays through a live subscription…", which met the deadlock in CI.
 
+**Issue 8. A running created machine whose host was offline was never stopped** (operator cost, confirmed).
+- The idle stop needs the host `online`. For an offline host the sweep asked the cloud, and acted only on stopped or missing; a machine still running was left alone.
+- A dead host process, a hello that keeps being refused, or a claim whose token never reached the host left the machine running and billed, with only the hours cap as a backstop.
+- Fix: a machine still running after its host has been offline for 30 minutes is wanted stopped, whatever its idle stop (`isOfflineLongEnoughToStop`, `runtime/operations/settle-created-hosts.ts`). A claim token that never reached the host still needs the machine re-created to pair again.
+- Tests: `runtime/domain/created-host.test.ts`, `server/runtime-hosts/created-hosts.integration.test.ts` ("a created host still running whose host has been offline…").
+
+**Issue 9. A job running more than 35 minutes ran twice at once** (confirmed in the worker).
+- The lease stopped extending at 30 minutes and the handler was never aborted, so after the next 5-minute lease another worker claimed the job while the first still ran it.
+- Fix: the lease is extended for as long as the handler runs; a job past 30 minutes logs `job.running_long` once. A worker that dies still loses its lease after 5 minutes; a hung handler now holds its job until the process restarts.
+- Test: `server/job-worker.integration.test.ts`, "a job longer than its lease…", with the warning at 400 ms and the job running 1.2 s.
+
 ### Open, ranked
 
 Each needs a decision or a vendor fact before a safe fix.
@@ -229,20 +240,16 @@ Each needs a decision or a vendor fact before a safe fix.
 1. **One refused seat purchase blocks every later one, and the renewal quantity** (money, confirmed; `billing/operations/send-seat-purchases.ts`).
    - Purchases are sent oldest first, and a refusal rolls the job back, so later purchases and `setSeatsAtRenewal` never run. Removed members are still billed at renewal.
    - A likely trigger: the renewal webhook lands before a purchase is sent, and its `proration_date` then falls in the previous period.
-   - Needs: how Stripe treats that `proration_date`, then rebase or abandon purchases from an ended period.
+   - Needs: how Stripe treats that `proration_date`, then rebase or abandon purchases from an ended period. Stripe's documentation does not say whether a `proration_date` before the current period is refused or prorated; an invoice preview would answer without charging, and is still to be run.
 2. **An invitation outlives its inviter's authority** (security policy, confirmed).
    - Removing or demoting a member revokes nothing, and acceptance never checks that the inviter still may grant the role. A removed admin's invitation still makes someone admin for up to 7 days.
    - Needs: a product decision (revoke on removal, or check at acceptance).
-3. **A running created machine whose host is offline is never stopped** (operator cost, confirmed). The idle stop needs `online`, and a domain test pins that.
-   - A dead host process, or a hello that keeps being refused, leaves the machine running and billed.
-   - A claim whose token never reached the host is unrecoverable in the same way: the host gets `CodeAlreadyUsed` and stops for good.
-4. **A job running more than 35 minutes runs twice at once** (confirmed in the worker). The lease stops extending at 30 minutes and the handler is never aborted.
-5. **`waiting_for_ci` waits up to the time limit when the pull request's head moves** (a push on GitHub, unreadable checks), then says "Stopped after 240 minutes" without the cause.
-6. **Out-of-order GitHub webhooks move check runs and reviews backwards on the card** (only `pull_request` events are ordered). The gates are unaffected because they poll.
-7. **A budget alert survives a role change**: the 100% banner stays, and the new role's alerts never fire that period.
-8. **Stop does not cancel an external effect already under way**: a push, a pull request or a merge started before Stop still lands after "Stopped".
-9. **`after_turn` has no last-attempt fallback, and nothing sweeps active loops**: a loop can stay `working` after its job fails 5 times, or when its prompt never runs (chat archived).
-10. **Smaller**:
+3. **`waiting_for_ci` waits up to the time limit when the pull request's head moves** (a push on GitHub, unreadable checks), then says "Stopped after 240 minutes" without the cause.
+4. **Out-of-order GitHub webhooks move check runs and reviews backwards on the card** (only `pull_request` events are ordered). The gates are unaffected because they poll.
+5. **A budget alert survives a role change**: the 100% banner stays, and the new role's alerts never fire that period.
+6. **Stop does not cancel an external effect already under way**: a push, a pull request or a merge started before Stop still lands after "Stopped".
+7. **`after_turn` has no last-attempt fallback, and nothing sweeps active loops**: a loop can stay `working` after its job fails 5 times, or when its prompt never runs (chat archived).
+8. **Smaller**:
     - A deleted workspace deleted again enqueues a second halt and purge, and records a second `workspace.deleted` event.
     - A reschedule that meets a newer queued job with its serial key ends failed.
     - Restore writes no operator log entry.

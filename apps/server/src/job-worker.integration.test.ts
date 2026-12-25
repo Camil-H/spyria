@@ -109,7 +109,7 @@ describe('dead jobs', () => {
 })
 
 describe('a job longer than its lease', () => {
-  test('keeps its lease while it runs, so a second worker never claims it again', async () => {
+  test('keeps its lease while it runs, past the time it is warned about, so a second worker never claims it again', async () => {
     let removals = 0
     const sandboxProvider = {
       remove: async () => {
@@ -121,10 +121,19 @@ describe('a job longer than its lease', () => {
       type: 'runtime.discard',
       payload: { runtimeId: 'runtime-long', hostId: 'host-long' },
     })
-    const workers = [1, 2].map(() => startWorker({ sandboxProvider, leaseMilliseconds: 300 }))
+    const logged = captureLogs()
+    const workers = [1, 2].map(() =>
+      startWorker({ sandboxProvider, leaseMilliseconds: 300, longRunWarningMilliseconds: 400 }),
+    )
     await waitFor(async () => (await jobRow('job-long'))?.state === 'done')
     await Promise.all(workers.map((worker) => worker.stop()))
+    logged.restore()
     expect(removals).toBe(1)
+    expect(
+      logged.events.filter(
+        (logEvent) => logEvent.event === 'job.running_long' && logEvent.attributes?.['job.id'] === 'job-long',
+      ),
+    ).toHaveLength(1)
     expect(await jobRow('job-long')).toMatchObject({ state: 'done', attempts: 1 })
     expect((await jobRow('job-long'))?.finishedAt).toBeInstanceOf(Date)
   })
