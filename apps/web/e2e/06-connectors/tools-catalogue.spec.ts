@@ -289,7 +289,7 @@ test.describe('Tools catalogue', () => {
     await expect(messageItemsOf(page).filter({ hasText: 'ran lookup' })).toHaveCount(0)
     await bobPage.context().close()
   })
-  test('As a member who can manage the tools catalogue, I add a server each member signs in to: I sign in once so its tools are listed, then Bob connects his own account from his tool connections', {
+  test('As a member who can manage the tools catalogue, I add a server each member signs in to: I sign in once so its tools are listed, I connect my own account from its card once my role has its tools, and Bob connects his own account from his tool connections', {
     tag: ['@spec-38'],
   }, async ({ page, browser, workerStack }) => {
     await logInAtFakeProvider(page.context(), accountOf('alice-admin'))
@@ -306,6 +306,14 @@ test.describe('Tools catalogue', () => {
     await expect(serverCardOf(page, 'Docs').getByRole('combobox', { name: 'What whoami does' })).toHaveValue('read')
     await confirmTools(page, 'Docs')
     await setAllTools(page, 'Member', 'Read', true, 'Docs')
+    const ownAccount = serverCardOf(page, 'Docs').getByRole('region', { name: 'Your Docs account' })
+    await expect(ownAccount).toHaveCount(0)
+    await setAllTools(page, 'Admin', 'Read', true, 'Docs')
+    await expect(ownAccount).toContainText('Docs is ready for your workspace. Connect your own account')
+    await inPopup(page, () => ownAccount.getByRole('button', { name: 'Connect your Docs account' }).click())
+    await expect(ownAccount).toHaveCount(0)
+    await openProfile(page, 'MCP connections')
+    await expect(connectionsOf(page).getByRole('listitem', { name: 'Docs' })).toContainText('Connected')
 
     const bobPage = await openPageAs(browser, workerStack, 'member-bob')
     const bobAccount = accountOf('bob')
