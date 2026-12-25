@@ -127,7 +127,8 @@ test.describe('Workspace panel', () => {
     await expect(treeRowOf(page, 'README.md').getByRole('img')).toHaveCount(0)
 
     await panelTabOf(page, 'Changes').click()
-    await expect(changeOf(page, 'src/app.ts')).toContainText(/Modified \+1 [−-]1/)
+    await expect(changeOf(page, 'src/app.ts')).toContainText(/\+1 [−-]1/)
+    await expect(changeOf(page, 'src/app.ts')).not.toContainText('Modified')
     await expect(changeOf(page, 'src/new.ts')).toContainText(/Added \+1 [−-]0/)
     const diff = tabPanelOf(page).getByRole('table', { name: 'Diff of src/app.ts' })
     await expect(diff).toContainText('- export const total = 1')
@@ -148,7 +149,7 @@ test.describe('Workspace panel', () => {
     const commit = tabPanelOf(page).getByRole('region', { name: /^Commit [0-9a-f]{7}$/ })
     await expect(commit).toContainText(/Pi Agent · \d\d:\d\d/)
     await expect(commit).toContainText('The total was off by one.')
-    await expect(commit.getByRole('button', { name: /^src\/app\.ts/ })).toContainText(/Modified \+1 [−-]1/)
+    await expect(commit.getByRole('button', { name: /^src\/app\.ts/ })).toContainText(/\+1 [−-]1/)
   })
 
   test('As a member, I come back to Changes and see its last diffs at once while they are read again from the runtime', {
@@ -156,7 +157,7 @@ test.describe('Workspace panel', () => {
   }, async ({ page, agentScript }) => {
     await devChatWithEdits(page, agentScript, 'Revisit totals')
     await panelTabOf(page, 'Changes').click()
-    await expect(changeOf(page, 'src/app.ts')).toContainText(/Modified/)
+    await expect(changeOf(page, 'src/app.ts')).toContainText(/\+1 [−-]1/)
     await panelTabOf(page, 'Files').click()
     const heldReads: string[] = []
     const release = Promise.withResolvers<void>()
@@ -166,12 +167,12 @@ test.describe('Workspace panel', () => {
       await route.continue()
     })
     await panelTabOf(page, 'Changes').click()
-    await expect(changeOf(page, 'src/app.ts')).toContainText(/Modified/)
+    await expect(changeOf(page, 'src/app.ts')).toContainText(/\+1 [−-]1/)
     await expect(tabPanelOf(page).getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'true')
     await expect.poll(() => heldReads.length).toBe(3)
     release.resolve()
     await expect(tabPanelOf(page).getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'false')
-    await expect(changeOf(page, 'src/app.ts')).toContainText(/Modified/)
+    await expect(changeOf(page, 'src/app.ts')).toContainText(/\+1 [−-]1/)
   })
 
   test('As a member, I close every file in Changes with Collapse all and open them all again with Open all', {
@@ -214,7 +215,7 @@ test.describe('Workspace panel', () => {
     const asleep = tabPanelOf(page).getByRole('status').filter({ hasText: 'Runtime asleep' })
     await panelTabOf(page, 'Changes').click()
     await expect(asleep).toBeVisible()
-    await expect(changeOf(page, 'src/app.ts')).toContainText(/Modified \+1 [−-]1/)
+    await expect(changeOf(page, 'src/app.ts')).toContainText(/\+1 [−-]1/)
     await panelTabOf(page, 'Files').click()
     await expect(asleep).toBeVisible()
     await expect(treeRowOf(page, 'src').getByRole('img', { name: 'Contains changes' })).toBeVisible()
