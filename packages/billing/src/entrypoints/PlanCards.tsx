@@ -106,6 +106,7 @@ const SeatsDialog = ({
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
   const [changeText, setChangeText] = useState('1')
+  const countId = useId()
   const typedChange = Number(changeText)
   const change = Number.isSafeInteger(typedChange) ? typedChange : 0
   const isChangeAllowed = isSeatChangeAllowed(seats, typedChange)
@@ -146,8 +147,8 @@ const SeatsDialog = ({
             </p>
           )}
         </div>
-        <label className={labelClass}>
-          {isRemoving ? 'Seats to remove' : 'Seats to add'}
+        <div className={labelClass}>
+          <label htmlFor={countId}>{isRemoving ? 'Seats to remove' : 'Seats to add'}</label>
           <span className="flex items-center gap-2">
             <TooltipProvider delayDuration={300}>
               <IconButton
@@ -157,6 +158,7 @@ const SeatsDialog = ({
                 onClick={() => stepBy(-1)}
               />
               <input
+                id={countId}
                 type="number"
                 required
                 min={fewestSeatChange}
@@ -175,7 +177,7 @@ const SeatsDialog = ({
               />
             </TooltipProvider>
           </span>
-        </label>
+        </div>
         {effects.length > 0 && (
           <div aria-live="polite" className="flex flex-col gap-1 text-sm text-muted">
             {effects.map((effect) => (

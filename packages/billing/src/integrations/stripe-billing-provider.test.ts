@@ -114,22 +114,32 @@ test('Team and runtime hour prices in several currencies are refused', async () 
   expect((await providerAnswering(200).runtimeOfferOf()).currency).toBe('usd')
 })
 
+type StripeSubscriptionState = Readonly<{ status: string; quantity: number; note?: string; trialEnd?: Date }>
+
 const subscriptionPostsOf = async (
-  status: string,
-  quantity: number,
+  { status, quantity, note = '', trialEnd }: StripeSubscriptionState,
   send: (provider: BillingProvider) => Promise<void>,
 ) => {
   const posts: Record<string, string>[] = []
-  let current = quantity
+  let current = { quantity, note }
   const fetchStripe = (async (input: string | URL | Request, init?: RequestInit) => {
     if (init?.method === 'POST') {
       const body = Object.fromEntries(new URLSearchParams(String(init.body)))
-      posts.push(body)
-      if (body['items[0][quantity]']) current = Number(body['items[0][quantity]'])
+      const idempotencyKey = new Headers(init.headers).get('idempotency-key')
+      posts.push({ ...body, ...(idempotencyKey && { idempotencyKey }) })
+      current = {
+        quantity: Number(body['items[0][quantity]'] ?? current.quantity),
+        note: body['invoice_settings[description]'] ?? current.note,
+      }
       return Response.json({})
     }
     expect(new URL(String(input)).pathname).toBe('/v1/subscriptions/sub_1')
-    return Response.json({ status, items: { data: [{ id: 'si_1', quantity: current }] } })
+    return Response.json({
+      status,
+      trial_end: trialEnd ? trialEnd.getTime() / 1000 : null,
+      invoice_settings: { description: current.note || null },
+      items: { data: [{ id: 'si_1', quantity: current.quantity }] },
+    })
   }) as typeof fetch
   await send(
     createStripeBillingProvider(
@@ -146,12 +156,21 @@ const subscriptionPostsOf = async (
   return posts
 }
 
-const purchase = { subscriptionId: 'sub_1', seats: 1, seatsAfter: 3, idempotencyKey: 'seat-purchase-1' }
 const proratedFrom = new Date('2026-12-25T00:00:00Z')
+const purchase = {
+  subscriptionId: 'sub_1',
+  seats: 1,
+  seatsAfter: 3,
+  purchasedAt: new Date('2026-12-25T10:00:00Z'),
+  proratedFrom,
+  idempotencyKey: 'seat-purchase-1',
+}
+const trialEnd = new Date('2026-12-31T00:00:00Z')
+const trialNoteCleared = { 'invoice_settings[description]': '', idempotencyKey: 'seat-purchase-1-note-cleared' }
 
 test('a seat bought after the trial is invoiced with a note naming the seats added and the total, then the note is cleared', async () => {
-  const posts = await subscriptionPostsOf('active', 2, (provider) =>
-    provider.purchaseSeats({ ...purchase, proratedFrom }),
+  const posts = await subscriptionPostsOf({ status: 'active', quantity: 2 }, (provider) =>
+    provider.purchaseSeats(purchase),
   )
   expect(posts).toEqual([
     {
@@ -161,14 +180,15 @@ test('a seat bought after the trial is invoiced with a note naming the seats add
       proration_date: String(proratedFrom.getTime() / 1000),
       payment_behavior: 'allow_incomplete',
       'invoice_settings[description]': seatPurchaseNoteOf({ seats: 1, seatsAfter: 3, proratedFrom }),
+      idempotencyKey: 'seat-purchase-1',
     },
-    { 'invoice_settings[description]': '' },
+    trialNoteCleared,
   ])
 })
 
-test('a seat change in the trial sets the seats once, with a note that nothing is charged yet, then clears the note', async () => {
-  const posts = await subscriptionPostsOf('trialing', 2, (provider) =>
-    provider.purchaseSeats({ ...purchase, proratedFrom }),
+test('a seat bought in the trial sets the seats once, with a note that nothing is charged yet, then clears the note', async () => {
+  const posts = await subscriptionPostsOf({ status: 'trialing', quantity: 2, trialEnd }, (provider) =>
+    provider.purchaseSeats(purchase),
   )
   expect(posts).toEqual([
     {
@@ -176,20 +196,41 @@ test('a seat change in the trial sets the seats once, with a note that nothing i
       'items[0][quantity]': '3',
       proration_behavior: 'none',
       'invoice_settings[description]': trialSeatsNoteOf(3),
+      idempotencyKey: 'seat-purchase-1-trial',
+    },
+    trialNoteCleared,
+  ])
+})
+
+test('a seat bought in the trial and sent again once the trial has ended keeps the trial path, never a second charge under the same key', async () => {
+  const posts = await subscriptionPostsOf(
+    { status: 'active', quantity: 3, note: trialSeatsNoteOf(3), trialEnd },
+    (provider) => provider.purchaseSeats(purchase),
+  )
+  expect(posts).toEqual([trialNoteCleared])
+})
+
+test('a note left by a send whose clearing failed is cleared when the purchase is sent again', async () => {
+  const posts = await subscriptionPostsOf(
+    { status: 'trialing', quantity: 3, note: trialSeatsNoteOf(3), trialEnd },
+    (provider) => provider.purchaseSeats(purchase),
+  )
+  expect(posts).toEqual([trialNoteCleared])
+})
+
+test('seats kept at the renewal set the quantity with no invoice, with a note only in the trial, and change nothing when equal', async () => {
+  const renewal = (provider: BillingProvider) => provider.setSeatsAtRenewal({ subscriptionId: 'sub_1', seats: 2 })
+  expect(await subscriptionPostsOf({ status: 'active', quantity: 3 }, renewal)).toEqual([
+    { 'items[0][id]': 'si_1', 'items[0][quantity]': '2', proration_behavior: 'none' },
+  ])
+  expect(await subscriptionPostsOf({ status: 'trialing', quantity: 3, trialEnd }, renewal)).toEqual([
+    {
+      'items[0][id]': 'si_1',
+      'items[0][quantity]': '2',
+      proration_behavior: 'none',
+      'invoice_settings[description]': trialSeatsNoteOf(2),
     },
     { 'invoice_settings[description]': '' },
   ])
-  expect(
-    await subscriptionPostsOf('trialing', 2, (provider) =>
-      provider.setSeatsAtRenewal({ subscriptionId: 'sub_1', seats: 2 }),
-    ),
-  ).toEqual([])
-})
-
-test('seats kept at the renewal after the trial change the quantity with no invoice and no note', async () => {
-  expect(
-    await subscriptionPostsOf('active', 3, (provider) =>
-      provider.setSeatsAtRenewal({ subscriptionId: 'sub_1', seats: 2 }),
-    ),
-  ).toEqual([{ 'items[0][id]': 'si_1', 'items[0][quantity]': '2', proration_behavior: 'none' }])
+  expect(await subscriptionPostsOf({ status: 'trialing', quantity: 2, trialEnd }, renewal)).toEqual([])
 })

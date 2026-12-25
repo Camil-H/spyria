@@ -16,6 +16,7 @@ export const sendNextSeatPurchase = ({ transactor, provider }: Dependencies, { n
         subscriptionId,
         seats: purchase.seats,
         seatsAfter: purchase.seatsAfter,
+        purchasedAt: purchase.purchasedAt,
         proratedFrom: purchase.proratedFrom,
         idempotencyKey: `seat-purchase-${purchase.id}`,
       })

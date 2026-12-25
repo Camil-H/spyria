@@ -39,6 +39,7 @@ type StripeSubscription = {
   customer: string
   status: string
   trial_end: number | null
+  invoice_settings?: { description?: string | null }
   metadata: Record<string, string | undefined>
   items: {
     data: {
@@ -163,33 +164,32 @@ export const createStripeBillingProvider = (
     const subscription = await retrieveSubscription(subscriptionId)
     const [item] = subscription.items.data
     if (!item) throw new BillingProviderFailed()
-    if (item.quantity === quantity && proration.proration_behavior === 'none') return false
+    if (item.quantity === quantity && proration.proration_behavior === 'none') return
     await request(
       'POST',
       `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
       { items: [{ id: item.id, quantity }], ...proration },
       idempotencyKey,
     )
-    return true
   }
-  const clearInvoiceNote = (subscriptionId: string, idempotencyKey?: string) =>
-    request(
+  const clearInvoiceNote = async (subscriptionId: string, idempotencyKey?: string) => {
+    if (!(await retrieveSubscription(subscriptionId)).invoice_settings?.description) return
+    await request(
       'POST',
       `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
       { invoice_settings: { description: '' } },
       idempotencyKey,
     )
-  const setTrialSeats = async (subscriptionId: string, seats: number, idempotencyKey?: string) => {
-    const isChanged = await setQuantity(
+  }
+  const setTrialSeats = (subscriptionId: string, seats: number, idempotencyKey?: string) =>
+    setQuantity(
       subscriptionId,
       seats,
       { proration_behavior: 'none', invoice_settings: { description: trialSeatsNoteOf(seats) } },
       idempotencyKey,
     )
-    if (isChanged) await clearInvoiceNote(subscriptionId, idempotencyKey && `${idempotencyKey}-note-cleared`)
-  }
-  const isTrialing = async (subscriptionId: string) =>
-    (await retrieveSubscription(subscriptionId)).status === 'trialing'
+  const isBoughtInTrial = ({ trial_end }: StripeSubscription, purchasedAt: Date) =>
+    trial_end !== null && purchasedAt.getTime() < trial_end * 1000
   let offers: readonly Offer[] | undefined
   let runtime: { offer: RuntimeOffer; meters: SizeFigures<RuntimeMeter> } | undefined
   const offersOf = async () => {
@@ -351,25 +351,29 @@ export const createStripeBillingProvider = (
           return_url: returnUrl,
         })
       ).url,
-    purchaseSeats: async ({ subscriptionId, seats, seatsAfter, proratedFrom, idempotencyKey }) => {
-      if (await isTrialing(subscriptionId)) return setTrialSeats(subscriptionId, seatsAfter, idempotencyKey)
-      await setQuantity(subscriptionId, seatsAfter - seats, { proration_behavior: 'none' }, `${idempotencyKey}-base`)
-      await setQuantity(
-        subscriptionId,
-        seatsAfter,
-        {
-          proration_behavior: 'always_invoice',
-          proration_date: Math.floor(proratedFrom.getTime() / 1000),
-          payment_behavior: 'allow_incomplete',
-          invoice_settings: { description: seatPurchaseNoteOf({ seats, seatsAfter, proratedFrom }) },
-        },
-        idempotencyKey,
-      )
+    purchaseSeats: async ({ subscriptionId, seats, seatsAfter, purchasedAt, proratedFrom, idempotencyKey }) => {
+      if (isBoughtInTrial(await retrieveSubscription(subscriptionId), purchasedAt))
+        await setTrialSeats(subscriptionId, seatsAfter, `${idempotencyKey}-trial`)
+      else {
+        await setQuantity(subscriptionId, seatsAfter - seats, { proration_behavior: 'none' }, `${idempotencyKey}-base`)
+        await setQuantity(
+          subscriptionId,
+          seatsAfter,
+          {
+            proration_behavior: 'always_invoice',
+            proration_date: Math.floor(proratedFrom.getTime() / 1000),
+            payment_behavior: 'allow_incomplete',
+            invoice_settings: { description: seatPurchaseNoteOf({ seats, seatsAfter, proratedFrom }) },
+          },
+          idempotencyKey,
+        )
+      }
       await clearInvoiceNote(subscriptionId, `${idempotencyKey}-note-cleared`)
     },
     setSeatsAtRenewal: async ({ subscriptionId, seats }) => {
-      if (await isTrialing(subscriptionId)) return setTrialSeats(subscriptionId, seats)
-      await setQuantity(subscriptionId, seats, { proration_behavior: 'none' })
+      if ((await retrieveSubscription(subscriptionId)).status === 'trialing') await setTrialSeats(subscriptionId, seats)
+      else await setQuantity(subscriptionId, seats, { proration_behavior: 'none' })
+      await clearInvoiceNote(subscriptionId)
     },
     cancelSubscription: async ({ subscriptionId, refund, invoiceNow = false }) => {
       const subscription = await retrieveSubscription(subscriptionId)
