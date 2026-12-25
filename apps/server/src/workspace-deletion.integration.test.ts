@@ -218,7 +218,7 @@ test('a purge job that runs before its purge time stays queued until then, rathe
     )[0]
   await waitFor(
     async () =>
-      (await purgeJobOfStark())?.state !== 'queued' || ((await purgeJobOfStark())?.untilPurgeMilliseconds ?? 0) < 100,
+      (await purgeJobOfStark())?.state === 'queued' && ((await purgeJobOfStark())?.untilPurgeMilliseconds ?? 0) < 100,
   )
   expect(await purgeJobOfStark()).toMatchObject({ state: 'queued' })
   expect(await workspaceOf(stark)).toMatchObject({ isDeleted: true })
