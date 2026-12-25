@@ -34,7 +34,7 @@ export type ConversationCommands = {
   markChatRead: Command<{ chatId: ChatId }>
   markThreadRead: Command<{ chatId: ChatId; threadRootId: MessageId }>
   stopAgent: Command<{ chatId: ChatId }>
-  switchContinueAfterMerge: Command<{ chatId: ChatId; isOn: boolean }>
+  switchContinueOnItsOwn: Command<{ chatId: ChatId; isOn: boolean }>
   retryAgent: Command<{ chatId: ChatId }>
   restartSession: Command<{ chatId: ChatId }>
   stopRuntime: Command<{ chatId: ChatId }>

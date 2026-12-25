@@ -1,6 +1,6 @@
 # 0058. A dev chat works through several pull requests, one branch at a time
 
-Amends [decision 0025](0025-dev-loop.md) (quality gates).
+Amends [decision 0025](0025-dev-loop.md) (quality gates). Amended by [decision 0059](0059-wake-on-review.md) (wake on review).
 
 ## Context
 

@@ -38,7 +38,7 @@ import {
   ChatMediaContext,
   ChatNameContext,
   type ComposerQuote,
-  ContinueAfterMergeContext,
+  ContinueOnItsOwnContext,
   HistoryPeriodContext,
   LinkedMessageContext,
   LoadedRemoteImagesContext,
@@ -225,11 +225,11 @@ export const ChatView = ({
         quote ? { chatId, threadRootId, quote } : isQuotingIn(threadRootId, current) ? undefined : current,
       ),
   }
-  const continueAfterMerge = {
+  const continueOnItsOwn = {
     latestLoopId: conversation.latestDevLoopId,
     switchTo:
       conversation.isOwner && !conversation.isFrozen
-        ? (isOn: boolean) => commands.switchContinueAfterMerge({ workspaceId, chatId, isOn })
+        ? (isOn: boolean) => commands.switchContinueOnItsOwn({ workspaceId, chatId, isOn })
         : undefined,
   }
   const toolsAwaitingApproval = new Set(
@@ -319,7 +319,7 @@ export const ChatView = ({
           githubTools: mayUseGitHub && githubTools?.chatId === chatId ? githubTools.tools : [],
         }}
       >
-        <ContinueAfterMergeContext value={continueAfterMerge}>
+        <ContinueOnItsOwnContext value={continueOnItsOwn}>
           <ToolsAwaitingApprovalContext value={toolsAwaitingApproval}>
             <ChatMediaContext value={{ chatId, isRuntime: conversation.type === 'runtime' }}>
               <LoadedRemoteImagesContext value={{ sources: remoteImagesLoadedHere, load: loadRemoteImage }}>
@@ -367,7 +367,7 @@ export const ChatView = ({
               </Suspense>
             </div>
           )}
-        </ContinueAfterMergeContext>
+        </ContinueOnItsOwnContext>
       </QuestionAnswererContext>
       {isRunsOnOpen && runsOnChoices && runsOnChoices.length > 1 && (
         <fieldset aria-label="Runs on">

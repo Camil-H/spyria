@@ -678,11 +678,11 @@ export const createApp = ({
           signature: context.req.header('x-hub-signature-256'),
           body: await context.req.text(),
         },
-        (card, update) =>
+        (card, event) =>
           agentBridge.forDatabase(webhookDatabase).applyPullRequestEvent(toWorkspaceId(card.workspaceId), {
             actor: integrationActor('github'),
             cardId: messageId(card.id),
-            update,
+            ...event,
           }),
       )
       return context.json({ outcome }, outcome === 'refused' ? 401 : outcome === 'ignored' ? 202 : 200)

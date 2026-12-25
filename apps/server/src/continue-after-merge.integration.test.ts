@@ -183,7 +183,7 @@ test('As a chat owner, I merge the pull request of an agent that said what is le
   })
 })
 
-test('As a chat owner, a pull request closed without merging, a pull request that finishes the work, or Continue after merge turned off leaves the chat quiet; only I may turn it off', async () => {
+test('As a chat owner, a pull request closed without merging, a pull request that finishes the work, or Continue on its own turned off leaves the chat quiet; only I may turn it off', async () => {
   await withHostAndRules(settingsWith())
   const closed = await devChatWithPublishedWork('Refresh the timings')
   const [card] = await pullRequestCardsOf(closed.id)
@@ -206,7 +206,7 @@ test('As a chat owner, a pull request closed without merging, a pull request tha
 
   const switchedOff = await devChatWithPublishedWork('Refresh the timings')
   const switchOf = (userId: string, isOn: boolean) =>
-    stack.mutate({ workspaceId: acme, userId }, 'conversation.switchContinueAfterMerge', {
+    stack.mutate({ workspaceId: acme, userId }, 'conversation.switchContinueOnItsOwn', {
       workspaceId: acme,
       chatId: switchedOff.id,
       isOn,
@@ -247,7 +247,7 @@ test('As a chat owner, the chat stops continuing after the number of pull reques
   await loopEnds(id, 2)
   const [, next] = await pullRequestCardsOf(id)
   expect(await merge(String(next?.headBranch))).toBe('applied')
-  await waitFor(async () => (await noticesOf(id)).includes('Stopped after 1 pull request in a row: write to continue'))
+  await waitFor(async () => (await noticesOf(id)).includes('Stopped after 1 automatic run in a row: write to continue'))
   expect(await afterMergePromptsOf(id)).toHaveLength(1)
   expect(await loopsOf(id)).toHaveLength(2)
 

@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
-import { isSignedBy, pullRequestNumbersOf, pullRequestStepOf, updatedPullRequest } from './webhooks.ts'
+import {
+  changesRequestedReviewIdOf,
+  isSignedBy,
+  pullRequestNumbersOf,
+  pullRequestStepOf,
+  updatedPullRequest,
+} from './webhooks.ts'
 
 const apiPullRequest = {
   number: 1,
@@ -143,4 +149,22 @@ test('reviews set the review state, review comments are added, edited, deleted a
     comment: comment(12, 2),
   })
   expect(deleted.comments.map(({ id }) => id)).toEqual([11])
+})
+
+test('only a submitted Request changes review from a person names a review that may wake the chat', () => {
+  const submitted = (state: string, type = 'User') => ({
+    action: 'submitted',
+    review: { id: 7, state, user: { type } },
+  })
+  expect(changesRequestedReviewIdOf('pull_request_review', submitted('CHANGES_REQUESTED'))).toBe(7)
+  expect(changesRequestedReviewIdOf('pull_request_review', submitted('APPROVED'))).toBeUndefined()
+  expect(changesRequestedReviewIdOf('pull_request_review', submitted('COMMENTED'))).toBeUndefined()
+  expect(changesRequestedReviewIdOf('pull_request_review', submitted('CHANGES_REQUESTED', 'Bot'))).toBeUndefined()
+  expect(
+    changesRequestedReviewIdOf('pull_request_review', { ...submitted('CHANGES_REQUESTED'), action: 'dismissed' }),
+  ).toBeUndefined()
+  expect(changesRequestedReviewIdOf('pull_request_review_comment', submitted('CHANGES_REQUESTED'))).toBeUndefined()
+  expect(
+    changesRequestedReviewIdOf('pull_request_review', { action: 'submitted', review: { state: 'CHANGES_REQUESTED' } }),
+  ).toBeUndefined()
 })

@@ -30,7 +30,13 @@ import { createRuntimeHostGateway, serverWebSocket } from '../runtime-hosts/gate
 import { readSpyriaAgentImage } from '../spyria-agent-image.ts'
 import { startTelemetry } from '../telemetry.ts'
 import { createFakeBillingProvider } from './fake-billing-provider.ts'
-import { fakeGitHubAppId, fakeGitHubClientId, fakeGitHubClientSecret, startFakeGitHub } from './fake-github.ts'
+import {
+  type FakeReview,
+  fakeGitHubAppId,
+  fakeGitHubClientId,
+  fakeGitHubClientSecret,
+  startFakeGitHub,
+} from './fake-github.ts'
 import { createFakeLlm, type FakeLlmScript } from './fake-llm.ts'
 import { createFakeMcp, fetchFromHost } from './fake-mcp.ts'
 import { createFakeUpgrades } from './fake-upgrader.ts'
@@ -438,6 +444,13 @@ const app = createApp({
   .post('/test/github-merge', async (context) => {
     const { repository, branch } = (await context.req.json()) as { repository: string; branch: string }
     return context.json(fakeGitHub.mergePullRequest(repository, branch))
+  })
+  .post('/test/github-review', async (context) => {
+    const { repository, branch, ...review } = (await context.req.json()) as FakeReview & {
+      repository: string
+      branch: string
+    }
+    return context.json(fakeGitHub.submitReview(repository, branch, review))
   })
   .post('/test/token', async (context) => {
     const { db = '', user = '', workspace = '' } = context.req.query()

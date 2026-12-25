@@ -56,6 +56,13 @@ export type GitHubReviewThreads = {
     } | null
   } | null
 }
+export type GitHubReview = {
+  id: number
+  state: string
+  body: string | null
+  user: { login: string; type: string } | null
+}
+export type GitHubReviewComment = { path: string; line: number | null; original_line: number | null; body: string }
 type CreatedApp = {
   id: number
   slug: string
@@ -238,6 +245,16 @@ export const createGitHubApi = ({ apiUrl, webUrl }: GitHubUrls) => {
         throw new GitHubRequestFailed(error.type === 'NOT_FOUND' ? 404 : 422, 'POST', '/graphql', error.message)
       return answer.data?.repository?.pullRequest?.reviewThreads.nodes
     },
+    review: (token: string, fullName: string, number: number, reviewId: number) =>
+      request<GitHubReview>(`/repos/${fullName}/pulls/${number}/reviews/${reviewId}`, { token }),
+    reviewComments: (token: string, fullName: string, number: number, reviewId: number) =>
+      request<GitHubReviewComment[]>(`/repos/${fullName}/pulls/${number}/reviews/${reviewId}/comments?per_page=100`, {
+        token,
+      }),
+    collaboratorPermission: (token: string, fullName: string, login: string) =>
+      request<{ permission: string }>(`/repos/${fullName}/collaborators/${encodeURIComponent(login)}/permission`, {
+        token,
+      }),
     checkRuns: (token: string, fullName: string, sha: string) =>
       request<{ check_runs: GitHubCheckRun[] }>(`/repos/${fullName}/commits/${sha}/check-runs?per_page=100`, { token }),
     checkRunAnnotations: (token: string, fullName: string, checkRunId: number) =>

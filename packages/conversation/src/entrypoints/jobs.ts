@@ -35,7 +35,6 @@ import { type AgentLlm, createSpyriaAgentClient } from '../integrations/spyria-a
 import { workspaceJobTypes } from '../integrations/workspace-jobs.ts'
 import { createTransactingZeroTransactor } from '../integrations/zero-transactor.ts'
 import {
-  continueLoopAfterMerge,
   continueLoopAfterTurn,
   judgeLoopCi,
   pollLoopChecks,
@@ -48,6 +47,7 @@ import type { BrowserViewer } from '../operations/browser-sessions.ts'
 import { callDevLoopTool, devLoopToolsOf } from '../operations/call-dev-loop-tool.ts'
 import { callGitHubTool } from '../operations/call-github-tool.ts'
 import { callSpyriaTool } from '../operations/call-spyria-tool.ts'
+import { continueLoopAfterMerge, continueLoopAfterReview } from '../operations/continue-on-its-own.ts'
 import { awaitTask, checkTask, delegateTask } from '../operations/delegate-task.ts'
 import { expireHistory } from '../operations/expire-history.ts'
 import { forwardToAgent } from '../operations/forward-to-agent.ts'
@@ -103,6 +103,10 @@ const restartSessionPayload = z.object({
 const loopPayload = z.object({ loopId: z.pipe(id, z.transform(messageId)) })
 const afterTurnPayload = z.extend(loopPayload, { promptId: z.pipe(id, z.transform(messageId)) })
 const afterMergePayload = z.extend(loopPayload, { mergedNumber: z.int().check(z.positive()) })
+const afterReviewPayload = z.extend(loopPayload, {
+  reviewId: z.int().check(z.positive()),
+  reviewedNumber: z.int().check(z.positive()),
+})
 const pollChecksPayload = z.extend(loopPayload, { checksRunId: z.string() })
 const memberRemovedPayload = z.object({
   memberId: z.pipe(id, z.transform(memberId)),
@@ -183,6 +187,8 @@ export const createAgentHandlers = ({
         continueLoopAfterTurn(dependenciesOf(workspaceId), { workspaceId, ...afterTurnPayload.parse(payload) }),
       [devLoopJobTypes.afterMerge]: ({ workspaceId, payload }: AgentJob) =>
         continueLoopAfterMerge(dependenciesOf(workspaceId), { workspaceId, ...afterMergePayload.parse(payload) }),
+      [devLoopJobTypes.afterReview]: ({ workspaceId, payload }: AgentJob) =>
+        continueLoopAfterReview(dependenciesOf(workspaceId), { workspaceId, ...afterReviewPayload.parse(payload) }),
       [devLoopJobTypes.run]: ({ workspaceId, payload, isLastAttempt }: AgentJob) => {
         const job = { workspaceId, ...loopPayload.parse(payload) }
         return stopLoopAfterLastFailure(dependenciesOf(workspaceId), job, isLastAttempt, () =>

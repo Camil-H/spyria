@@ -72,19 +72,36 @@ const recordPullRequest = (
     })
   })
 
+type PullRequestEvent = {
+  actor: Actor
+  cardId: MessageId
+  update: (step: PullRequestStep) => PullRequestStep
+  changesRequestedReviewId?: number | undefined
+}
+
 export const applyPullRequestEvent = (
   { transactor }: { transactor: ConversationTransactor },
-  { actor, cardId, update }: { actor: Actor; cardId: MessageId; update: (step: PullRequestStep) => PullRequestStep },
+  { actor, cardId, update, changesRequestedReviewId }: PullRequestEvent,
 ) =>
   transactor.run(async ({ messages, devLoop }) => {
     const card = await messages.lock(cardId)
     if (card.step?.type !== 'pull_request') return
     const step = update(card.step)
-    if (JSON.stringify(step) === JSON.stringify(card.step)) return
-    await messages.record({ type: 'message.step_changed', actor, message: { ...card, step } })
-    if (card.step.state === 'merged' || step.state !== 'merged') return
+    if (JSON.stringify(step) !== JSON.stringify(card.step))
+      await messages.record({ type: 'message.step_changed', actor, message: { ...card, step } })
     const loop = loopOf(await messages.devLoopCard(card.chatId))
-    if (loop && isContinuedAfterMerge(loop.step, step.number))
+    if (!loop) return
+    const isReviewOfCurrentPullRequest =
+      changesRequestedReviewId !== undefined &&
+      isOpenPullRequest(step) &&
+      (await messages.pullRequestCard(card.chatId))?.id === card.id
+    if (changesRequestedReviewId !== undefined && isReviewOfCurrentPullRequest)
+      await devLoop.enqueue(devLoopJobTypes.afterReview, {
+        loopId: loop.card.id,
+        reviewId: changesRequestedReviewId,
+        reviewedNumber: step.number,
+      })
+    if (card.step.state !== 'merged' && step.state === 'merged' && isContinuedAfterMerge(loop.step, step.number))
       await devLoop.enqueue(devLoopJobTypes.afterMerge, { loopId: loop.card.id, mergedNumber: step.number })
   })
 

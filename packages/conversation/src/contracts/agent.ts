@@ -9,6 +9,7 @@ import type {
   WorkspaceId,
 } from '@spyria/kernel'
 import type { AgentEvent } from '../domain/agent-events.ts'
+import type { SubmittedReview } from '../domain/dev-loop.ts'
 import type {
   Issue,
   IssueFilter,
@@ -131,6 +132,7 @@ export type RepositoryCheckouts = {
     change: PullRequestChange,
   ): Promise<PullRequestStep>
   reviewThreadsOf(chat: AgentChat, number: number): Promise<ReviewThread[]>
+  submittedReviewOf(chat: AgentChat, number: number, reviewId: number): Promise<SubmittedReview>
   checkRunsOf(chat: AgentChat, number: number): Promise<PullRequestChecks>
   pullRequestCommitsOf(chat: AgentChat, number: number): Promise<PullRequestCommits>
   issuesOf(chat: AgentChat, filter: IssueFilter): Promise<IssueSummary[]>

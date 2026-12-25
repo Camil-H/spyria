@@ -98,7 +98,7 @@ const gatedDevChat = async (
 
 const cardsOf = (page: Page) => messageItemsOf(page).getByRole('region', { name: 'Quality gates' })
 const latestCardOf = (page: Page) => cardsOf(page).last()
-const continueSwitchOf = (card: Locator) => card.getByRole('switch', { name: 'Continue after merge' })
+const continueSwitchOf = (card: Locator) => card.getByRole('switch', { name: 'Continue on its own' })
 const chipOf = (page: Page, number: number, state: string) =>
   mainOf(page).getByRole('link', { name: `PR #${number} · ${state}` })
 const afterMergePromptsOf = (page: Page) => messageContaining(page, 'was merged into')
@@ -139,7 +139,7 @@ test.describe('Continue after merge', () => {
     await expect(cardsOf(page)).toHaveCount(2)
     await expect(latestCardOf(page)).toContainText('Ready for your review on pull request #2')
     await expect(latestCardOf(page)).not.toContainText('After merge')
-    await expect(continueSwitchOf(latestCardOf(page))).toHaveCount(0)
+    await expect(continueSwitchOf(latestCardOf(page))).toHaveAttribute('aria-checked', 'true')
     await expect(chipOf(page, 2, 'open')).toBeVisible()
     await expect(chipOf(page, 1, 'merged')).toHaveCount(0)
     expect(await workingBranchOf(workerStack, chatId)).not.toBe(firstBranch)
@@ -163,7 +163,7 @@ test.describe('Continue after merge', () => {
     await expect(earlier.getByRole('region', { name: /^Commit / })).toHaveCount(0)
   })
 
-  test('As a chat owner, my agent cannot start a new branch while its pull request is open and says why; once I turn off Continue after merge, the merge leaves the chat quiet', {
+  test('As a chat owner, my agent cannot start a new branch while its pull request is open and says why; once I turn off Continue on its own, the merge leaves the chat quiet', {
     tag: ['@spec-63'],
   }, async ({ page, agentScript, workerStack }) => {
     const chatId = await gatedDevChat(page, workerStack, agentScript, {
@@ -241,7 +241,7 @@ test.describe('Continue after merge', () => {
     await finished(page)
 
     await merge(workerStack, chatId)
-    await expect(messageContaining(page, 'Stopped after 1 pull request in a row: write to continue')).toHaveCount(1)
+    await expect(messageContaining(page, 'Stopped after 1 automatic run in a row: write to continue')).toHaveCount(1)
     await expect(afterMergePromptsOf(page)).toHaveCount(1)
     await expect(cardsOf(page)).toHaveCount(2)
   })

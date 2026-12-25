@@ -30,7 +30,7 @@ export type WebhookPayload = {
   action?: string
   repository?: { full_name: string }
   pull_request?: GitHubPullRequest
-  review?: { state: string }
+  review?: { id?: number; state: string; user?: { type?: string } | null }
   comment?: WebhookComment
   thread?: { comments: { id: number }[] }
   check_suite?: Check
@@ -98,6 +98,15 @@ export const pullRequestNumbersOf = (event: string, payload: WebhookPayload) =>
   payload.pull_request
     ? [payload.pull_request.number]
     : (checkOf(event, payload)?.pull_requests ?? []).map(({ number }) => number)
+
+export const changesRequestedReviewIdOf = (event: string, { action, review }: WebhookPayload) =>
+  event === 'pull_request_review' &&
+  action === 'submitted' &&
+  review?.state.toLowerCase() === 'changes_requested' &&
+  review.user?.type !== 'Bot' &&
+  Number.isSafeInteger(review.id)
+    ? review.id
+    : undefined
 
 const commentOf = (comment: WebhookComment): ReviewComment => ({
   id: comment.id,
