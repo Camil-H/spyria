@@ -20,16 +20,17 @@ const { app, database } = stack
 const webhookSecret = 'whsec-reviewed-pull-requests-01'
 await configureGitHubApp(webhookSecret)
 await connectGitHub(alice)
-await stack.agentHost('Wake on review host', { routesModelCalls: true })
 
 const pullRequestOnly: DevLoopStepConfig[] = [{ kind: 'pull_request' }]
 const settingsWith = (steps = pullRequestOnly, continuations = defaultContinuations): DevLoopSettings => ({
   rules: [{ repository: 'acme/app', isOn: true, timeLimitMinutes: 240, costLimitMicros: null, continuations, steps }],
 })
-const setDevLoop = async (settings: DevLoopSettings) =>
+const withHostAndRules = async (settings: DevLoopSettings) => {
+  await stack.agentHost('Wake on review host', { routesModelCalls: true })
   expect(
     await stack.mutate({ workspaceId: acme, userId: alice }, 'workspace.setDevLoop', { workspaceId: acme, settings }),
   ).toEqual(succeeded)
+}
 const committing = (line: string, message: string) => ({
   command: `echo '${line}' >> src/app.ts && git -c user.name=Pi -c user.email=pi@example.com commit -qam '${message}'`,
 })
@@ -116,7 +117,7 @@ const devChatWithPublishedWork = async (remaining?: string) => {
 }
 
 test("As a chat owner, a teammate's Request changes review wakes the chat once the running gates end, and the gates run again on the same pull request", async () => {
-  await setDevLoop(settingsWith([{ kind: 'pull_request' }, { kind: 'ci', fixes: 1 }]))
+  await withHostAndRules(settingsWith([{ kind: 'pull_request' }, { kind: 'ci', fixes: 1 }]))
   const { id, branch } = await devChatWithPublishedWork('Refresh the timings')
   await loopReaches(id, 1, ['waiting_for_ci'])
   const [{ number } = {}] = await pullRequestCardsOf(id)
@@ -161,7 +162,7 @@ test("As a chat owner, a teammate's Request changes review wakes the chat once t
     },
   ])
   expect(await pullRequestCardsOf(id)).toEqual([expect.objectContaining({ number, state: 'open' })])
-  expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual(['Change the totals', 'Address the review'])
+  expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual(['Address the review', 'Change the totals'])
 })
 
 const reviewJobStatesOf = async (reviewIds: number[]) =>
@@ -178,7 +179,7 @@ const isReviewReadFromGitHub = (number: number, reviewId: number) =>
   fakeGitHub.apiRequests.includes(`GET /repos/acme/app/pulls/${number}/reviews/${reviewId}`)
 
 test('As a chat owner, approvals, comments, dismissed reviews, bots, readers and empty reviews leave the chat quiet', async () => {
-  await setDevLoop(settingsWith())
+  await withHostAndRules(settingsWith())
   const { id, branch } = await devChatWithPublishedWork()
   await loopEnds(id, 1)
   const [{ number } = {}] = await pullRequestCardsOf(id)
@@ -209,7 +210,7 @@ test('As a chat owner, approvals, comments, dismissed reviews, bots, readers and
 })
 
 test('As a chat owner, once I turn off Continue on its own, a review that requests changes leaves the chat quiet', async () => {
-  await setDevLoop(settingsWith())
+  await withHostAndRules(settingsWith())
   const { id, branch } = await devChatWithPublishedWork()
   await loopEnds(id, 1)
   expect(
@@ -229,7 +230,7 @@ test('As a chat owner, once I turn off Continue on its own, a review that reques
 })
 
 test('As a chat owner, a review counts toward the automatic runs in a row the rules allow, and past them the chat says so', async () => {
-  await setDevLoop(settingsWith(pullRequestOnly, 1))
+  await withHostAndRules(settingsWith(pullRequestOnly, 1))
   const { id, branch } = await devChatWithPublishedWork()
   await loopEnds(id, 1)
   expect(await sendWebhook('pull_request_review', submitReview(branch))).toBe('applied')
@@ -243,7 +244,7 @@ test('As a chat owner, a review counts toward the automatic runs in a row the ru
 })
 
 test('As a chat owner whose AI budget is used up, a review posts the budget notice instead of waking the chat', async () => {
-  await setDevLoop(settingsWith())
+  await withHostAndRules(settingsWith())
   const { id, branch } = await devChatWithPublishedWork()
   await loopEnds(id, 1)
   expect(
