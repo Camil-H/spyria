@@ -5,7 +5,7 @@ import {
   Root as TooltipRoot,
   Trigger as TooltipTrigger,
 } from '@radix-ui/react-tooltip'
-import type { ChatId, WorkspaceId } from '@spyria/kernel'
+import { type ChatId, isDirectChat, type WorkspaceId } from '@spyria/kernel'
 import {
   buttonClass,
   chatTypeIconOf,
@@ -47,9 +47,10 @@ export const ChatRow = ({
   const commands = useWorkspaceCommands()
   const runNotified = useNotifiedRun(chatAction.run)
   const isPublic = chat.visibility === 'public'
+  const isDirect = isDirectChat(chat)
   const [openDialog, setOpenDialog] = useState<'rename' | 'archive' | null>(null)
   const closeDialog = () => setOpenDialog(null)
-  const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(chat.type)
+  const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(chat.type, chat.visibility)
   const chatTypeId = useId()
   const indicatorsId = useId()
   const { placement: dropPlacement, ...rowDrop } = useChatRowDrop(chat.id, { workspaceId, group, chatAction })
@@ -94,7 +95,7 @@ export const ChatRow = ({
           <Ellipsis aria-hidden className="size-4" />
         </Trigger>
         <Content align="start" className={menuContentClass}>
-          {chat.canAdmin && (
+          {chat.canAdmin && !isDirect && (
             <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
               Rename chat
             </Item>
@@ -120,25 +121,27 @@ export const ChatRow = ({
           </Sub>
           {chat.canAdmin && (
             <>
-              <Item
-                className={menuItemClass}
-                disabled={chatAction.isPending}
-                onSelect={() =>
-                  runNotified(
-                    () =>
-                      commands.changeVisibility({
-                        workspaceId,
-                        chatId: chat.id,
-                        visibility: isPublic ? 'private' : 'public',
-                      }),
-                    isPublic
-                      ? `${chat.name} is now private: only its members can see it`
-                      : `${chat.name} is now public: anyone in the workspace can find and join it`,
-                  )
-                }
-              >
-                {isPublic ? 'Make private' : 'Make public'}
-              </Item>
+              {!isDirect && (
+                <Item
+                  className={menuItemClass}
+                  disabled={chatAction.isPending}
+                  onSelect={() =>
+                    runNotified(
+                      () =>
+                        commands.changeVisibility({
+                          workspaceId,
+                          chatId: chat.id,
+                          visibility: isPublic ? 'private' : 'public',
+                        }),
+                      isPublic
+                        ? `${chat.name} is now private: only its members can see it`
+                        : `${chat.name} is now public: anyone in the workspace can find and join it`,
+                    )
+                  }
+                >
+                  {isPublic ? 'Make private' : 'Make public'}
+                </Item>
+              )}
               <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
                 Archive chat
               </Item>
@@ -152,7 +155,7 @@ export const ChatRow = ({
                 runNotified(() => commands.leaveChat({ workspaceId, chatId: chat.id }), `You left ${chat.name}`)
               }
             >
-              {chat.type === 'channel' ? 'Leave channel' : 'Leave chat'}
+              {isDirect ? 'Leave direct message' : chat.type === 'channel' ? 'Leave channel' : 'Leave chat'}
             </Item>
           )}
         </Content>

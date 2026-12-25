@@ -1110,3 +1110,32 @@ test('a message an agent posted in a channel for its prompter reads as Agent fro
   expect(shown).toMatchObject({ kind: 'agent', authorName: 'Agent from Bob', canEdit: false })
   expect(shown?.canReply).toBe(true)
 })
+
+test("a direct message is titled with the other member's name, and member messages name their author for the profile", () => {
+  const snapshot = snapshotWith({ turn: false, waiting: false })
+  const direct = withResearch(
+    {
+      ...snapshot,
+      messages: [...snapshot.messages, replyRow(2, 'agent')],
+      chatMembers: [
+        ...snapshot.chatMembers,
+        {
+          workspaceId: acme,
+          chatId: research,
+          memberId: bob,
+          roleId: 'prompter',
+          sidebarPosition: null,
+          projectId: null,
+        },
+      ],
+    },
+    { type: 'channel', visibility: 'direct' },
+  )
+  expect(viewOf(direct)).toMatchObject({ title: 'Bob', isDirect: true })
+  expect(viewOf(direct, { viewer: bob })).toMatchObject({ title: 'Alice', isDirect: true })
+  expect(viewOf(snapshot)).toMatchObject({ title: 'Research', isDirect: false })
+  expect(viewOf(direct)?.messages.map(({ kind, authorMemberId }) => [kind, authorMemberId])).toEqual([
+    ['member', alice],
+    ['agent', null],
+  ])
+})

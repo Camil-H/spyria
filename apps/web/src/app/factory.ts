@@ -290,6 +290,7 @@ export const createApp = async (
       },
     },
     workspaceCommands: commandsOf<WorkspaceCommands>(workspaceMutators.workspace, {
+      openDirectChat: mutateConfirmed(workspaceMutators.workspace.openDirectChat),
       moveChat: mutateConfirmed(workspaceMutators.workspace.moveChat),
       reorderChats: mutateConfirmed(workspaceMutators.workspace.reorderChats),
       archiveChat: mutateConfirmed(workspaceMutators.workspace.archiveChat),

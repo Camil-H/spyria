@@ -9,6 +9,7 @@ import {
   type DevLoopSettings,
   grantedToolsOf,
   type HarnessId,
+  isDirectChat,
   type MemberId,
   type MessageId,
   memberRoleId,
@@ -412,6 +413,18 @@ export const chatParticipantsIn = (
 
 export const participantIn = (snapshot: Snapshot, workspaceId: WorkspaceId, memberId: MemberId) => (chat: ChatRow) =>
   chatParticipantsIn(snapshot, workspaceId, chat.id).find((row) => row.memberId === memberId)
+
+export const chatTitleIn = (snapshot: Snapshot, workspaceId: WorkspaceId, viewerId: MemberId) => {
+  const memberNameOf = memberNamesIn(snapshot, workspaceId)
+  return (chat: ChatRow) => {
+    if (!isDirectChat(chat)) return chat.name
+    const otherParticipant = chatParticipantsIn(snapshot, workspaceId, chat.id).find(
+      ({ memberId }) => memberId !== viewerId,
+    )
+    const otherId = otherParticipant?.memberId ?? (chat.ownerId === viewerId ? undefined : chat.ownerId)
+    return otherId ? memberNameOf(otherId) : chat.name
+  }
+}
 
 export const chatPermissionsIn =
   (snapshot: Snapshot, workspaceId: WorkspaceId, memberId: MemberId) => (chat: ChatRow) => {

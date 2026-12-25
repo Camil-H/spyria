@@ -12,7 +12,7 @@ export const chatPermissions = [
   'chat.admin',
 ] as const
 export type ChatPermission = (typeof chatPermissions)[number]
-export type ChatVisibility = 'public' | 'private'
+export type ChatVisibility = 'public' | 'private' | 'direct'
 type ChatRoleId = 'owner' | 'editor' | 'prompter' | 'reader'
 export type ChatRole = Readonly<{ id: string; name: string; permissions: readonly ChatPermission[] }>
 
@@ -34,6 +34,18 @@ export const permissionsOf = (
 ): readonly ChatPermission[] =>
   role?.permissions ??
   (chat.visibility === 'public' && !isExternalGuestRole(workspaceRoleId) ? publicChatPermissions : [])
+
+export const isDirectChat = (chat: { visibility: ChatVisibility }) => chat.visibility === 'direct'
+
+export const DirectChatStaysBetweenTwo = errorKind(
+  'direct_chat_stays_between_two',
+  () => 'A direct message stays between its two members',
+  DomainError,
+)
+
+export const requireNotDirectChat = (chat: { visibility: ChatVisibility }) => {
+  if (isDirectChat(chat)) throw new DirectChatStaysBetweenTwo()
+}
 
 export const can = (permissions: readonly ChatPermission[], permission: ChatPermission) =>
   permissions.includes(permission)

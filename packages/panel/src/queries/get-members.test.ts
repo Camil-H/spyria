@@ -173,3 +173,14 @@ test('an external guest is marked, and can be removed even from a public channel
     ['Lee', true],
   ])
 })
+
+test('a direct message offers its owner no invite, role change or removal', () => {
+  const inDirectChat = {
+    ...snapshot,
+    chats: snapshot.chats.map((chat) => (chat.id === invoiceBug ? { ...chat, visibility: 'direct' as const } : chat)),
+  }
+  const members = getMembers(acme, invoiceBug, alice)(inDirectChat)
+  expect(members?.canManage).toBe(false)
+  expect(members?.invitableRoles).toEqual([])
+  expect(members?.members.some((member) => member.canRemove)).toBe(false)
+})

@@ -24,6 +24,7 @@ type Command<Input> = (input: Input & { workspaceId: WorkspaceId }) => Promise<s
 export type WorkspaceCommands = {
   createProject: Command<{ name: Name }>
   createChat: Command<{ type: Chat['type']; visibility?: ChatVisibility; name: Name; projectId: ProjectId | null }>
+  openDirectChat: Command<{ memberId: MemberId }>
   moveChat: Command<{ chatId: ChatId; projectId: ProjectId | null }>
   reorderChats: Command<{ chatIds: readonly ChatId[] }>
   archiveChat: Command<{ chatId: ChatId }>

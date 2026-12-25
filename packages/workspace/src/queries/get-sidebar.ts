@@ -1,4 +1,4 @@
-import { type ChatRow, chatPermissionsIn, participantIn, type Snapshot } from '@spyria/db'
+import { type ChatRow, chatPermissionsIn, chatTitleIn, participantIn, type Snapshot } from '@spyria/db'
 import { type ChatId, can, type MemberId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
 
 type ChatSummaryRow = Readonly<{
@@ -24,6 +24,7 @@ export const getSidebar =
   (snapshot: Snapshot): Sidebar => {
     const permissionsOf = chatPermissionsIn(snapshot, workspaceId, viewerId)
     const participantOf = participantIn(snapshot, workspaceId, viewerId)
+    const titleOf = chatTitleIn(snapshot, workspaceId, viewerId)
     const chatsByProjectId = new Map<ProjectId | null, ChatSummaryRow[]>()
     for (const chat of snapshot.chats) {
       const participant = participantOf(chat)
@@ -31,7 +32,7 @@ export const getSidebar =
       const projectChats = chatsByProjectId.get(participant.projectId) ?? []
       projectChats.push({
         id: chat.id,
-        name: chat.name,
+        name: titleOf(chat),
         type: chat.type,
         visibility: chat.visibility,
         canAdmin: can(permissionsOf(chat), 'chat.admin'),

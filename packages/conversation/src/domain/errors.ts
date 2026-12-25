@@ -67,6 +67,11 @@ export const RuntimeOnlyFromChannel = errorKind(
   () => 'An AI chat starts only from a channel message',
   ConversationError,
 )
+export const AgentsNeverInDirectChats = errorKind(
+  'agents_never_in_direct_chats',
+  () => 'Agents can never reach a direct message',
+  ConversationError,
+)
 export const NotForkable = errorKind('not_forkable', () => 'Only AI chats can be forked', ConversationError)
 export const PublicChatOpenToAll = errorKind(
   'public_chat_open_to_all',

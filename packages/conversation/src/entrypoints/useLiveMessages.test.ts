@@ -10,6 +10,7 @@ const messageOf = (id: string, kind: ConversationMessage['kind'], replyToId: typ
     kind,
     authorName: 'Agent',
     authorAvatar: null,
+    authorMemberId: null,
     createdAt: new Date('2026-10-01T09:00:00.000Z'),
     body: id,
     attachments: [],

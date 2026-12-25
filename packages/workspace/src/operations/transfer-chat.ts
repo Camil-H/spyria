@@ -1,4 +1,4 @@
-import { type ChatId, type MemberId, requireWorkspacePermission } from '@spyria/kernel'
+import { type ChatId, type MemberId, requireNotDirectChat, requireWorkspacePermission } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { ChatOwnerActive } from '../domain/errors.ts'
 import { isActive, requireActiveMember } from '../domain/member.ts'
@@ -10,6 +10,7 @@ export const transferChat = ({ transactor }: Dependencies, { chatId, ownerId, ac
   transactor.run(async ({ memberships, chats, workspaceEvents }) => {
     await requireWorkspacePermission(memberships, actorId, 'members.manage')
     const chat = await chats.get(chatId)
+    requireNotDirectChat(chat)
     if (isActive(await memberships.get(chat.ownerId))) throw new ChatOwnerActive()
     requireActiveMember(await memberships.get(ownerId), ownerId)
     await chats.transfer({ chat, ownerId, actorId })

@@ -2,6 +2,7 @@ import {
   type ChatRow,
   chatParticipantsIn,
   chatPermissionsIn,
+  chatTitleIn,
   inChat,
   type MessageRow,
   memberNamesIn,
@@ -17,6 +18,7 @@ import {
   can,
   harnessIds,
   hasAccessAt,
+  isDirectChat,
   type MemberId,
   type MessageId,
   messageId,
@@ -41,6 +43,7 @@ export type ConversationMessage = Readonly<{
   kind: 'member' | 'agent' | 'step' | 'notice'
   authorName: string
   authorAvatar: string | null
+  authorMemberId: MemberId | null
   createdAt: Date
   body: string
   attachments: readonly Attachment[]
@@ -90,6 +93,7 @@ export type ConversationItem =
 
 export type Conversation = Readonly<{
   title: string
+  isDirect: boolean
   hasHiddenHistory: boolean
   hasExpiredHistory: boolean
   type: ChatRow['type']
@@ -476,6 +480,7 @@ export const getConversation =
         kind: message.kind,
         authorName: authorNameOf(message, memberNameOf),
         authorAvatar: (!isDevLoopPrompt(message) && message.authorId && avatarByMemberId.get(message.authorId)) || null,
+        authorMemberId: message.kind === 'member' && !isDevLoopPrompt(message) ? message.authorId : null,
         createdAt: new Date(message.createdAt),
         body: message.body,
         attachments: message.attachments,
@@ -526,7 +531,8 @@ export const getConversation =
     const loopCard = latestCardOf('dev_loop')
     const activeLoopCard = loopCard && isActiveLoop(loopCard.step as DevLoopStep) ? loopCard : undefined
     return {
-      title: chat.name,
+      title: chatTitleIn(snapshot, workspaceId, viewerId)(chat),
+      isDirect: isDirectChat(chat),
       hasHiddenHistory: chat.hasHiddenHistory,
       hasExpiredHistory: chat.hasExpiredHistory,
       type: chat.type,

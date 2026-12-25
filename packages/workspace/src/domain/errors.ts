@@ -369,3 +369,8 @@ export const TermsNotAccepted = errorKind(
   () => 'Accept the Terms of Service and the Privacy Policy to create your workspace.',
   WorkspaceError,
 )
+export const NoDirectChatWithSelf = errorKind(
+  'no_direct_chat_with_self',
+  () => 'A direct message is with another member',
+  WorkspaceError,
+)

@@ -27,6 +27,7 @@ export type ProjectRepository = {
 
 export type ChatRepository = {
   get(chatId: ChatId): Promise<Chat>
+  find(chatId: ChatId): Promise<Chat | undefined>
   record(change: ChatChange): Promise<void>
   listByProject(projectId: ProjectId): Promise<Chat[]>
   permissions(chatId: ChatId, memberId: MemberId): Promise<readonly ChatPermission[]>
@@ -35,6 +36,7 @@ export type ChatRepository = {
   listRuntimeChats(): Promise<Chat[]>
   participatedBy(memberId: MemberId): Promise<Chat[]>
   removeParticipant(change: { chatId: ChatId; memberId: MemberId; actorId: MemberId }): Promise<void>
+  includeParticipant(change: { chatId: ChatId; memberId: MemberId; actorId: MemberId }): Promise<void>
   transfer(change: { chat: Chat; ownerId: MemberId; actorId: MemberId }): Promise<void>
   placeInSidebar(placement: { memberId: MemberId; chatIds: readonly ChatId[] }): Promise<void>
   file(filing: { chatId: ChatId; memberId: MemberId; projectId: ProjectId | null }): Promise<void>

@@ -4,10 +4,13 @@ import {
   type ChatPermission,
   can,
   canGrant,
+  DirectChatStaysBetweenTwo,
+  isDirectChat,
   isRoleAllowedIn,
   MissingChatPermission,
   permissionsOf,
   requireChatPermission,
+  requireNotDirectChat,
   visibilityOf,
 } from './chat-access.ts'
 import { chatId, memberId } from './ids.ts'
@@ -86,4 +89,12 @@ test('a public chat allows only roles that keep its read and post access, a priv
     builtInChatRoles.filter((role) => isRoleAllowedIn({ visibility }, role)).map((role) => role.id)
   expect(allowedIn('public')).toEqual(['owner', 'editor', 'prompter'])
   expect(allowedIn('private')).toEqual(['owner', 'editor', 'prompter', 'reader'])
+})
+
+test('a direct message gives nothing to a member outside it and keeps every member change out', () => {
+  expect(permissionsOf({ visibility: 'direct' }, undefined, memberRoleId)).toEqual([])
+  expect(isDirectChat({ visibility: 'direct' })).toBe(true)
+  expect(isDirectChat({ visibility: 'private' })).toBe(false)
+  expect(() => requireNotDirectChat({ visibility: 'direct' })).toThrow(DirectChatStaysBetweenTwo)
+  expect(() => requireNotDirectChat({ visibility: 'private' })).not.toThrow()
 })

@@ -3,6 +3,7 @@ import {
   type ChatId,
   can,
   canGrant,
+  isDirectChat,
   isExternalGuestRole,
   isRoleAllowedIn,
   type MemberId,
@@ -32,7 +33,8 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
       .filter((membership) => membership.workspaceId === workspaceId)
       .map((membership) => [membership.memberId, membership.avatar]),
   )
-  const canManage = can(permissions, 'members.manage')
+  const isOpenToMoreMembers = !isDirectChat(chat)
+  const canManage = isOpenToMoreMembers && can(permissions, 'members.manage')
   return {
     members: participants
       .toSorted((first, second) => isOwner(second.memberId) - isOwner(first.memberId))
@@ -49,9 +51,10 @@ export const getMembers = (workspaceId: WorkspaceId, chatId: ChatId, viewerId: M
     canManage,
     canLeave: participantIds.has(viewerId) && viewerId !== chat.ownerId,
     assignableRoles,
-    invitableRoles: can(permissions, 'members.invite')
-      ? assignableRoles.filter((role) => canGrant(permissions, role))
-      : [],
+    invitableRoles:
+      isOpenToMoreMembers && can(permissions, 'members.invite')
+        ? assignableRoles.filter((role) => canGrant(permissions, role))
+        : [],
     invitees: snapshot.memberships
       .filter(
         (membership) =>
