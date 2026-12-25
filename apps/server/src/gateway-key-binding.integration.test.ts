@@ -61,7 +61,7 @@ test('a member key the gateway created but Spyria never recorded, as when the se
   await database.$client`
     update member_gateway_keys set virtual_key_id = null where workspace_id = ${acme} and user_id = ${lee}`
 
-  await addLlmKey(lee, 'Mistral')
+  await addLlmKey(lee, 'OpenAI')
   const bound = await virtualKeyOf(lee)
   expect(bound.id).toBe(created.id)
   expect(bound.provider_configs.flatMap((config) => config.keys)).toHaveLength(2)
