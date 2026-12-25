@@ -72,7 +72,16 @@ const minute = 60_000
 const idleStopMilliseconds = 60 * minute
 const idleRemovalMilliseconds = 7 * 24 * 60 * minute
 const abandonedMilliseconds = 6 * 60 * minute
+const failedRemovalRetryMilliseconds = 24 * 60 * minute
 export const sweepIntervalMilliseconds = 5 * minute
+const lateSweepMilliseconds = 3 * sweepIntervalMilliseconds
+
+export type SweepWatch = Readonly<{ watchingHostsSince?: number; dueAt?: number }>
+
+export const watchingHostsSinceOf = ({ watchingHostsSince, dueAt }: SweepWatch, now: number) =>
+  watchingHostsSince === undefined || dueAt === undefined || now - dueAt > lateSweepMilliseconds
+    ? now
+    : watchingHostsSince
 
 export const canTransition = (from: RuntimeState, to: RuntimeState) => nextStates[from].includes(to)
 
@@ -134,6 +143,8 @@ export const idleCutoffsAt = (now: number): IdleCutoffs => ({
 export const idleStepOf = (runtime: Runtime, now: number) => {
   const idleMilliseconds = now - runtime.lastActiveAt
   if (runtime.state === 'running' && runtime.hostOnline && idleMilliseconds > idleStopMilliseconds) return 'stopping'
+  if (runtime.failure === 'remove_failed' && now - runtime.stateChangedAt <= failedRemovalRetryMilliseconds)
+    return undefined
   if ((runtime.state === 'stopped' || runtime.state === 'failed') && idleMilliseconds > idleRemovalMilliseconds)
     return 'removing'
   return undefined

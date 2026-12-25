@@ -8,6 +8,7 @@ import {
   hoursUsedUpOf,
   isComingUp,
   isIdleStopDue,
+  isOfflineLongEnoughToStop,
   isOfflineWhileRunning,
   isReconcileDue,
   isRemovalPending,
@@ -20,6 +21,7 @@ import {
   requireHoursLeft,
   settled,
   sizeAtStartOf,
+  startedAt,
   takesNewRuntimes,
   unpairedFailure,
   withMachineState,
@@ -227,6 +229,22 @@ test('a running host offline for more than ten minutes is checked with the cloud
   expect(isOfflineWhileRunning({ ...offline, machineState: 'stopped' }, now)).toBe(false)
 })
 
+test('a running host silent for more than two hours, while Spyria has watched hosts for as long, is stopped, whatever its idle stop', () => {
+  const offline = {
+    ...host,
+    status: 'offline' as const,
+    idleStopMinutes: null,
+    lastSeenAt: now - 121 * minute,
+    machineStateChangedAt: now - 300 * minute,
+  }
+  const watchingHostsSince = now - 600 * minute
+  expect(isOfflineLongEnoughToStop(offline, now, watchingHostsSince)).toBe(true)
+  expect(isOfflineLongEnoughToStop({ ...offline, lastSeenAt: now - 119 * minute }, now, watchingHostsSince)).toBe(false)
+  expect(isOfflineLongEnoughToStop({ ...offline, status: 'online' }, now, watchingHostsSince)).toBe(false)
+  expect(isOfflineLongEnoughToStop({ ...offline, machineDesiredState: 'stopped' }, now, watchingHostsSince)).toBe(false)
+  expect(isOfflineLongEnoughToStop(offline, now, now - 119 * minute)).toBe(false)
+})
+
 test('machine hours count from the first of the month, in UTC', () => {
   expect(monthStartOf(now)).toBe(Date.UTC(2026, 11, 1))
   expect(monthStartOf(Date.UTC(2027, 0, 1))).toBe(Date.UTC(2027, 0, 1))
@@ -260,4 +278,16 @@ test('a running host of a size that used up its hours stops, as when its idle ti
     isRunningOnUsedUpHours({ ...host, machineDesiredState: 'stopped' }, { sizes: ['small'], reason: 'limit' }),
   ).toBe(false)
   expect(isRunningOnUsedUpHours({ ...host, removedAt: now }, { sizes: ['small'], reason: 'limit' })).toBe(false)
+})
+
+test('a started machine takes the size it started at, and keeps a new size chosen while it was starting for its next start', () => {
+  expect(startedAt({ ...host, machinePendingSize: 'large' }, 'large')).toMatchObject({
+    machineSize: 'large',
+    machinePendingSize: null,
+  })
+  expect(startedAt({ ...host, machinePendingSize: 'medium' }, 'large')).toMatchObject({
+    machineSize: 'large',
+    machinePendingSize: 'medium',
+  })
+  expect(startedAt(host, 'small')).toMatchObject({ machineSize: 'small', machinePendingSize: null })
 })

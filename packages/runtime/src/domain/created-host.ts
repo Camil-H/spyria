@@ -124,6 +124,12 @@ export const isReconcileDue = (host: CreatedHost, now: number) =>
 
 export const sizeAtStartOf = (host: CreatedHost) => host.machinePendingSize ?? host.machineSize
 
+export const startedAt = (host: CreatedHost, size: MachineSize): CreatedHost => ({
+  ...host,
+  machineSize: size,
+  machinePendingSize: host.machinePendingSize === size ? null : host.machinePendingSize,
+})
+
 const isGoingUp = (host: CreatedHost) =>
   (host.machineDesiredState === 'running' || host.machineDesiredState === 'restarted') &&
   host.machineState !== 'running' &&
@@ -170,6 +176,7 @@ export const monthStartOf = (now: number) => {
 }
 
 const offlineGraceMilliseconds = 10 * minute
+const offlineStopMilliseconds = 120 * minute
 const pairingGraceMilliseconds = 20 * minute
 const unpairedStatuses = new Set<RuntimeHost['status']>(['waiting', 'expired'])
 
@@ -182,12 +189,20 @@ export const isRunningUnpaired = (host: CreatedHost, now: number) =>
 
 export const createKeyOf = (host: CreatedHost) => `${host.id}-${host.machineStateChangedAt ?? 0}`
 
+const offlineFor = (host: CreatedHost, now: number) =>
+  now - Math.max(host.lastSeenAt ?? 0, host.machineStateChangedAt ?? 0)
+
 export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
   host.removedAt === null &&
   host.machineState === 'running' &&
   host.machineDesiredState === 'running' &&
   host.status === 'offline' &&
-  now - Math.max(host.lastSeenAt ?? 0, host.machineStateChangedAt ?? 0) > offlineGraceMilliseconds
+  offlineFor(host, now) > offlineGraceMilliseconds
+
+export const isOfflineLongEnoughToStop = (host: CreatedHost, now: number, watchingHostsSince: number) =>
+  isOfflineWhileRunning(host, now) &&
+  now - watchingHostsSince > offlineStopMilliseconds &&
+  offlineFor(host, now) > offlineStopMilliseconds
 
 export type HoursUsedUpReason = 'limit' | 'trial' | 'unpaid'
 export type UsedUpHostSizes = Readonly<{ sizes: readonly MachineSize[]; reason: HoursUsedUpReason }>

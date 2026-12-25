@@ -198,6 +198,33 @@ test('a deleted workspace keeps its verified domains reserved but without effect
   }
 })
 
+test('a purge job that runs before its purge time stays queued until then, rather than ending and keeping the workspace for good', async () => {
+  const stark = 'workspace-stark'
+  await addWorkspaceWithAdmin(database, stark, 'Stark', alice)
+  expect(await deleteAs({ workspaceId: stark, userId: alice })).toEqual(succeeded)
+  const purgeDelayMilliseconds = 1500
+  await database.$client`
+    update workspaces set purge_at = now() + make_interval(secs => ${purgeDelayMilliseconds / 1000})
+    where workspace_id = ${stark}`
+  await database.$client`
+    update jobs set run_at = now() where workspace_id = ${stark} and type = 'workspace.purge' and state = 'queued'`
+
+  const purgeJobOfStark = async () =>
+    (
+      await database.$client<{ state: string; untilPurgeMilliseconds: number }[]>`
+        select jobs.state, (extract(epoch from workspaces.purge_at - jobs.run_at) * 1000)::float8 as "untilPurgeMilliseconds"
+        from jobs join workspaces using (workspace_id)
+        where jobs.workspace_id = ${stark} and jobs.type = 'workspace.purge'`
+    )[0]
+  const isRescheduledForPurgeTime = (job: Awaited<ReturnType<typeof purgeJobOfStark>>) =>
+    job?.state === 'queued' && Math.abs(job.untilPurgeMilliseconds) < 100
+  await waitFor(async () => isRescheduledForPurgeTime(await purgeJobOfStark()))
+  expect(await workspaceOf(stark)).toMatchObject({ isDeleted: true })
+
+  await purgeWorkspaceNow(database, stark)
+  await waitFor(async () => (await workspaceOf(stark)) === undefined)
+})
+
 test('the purge erases every row of the workspace with its chat history, gateway keys, shared connections and members who belong nowhere else, and leaves other workspaces untouched', async () => {
   const wayne = 'workspace-wayne'
   const aliceInWayne = { workspaceId: wayne, userId: alice }

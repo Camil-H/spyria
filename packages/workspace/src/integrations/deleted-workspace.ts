@@ -4,7 +4,7 @@ import {
   enqueueJob,
   isWorkspaceDeleted,
   isWorkspaceSuspended,
-  lockDuePurge,
+  lockPurge,
   purgeWorkspaceChunk,
   purgeWorkspaceRows,
   requeueFailedCleanup,
@@ -31,7 +31,7 @@ const purgeChunkRows = 5000
 const deletedWorkspaceIn = (tx: ServerTransaction, workspaceId: WorkspaceId, actorId: MemberId): DeletedWorkspace => ({
   isDeleted: () => isWorkspaceDeleted(tx, workspaceId),
   isSuspended: () => isWorkspaceSuspended(tx, workspaceId),
-  lockIfPurgeDue: () => lockDuePurge(tx, workspaceId),
+  lockPurge: () => lockPurge(tx, workspaceId),
   halt: async () => {
     for (const id of (await workspacePurgeTargetsOf(tx, workspaceId)).runtimeChatIds)
       await haltChatRuntimeOnServer(tx, workspaceId, chatId(id))

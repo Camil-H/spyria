@@ -6,9 +6,11 @@ import {
   idleCutoffsAt,
   idleStepOf,
   runtimeJobTypes,
+  type SweepWatch,
   settledAbandonedOf,
   sweepIntervalMilliseconds,
   transitioned,
+  watchingHostsSinceOf,
 } from '../domain/runtime.ts'
 import { isHostStale } from '../domain/runtime-host.ts'
 import { takeHostOffline } from './mark-host-offline.ts'
@@ -28,10 +30,11 @@ const takeStaleHostsOffline = async ({ transactor }: Dependencies, workspaceId: 
 
 export const sweepRuntimes = async (
   { transactor, createdHosts }: Dependencies,
-  { workspaceId, now }: { workspaceId: WorkspaceId; now: number },
+  { workspaceId, now, watch }: { workspaceId: WorkspaceId; now: number; watch: SweepWatch },
 ) => {
+  const watchingHostsSince = watchingHostsSinceOf(watch, now)
   await takeStaleHostsOffline({ transactor }, workspaceId, now)
-  await settleCreatedHosts({ transactor, createdHosts }, { workspaceId, now })
+  await settleCreatedHosts({ transactor, createdHosts }, { workspaceId, now, watchingHostsSince })
   await transactor.run(async (unitOfWork) => {
     for (const runtime of await unitOfWork.runtimes.lockIdle(workspaceId, idleCutoffsAt(now))) {
       const step = idleStepOf(runtime, now)
@@ -46,7 +49,12 @@ export const sweepRuntimes = async (
       if (settled) await unitOfWork.runtimes.save(settled)
     }
     await unitOfWork.runtimeHosts.expireClaims(workspaceId, now)
-    await unitOfWork.jobs.enqueue(workspaceId, runtimeJobTypes.sweep, {}, sweepIntervalMilliseconds)
+    await unitOfWork.jobs.enqueue(
+      workspaceId,
+      runtimeJobTypes.sweep,
+      { watchingHostsSince, dueAt: now + sweepIntervalMilliseconds },
+      sweepIntervalMilliseconds,
+    )
     if ((await unitOfWork.workspaces.warmPoolsOf(workspaceId)).length > 0)
       await unitOfWork.jobs.enqueue(workspaceId, runtimeJobTypes.warm, {})
   })

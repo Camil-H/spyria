@@ -10,6 +10,7 @@ import {
   nextMachineStep,
   settled,
   sizeAtStartOf,
+  startedAt,
   stateBefore,
   wanting,
   withMachineState,
@@ -89,7 +90,7 @@ const startedAtSize = async (
   await machineCloud.start(host.id)
   await transactor.run(async ({ runtimeHosts }) => {
     const found = await runtimeHosts.get(input.workspaceId, input.hostId)
-    if (isCreatedHost(found)) await runtimeHosts.save({ ...found, machineSize: size, machinePendingSize: null })
+    if (isCreatedHost(found)) await runtimeHosts.save(startedAt(found, size))
   })
 }
 
@@ -140,9 +141,11 @@ const failureOf = (error: unknown) =>
   error instanceof MachineRefused || error instanceof MachineStillChanging ? error.message : unansweredFailure
 
 const recordFailure = (transactor: RuntimeTransactor, input: Input, error: unknown) =>
-  transactor.run(async ({ runtimeHosts }) => {
-    const found = await runtimeHosts.find(input.workspaceId, input.hostId)
+  transactor.run(async (unitOfWork) => {
+    const { runtimeHosts } = unitOfWork
+    const found = await createdHostIn(unitOfWork, input)
     if (!found || !isCreatedHost(found)) return false
+    await runtimeHosts.closePeriod(found, input.now)
     await runtimeHosts.save(withMachineState(found, 'failed', input.now, failureOf(error)))
     return found.removedAt === null
   })

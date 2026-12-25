@@ -97,7 +97,7 @@ const lockNamedWorkspace = async (
 const lockedNameIn = async (tx: ServerTransaction, workspaceId: string) => {
   const [workspace] = [
     ...((await tx.dbTransaction.query(
-      'select name, deleted_at is not null as "isDeleted" from workspaces where workspace_id = $1 for update',
+      'select name, deleted_at is not null as "isDeleted" from workspaces where workspace_id = $1 for no key update',
       [workspaceId],
     )) as unknown as Iterable<{ name: string; isDeleted: boolean }>),
   ]

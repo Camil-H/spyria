@@ -12,7 +12,9 @@ export const purgeWorkspace = (
   { stage }: { stage: PurgeStage },
 ) =>
   transactor.run(async ({ deletedWorkspace }) => {
-    if (!(await deletedWorkspace.lockIfPurgeDue())) return undefined
+    const purge = await deletedWorkspace.lockPurge()
+    if (!purge) return undefined
+    if (purge.dueInMilliseconds > 0) return { retryInMilliseconds: purge.dueInMilliseconds }
     if (stage === 'release') {
       await deletedWorkspace.release()
       await deletedWorkspace.deleteLater(cleanupPollMilliseconds)

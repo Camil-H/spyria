@@ -67,7 +67,8 @@ export const retryDelayOf = (
       )
     : attempt * retryDelayMilliseconds
 
-const isOneQueuedJobType = (type: string) => type.endsWith('.sweep') || type === 'usage.sync' || type === historyJobType
+const oneQueuedJobTypes: readonly string[] = ['usage.sync', historyJobType]
+const isOneQueuedJobType = (type: string) => type.endsWith('.sweep') || oneQueuedJobTypes.includes(type)
 const abandonedJobError = 'The server stopped while running this job'
 const queuedJobsChannel = 'jobs_queued'
 const uniqueViolation = '23505'
@@ -81,7 +82,7 @@ export const startJobWorker = (
     cleanupRetryDelayMilliseconds = 5000,
     maximumCleanupRetryDelayMilliseconds = 5 * 60_000,
     leaseMilliseconds = 5 * 60_000,
-    maximumRunMilliseconds = 30 * 60_000,
+    longRunWarningMilliseconds = 30 * 60_000,
     concurrency = 4,
     cleanupPollMilliseconds = 30_000,
     failedCleanupRetryMilliseconds = 60 * 60_000,
@@ -101,7 +102,7 @@ export const startJobWorker = (
     cleanupRetryDelayMilliseconds?: number
     maximumCleanupRetryDelayMilliseconds?: number
     leaseMilliseconds?: number
-    maximumRunMilliseconds?: number
+    longRunWarningMilliseconds?: number
     concurrency?: number
     cleanupPollMilliseconds?: number
     failedCleanupRetryMilliseconds?: number
@@ -269,7 +270,8 @@ export const startJobWorker = (
       contextOf({ traceparent, tracestate }),
     )
   }
-  const whileLeaseExtended = async <Result>(jobKey: string[], work: () => Promise<Result>) => {
+  const whileLeaseExtended = async <Result>(job: ClaimedJob, work: () => Promise<Result>) => {
+    const jobKey = [job.workspace_id, job.id, job.lease]
     let extending: Promise<unknown> | undefined
     const extendLease = () => {
       extending ??= database.$client
@@ -284,15 +286,27 @@ export const startJobWorker = (
           extending = undefined
         })
     }
-    const extendUntil = Date.now() + maximumRunMilliseconds
-    const timer = setInterval(() => {
-      if (Date.now() < extendUntil) extendLease()
-      else clearInterval(timer)
-    }, leaseMilliseconds / 3)
+    const warnAfter = setTimeout(
+      () =>
+        log.warn({
+          event: 'job.running_long',
+          body: 'A job has been running for longer than expected and keeps its lease',
+          attributes: {
+            'job.id': job.id,
+            'job.type': job.type,
+            'job.attempt': job.attempt,
+            'workspace.id': job.workspace_id,
+            duration_ms: longRunWarningMilliseconds,
+          },
+        }),
+      longRunWarningMilliseconds,
+    )
+    const timer = setInterval(extendLease, leaseMilliseconds / 3)
     try {
       return await work()
     } finally {
       clearInterval(timer)
+      clearTimeout(warnAfter)
       await extending
     }
   }
@@ -311,7 +325,7 @@ export const startJobWorker = (
           await transactional(tx, workspaceId(job.workspace_id), job.payload)
         })
       else {
-        const outcome = (await whileLeaseExtended(jobKey, async () =>
+        const outcome = (await whileLeaseExtended(job, async () =>
           jobHandlers[job.type]?.({
             workspaceId: workspaceId(job.workspace_id),
             payload: job.payload,
@@ -431,7 +445,7 @@ export const listFailedJobs = (database: Database) =>
 export const retryFailedJobs = async (database: Database, jobIdOrAll: string) => {
   const retried = await database.$client<{ id: string; isRequeued: boolean }[]>`
     with matched as (
-      select workspace_id, id, ((type like '%.sweep' or type = 'usage.sync') and (
+      select workspace_id, id, ((type like '%.sweep' or type = any(${oneQueuedJobTypes}::text[])) and (
         exists(select 1 from jobs as queued
           where queued.workspace_id = jobs.workspace_id and queued.type = jobs.type and queued.state = 'queued')
         or row_number() over (partition by workspace_id, type order by finished_at desc nulls last, id) > 1

@@ -23,6 +23,7 @@ import {
   settledAbandonedOf,
   transitioned,
   unknownRuntimeIdsOf,
+  watchingHostsSinceOf,
 } from './runtime.ts'
 
 const minute = 60_000
@@ -143,6 +144,22 @@ test('a runtime idle for more than an hour stops unless its host is offline, a s
   expect(idleFor('failed', 7 * 24 * 60 * minute + 1)).toBe('removing')
   for (const state of ['creating', 'starting', 'stopping', 'removing', 'removed'] as const)
     expect(idleFor(state, 365 * 24 * 60 * minute)).toBeUndefined()
+})
+
+test('a runtime whose removal failed is tried again once a day, rather than at every sweep', () => {
+  const failedRemoval = (sinceFailure: number) =>
+    idleStepOf(
+      runtime({
+        state: 'failed',
+        failure: 'remove_failed',
+        lastActiveAt: now - 30 * 24 * 60 * minute,
+        stateChangedAt: now - sinceFailure,
+      }),
+      now,
+    )
+  expect(failedRemoval(5 * minute)).toBeUndefined()
+  expect(failedRemoval(24 * 60 * minute)).toBeUndefined()
+  expect(failedRemoval(24 * 60 * minute + 1)).toBe('removing')
 })
 
 test('the idle cutoffs the sweep locks by are the last activity times past which a runtime stops or is removed', () => {
@@ -293,3 +310,11 @@ test.each([
     expect(pauseStepOf(runtime({ state }))).toBe(step)
   },
 )
+
+test('Spyria has watched hosts since the sweeps last ran on time: a sweep more than 15 minutes late, or without a watch, starts watching again', () => {
+  const watchingHostsSince = now - 600 * minute
+  expect(watchingHostsSinceOf({ watchingHostsSince, dueAt: now - 2 * minute }, now)).toBe(watchingHostsSince)
+  expect(watchingHostsSinceOf({ watchingHostsSince, dueAt: now - 15 * minute }, now)).toBe(watchingHostsSince)
+  expect(watchingHostsSinceOf({ watchingHostsSince, dueAt: now - 16 * minute }, now)).toBe(now)
+  expect(watchingHostsSinceOf({}, now)).toBe(now)
+})

@@ -7,6 +7,7 @@ import { log, type RuntimeHostId, type WorkspaceId } from '@spyria/kernel'
 import {
   type ConnectedHost,
   createHostSessionHandlers,
+  HostDisconnected,
   HostMarkedOffline,
   HostNotConnected,
   HostNotRegistered,
@@ -183,7 +184,7 @@ export const createRuntimeHostGateway = ({
     const { pending, streams, identified, modelCalls } = connection
     connection.isReleased = true
     connection.identifying.resolve()
-    for (const { reject } of pending.values()) reject(new Error('The runtime host disconnected'))
+    for (const { reject } of pending.values()) reject(new HostDisconnected(identified?.host.hostId ?? ''))
     for (const call of modelCalls.values()) call.abort()
     for (const listener of streams.values()) listener.onClose('The runtime host disconnected')
     streams.clear()
@@ -489,7 +490,7 @@ export const createRuntimeHostGateway = ({
         connection,
       )
     } catch (error) {
-      if (error instanceof HostNotConnected) throw new HostOffline()
+      if (error instanceof HostNotConnected && !(error instanceof HostDisconnected)) throw new HostOffline()
       throw new HostUpdateRefused((error as Error).message)
     }
   }

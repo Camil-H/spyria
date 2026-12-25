@@ -79,7 +79,7 @@ type WorkspaceCleanup = { isPending: boolean; failed: readonly { type: string; c
 export type DeletedWorkspace = {
   isDeleted(): Promise<boolean>
   isSuspended(): Promise<boolean>
-  lockIfPurgeDue(): Promise<boolean>
+  lockPurge(): Promise<{ dueInMilliseconds: number } | undefined>
   halt(): Promise<void>
   pause(): Promise<void>
   release(): Promise<void>

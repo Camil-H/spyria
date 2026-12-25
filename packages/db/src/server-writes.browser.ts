@@ -18,6 +18,8 @@ export const lockWorkspaceRole = skippedOnClient
 export const lockWorkspace = skippedOnClient
 export const lockWorkspacePlanName = skippedOnClient
 export const saveWorkspacePlan = skippedOnClient
+export const lockWorkspaceSubscriptionStatus = skippedOnClient
+export const detachWorkspaceSubscription = skippedOnClient
 export const hasStarterCreatedBy = async () => false
 export const lockOpenInvitation = skippedOnClient
 export const lockActiveAdminIds = async () => []
@@ -94,7 +96,7 @@ export const isJobPending = async () => false
 export const appendChatEvent = () => Promise.reject(new Error('Chat events are appended on the server only'))
 export const isSessionStartPending = async () => false
 export const scheduleWorkspaceDeletion = skippedOnClient
-export const lockDuePurge = async () => false
+export const lockPurge = async () => undefined
 export const isWorkspaceDeleted = async () => false
 export const suspendWorkspaceRow = async () => false
 export const resumeWorkspaceRow = async () => false

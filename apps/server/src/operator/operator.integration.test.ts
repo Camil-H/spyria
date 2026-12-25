@@ -826,3 +826,34 @@ test('a plan that is not known, or runtime hours outside Enterprise, are refused
   expect(await planOf(wayne)).toBeUndefined()
   expect(await operatorLogOf(wayne)).toEqual([])
 })
+
+const subscriptionOf = async (workspaceId: string) =>
+  (
+    await database.$client<{ plan: string; subscriptionId: string | null; status: string | null }[]>`
+      select plan, provider_subscription_id as "subscriptionId", subscription_status as status from workspace_plans
+      where workspace_id = ${workspaceId}`
+  )[0]
+
+test('the operator’s plan on a workspace that still pays through a live subscription leaves that subscription tied to the workspace', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  for (const status of ['trialing', 'active', 'past_due']) {
+    await database.$client`
+      insert into workspace_plans (workspace_id, plan, changed_at, provider_subscription_id, subscription_status)
+      values (${wayne}, 'team', now(), 'sub-live', ${status})
+      on conflict (workspace_id) do update set plan = 'team', provider_subscription_id = 'sub-live',
+        subscription_status = excluded.subscription_status`
+    expect((await setPlan(wayne, 'Wayne', { plan: 'enterprise' })).status).toBe(200)
+    expect(await subscriptionOf(wayne)).toEqual({ plan: 'enterprise', subscriptionId: 'sub-live', status })
+  }
+})
+
+test('the operator’s plan on a workspace whose subscription ended is no longer tied to that subscription, so its late events cannot take the plan away', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at, provider_subscription_id, subscription_status)
+    values (${wayne}, 'starter', now(), 'sub-ended', 'canceled')`
+
+  expect((await setPlan(wayne, 'Wayne', { plan: 'team' })).status).toBe(200)
+
+  expect(await subscriptionOf(wayne)).toEqual({ plan: 'team', subscriptionId: null, status: null })
+})

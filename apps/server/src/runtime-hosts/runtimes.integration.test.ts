@@ -8,6 +8,7 @@ import {
   createRuntimeTransactor,
   ensureRuntimeRunning,
   expireSignIn,
+  HostDisconnected,
   retryRuntime,
   stopChatRuntime,
   touchRuntime,
@@ -384,6 +385,31 @@ test('a stop or a removal that runs out of attempts while its host is disconnect
   await runtimeIn(removingChat, 'removed')
   expect(host.containers.get(stopping.id)?.running).toBe(false)
   expect(host.containers.has(removing.id)).toBe(false)
+})
+
+test('a last stop attempt cut short by its host disconnecting does not record stopped a runtime that may still run, and the stop finishes once the host returns', async () => {
+  const host = await fakeHost('Docker host disconnecting mid-stop')
+  const chat = await newRuntimeChat()
+  const stopping = await runningRuntime(chat)
+  await database.$client`update runtimes set state = 'stopping' where id = ${stopping.id}`
+  const releaseStop = host.hold('stop')
+  const lastStopAttemptError = runtimeJobs['runtime.stop']({
+    workspaceId: acme,
+    payload: { runtimeId: stopping.id },
+    isLastAttempt: true,
+    transact: (work) => zeroDatabase.transaction(work),
+  }).then(
+    () => undefined,
+    (error: unknown) => error,
+  )
+  await waitFor(() => host.commands.some(({ op, runtimeId }) => op === 'stop' && runtimeId === stopping.id))
+  await host.disconnect()
+  expect(await lastStopAttemptError).toBeInstanceOf(HostDisconnected)
+  expect((await runtimeOf(chat)).state).toBe('stopping')
+  await host.connect()
+  await runtimeIn(chat, 'stopped')
+  expect(host.containers.get(stopping.id)?.running).toBe(false)
+  releaseStop()
 })
 
 test('after a server restart, a start that runs before the host reconnects leaves a runtime that already ran stopped, and it starts there once the host returns', async () => {
@@ -795,6 +821,26 @@ test('a sign-in expiring while its machine is removed waits for the removal and 
   const [host] = await database.$client`select removed_at, capacity from runtime_hosts where id = ${machine.id}`
   expect(host?.removed_at).not.toBeNull()
   expect(host?.capacity.expiredSignIns).toEqual({})
+})
+
+test('a machine that disconnects while it installs the harness leaves the runtime waiting for the machine, not failed with a made-up install reason, and it runs once the machine is back', async () => {
+  const machine = await newMachine()
+  const chat = await newRuntimeChat('Machine chat', undefined, defaultHarness)
+  const releaseInstall = machine.hold('install')
+  await ensure(chat)
+  await runtimeIn(chat, 'installing')
+  const { id } = await runtimeOf(chat)
+  const capturedConsole = captureConsole()
+  await machine.disconnect()
+  releaseInstall()
+
+  await waitFor(async () => (await jobsOf('runtime.create', id)).some((job) => job.state === 'done'), 15_000)
+  capturedConsole.restore()
+  expect(await runtimeOf(chat)).toMatchObject({ id, state: 'failed', failure: 'no_host' })
+
+  await machine.connect()
+  await ensure(chat)
+  await runtimeIn(chat, 'running')
 })
 
 test("a failed install fails the runtime at once with npm's reason and stops its container to release its network; a retry removes it from its host, installs and runs, and failed runtimes idle for 7 days are removed by the sweep", async () => {

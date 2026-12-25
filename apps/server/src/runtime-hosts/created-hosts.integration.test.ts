@@ -151,14 +151,17 @@ const queuedReconciles = async (hostId: string) =>
     await database.$client`
       select id from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
   ).length
-const sweep = () =>
+const sweepWith = (payload: { watchingHostsSince?: number; dueAt?: number }) =>
   runtimeJobs['runtime.sweep']({
     workspaceId: acme,
-    payload: {},
+    payload,
     isLastAttempt: false,
     isRetry: false,
     transact: (work) => zeroDatabase.transaction(work),
   })
+const sweep = () => sweepWith({})
+const onTimeSweepWatchingForADay = () =>
+  sweepWith({ watchingHostsSince: Date.now() - 24 * 60 * 60_000, dueAt: Date.now() })
 const workspaceJobs = createWorkspaceJobs({ cleanupPollMilliseconds: 1, failedCleanupRetryMilliseconds: 1 })
 const workspaceJob = (
   workspace: WorkspaceId,
@@ -369,6 +372,30 @@ test('a failed creation, on its last attempt, shows the cloud’s reason, and Tr
   const [first, second] = fakeCloud.calls.flatMap((call) => (call.action === 'create' ? [call.request.createKey] : []))
   expect(second).toBeDefined()
   expect(second).not.toBe(first)
+})
+
+test('a machine that fails to stop stops counting its hours, since Spyria no longer runs it, and Start opens a new period at the size it starts at', async () => {
+  const hostId = await runningCreatedHost()
+  expect((await periodsOf(hostId)).map(({ stoppedAt }) => stoppedAt)).toEqual([null])
+  await database.$client`update runtime_hosts set machine_desired_state = 'stopped' where id = ${hostId}`
+  fakeCloud.refuse('stop', 'EC2 StopInstances answered 500: InternalError')
+  await reconcile(hostId, { isLastAttempt: true })
+  fakeCloud.allow('stop')
+  expect(await hostRow(hostId)).toMatchObject({
+    machine_state: 'failed',
+    machine_failure: 'EC2 StopInstances answered 500: InternalError',
+  })
+  expect((await periodsOf(hostId)).map(({ stoppedAt }) => stoppedAt !== null)).toEqual([true])
+
+  await database.$client`update runtime_hosts set machine_pending_size = 'large' where id = ${hostId}`
+  fakeCloud.states.set(hostId, 'stopped')
+  expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
+  await reconcile(hostId)
+  expect((await hostRow(hostId)).machine_state).toBe('running')
+  expect((await periodsOf(hostId)).map(({ size, stoppedAt }) => ({ size, isStopped: stoppedAt !== null }))).toEqual([
+    { size: 'small', isStopped: true },
+    { size: 'large', isStopped: false },
+  ])
 })
 
 test('a running host with no chat running for its idle time is wanted stopped, its machine stops and its hours stop counting; a host kept on does not', async () => {
@@ -649,6 +676,57 @@ test('the sweep records a created host stopped outside Spyria as wanted stopped,
   expect(await hostRow(hostId)).toMatchObject({ machine_state: 'running', status: 'waiting', token_hash: null })
   await pairHost(hostId)
   expect((await hostRow(hostId)).status).toBe('online')
+})
+
+test('a created host still running whose host has been silent for more than two hours is stopped, and one silent for less is left running', async () => {
+  const silentFor = (hostId: string, minutes: number) =>
+    database.$client`
+      update runtime_hosts set status = 'offline', last_seen_at = now() - make_interval(mins => ${minutes}),
+        machine_state_changed_at = now() - interval '5 hours' where id = ${hostId}`
+  const hostId = await runningCreatedHost()
+  ;(await pairHost(hostId)).close()
+  await waitFor(async () => (await hostRow(hostId)).status === 'offline')
+  await silentFor(hostId, 100)
+  await onTimeSweepWatchingForADay()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
+  await silentFor(hostId, 130)
+  await onTimeSweepWatchingForADay()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+  await reconcile(hostId)
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
+  expect((await hostRow(hostId)).machine_state).toBe('stopped')
+  expect((await periodsOf(hostId)).every(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
+})
+
+test('when Spyria could not watch hosts (down, restarted, or its database or worker stalled), its late sweep gives created hosts two hours to come back, and the next sweeps carry that on', async () => {
+  const hostId = await runningCreatedHost()
+  ;(await pairHost(hostId)).close()
+  await waitFor(async () => (await hostRow(hostId)).status === 'offline')
+  const silentForThreeHours = (status: 'offline' | 'online') =>
+    database.$client`
+      update runtime_hosts set status = ${status}, last_seen_at = now() - interval '3 hours',
+        machine_state_changed_at = now() - interval '5 hours' where id = ${hostId}`
+  const nextSweepWatch = async () => {
+    const [next] = await database.$client<{ payload: { watchingHostsSince: number; dueAt: number } }[]>`
+      select payload from jobs where workspace_id = ${acme} and type = 'runtime.sweep' and state = 'queued'
+      order by run_at desc limit 1`
+    return next?.payload
+  }
+  await silentForThreeHours('offline')
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = 'runtime.sweep' and state = 'queued'`
+  const sweptLateAt = Date.now()
+  await sweepWith({ watchingHostsSince: Date.now() - 24 * 60 * 60_000, dueAt: Date.now() - 60 * 60_000 })
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
+  const carriedOn = await nextSweepWatch()
+  expect(carriedOn?.watchingHostsSince).toBeGreaterThanOrEqual(sweptLateAt)
+  await silentForThreeHours('online')
+  await sweep()
+  expect(await hostRow(hostId)).toMatchObject({ status: 'offline', machine_desired_state: 'running' })
+  if (!carriedOn) throw new Error('No sweep was queued')
+  await sweepWith({ ...carriedOn, dueAt: Date.now() })
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
+  await onTimeSweepWatchingForADay()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
 })
 
 test('a machine powered off from inside, still billed, is started when wanted running and deallocated when wanted stopped', async () => {

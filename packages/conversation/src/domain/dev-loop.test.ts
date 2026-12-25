@@ -10,6 +10,8 @@ import {
   type DevLoopStep,
   failedAt,
   isGateRunning,
+  isPolledByAnotherJob,
+  isSameStep,
   limitOutcomeOf,
   newDevLoop,
   notUpdatedOutcomeOf,
@@ -24,6 +26,7 @@ import {
   reviewFixPromptOf,
   reviewRequestOf,
   reviewVerdictOf,
+  runningAt,
   stopped,
   unreadHeadOutcomeOf,
   unresolvedIdsOf,
@@ -97,11 +100,37 @@ test('a restart after a fix runs the pipeline from the first step again, forgett
     [1, 'failed'],
   ])
   expect(advanced.outcomes).toEqual(['passed', 'failed', null, null, null])
-  expect(restarted(advanced)).toMatchObject({
+  expect(restarted({ ...advanced, checksRunId: 'run-before-the-restart' })).toMatchObject({
     position: 0,
     checkedHead: null,
+    checksRunId: null,
     outcomes: [null, null, null, null, null],
   })
+})
+
+test('a job acts on the loop only while its step is still the one it planned from, so a duplicate job cannot pass a step it never ran', () => {
+  const planned = { ...loop, position: 2, checkedHead: 'abc' }
+  expect(isSameStep(structuredClone(planned), planned)).toBe(true)
+  expect(isSameStep({ ...planned, position: 3 }, planned)).toBe(false)
+  expect(isSameStep(withOutcomes(planned, [[2, 'passed']]), planned)).toBe(false)
+  expect(isSameStep({ ...planned, checksRunId: 'run-1' }, planned)).toBe(false)
+})
+
+test('moving the loop on hands the step to the next run job, so no finished poll is left owning it', () => {
+  expect(runningAt({ ...loop, state: 'working', checksRunId: 'run-1', position: 2 }, 0)).toMatchObject({
+    state: 'running',
+    next: null,
+    checksRunId: null,
+    position: 0,
+  })
+  expect(isPolledByAnotherJob(runningAt({ ...loop, checksRunId: 'run-1' }, 0), null)).toBe(false)
+})
+
+test('a run job leaves the checks of a step to the job polling them, and only that poll may start them again', () => {
+  expect(isPolledByAnotherJob(loop, null)).toBe(false)
+  expect(isPolledByAnotherJob({ ...loop, checksRunId: 'run-1' }, null)).toBe(true)
+  expect(isPolledByAnotherJob({ ...loop, checksRunId: 'run-1' }, 'run-2')).toBe(true)
+  expect(isPolledByAnotherJob({ ...loop, checksRunId: 'run-1' }, 'run-1')).toBe(false)
 })
 
 test('the loop stops at its time limit, and at its cost limit only when the cost is known', () => {
