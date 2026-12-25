@@ -52,7 +52,9 @@ const ContinueOnItsOwn = ({ id, step }: { id: string | null; step: DevLoopStep }
   const { latestLoopId, switchTo } = use(ContinueOnItsOwnContext)
   const isLatest = id !== null && id === latestLoopId && hasContinueSwitch(step)
   const isOn = isContinuingOnItsOwn(step)
-  if (!step.remaining && !isLatest) return null
+  const showsSwitch = isLatest && switchTo !== undefined
+  const showsOff = isLatest && !switchTo && !isOn
+  if (!step.remaining && !showsSwitch && !showsOff) return null
   return (
     <div className="flex flex-col gap-1.5 border-t border-line pt-2 text-xs">
       {step.remaining && (
@@ -61,8 +63,8 @@ const ContinueOnItsOwn = ({ id, step }: { id: string | null; step: DevLoopStep }
           {step.remaining}
         </p>
       )}
-      {isLatest && switchTo && <Switch label="Continue on its own" isOn={isOn} onToggle={() => void switchTo(!isOn)} />}
-      {isLatest && !switchTo && !isOn && <p className="text-muted">Does not continue on its own</p>}
+      {showsSwitch && <Switch label="Continue on its own" isOn={isOn} onToggle={() => void switchTo(!isOn)} />}
+      {showsOff && <p className="text-muted">Does not continue on its own</p>}
     </div>
   )
 }

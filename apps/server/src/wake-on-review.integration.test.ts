@@ -164,25 +164,54 @@ test("As a chat owner, a teammate's Request changes review wakes the chat once t
   expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual(['Change the totals', 'Address the review'])
 })
 
-test('As a chat owner, approvals, comments, dismissed reviews, bots, readers, empty reviews and Continue on its own turned off leave the chat quiet', async () => {
+const reviewJobStatesOf = async (reviewIds: number[]) =>
+  (
+    await database.$client`
+      select state from jobs where type = 'dev_loop.after_review' and (payload->>'reviewId')::int = any(${reviewIds})`
+  ).map(({ state }) => String(state))
+const reviewJobsFinish = (reviewIds: number[]) =>
+  waitFor(async () => {
+    const states = await reviewJobStatesOf(reviewIds)
+    return states.length === reviewIds.length && states.every((state) => !['queued', 'running'].includes(state))
+  }, 30_000)
+const isReviewReadFromGitHub = (number: number, reviewId: number) =>
+  fakeGitHub.apiRequests.includes(`GET /repos/acme/app/pulls/${number}/reviews/${reviewId}`)
+
+test('As a chat owner, approvals, comments, dismissed reviews, bots, readers and empty reviews leave the chat quiet', async () => {
   await setDevLoop(settingsWith())
   const { id, branch } = await devChatWithPublishedWork()
   await loopEnds(id, 1)
-  const quietReviews: Partial<FakeReview>[] = [
+  const [{ number } = {}] = await pullRequestCardsOf(id)
+  for (const review of [
     { state: 'APPROVED' },
     { state: 'COMMENTED' },
     { authorType: 'Bot', author: 'review-bot' },
-    { author: fakeGitHubReader },
-    { author: 'stranger-on-github' },
-    { body: '', comments: [] },
-  ]
-  for (const review of quietReviews)
+  ] as const)
     expect(await sendWebhook('pull_request_review', submitReview(branch, review))).toBe('applied')
-  const dismissed = submitReview(branch)
+  const readOnGitHub = [
+    submitReview(branch, { author: fakeGitHubReader }),
+    submitReview(branch, { author: 'stranger-on-github' }),
+    submitReview(branch, { body: '', comments: [] }),
+    submitReview(branch),
+  ]
+  const dismissed = readOnGitHub.at(-1)
+  if (!dismissed) throw new Error('No dismissed review')
   fakeGitHub.dismissReview(dismissed.review.id)
   expect(await sendWebhook('pull_request_review', { ...dismissed, action: 'dismissed' })).toBe('applied')
-  expect(await sendWebhook('pull_request_review', dismissed)).toBe('applied')
+  for (const reviewed of readOnGitHub) expect(await sendWebhook('pull_request_review', reviewed)).toBe('applied')
 
+  const reviewIds = readOnGitHub.map(({ review }) => review.id)
+  await reviewJobsFinish(reviewIds)
+  expect(await reviewJobStatesOf(reviewIds)).toEqual(reviewIds.map(() => 'done'))
+  expect(reviewIds.filter((reviewId) => !isReviewReadFromGitHub(Number(number), reviewId))).toEqual([])
+  expect(await afterReviewPromptsOf(id)).toEqual([])
+  expect(await loopsOf(id)).toMatchObject([{ state: 'done' }])
+})
+
+test('As a chat owner, once I turn off Continue on its own, a review that requests changes leaves the chat quiet', async () => {
+  await setDevLoop(settingsWith())
+  const { id, branch } = await devChatWithPublishedWork()
+  await loopEnds(id, 1)
   expect(
     await stack.mutate({ workspaceId: acme, userId: alice }, 'conversation.switchContinueOnItsOwn', {
       workspaceId: acme,
@@ -190,8 +219,10 @@ test('As a chat owner, approvals, comments, dismissed reviews, bots, readers, em
       isOn: false,
     }),
   ).toEqual(succeeded)
-  expect(await sendWebhook('pull_request_review', submitReview(branch, { author: fakeGitHubLogin }))).toBe('applied')
+  const reviewed = submitReview(branch, { author: fakeGitHubLogin })
+  expect(await sendWebhook('pull_request_review', reviewed)).toBe('applied')
 
+  await reviewJobsFinish([reviewed.review.id])
   await quietly()
   expect(await afterReviewPromptsOf(id)).toEqual([])
   expect(await loopsOf(id)).toMatchObject([{ state: 'done', continueAfterMerge: false }])
