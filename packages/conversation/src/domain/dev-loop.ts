@@ -156,6 +156,14 @@ export const restarted = (step: DevLoopStep): DevLoopStep => ({
   outcomes: step.pipeline.map(() => null),
 })
 
+export const runningAt = (step: DevLoopStep, position: number): DevLoopStep => ({
+  ...step,
+  state: 'running',
+  next: null,
+  checksRunId: null,
+  position,
+})
+
 export const isSameStep = (current: DevLoopStep, planned: DevLoopStep) =>
   JSON.stringify(current) === JSON.stringify(planned)
 

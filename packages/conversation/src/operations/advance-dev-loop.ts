@@ -34,6 +34,7 @@ import {
   reviewFixPromptOf,
   reviewRequestOf,
   reviewVerdictOf,
+  runningAt,
   stepNameOf,
   stopOutcomeOf,
   stopped,
@@ -98,7 +99,7 @@ const postLoopPrompt = async (
 }
 
 const moveOn = async (unitOfWork: UnitOfWork, loop: Loop, step: DevLoopStep, position: number) => {
-  await saveLoop(unitOfWork, loop, { ...step, state: 'running', next: null, position })
+  await saveLoop(unitOfWork, loop, runningAt(step, position))
   await unitOfWork.devLoop.enqueue(devLoopJobTypes.run, { loopId: loop.card.id })
 }
 

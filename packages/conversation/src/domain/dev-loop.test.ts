@@ -26,6 +26,7 @@ import {
   reviewFixPromptOf,
   reviewRequestOf,
   reviewVerdictOf,
+  runningAt,
   stopped,
   unreadHeadOutcomeOf,
   unresolvedIdsOf,
@@ -113,6 +114,16 @@ test('a job acts on the loop only while its step is still the one it planned fro
   expect(isSameStep({ ...planned, position: 3 }, planned)).toBe(false)
   expect(isSameStep(withOutcomes(planned, [[2, 'passed']]), planned)).toBe(false)
   expect(isSameStep({ ...planned, checksRunId: 'run-1' }, planned)).toBe(false)
+})
+
+test('moving the loop on hands the step to the next run job, so no finished poll is left owning it', () => {
+  expect(runningAt({ ...loop, state: 'working', checksRunId: 'run-1', position: 2 }, 0)).toMatchObject({
+    state: 'running',
+    next: null,
+    checksRunId: null,
+    position: 0,
+  })
+  expect(isPolledByAnotherJob(runningAt({ ...loop, checksRunId: 'run-1' }, 0), null)).toBe(false)
 })
 
 test('a run job leaves the checks of a step to the job polling them, and only that poll may start them again', () => {
