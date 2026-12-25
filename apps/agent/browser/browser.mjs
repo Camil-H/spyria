@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { createBrowserSession, removeFilesOlderThan } from './browser-session.mjs'
+import { createBrowserSession, maximumScreenScale, removeFilesOlderThan } from './browser-session.mjs'
 import { blockReasons, createPolicyProxy } from './network-policy.mjs'
 import { createLineWriter } from './output-lines.mjs'
 
@@ -93,6 +93,7 @@ const context = await chromium
       '--proxy-bypass-list=<-loopback>',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
       '--window-position=0,0',
+      `--force-device-scale-factor=${maximumScreenScale}`,
       `--window-size=${initialWindow.width},${initialWindow.height}`,
       '--no-first-run',
       '--no-default-browser-check',
