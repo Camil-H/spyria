@@ -5,6 +5,7 @@ import {
   type CreatedHost,
   isCreatedHost,
   isIdleStopDue,
+  isOfflineLongEnoughToStop,
   isOfflineWhileRunning,
   isReconcileDue,
   isRunningOnUsedUpHours,
@@ -58,7 +59,7 @@ const deleteIfUnpaired = (dependencies: Dependencies, input: Input, listed: Crea
 const reconcileIfDue = (dependencies: Dependencies, input: Input, listed: CreatedHost) =>
   reconciledWhen(dependencies, input, listed, async (host) => (isReconcileDue(host, input.now) ? host : undefined))
 
-const recordStoppedOutsideSpyria = async (dependencies: Dependencies, input: Input, listed: CreatedHost) => {
+const settleOfflineMachine = async (dependencies: Dependencies, input: Input, listed: CreatedHost) => {
   const machineCloud = dependencies.createdHosts?.machineCloud
   if (!machineCloud) return
   const power = await machineCloud.stateOf(listed.id).catch((error: unknown) => {
@@ -70,10 +71,12 @@ const recordStoppedOutsideSpyria = async (dependencies: Dependencies, input: Inp
     })
     return undefined
   })
-  if (power === 'running' || power === 'changing' || power === undefined) return
+  if (power === 'changing' || power === undefined) return
   await reconciledWhen(dependencies, input, listed, async (host) => {
     if (!isOfflineWhileRunning(host, input.now)) return undefined
-    return power === 'missing' ? host : wanting(host, 'stopped')
+    if (power === 'missing') return host
+    if (power === 'running' && !isOfflineLongEnoughToStop(host, input.now)) return undefined
+    return wanting(host, 'stopped')
   })
 }
 
@@ -85,7 +88,7 @@ export const settleCreatedHosts = async (dependencies: Dependencies, input: Inpu
     if (isIdleStopDue(host, [], input.now)) await stopIfIdle(dependencies, input, host)
     if (isWantedRunning(host)) await stopIfHoursUsedUp(dependencies, input, host)
     if (isRunningUnpaired(host, input.now)) await deleteIfUnpaired(dependencies, input, host)
-    if (isOfflineWhileRunning(host, input.now)) await recordStoppedOutsideSpyria(dependencies, input, host)
+    if (isOfflineWhileRunning(host, input.now)) await settleOfflineMachine(dependencies, input, host)
     if (isReconcileDue(host, input.now)) await reconcileIfDue(dependencies, input, host)
   }
 }

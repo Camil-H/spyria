@@ -675,6 +675,26 @@ test('the sweep records a created host stopped outside Spyria as wanted stopped,
   expect((await hostRow(hostId)).status).toBe('online')
 })
 
+test('a created host still running whose host has been offline for more than thirty minutes is stopped, and one offline for less is left running', async () => {
+  const offlineSince = (hostId: string, minutes: number) =>
+    database.$client`
+      update runtime_hosts set status = 'offline', last_seen_at = now() - make_interval(mins => ${minutes}),
+        machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
+  const hostId = await runningCreatedHost()
+  ;(await pairHost(hostId)).close()
+  await waitFor(async () => (await hostRow(hostId)).status === 'offline')
+  await offlineSince(hostId, 20)
+  await sweep()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
+  await offlineSince(hostId, 40)
+  await sweep()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+  await reconcile(hostId)
+  expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
+  expect((await hostRow(hostId)).machine_state).toBe('stopped')
+  expect((await periodsOf(hostId)).every(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
+})
+
 test('a machine powered off from inside, still billed, is started when wanted running and deallocated when wanted stopped', async () => {
   const hostId = await runningCreatedHost()
   fakeCloud.states.set(hostId, 'poweredOff')

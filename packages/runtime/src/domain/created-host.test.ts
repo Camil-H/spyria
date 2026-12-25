@@ -8,6 +8,7 @@ import {
   hoursUsedUpOf,
   isComingUp,
   isIdleStopDue,
+  isOfflineLongEnoughToStop,
   isOfflineWhileRunning,
   isReconcileDue,
   isRemovalPending,
@@ -226,6 +227,20 @@ test('a running host offline for more than ten minutes is checked with the cloud
   expect(isOfflineWhileRunning(offline, now)).toBe(true)
   expect(isOfflineWhileRunning({ ...offline, lastSeenAt: now - 5 * minute }, now)).toBe(false)
   expect(isOfflineWhileRunning({ ...offline, machineState: 'stopped' }, now)).toBe(false)
+})
+
+test('a running host offline for more than thirty minutes is stopped, whatever its idle stop', () => {
+  const offline = {
+    ...host,
+    status: 'offline' as const,
+    idleStopMinutes: null,
+    lastSeenAt: now - 31 * minute,
+    machineStateChangedAt: now - 120 * minute,
+  }
+  expect(isOfflineLongEnoughToStop(offline, now)).toBe(true)
+  expect(isOfflineLongEnoughToStop({ ...offline, lastSeenAt: now - 29 * minute }, now)).toBe(false)
+  expect(isOfflineLongEnoughToStop({ ...offline, status: 'online' }, now)).toBe(false)
+  expect(isOfflineLongEnoughToStop({ ...offline, machineDesiredState: 'stopped' }, now)).toBe(false)
 })
 
 test('machine hours count from the first of the month, in UTC', () => {
