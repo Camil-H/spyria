@@ -101,7 +101,7 @@ Invariants:
 | any | failed, closing the period | last attempt, or 300 passes still changing | under lock |
 | failed, stopped | starting, desired running | Start, Try again | not removed, hours left |
 | running | desired restarted → running, closing and reopening the period | Restart | no chat running |
-| running | desired stopped | idle, host offline for 30 minutes, hours used up, billing halt, workspace closed | rechecked under lock (billing halt and close read without a lock) |
+| running | desired stopped | idle, host silent for 2 hours while Spyria watched, hours used up, billing halt, workspace closed | rechecked under lock (billing halt and close read without a lock) |
 | any | stopping, desired absent, removed | remove host, remove member machine, purge | lock (member machine and purge read without a lock) |
 
 ## 5. Billing (`workspace_plans`, `billing_invoices`, `seat_purchases`)
@@ -223,8 +223,8 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 **Issue 8. A running created machine whose host was offline was never stopped** (operator cost, confirmed).
 - The idle stop needs the host `online`. For an offline host the sweep asked the cloud, and acted only on stopped or missing; a machine still running was left alone.
 - A dead host process, a hello that keeps being refused, or a claim whose token never reached the host left the machine running and billed, with only the hours cap as a backstop.
-- Fix: a machine still running after its host has been offline for 30 minutes is wanted stopped, whatever its idle stop (`isOfflineLongEnoughToStop`, `runtime/operations/settle-created-hosts.ts`). The 30 minutes count from the latest of the host's last heartbeat, its machine's last change and the start of the server process running the sweep (`watchingHostsSince`), since hosts cannot reconnect while Spyria is down. After an outage or a restart, clean or not, healthy hosts have 30 minutes to reconnect instead of being stopped at once; with several servers, the one that kept running is the one hosts reconnect to. A claim token that never reached the host still needs the machine re-created to pair again.
-- Tests: `runtime/domain/created-host.test.ts`, `server/runtime-hosts/created-hosts.integration.test.ts` ("a created host still running whose host has been offline…", "a server that starts again after 30 minutes or more down…").
+- Fix: a machine still running after its host has been silent for 2 hours, while Spyria has been watching hosts for as long, is wanted stopped, whatever its idle stop (`isOfflineLongEnoughToStop`, `runtime/operations/settle-created-hosts.ts`). A refused hello does not update the host's last heartbeat, so refused and unpaired hosts are covered too. Spyria watches from the last sweep that ran on time: each sweep queues the next with `watchingHostsSince` and its due time, and a sweep more than 15 minutes late, or queued without them, starts watching again (`watchingHostsSinceOf`, `runtime/domain/runtime.ts`). So a crash, a restart, a database outage or a stalled worker never counts as silence. A host process in a crash loop costs at most about 2 hours of machine time.
+- Tests: `runtime/domain/created-host.test.ts`, `runtime/domain/runtime.test.ts`, `server/runtime-hosts/created-hosts.integration.test.ts` ("a created host still running whose host has been silent…", "when Spyria could not watch hosts…").
 
 **Issue 9. A job running more than 35 minutes ran twice at once** (confirmed in the worker).
 - The lease stopped extending at 30 minutes and the handler was never aborted, so after the next 5-minute lease another worker claimed the job while the first still ran it.
@@ -240,7 +240,7 @@ Each needs a decision or a vendor fact before a safe fix.
 1. **One refused seat purchase blocks every later one, and the renewal quantity** (money, confirmed; `billing/operations/send-seat-purchases.ts`).
    - Purchases are sent oldest first, and a refusal rolls the job back, so later purchases and `setSeatsAtRenewal` never run. Removed members are still billed at renewal.
    - A likely trigger: the renewal webhook lands before a purchase is sent, and its `proration_date` then falls in the previous period.
-   - Needs: how Stripe treats that `proration_date`, then rebase or abandon purchases from an ended period. Stripe's documentation does not say whether a `proration_date` before the current period is refused or prorated; an invoice preview would answer without charging, and is still to be run.
+   - Needs: how Stripe treats that `proration_date`, then rebase or abandon purchases from an ended period. Stripe's documentation does not say how a `proration_date` before the current period is treated. Invoice previews on a trialing subscription (December 2026) accepted one without an error, but in a trial Stripe ignores `proration_date` and prorates from now whatever the date, so the case of an active period is still unknown; answering it needs a paid subscription in a sandbox.
 2. **An invitation outlives its inviter's authority** (security policy, confirmed).
    - Removing or demoting a member revokes nothing, and acceptance never checks that the inviter still may grant the role. A removed admin's invitation still makes someone admin for up to 7 days.
    - Needs: a product decision (revoke on removal, or check at acceptance).

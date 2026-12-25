@@ -74,6 +74,14 @@ const idleRemovalMilliseconds = 7 * 24 * 60 * minute
 const abandonedMilliseconds = 6 * 60 * minute
 const failedRemovalRetryMilliseconds = 24 * 60 * minute
 export const sweepIntervalMilliseconds = 5 * minute
+const lateSweepMilliseconds = 3 * sweepIntervalMilliseconds
+
+export type SweepWatch = Readonly<{ watchingHostsSince?: number; dueAt?: number }>
+
+export const watchingHostsSinceOf = ({ watchingHostsSince, dueAt }: SweepWatch, now: number) =>
+  watchingHostsSince === undefined || dueAt === undefined || now - dueAt > lateSweepMilliseconds
+    ? now
+    : watchingHostsSince
 
 export const canTransition = (from: RuntimeState, to: RuntimeState) => nextStates[from].includes(to)
 

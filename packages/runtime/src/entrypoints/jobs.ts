@@ -19,6 +19,7 @@ import { warmUpRuntime } from '../operations/warm-up-runtime.ts'
 const runtimePayload = z.object({ runtimeId: z.pipe(z.string().check(z.minLength(1)), z.transform(runtimeId)) })
 const hostIdField = z.pipe(z.string().check(z.minLength(1)), z.transform(runtimeHostId))
 const discardPayload = z.object({ runtimeId: z.string().check(z.minLength(1)), hostId: hostIdField })
+const sweepPayload = z.object({ watchingHostsSince: z.optional(z.number()), dueAt: z.optional(z.number()) })
 const warmUpPayload = z.extend(runtimePayload, { hostId: hostIdField })
 const machinePayload = z.object({ hostId: hostIdField, pass: z._default(z.int().check(z.nonnegative()), 0) })
 
@@ -30,14 +31,12 @@ export const createRuntimeJobs = (
     warmCheckMilliseconds,
     createdHosts,
     billing = 'off',
-    watchingHostsSince = Date.now(),
   }: {
     currentImage?: string
     repositories?: RepositoryAccess
     warmCheckMilliseconds?: number
     createdHosts?: CreatedHostSettings
     billing?: ZeroContext['billing']
-    watchingHostsSince?: number
   } = {},
 ) => {
   const dependenciesOf = (transact: Job['transact']) => ({
@@ -68,10 +67,10 @@ export const createRuntimeJobs = (
     [runtimeJobTypes.warmCheck]: forRuntime(checkWarmRuntime),
     [runtimeJobTypes.discard]: ({ workspaceId, payload }: Job) =>
       provider.remove({ workspaceId, ...discardPayload.parse(payload) }),
-    [runtimeJobTypes.sweep]: ({ workspaceId, transact }: Job) =>
+    [runtimeJobTypes.sweep]: ({ workspaceId, payload, transact }: Job) =>
       sweepRuntimes(
         { transactor: createTransactingZeroTransactor(transact, billing), createdHosts },
-        { workspaceId, now: Date.now(), watchingHostsSince },
+        { workspaceId, now: Date.now(), watch: sweepPayload.parse(payload) },
       ),
     [machineReconcileJobType]: ({ workspaceId, payload, isLastAttempt, transact }: Job) =>
       reconcileMachine(

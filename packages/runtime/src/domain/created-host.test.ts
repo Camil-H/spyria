@@ -229,20 +229,20 @@ test('a running host offline for more than ten minutes is checked with the cloud
   expect(isOfflineWhileRunning({ ...offline, machineState: 'stopped' }, now)).toBe(false)
 })
 
-test('a running host offline for more than thirty minutes, while this server has watched hosts for as long, is stopped, whatever its idle stop', () => {
+test('a running host silent for more than two hours, while Spyria has watched hosts for as long, is stopped, whatever its idle stop', () => {
   const offline = {
     ...host,
     status: 'offline' as const,
     idleStopMinutes: null,
-    lastSeenAt: now - 31 * minute,
-    machineStateChangedAt: now - 120 * minute,
+    lastSeenAt: now - 121 * minute,
+    machineStateChangedAt: now - 300 * minute,
   }
   const watchingHostsSince = now - 600 * minute
   expect(isOfflineLongEnoughToStop(offline, now, watchingHostsSince)).toBe(true)
-  expect(isOfflineLongEnoughToStop({ ...offline, lastSeenAt: now - 29 * minute }, now, watchingHostsSince)).toBe(false)
+  expect(isOfflineLongEnoughToStop({ ...offline, lastSeenAt: now - 119 * minute }, now, watchingHostsSince)).toBe(false)
   expect(isOfflineLongEnoughToStop({ ...offline, status: 'online' }, now, watchingHostsSince)).toBe(false)
   expect(isOfflineLongEnoughToStop({ ...offline, machineDesiredState: 'stopped' }, now, watchingHostsSince)).toBe(false)
-  expect(isOfflineLongEnoughToStop(offline, now, now - 29 * minute)).toBe(false)
+  expect(isOfflineLongEnoughToStop(offline, now, now - 119 * minute)).toBe(false)
 })
 
 test('machine hours count from the first of the month, in UTC', () => {

@@ -176,7 +176,7 @@ export const monthStartOf = (now: number) => {
 }
 
 const offlineGraceMilliseconds = 10 * minute
-const offlineStopMilliseconds = 30 * minute
+const offlineStopMilliseconds = 120 * minute
 const pairingGraceMilliseconds = 20 * minute
 const unpairedStatuses = new Set<RuntimeHost['status']>(['waiting', 'expired'])
 

@@ -59,11 +59,7 @@ const gateway = createRuntimeHostGateway({
 const app = createApp({ database, ...testAuthSettings, runtimeHosts: gateway, createdHosts })
 const appWithoutCloud = createApp({ database, ...testAuthSettings, runtimeHosts: gateway })
 const server = Bun.serve({ port: 0, fetch: app.fetch, websocket: serverWebSocket })
-const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, {
-  currentImage: testSpyriaAgentImage,
-  createdHosts,
-  watchingHostsSince: Date.now() - 24 * 60 * 60_000,
-})
+const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, { currentImage: testSpyriaAgentImage, createdHosts })
 const openedSockets: WebSocket[] = []
 beforeEach(() => fakeCloud.reset())
 afterEach(() => {
@@ -155,15 +151,17 @@ const queuedReconciles = async (hostId: string) =>
     await database.$client`
       select id from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
   ).length
-const sweepWith = (jobs: typeof runtimeJobs) =>
-  jobs['runtime.sweep']({
+const sweepWith = (payload: { watchingHostsSince?: number; dueAt?: number }) =>
+  runtimeJobs['runtime.sweep']({
     workspaceId: acme,
-    payload: {},
+    payload,
     isLastAttempt: false,
     isRetry: false,
     transact: (work) => zeroDatabase.transaction(work),
   })
-const sweep = () => sweepWith(runtimeJobs)
+const sweep = () => sweepWith({})
+const onTimeSweepWatchingForADay = () =>
+  sweepWith({ watchingHostsSince: Date.now() - 24 * 60 * 60_000, dueAt: Date.now() })
 const workspaceJobs = createWorkspaceJobs({ cleanupPollMilliseconds: 1, failedCleanupRetryMilliseconds: 1 })
 const workspaceJob = (
   workspace: WorkspaceId,
@@ -680,19 +678,19 @@ test('the sweep records a created host stopped outside Spyria as wanted stopped,
   expect((await hostRow(hostId)).status).toBe('online')
 })
 
-test('a created host still running whose host has been offline for more than thirty minutes is stopped, and one offline for less is left running', async () => {
-  const offlineSince = (hostId: string, minutes: number) =>
+test('a created host still running whose host has been silent for more than two hours is stopped, and one silent for less is left running', async () => {
+  const silentFor = (hostId: string, minutes: number) =>
     database.$client`
       update runtime_hosts set status = 'offline', last_seen_at = now() - make_interval(mins => ${minutes}),
-        machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
+        machine_state_changed_at = now() - interval '5 hours' where id = ${hostId}`
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
   await waitFor(async () => (await hostRow(hostId)).status === 'offline')
-  await offlineSince(hostId, 20)
-  await sweep()
+  await silentFor(hostId, 100)
+  await onTimeSweepWatchingForADay()
   expect((await hostRow(hostId)).machine_desired_state).toBe('running')
-  await offlineSince(hostId, 40)
-  await sweep()
+  await silentFor(hostId, 130)
+  await onTimeSweepWatchingForADay()
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
   await reconcile(hostId)
   expect(fakeCloud.actionsOn(toRuntimeHostId(hostId))).toEqual(['create', 'stop'])
@@ -700,25 +698,33 @@ test('a created host still running whose host has been offline for more than thi
   expect((await periodsOf(hostId)).every(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
 })
 
-test('a server that starts again after 30 minutes or more down gives its created hosts 30 minutes to reconnect, whether it stopped cleanly or crashed', async () => {
-  const restartedServerJobs = createRuntimeJobs(gateway.sandboxProvider, {
-    currentImage: testSpyriaAgentImage,
-    createdHosts,
-  })
+test('when Spyria could not watch hosts (down, restarted, or its database or worker stalled), its late sweep gives created hosts two hours to come back, and the next sweeps carry that on', async () => {
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
   await waitFor(async () => (await hostRow(hostId)).status === 'offline')
-  const unseenForAnHour = (status: 'offline' | 'online') =>
+  const silentForThreeHours = (status: 'offline' | 'online') =>
     database.$client`
-      update runtime_hosts set status = ${status}, last_seen_at = now() - interval '1 hour',
-        machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
-  await unseenForAnHour('offline')
-  await sweepWith(restartedServerJobs)
+      update runtime_hosts set status = ${status}, last_seen_at = now() - interval '3 hours',
+        machine_state_changed_at = now() - interval '5 hours' where id = ${hostId}`
+  const nextSweepWatch = async () => {
+    const [next] = await database.$client<{ payload: { watchingHostsSince: number; dueAt: number } }[]>`
+      select payload from jobs where workspace_id = ${acme} and type = 'runtime.sweep' and state = 'queued'
+      order by run_at desc limit 1`
+    return next?.payload
+  }
+  await silentForThreeHours('offline')
+  const sweptLateAt = Date.now()
+  await sweepWith({ watchingHostsSince: Date.now() - 24 * 60 * 60_000, dueAt: Date.now() - 60 * 60_000 })
   expect((await hostRow(hostId)).machine_desired_state).toBe('running')
-  await unseenForAnHour('online')
-  await sweepWith(restartedServerJobs)
-  expect(await hostRow(hostId)).toMatchObject({ status: 'offline', machine_desired_state: 'running' })
+  const carriedOn = await nextSweepWatch()
+  expect(carriedOn?.watchingHostsSince).toBeGreaterThanOrEqual(sweptLateAt)
+  await silentForThreeHours('online')
   await sweep()
+  expect(await hostRow(hostId)).toMatchObject({ status: 'offline', machine_desired_state: 'running' })
+  if (!carriedOn) throw new Error('No sweep was queued')
+  await sweepWith({ ...carriedOn, dueAt: Date.now() })
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
+  await onTimeSweepWatchingForADay()
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
 })
 

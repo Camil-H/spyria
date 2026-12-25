@@ -23,6 +23,7 @@ import {
   settledAbandonedOf,
   transitioned,
   unknownRuntimeIdsOf,
+  watchingHostsSinceOf,
 } from './runtime.ts'
 
 const minute = 60_000
@@ -309,3 +310,11 @@ test.each([
     expect(pauseStepOf(runtime({ state }))).toBe(step)
   },
 )
+
+test('Spyria has watched hosts since the sweeps last ran on time: a sweep more than 15 minutes late, or without a watch, starts watching again', () => {
+  const watchingHostsSince = now - 600 * minute
+  expect(watchingHostsSinceOf({ watchingHostsSince, dueAt: now - 2 * minute }, now)).toBe(watchingHostsSince)
+  expect(watchingHostsSinceOf({ watchingHostsSince, dueAt: now - 15 * minute }, now)).toBe(watchingHostsSince)
+  expect(watchingHostsSinceOf({ watchingHostsSince, dueAt: now - 16 * minute }, now)).toBe(now)
+  expect(watchingHostsSinceOf({}, now)).toBe(now)
+})
