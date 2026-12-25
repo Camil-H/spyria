@@ -55,15 +55,7 @@ const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.toLow
 
 const isOnHost = (hostname: string) => (host: string) => hostname === host || hostname.endsWith(`.${host}`)
 
-const wordsOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-
-const compactNameOf = (name: string) => wordsOf(name).join('')
+const compactNameOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export const serviceBrandOf = (name: string, url = '') => {
   const hostname = hostOf(url)
@@ -74,9 +66,9 @@ export const serviceBrandOf = (name: string, url = '') => {
   )
 }
 
-export const brandNamesOf = (name: string) => {
-  const words = wordsOf(name)
-  return words.map((_, dropped) => words.slice(0, words.length - dropped).join(''))
+export const domainNameOf = (url: string) => {
+  const domainName = hostOf(url).split('.').at(-2) ?? ''
+  return /[a-z]/.test(domainName) ? domainName : ''
 }
 
 type SimpleIconFile = { slug: string; hex: string; file: string }
@@ -96,10 +88,10 @@ export const simpleIconsByNameOf = (icons: readonly { title: string; slug: strin
   ]) satisfies SimpleIconsByName
 }
 
-export const simpleIconNamed = (name: string, iconsByName: SimpleIconsByName) =>
-  brandNamesOf(name)
-    .map((brandName) => iconsByName.get(brandName))
-    .find(Boolean)
+export const simpleIconOfDomain = (url: string, iconsByName: SimpleIconsByName) => {
+  const domainName = domainNameOf(url)
+  return domainName ? iconsByName.get(domainName) : undefined
+}
 
 let loadingSimpleIcons: Promise<SimpleIconsByName> | undefined
 

@@ -3,11 +3,10 @@ import { join } from 'node:path'
 import { siFigma, siGmail, siGoogledrive, siNotion, siVercel } from 'simple-icons'
 import simpleIcons from 'simple-icons/icons.json'
 import {
-  brandNamesOf,
   logoColorOf,
   serviceBrandOf,
   serviceBrands,
-  simpleIconNamed,
+  simpleIconOfDomain,
   simpleIconsByNameOf,
 } from './service-brands.ts'
 
@@ -48,44 +47,45 @@ describe('serviceBrandOf', () => {
   })
 })
 
-describe('brandNamesOf', () => {
-  test('tries the whole name, then fewer and fewer of its first words', () => {
-    expect(brandNamesOf('Google Maps MCP')).toEqual(['googlemapsmcp', 'googlemaps', 'google'])
-  })
-
-  test('ignores accents, case and punctuation', () => {
-    expect(brandNamesOf('  Citroën (fleet)  ')).toEqual(['citroenfleet', 'citroen'])
-  })
-})
-
-describe('simpleIconNamed', () => {
+describe('simpleIconOfDomain', () => {
   const iconsByName = simpleIconsByNameOf(simpleIcons)
 
-  test('finds the logo of any brand Simple Icons draws, by the name of the server', () => {
-    expect(simpleIconNamed('Linear', iconsByName)).toEqual({
+  test('finds the logo of any brand Simple Icons draws, by the domain name of the server', () => {
+    expect(simpleIconOfDomain('https://mcp.linear.app/mcp', iconsByName)).toEqual({
       slug: 'linear',
       hex: '5E6AD2',
       file: '/simple-icons/linear.svg',
     })
-    expect(simpleIconNamed('Stripe (production)', iconsByName)?.slug).toBe('stripe')
-    expect(simpleIconNamed('sentry-mcp', iconsByName)?.slug).toBe('sentry')
+    expect(simpleIconOfDomain('https://mcp.stripe.com', iconsByName)?.slug).toBe('stripe')
+    expect(simpleIconOfDomain('https://huggingface.co/mcp', iconsByName)?.slug).toBe('huggingface')
   })
 
-  test('recognises a brand by its title as well as its slug', () => {
-    expect(simpleIconNamed('Google BigQuery', iconsByName)?.slug).toBe('googlebigquery')
-    expect(simpleIconNamed('Hugging Face', iconsByName)?.slug).toBe('huggingface')
+  test('does not take a brand for an everyday word in the name of a server on another domain', () => {
+    const everydayNames = [
+      'Line items',
+      'X reports',
+      'C tools',
+      'Go tools',
+      'Swift deploy',
+      'R analytics',
+      'Files',
+      'Target',
+      'Box',
+    ]
+    for (const name of everydayNames) {
+      const url = `https://${name.toLowerCase().replaceAll(' ', '-')}.tools.example.com/mcp`
+      expect(simpleIconOfDomain(url, iconsByName)).toBeUndefined()
+    }
   })
 
-  test('prefers the longest brand name that matches', () => {
-    expect(simpleIconNamed('Google Maps', iconsByName)?.slug).toBe('googlemaps')
+  test('takes no brand from the subdomains of a server', () => {
+    expect(simpleIconOfDomain('https://files.corp.example/mcp', iconsByName)).toBeUndefined()
   })
 
-  test('does not take a brand named only in the middle of the name', () => {
-    expect(simpleIconNamed('Team Stripe', iconsByName)).toBeUndefined()
-  })
-
-  test('knows nothing of a name that is not a brand', () => {
-    expect(simpleIconNamed('Billing', iconsByName)).toBeUndefined()
+  test('knows nothing of a server without a domain name', () => {
+    expect(simpleIconOfDomain('http://10.0.0.42:8080/mcp', iconsByName)).toBeUndefined()
+    expect(simpleIconOfDomain('http://localhost:3000/mcp', iconsByName)).toBeUndefined()
+    expect(simpleIconOfDomain('not a url', iconsByName)).toBeUndefined()
   })
 })
 

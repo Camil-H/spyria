@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
+  domainNameOf,
   loadSimpleIconsByName,
   logoColorOf,
   type SimpleIconsByName,
   serviceBrandOf,
-  simpleIconNamed,
+  simpleIconOfDomain,
 } from './service-brands.ts'
 
 const iconSize = 16
@@ -26,15 +27,15 @@ const useSimpleIconsByName = (isWanted: boolean) => {
   return iconsByName
 }
 
-export const ServiceIcon = ({ name, url }: { name: string; url?: string }) => {
+export const ServiceIcon = ({ name, url = '' }: { name: string; url?: string }) => {
   const logo = serviceBrandOf(name, url)?.logo
-  const iconsByName = useSimpleIconsByName(!logo)
-  const namedIcon = !logo && iconsByName ? simpleIconNamed(name, iconsByName) : undefined
-  if (namedIcon)
+  const iconsByName = useSimpleIconsByName(!logo && domainNameOf(url) !== '')
+  const domainIcon = !logo && iconsByName ? simpleIconOfDomain(url, iconsByName) : undefined
+  if (domainIcon)
     return (
       <span
         aria-hidden
-        style={{ maskImage: `url(${namedIcon.file})`, color: logoColorOf(namedIcon) }}
+        style={{ maskImage: `url(${domainIcon.file})`, color: logoColorOf(domainIcon) }}
         className={`${iconClass} bg-current text-ink mask-contain mask-center mask-no-repeat`}
       />
     )
