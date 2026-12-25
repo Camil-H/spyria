@@ -3,6 +3,7 @@ import type { AgentChat } from '../contracts/agent.ts'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
 import {
   agentNotices,
+  offlineHostTurnMilliseconds,
   reopenedTurnOutcomeOf,
   silentTurnMilliseconds,
   type TurnOutcome,
@@ -39,7 +40,9 @@ export const sweepAgentTurns = async (
         ? await agentClient.statusOf({ ...endpoint, conversationId: endpoint.conversationId }).catch(() => undefined)
         : undefined
     if (executionStatus === 'running') await runtimes.touch(chat)
-    else if (endpoint ? isSilent : !(await runtimes.isWaitingOnHost(chat))) {
+    else if (
+      endpoint ? isSilent : now - lastEventAt >= offlineHostTurnMilliseconds || !(await runtimes.isWaitingOnHost(chat))
+    ) {
       eventSockets.stopStreaming(chat, promptId)
       await closeWithNotice(transactor, chat, promptId, endpoint ? agentNotices.noResponse : agentNotices.stoppedEarly)
     }
@@ -59,6 +62,7 @@ export const reopenAgentTurn = async (
   if (!endpoint && (await runtimes.isWaitingOnHost(chat))) return undefined
   const conversation = endpoint?.conversationId ? { ...endpoint, conversationId: endpoint.conversationId } : undefined
   const executionStatus = conversation && (await agentClient.statusOf(conversation))
+  if (executionStatus === 'running') await runtimes.touch(chat)
   if (conversation && executionStatus !== undefined)
     return { conversation, promptId, outcome: reopenedTurnOutcomeOf(executionStatus) }
   await closeWithNotice(transactor, chat, promptId, agentNotices.stoppedEarly)

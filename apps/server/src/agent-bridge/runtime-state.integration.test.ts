@@ -292,7 +292,7 @@ test('Retry replaces a failed runtime and answers the waiting prompts in order; 
   expect((await runtimeOf(chat))?.state).toBe('running')
 })
 
-test('a turn ends with a notice when its runtime stops or its host is removed', async () => {
+test('a turn ends with a notice when its runtime stops, its host stays offline for a day or its host is removed; Stop ends one held for its offline host', async () => {
   const { relay, host } = await agentHost()
   const stopping = await newRuntimeChat()
   const stopped = await prompt(stopping, 'stub:long Keep working')
@@ -301,6 +301,28 @@ test('a turn ends with a notice when its runtime stops or its host is removed', 
   relay.dropSockets()
   await turnIs(stopping, null)
   await endsWith(stopped, stoppedEarly.body)
+
+  const held = await newRuntimeChat()
+  const heldPrompt = await prompt(held, 'stub:long Keep working')
+  await commandShown(heldPrompt)
+  const abandoned = await newRuntimeChat()
+  const abandonedPrompt = await prompt(abandoned, 'stub:long Keep working')
+  await commandShown(abandonedPrompt)
+  await host.disconnect()
+  await Bun.sleep(offlineReopenMilliseconds)
+  clockOffsetMilliseconds = 11 * minute
+  await sweepAgentTurns()
+  expect(await turnOf(held)).toBe(heldPrompt)
+  expect(await turnOf(abandoned)).toBe(abandonedPrompt)
+  expect(await command(aliceInAcme, 'stopAgent', held)).toEqual(succeeded)
+  await turnIs(held, null)
+  await endsWith(heldPrompt, 'Stopped by Alice')
+  clockOffsetMilliseconds = 25 * 60 * minute
+  await sweepAgentTurns()
+  await turnIs(abandoned, null)
+  await endsWith(abandonedPrompt, stoppedEarly.body)
+  clockOffsetMilliseconds = 0
+  await host.connect()
 
   const removing = await newRuntimeChat()
   const removed = await prompt(removing, 'stub:long Keep working')
@@ -362,7 +384,7 @@ test('a host blip during a turn keeps the turn, which ends with its reply once t
   expect(await repliesTo(held)).toEqual([agentReply(1)])
 })
 
-test('a question asked before its host goes to sleep stays open past the silence bound and continues the turn once answered after the wake', async () => {
+test('a question asked before its host goes to sleep stays open past the silence bound, its runtime counts as active again on the wake, and the answer continues the turn', async () => {
   const { host } = await agentHost()
   const chat = await newRuntimeChat()
   const frames = await stack.subscribedFrames(chat)
@@ -373,6 +395,7 @@ test('a question asked before its host goes to sleep stays open past the silence
   const asked = await prompt(chat, 'stub:ask')
   await waitFor(() => questionIds().length === 1, firstTurnMilliseconds)
   await host.disconnect()
+  await database.$client`update runtimes set last_active_at = now() - interval '2 hours' where chat_id = ${chat}`
   await Bun.sleep(offlineReopenMilliseconds)
   clockOffsetMilliseconds = 11 * minute
   await sweepAgentTurns()
@@ -382,6 +405,7 @@ test('a question asked before its host goes to sleep stays open past the silence
 
   await host.connect()
   await waitFor(() => questionIds().length === 2)
+  expect(Date.now() - new Date((await runtimeOf(chat)).last_active_at).getTime()).toBeLessThan(minute)
   const [questionId = ''] = questionIds()
   expect(questionIds()).toEqual([questionId, questionId])
   const answered = await stack.app.request(`/api/chats/${chat}/questions/${questionId}`, {

@@ -156,7 +156,7 @@ A refused step, on the job's last attempt, sets `failed` with the cloud's reason
 | waiting | running | `beginAgentTurn`, from the `agent.prompt` job | chat lock free; not frozen; prompt not expired; author may post and has a key |
 | waiting | skipped (a notice replies to it) | `beginAgentTurn`; `promptAgent` for a frozen chat | as above |
 | running | waiting | `releaseAgentTurn` + `requeue` | runtime not ready, or a job error before the last attempt |
-| running | finished or failed | `closeAgentTurn`: the agent's `turn_end`, a refusal, a last-attempt failure, the agent sweep (10 silent minutes, unless its runtime is only waiting for its offline host, so a question asked before a machine sleeps can be answered after it wakes), a lost `turn_end` | lock equals the prompt |
+| running | finished or failed | `closeAgentTurn`: the agent's `turn_end`, a refusal, a last-attempt failure, the agent sweep (10 silent minutes; a day while its runtime is only waiting for its offline host, so a question asked before a machine sleeps can be answered after it wakes, and the reopen on the wake counts as runtime activity so the idle stop does not stop it first), a lost `turn_end` | lock equals the prompt |
 | running | stopped | Stop (`stopAgent` queues `agent.interrupt`), member removal (`interruptOwnedTurns`) | lock equals the prompt |
 | finished, stopped | next prompt queued | `finishAgentTurn` → `requestNextPrompt` | — |
 
