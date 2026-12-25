@@ -643,7 +643,7 @@ test('any prompter’s agent reads review threads and issues of the chat’s rep
   expect(await guestToolCall(host, guest.token, 'read_issue', { number: 41 })).toMatchObject({ isError: false })
   expect(await guestToolCall(host, guest.token, 'read_review_threads', {})).toEqual({
     isError: true,
-    text: 'This chat has no pull request: give the number of the one to read',
+    text: 'This chat has no open pull request: give the number of the one to read',
   })
   expect(await guestToolCall(host, guest.token, 'read_review_threads', { number: 999 })).toEqual({
     isError: true,
@@ -780,7 +780,7 @@ test('any prompter’s agent reads the checks of a pull request’s head with re
   }
   expect(await guestToolCall(host, guest.token, 'read_checks', {})).toEqual({
     isError: true,
-    text: 'This chat has no pull request: give the number of the one to read',
+    text: 'This chat has no open pull request: give the number of the one to read',
   })
   expect(await guestToolCall(host, guest.token, 'read_checks', { number: 999 })).toEqual({
     isError: true,

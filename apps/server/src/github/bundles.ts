@@ -88,6 +88,12 @@ const inTemporaryRepository = async <Result>(
   }
 }
 
+const remoteHistoryFetched = async (inRepository: InRepository, url: string, branchRef: string, remoteHead: string) => {
+  if ((await inRepository('merge-base', '--is-ancestor', remoteHead, branchRef)).isDone) return undefined
+  const isShallow = (await inRepository('rev-parse', '--is-shallow-repository')).stdout.trim() === 'true'
+  return inRepository('fetch', '--quiet', '--no-tags', ...(isShallow ? ['--unshallow'] : []), url, branchRef)
+}
+
 export const pushBundle = ({ url, token, branch, baseBranch, bundleOf }: Push) =>
   inTemporaryRepository(url, token, async (inRepository, directory) => {
     const branchRef = `refs/heads/${branch}`
@@ -125,6 +131,10 @@ export const pushBundle = ({ url, token, branch, baseBranch, bundleOf }: Push) =
     if (!verified.isDone) return { failure: `The runtime's bundle is not valid: ${lastLinesOf(verified.output)}` }
     const fetched = await inRepository('fetch', '--quiet', bundle, `${branchRef}:${branchRef}`)
     if (!fetched.isDone) return { failure: `The runtime's bundle could not be read: ${lastLinesOf(fetched.output)}` }
+    const remoteHead = remoteHeads.get(branchRef)
+    const remoteHistory = remoteHead && (await remoteHistoryFetched(inRepository, url, branchRef, remoteHead))
+    if (remoteHistory && !remoteHistory.isDone)
+      return { failure: `GitHub refused the fetch: ${lastLinesOf(remoteHistory.output)}` }
     const pushed = await inRepository('push', '--quiet', '--no-verify', url, `${branchRef}:${branchRef}`)
     return pushed.isDone
       ? { head: head.split(' ')[0] }
