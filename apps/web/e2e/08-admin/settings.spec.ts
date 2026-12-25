@@ -6,15 +6,16 @@ const cardsBySection = {
   Organization: ['Single sign-on', 'GitHub', 'Members and roles', 'Plan and billing', 'History'],
   Agents: ['Runtimes', 'AI providers', 'MCP tools', 'Browser', 'Quality gates'],
   Usage: ['Costs and AI budgets', 'Audit log'],
-}
-const sectionShownBy: Record<string, string> = {
+} as const
+type CardTitle = (typeof cardsBySection)[keyof typeof cardsBySection][number]
+const sectionShownBy: Record<CardTitle, string> = {
   'Single sign-on': 'Sign-in',
   GitHub: 'GitHub',
   'Members and roles': 'Members',
   'Plan and billing': 'Plan',
   History: 'History',
   Runtimes: 'Runtime hosts',
-  Tools: 'Servers',
+  'MCP tools': 'Servers',
   'AI providers': 'AI providers',
   Browser: 'Browser',
   'Quality gates': 'Quality gates',
