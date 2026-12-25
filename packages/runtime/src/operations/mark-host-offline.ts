@@ -6,7 +6,7 @@ type Dependencies = { transactor: RuntimeTransactor }
 
 export const takeHostOffline = async ({ runtimeHosts, runtimes, warmRuntimes }: UnitOfWork, host: RuntimeHost) => {
   if (host.status === 'online') await runtimeHosts.save({ ...host, status: 'offline' })
-  await runtimes.setHostOffline(host.workspaceId, host.id)
+  await runtimes.setHostOnline(host.workspaceId, host.id, false)
   for (const warm of await warmRuntimes.lockOnHost(host.workspaceId, host.id)) await warmRuntimes.delete(warm)
 }
 

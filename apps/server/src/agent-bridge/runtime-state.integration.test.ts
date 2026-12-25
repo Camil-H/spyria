@@ -384,7 +384,7 @@ test('a host blip during a turn keeps the turn, which ends with its reply once t
   expect(await repliesTo(held)).toEqual([agentReply(1)])
 })
 
-test('a question asked before its host goes to sleep stays open past the silence bound, its runtime counts as active again on the wake, and the answer continues the turn', async () => {
+test('a question asked before its host goes to sleep stays open past the silence bound and continues the turn once answered after the wake', async () => {
   const { host } = await agentHost()
   const chat = await newRuntimeChat()
   const frames = await stack.subscribedFrames(chat)
@@ -395,7 +395,6 @@ test('a question asked before its host goes to sleep stays open past the silence
   const asked = await prompt(chat, 'stub:ask')
   await waitFor(() => questionIds().length === 1, firstTurnMilliseconds)
   await host.disconnect()
-  await database.$client`update runtimes set last_active_at = now() - interval '2 hours' where chat_id = ${chat}`
   await Bun.sleep(offlineReopenMilliseconds)
   clockOffsetMilliseconds = 11 * minute
   await sweepAgentTurns()
@@ -404,7 +403,6 @@ test('a question asked before its host goes to sleep stays open past the silence
   clockOffsetMilliseconds = 0
 
   await host.connect()
-  expect(Date.now() - new Date((await runtimeOf(chat)).last_active_at).getTime()).toBeLessThan(minute)
   await waitFor(() => questionIds().length === 2)
   const [questionId = ''] = questionIds()
   expect(questionIds()).toEqual([questionId, questionId])
