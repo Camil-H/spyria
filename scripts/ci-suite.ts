@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { failuresSummaryOf, type Suite } from './e2e-summary.ts'
+import { readTimings, shardOf } from './integration-shards.ts'
 
 type Selection = 'all' | string[]
 type Plan = { unit: Selection; integration: Selection; e2e: Selection; e2eRepeat: string[] }
@@ -15,16 +16,26 @@ const junitReporter = ['--reporter=junit', `--reporter-outfile=${junitFile}`]
 const annotationLines = 20
 const e2eReportFile = join(repositoryRoot, '.check/e2e-results.json')
 const fromRoot = (files: string[]) => files.map((file) => `./${file}`)
+const [shardNumber = 1, shardCount = 1] = shard.split('/').map(Number)
+const allIntegrationTests = () =>
+  Bun.spawnSync(['git', 'ls-files', '*.integration.test.ts'], { cwd: repositoryRoot })
+    .stdout.toString()
+    .split('\n')
+    .filter(Boolean)
+const integrationShard = () =>
+  shardOf(plan.integration === 'all' ? allIntegrationTests() : plan.integration, readTimings(), shardNumber, shardCount)
 
 const commandOf = (suite: string | undefined) => {
   if (suite === 'unit')
     return plan.unit === 'all'
       ? ['bun', 'run', 'test', ...junitReporter]
       : ['bun', 'test', ...fromRoot(plan.unit), ...junitReporter]
-  if (suite === 'integration')
-    return plan.integration === 'all'
-      ? ['bun', 'run', 'test:integration', ...junitReporter]
-      : ['bun', 'test', '--preload', integrationPreload, ...fromRoot(plan.integration), ...junitReporter]
+  if (suite === 'integration') {
+    const files = integrationShard()
+    return files.length > 0
+      ? ['bun', 'test', '--preload', integrationPreload, ...fromRoot(files), ...junitReporter]
+      : undefined
+  }
   if (suite === 'e2e')
     return [
       'bun',
@@ -72,6 +83,10 @@ const summarizeE2eFailures = () => {
 }
 
 const command = commandOf(suite)
+if (!command) {
+  console.log(`No ${suite} test falls in shard ${shard}`)
+  process.exit(0)
+}
 console.log(`▶ ${command.join(' ')}`)
 const { exitCode } = Bun.spawnSync(command, { cwd: repositoryRoot, stdout: 'inherit', stderr: 'inherit' })
 if (exitCode !== 0 && suite?.startsWith('e2e')) summarizeE2eFailures()

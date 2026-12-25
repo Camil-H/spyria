@@ -139,7 +139,10 @@ const startDetached = async (command: string[], cwd: string, env: Record<string,
 export default async function globalSetup() {
   await startTestPostgres()
   await sweepLeftovers()
-  const webBuild = promisify(execFile)('bun', ['run', 'build', ...e2eBuild], { cwd: `${repositoryRoot}apps/web` })
+  const webBuild =
+    process.env.SPYRIA_E2E_WEB_BUILT === 'true'
+      ? Promise.resolve()
+      : promisify(execFile)('bun', ['run', 'build', ...e2eBuild], { cwd: `${repositoryRoot}apps/web` })
   const [
     ,
     ,
