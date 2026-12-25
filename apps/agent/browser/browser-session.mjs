@@ -12,7 +12,7 @@ const fileIdPattern = /^[a-f0-9]{32}$/
 const maximumScreenshotSide = 10_000
 const maximumTitleCharacters = 300
 const screencastQuality = 80
-const maximumScreenScale = 2
+export const maximumScreenScale = 2
 const maximumStreamedWidth = 3200
 const viewportRange = { width: [320, 2560], height: [240, 1600] }
 const mouseButtons = ['left', 'middle', 'right']
@@ -26,7 +26,7 @@ export const screenshotOptionsOf = (fullPage, page) => {
     width: Math.min(page.width, maximumScreenshotSide),
     height: Math.min(page.height, maximumScreenshotSide),
   }
-  return { type: 'jpeg', quality: 70, fullPage, ...(isCut && { clip }) }
+  return { type: 'jpeg', quality: 70, scale: 'css', fullPage, ...(isCut && { clip }) }
 }
 
 const newFileId = () => randomBytes(16).toString('hex')

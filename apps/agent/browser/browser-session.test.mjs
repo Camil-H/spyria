@@ -100,6 +100,7 @@ test('a full-page screenshot is cut at 10,000 pixels on each side, and a screen-
   expect(screenshotOptionsOf(true, { width: 1280, height: 50_000 })).toEqual({
     type: 'jpeg',
     quality: 70,
+    scale: 'css',
     fullPage: true,
     clip: { x: 0, y: 0, width: 1280, height: 10_000 },
   })
@@ -112,9 +113,15 @@ test('a full-page screenshot is cut at 10,000 pixels on each side, and a screen-
   expect(screenshotOptionsOf(true, { width: 1280, height: 4000 })).toEqual({
     type: 'jpeg',
     quality: 70,
+    scale: 'css',
     fullPage: true,
   })
-  expect(screenshotOptionsOf(false, { width: 0, height: 0 })).toEqual({ type: 'jpeg', quality: 70, fullPage: false })
+  expect(screenshotOptionsOf(false, { width: 0, height: 0 })).toEqual({
+    type: 'jpeg',
+    quality: 70,
+    scale: 'css',
+    fullPage: false,
+  })
 })
 
 test('a screenshot is handed over as a file of the browser, its answer naming the file', async () => {
