@@ -73,7 +73,9 @@ test.describe('Guest email codes', () => {
 
     await test.step('my address offers the sign-in of this Spyria and a code by email', async () => {
       await continueWith(page, gus)
-      await expect(page.getByRole('button', { name: /^Continue with/ })).toHaveText(['Continue with single sign-on'])
+      await expect(page.getByRole('button', { name: /^(Sign in with|Continue with) / })).toHaveText([
+        'Continue with single sign-on',
+      ])
       await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible()
     })
 
