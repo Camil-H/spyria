@@ -29,6 +29,14 @@ const workspaceProviderLabels: Record<SsoPreset, string> = {
   oidc: "Continue with your organization's sign-in",
 }
 
+const noWorkspaceNotice =
+  'You are signed in, but no workspace of yours opens with this account: ask an Admin to invite this address.'
+const noWorkspaceFreeNotice =
+  'No workspace has invited this address yet. Create your own free workspace, or ask an Admin of an existing one to invite this address.'
+
+export const noWorkspaceNoticeOf = (offersFreeWorkspace: boolean) =>
+  offersFreeWorkspace ? noWorkspaceFreeNotice : noWorkspaceNotice
+
 export const refusalOf = (outcome: SignInOutcome) => {
   if (outcome.status === 'not_invited' && outcome.emailCode)
     return `If a workspace invited ${outcome.email} as a guest, sign in with a code sent to this address.`
@@ -36,8 +44,7 @@ export const refusalOf = (outcome: SignInOutcome) => {
     return outcome.hasAccountSignIn === false
       ? `No workspace has invited ${outcome.email} to sign in here. Guests sign in with Google or Microsoft, which this Spyria does not offer yet: if you were invited as a guest, tell the person who invited you.`
       : `No workspace has invited ${outcome.email}`
-  if (outcome.status === 'no_workspace')
-    return 'You are signed in, but no workspace of yours opens with this account: ask an Admin to invite this address.'
+  if (outcome.status === 'no_workspace') return noWorkspaceNotice
   if (outcome.status === 'failed') return 'Sign-in through your provider did not complete. Try again.'
   if (outcome.status === 'refused') return outcome.message
 }
@@ -108,6 +115,27 @@ const SignedInChoice = ({
     </AuthScreen>
   )
 }
+
+const NoWorkspaceChoice = ({
+  offersFreeWorkspace,
+  createFreeWorkspace,
+  signInAgain,
+}: {
+  offersFreeWorkspace: boolean
+  createFreeWorkspace: () => void
+  signInAgain: () => void
+}) => (
+  <AuthScreen title="You have no workspace yet" description={noWorkspaceNoticeOf(offersFreeWorkspace)}>
+    {offersFreeWorkspace && (
+      <button type="button" className={buttonClass} onClick={createFreeWorkspace}>
+        Create a free workspace
+      </button>
+    )}
+    <button type="button" className={offersFreeWorkspace ? ghostButtonClass : buttonClass} onClick={signInAgain}>
+      Sign in with another account
+    </button>
+  </AuthScreen>
+)
 
 const LegalLinksAcceptance = ({ termsUrl, privacyUrl }: LegalLinks) => (
   <label className="flex items-start gap-2 text-sm text-muted">
@@ -323,9 +351,14 @@ export const SignInScreen = ({
   const [offersEmailCode, setOffersEmailCode] = useState(false)
   const [isCodeSent, setIsCodeSent] = useState(false)
   const [code, setCode] = useState('')
-  const settle = (outcome: SignInOutcome) => {
+  const [hasNoWorkspace, setHasNoWorkspace] = useState(false)
+  const showOutcome = (outcome: SignInOutcome) => {
     setIsSigningIn(false)
-    setRefusal(refusalOf(outcome))
+    setHasNoWorkspace(outcome.status === 'no_workspace')
+    setRefusal(outcome.status === 'no_workspace' ? undefined : refusalOf(outcome))
+  }
+  const settle = (outcome: SignInOutcome) => {
+    showOutcome(outcome)
     setOffersEmailCode(outcome.emailCode === true)
     if (outcome.status === 'choose_provider') setProviders(outcome.providers)
     if (outcome.status === 'not_invited' && outcome.emailCode) setProviders([])
@@ -336,6 +369,7 @@ export const SignInScreen = ({
     settle(await outcomeOrFailureOf(() => (isEmailFirst ? signInWithEmail(email) : signIn({}))))
   }
   const useAnotherAddress = () => {
+    setHasNoWorkspace(false)
     setProviders(undefined)
     setRefusal(undefined)
     setOffersEmailCode(false)
@@ -355,9 +389,7 @@ export const SignInScreen = ({
   const submitCode = async (event: SubmitEvent) => {
     event.preventDefault()
     setIsSigningIn(true)
-    const outcome = await outcomeOrFailureOf(() => signInWithEmailCode(email, code))
-    setIsSigningIn(false)
-    setRefusal(refusalOf(outcome))
+    showOutcome(await outcomeOrFailureOf(() => signInWithEmailCode(email, code)))
   }
   const signInThrough = async (provider: SignInProvider) => {
     setIsSigningIn(true)
@@ -412,7 +444,15 @@ export const SignInScreen = ({
         legalLinks={legalLinks}
         asksForTeam={asksForTeam}
         backToSignIn={() => setIsCreatingFreeWorkspace(false)}
-        backLabel={signedInWorkspaceId ? 'Back' : undefined}
+        backLabel={signedInWorkspaceId || hasNoWorkspace ? 'Back' : undefined}
+      />
+    )
+  if (hasNoWorkspace)
+    return (
+      <NoWorkspaceChoice
+        offersFreeWorkspace={canCreateFreeWorkspace}
+        createFreeWorkspace={() => setIsCreatingFreeWorkspace(true)}
+        signInAgain={useAnotherAddress}
       />
     )
   return (
