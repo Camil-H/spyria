@@ -15,6 +15,6 @@ Inside a runtime, something must start the agent, pass it prompts, stream its ev
 ## Consequences
 
 - Questions to the member and Stop work the same way for every harness, through one bridge.
-- Each coding agent's version is pinned by Spyria and updated deliberately (`bun run agent:versions`, `bun run agent:bump`).
+- Each coding agent's version is pinned by Spyria and updated deliberately, in a pull request the weekly pin bump opens (`bun run pins` lists what is pending).
 - Spyria owns a few hundred lines of protocol code instead of a large dependency.
 - A new harness is one registry entry in the kernel plus its real differences.

@@ -114,7 +114,7 @@ CI is `.github/workflows/ci.yml` and `.github/workflows/promote.yml` on GitHub A
 
 Integration shards share out the test files longest first by the times in `tests/integration-timings.json`, so every shard reads the same times and each file runs exactly once; a file not listed there counts as the median file. On `develop`, each shard keeps its JUnit report for 30 days as the `integration-timings-<shard>` artifact; to refresh the times when the shards drift apart, run `gh run download <run id> --pattern 'integration-timings-*' --dir .check/timings`, then `bun scripts/integration-shards.ts save .check/timings/*/*.xml`, and commit the file. The e2e jobs cache Chromium by Playwright version and install it without its system packages, which the runner image already has. A failed integration, e2e or docker job prints the last 200 lines of each `spyria-test-*` container's log, one folded group per container.
 
-Runs on `develop` queue instead of cancelling each other, so each one finishes; on a pull request, a newer push cancels the run in progress. A run started by hand on a branch (**Actions → CI → Run workflow**, or `gh workflow run ci.yml --ref <branch>`) tests the branch as it is (not merged with `develop`), selecting what changed since `develop`, and gitleaks scans only the branch's commits since `develop`; on `develop` it runs the full suite; `harness-bumps.yml` starts one on each bump branch it pushes, because a pull request opened with the default GitHub token starts no workflow (see [Harness bump pull requests](./development.md#harness-bump-pull-requests)).
+Runs on `develop` queue instead of cancelling each other, so each one finishes; on a pull request, a newer push cancels the run in progress. A run started by hand on a branch (**Actions → CI → Run workflow**, or `gh workflow run ci.yml --ref <branch>`) tests the branch as it is (not merged with `develop`), selecting what changed since `develop`, and gitleaks scans only the branch's commits since `develop`; on `develop` it runs the full suite; `pin-bumps.yml` starts one on each bump branch it pushes with the default GitHub token, because a pull request opened with that token starts no workflow (see [Pin bump pull requests](./development.md#pin-bump-pull-requests)).
 
 `promote.yml` runs every hour and on demand (**Actions → Promote → Run workflow**). It walks `develop`'s first-parent history from the newest commit down to `main`, takes the newest commit whose `ci.yml` push run completed with success, and fast-forwards `main` to it; a pending, failed, cancelled or missing run is skipped, and when no commit qualifies, it does nothing. Its job summary names the commit it promoted. GitHub may start scheduled runs late and disables them after 60 days without activity in the repository; the manual run covers both.
 
@@ -122,7 +122,7 @@ The repository settings that go with it:
 
 - `develop` is the default branch; a ruleset on it requires `ci-ok` and blocks force pushes and deletion.
 - A ruleset on `main` blocks force pushes, deletion and every update except by the deploy key whose private half is the `MAIN_DEPLOY_KEY` secret, used only by `promote.yml`.
-- **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** is on, for `harness-bumps.yml`.
+- **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** is on, for `pin-bumps.yml`.
 
 ## Test infrastructure
 
