@@ -713,6 +713,7 @@ test('when Spyria could not watch hosts (down, restarted, or its database or wor
     return next?.payload
   }
   await silentForThreeHours('offline')
+  await database.$client`delete from jobs where workspace_id = ${acme} and type = 'runtime.sweep' and state = 'queued'`
   const sweptLateAt = Date.now()
   await sweepWith({ watchingHostsSince: Date.now() - 24 * 60 * 60_000, dueAt: Date.now() - 60 * 60_000 })
   expect((await hostRow(hostId)).machine_desired_state).toBe('running')
