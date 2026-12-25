@@ -115,12 +115,11 @@ In development nothing is pulled: hosts run the image built here, by its content
 
 ```sh
 bun run agent:build          # compile spyria-agent and build the image; cached by Docker
-bun run agent:versions       # pinned versus latest on npm, per tool
-bun run agent:bump           # pin the latest of every tool, then rebuild if one changed
-bun run agent:bump <tool>    # only one of claude-code | claude-agent-acp | codex | codex-acp | pi | playwright
+bun run pins                 # every pin next to its latest version, by group
+bun run pins --write <group> # write one group's new versions locally, lockfiles included (group names are in the output)
 ```
 
-The image (`apps/agent`) holds spyria-agent with Pi, node and npm, git, ripgrep and poppler-utils (`pdftotext`, `pdftoppm`, for agents reading attached PDFs), and playwright-core with Chromium, the system libraries it needs and Xvfb, for `take_screenshot` and for each member's browser, which runs the same image in a container of its own with `apps/agent/browser/browser.mjs` as its entry point. Pi is pinned in `apps/agent/pi/package.json` and playwright-core in `apps/agent/browser/package.json`, each with its `package-lock.json` and installed with `npm ci`; `agent:bump pi` and `agent:bump playwright` regenerate those lockfiles. The image build also installs Chromium next to playwright-core (about 350 MB), so a runtime takes screenshots and a member's browser starts without downloading anything.
+The image (`apps/agent`) holds spyria-agent with Pi, node and npm, git, ripgrep and poppler-utils (`pdftotext`, `pdftoppm`, for agents reading attached PDFs), and playwright-core with Chromium, the system libraries it needs and Xvfb, for `take_screenshot` and for each member's browser, which runs the same image in a container of its own with `apps/agent/browser/browser.mjs` as its entry point. Pi is pinned in `apps/agent/pi/package.json` and playwright-core in `apps/agent/browser/package.json`, each with its `package-lock.json` and installed with `npm ci`; the weekly pin bump (see [Pin bump pull requests](#pin-bump-pull-requests)) regenerates those lockfiles. The image build also installs Chromium next to playwright-core (about 350 MB), so a runtime takes screenshots and a member's browser starts without downloading anything.
 
 Claude Code, Codex and their ACP adapters are never in the image. They are pinned in `apps/host/src/harnesses.json`, and a member's `spyria-host` installs them on that machine on first use (at `login`, or when a session starts, the chat showing "Installing Claude Code…") into the `spyria-harnesses` volume, one folder per pinned set, mounted read-only into the sessions. The pinned packages install at their exact versions, but npm has no lockfile for their dependencies, so the install takes only dependency versions published at least 12 hours earlier (npm's `min-release-age`): a version npm has not finished serving, or a malicious release caught within hours, never installs. The pins are exempt, and so are the packages listed in a harness's `exactDependencies`, which a pinned package depends on at an exact version (Claude Code's adapter pins `@anthropic-ai/claude-agent-sdk`). Each exempt package's platform packages (`<name>-*`, such as `@anthropic-ai/claude-code-linux-x64`) are exempt too: npm skips an optional dependency it cannot resolve without failing, so a platform binary published minutes after its package would otherwise leave the harness installed without its program. When a pinned package starts depending on another package at an exact version that ships platform binaries, add that package to `exactDependencies`; list only scoped names, since `<name>-*` of an unscoped name would exempt packages of any publisher. The image build fails if its npm is older than 11.17, which silently ignores `min-release-age-exclude`. `SPYRIA_HARNESS_REGISTRY` points the install at another npm registry.
 
@@ -167,21 +166,44 @@ Every Docker object Spyria names comes from `SPYRIA_DEPLOYMENT` (default `spyria
 
 A personal machine (Profile > My machine > Add my machine) runs the same host program with `--personal`. Sign-in, harness install and the workspace policy are described in [Machines](../features/machines.md).
 
-### Harness bump pull requests
+### Pin bump pull requests
 
-Every Monday, and on demand (**Actions → Harness bumps → Run workflow**), `.github/workflows/harness-bumps.yml` runs `scripts/bump-harnesses.ts --pull-requests`. Without the flag the script only prints what it would bump. It compares the pins on `develop` with the latest stable versions on npm, ignoring pre-releases and any version above npm's `latest` tag. The harnesses it checks:
+Every Monday, and on demand (**Actions → Pin bumps → Run workflow**), `.github/workflows/pin-bumps.yml` runs `scripts/bump-pins.ts --pull-requests`. Without the flag the script only prints what it would bump (`bun run pins`). It compares the pins on `develop` with the latest releases and opens one pull request per group with something newer, from branch `deps/<group>` against `develop`:
 
-- Claude Code: `@anthropic-ai/claude-code` and `@agentclientprotocol/claude-agent-acp`, in `apps/host/src/harnesses.json`.
-- Codex: `@openai/codex` and `@agentclientprotocol/codex-acp`, in the same file.
-- Pi: `@earendil-works/pi-coding-agent`, in `apps/agent/pi/package.json`, with its `package-lock.json` regenerated by npm.
+| Group | What moves together |
+|---|---|
+| `harness-claude-code`, `harness-codex` | the program and its ACP adapter, in `apps/host/src/harnesses.json` |
+| `harness-pi` | `@earendil-works/pi-coding-agent` in `apps/agent/pi`, with its `package-lock.json` |
+| `playwright` | `playwright-core` in the runtime image and `@playwright/test` for e2e, always to the same version |
+| `bun` | the `oven/bun` images, the CI setup action, `.spyria/setup.sh`, `README.md`, `AGENTS.md`, the prerequisites table above and `@types/bun` |
+| `node` | the `node` images, to Node's LTS releases only, plus `.node-version`, `engines`, `README.md` and the prerequisites table |
+| `zero` | the `rocicorp/zero` image and the `@rocicorp/zero` client, always to the same version |
+| `bifrost`, `postgres` | their image everywhere it is pinned; Postgres within its major, since a new major needs `pg_upgrade` and a decision |
+| `images` | Caddy, cloudflared, the docker CLI, Dex and Pebble; distroless publishes no version tag (`nonroot`), so only `image-refresh` moves it |
+| `tools` | OpenTofu and cosign in `apps/cli/src/tools.ts` with the checksums their release publishes, and their images in `apps/cli/Dockerfile` |
+| `github-actions` | every action pinned by commit (`@<sha> # v7.0.1`), and the gitleaks image in `ci.yml` |
+| `react`, `drizzle`, `opentelemetry`, `markdown`, `ui`, `build`, `libraries` | the workspace's npm packages by family; `libraries` takes every package no other group claims |
+| `image-refresh` | images whose version did not move but whose publisher rebuilt the same tag (a new digest) |
 
-It uses only the default GitHub token, with no API key and no model call. It opens one pull request per harness with a newer version, from branch `deps/harness-<name>` against `develop`, bumping the program and its adapter together. When that pull request is still open, a later run merges `develop` into its branch, so its CI tests the bump with the latest `develop`, and pins the latest versions in the same commit. That run also updates the title and description instead of opening another one. Conflicts in the pin files take `develop`'s side before the new pins are written. A conflict in any other file fails the run for that harness, by name, and leaves the branch for you to merge by hand. When every pin is already on the latest version, nothing is opened, and a bump pull request still open for that harness is closed.
+The rules:
+
+- From npm, only stable versions count, never one above npm's `latest` tag or deprecated. A package pinned at a pre-release (`drizzle-orm 1.0.0-rc.4`) follows its channel (`rc.6`) until a stable version comes out.
+- An image tag only moves to a newer tag of the same shape (`24.24.0-bookworm-slim` to `26.15.1-bookworm-slim`, never to `-trixie-slim`), and the digest written is the one the registry gives for that tag.
+- Every image pinned by digest must carry its tag and be followed by a group: `bun run test` fails otherwise, so a new image gets a group in `imageRules` when it is added.
+- No package the run installs ever runs: installs skip lifecycle scripts, and files are formatted with a copy of the Biome binary `develop` installed, taken before any install, so a new Biome release never runs with the push token.
+- A group whose lookup fails (a registry answering 503, say) is left as it is, pull request and branch included; the run reports it and fails at the end, and the other groups go through.
+- When every pin of a group is on its latest version, nothing is opened, and a bump pull request still open for that group is closed.
+- When that pull request is still open, a later run merges `develop` into its branch and writes every pin of the group in the same commit: the latest version where there is one, and `develop`'s otherwise, so a version dropped since (deprecated, say) does not stay on the branch. Conflicts in the group's own files take `develop`'s side before the new pins are written; a conflict in any other file fails the run for that group, by name, and leaves the branch for you to merge by hand.
+
+The OpenTofu provider lockfiles (`.terraform.lock.hcl`) are left out on purpose: they stay on provider releases from before HashiCorp's release signing keys were stolen on 5 December 2026 (commit `9a3791bb`), and a weekly bump would pull in exactly the releases they refuse to trust.
+
+The default GitHub token is enough for every group except `github-actions`: it cannot push a change to a workflow file. Without a `PIN_BUMPS_TOKEN` secret, that group is printed and skipped. With one (a fine-grained token on this repository with Contents, Pull requests, Actions and Workflows set to read and write), the run pushes every group with it, and its pull requests start CI on their own.
 
 To read and merge one:
 
-1. The title gives the program's move (`build: Claude Code 2.1.296 → 2.1.310`), or the adapter's when only the adapter moved. The description lists each package from its old version to its new one, with a link to every release in between: read them for removed flags, changed sign-in, or ACP changes.
-2. A pull request opened with the default token starts no workflow, so the bump workflow starts `ci.yml` on the branch itself. The pins sit in `apps/host` and `apps/agent`, so the run includes `check:docker`, which installs the new harnesses and runs the docker tests against them. Its checks show on the pull request like any other run. If one fails, fix the code on the same branch.
-3. Work through the description's checklist by hand: on one machine, sign in with a real subscription, then send one real prompt to the harness (for Pi, rebuild the image and use a real API key). See [Manual checks](./testing.md#manual-checks).
+1. The title leads with the group's biggest move and ends with `(major)` when it is a major change (`build: React: react-router 7.18.8 → 8.5.5 and 6 more (major)`); below 1.0, a new minor counts as major. The description's table lists each package with its change and flags majors; the release notes link every release in between: read them for removed options and breaking changes.
+2. A pull request opened with the default token starts no workflow, so the run starts `ci.yml` on the branch itself. Its checks show on the pull request like any other run; a bump in `apps/host`, `apps/agent`, the Compose files or `infra/` includes `check:docker`. If one fails, fix the code on the same branch.
+3. Work through the description's checklist by hand. CI never builds the server and updater images or starts the production stack, so the Bun, Node, Zero, Bifrost, Postgres, images, tools and refresh groups ask for `bun run agent:build` then `bun run smoke:prod`; the harness groups ask for one real prompt with a real subscription or key. See [Manual checks](./testing.md#manual-checks).
 4. Merge it yourself. Nothing merges automatically. Closing it without merging does not skip that version: the next run opens it again, so fix what breaks instead.
 
 ### Pinned versions

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type PinnedTool, pinnedTools, type ToolName, toolPathOf, toolPlatformOf } from './tools.ts'
 
+const cosign = pinnedTools.cosign.version
+const tofu = pinnedTools.tofu.version
 const folder = mkdtempSync(join(tmpdir(), 'spyria-tools-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
@@ -33,8 +35,10 @@ const sourcesOf = (downloadable: Uint8Array, installed?: string) => {
 test('setup fetches cosign at the pinned version for the platform into its own folder, then reuses it', async () => {
   const first = sourcesOf(binary)
   const path = await toolPathOf('cosign', first.sources)
-  expect(path).toBe(join(folder, 'cosign-2.6.1', 'cosign'))
-  expect(first.downloaded).toEqual(['https://github.com/sigstore/cosign/releases/download/v2.6.1/cosign-linux-arm64'])
+  expect(path).toBe(join(folder, `cosign-${cosign}`, 'cosign'))
+  expect(first.downloaded).toEqual([
+    `https://github.com/sigstore/cosign/releases/download/v${cosign}/cosign-linux-arm64`,
+  ])
   expect(readFileSync(path, 'utf8')).toBe('#!/bin/sh\necho cosign\n')
   expect(statSync(path).mode & 0o111).toBe(0o111)
 
@@ -51,32 +55,32 @@ test('a download that does not match the pinned checksum is refused and never wr
       (error: Error) => error.message,
     )
     expect(failure).toBe(
-      'https://github.com/sigstore/cosign/releases/download/v2.6.1/cosign-linux-arm64 does not match the checksum this release of spyria pins for it',
+      `https://github.com/sigstore/cosign/releases/download/v${cosign}/cosign-linux-arm64 does not match the checksum this release of spyria pins for it`,
     )
-    expect(existsSync(join(otherFolder, 'cosign-2.6.1', 'cosign'))).toBe(false)
+    expect(existsSync(join(otherFolder, `cosign-${cosign}`, 'cosign'))).toBe(false)
   } finally {
     rmSync(otherFolder, { recursive: true, force: true })
   }
 })
 
 test('an OpenTofu or cosign already installed is used only at the pinned version', async () => {
-  const pinnedTofu = sourcesOf(binary, '{"terraform_version":"1.10.6","platform":"linux_arm64"}')
+  const pinnedTofu = sourcesOf(binary, `{"terraform_version":"${tofu}","platform":"linux_arm64"}`)
   expect(await toolPathOf('tofu', pinnedTofu.sources)).toBe('tofu')
   expect(pinnedTofu.downloaded).toEqual([])
-  const pinnedCosign = sourcesOf(binary, '{"gitVersion":"v2.6.1"}')
+  const pinnedCosign = sourcesOf(binary, `{"gitVersion":"v${cosign}"}`)
   expect(await toolPathOf('cosign', pinnedCosign.sources)).toBe('cosign')
 
   const olderCosign = sourcesOf(binary, '{"gitVersion":"v2.4.0"}')
   expect(await toolPathOf('cosign', { ...olderCosign.sources, folder: mkdtempSync(join(folder, 'older-')) })).toEndWith(
-    join('cosign-2.6.1', 'cosign'),
+    join(`cosign-${cosign}`, 'cosign'),
   )
   expect(olderCosign.downloaded).toHaveLength(1)
-  const unreadable = sourcesOf(binary, 'OpenTofu v1.10.6')
+  const unreadable = sourcesOf(binary, `OpenTofu v${tofu}`)
   expect(
     await toolPathOf('tofu', { ...unreadable.sources, folder: join(folder, 'missing') }).catch(() => 'fetched'),
   ).toBe('fetched')
   expect(unreadable.downloaded).toEqual([
-    'https://github.com/opentofu/opentofu/releases/download/v1.10.6/tofu_1.10.6_linux_arm64.zip',
+    `https://github.com/opentofu/opentofu/releases/download/v${tofu}/tofu_${tofu}_linux_arm64.zip`,
   ])
 })
 
