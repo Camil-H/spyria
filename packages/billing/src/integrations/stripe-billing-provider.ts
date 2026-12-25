@@ -188,8 +188,12 @@ export const createStripeBillingProvider = (
       { proration_behavior: 'none', invoice_settings: { description: trialSeatsNoteOf(seats) } },
       idempotencyKey,
     )
-  const isBoughtInTrial = ({ trial_end }: StripeSubscription, purchasedAt: Date) =>
-    trial_end !== null && purchasedAt.getTime() < trial_end * 1000
+  const isAlreadySentInTrial = (subscription: StripeSubscription, purchasedAt: Date, seatsAfter: number) =>
+    subscription.trial_end !== null &&
+    purchasedAt.getTime() < subscription.trial_end * 1000 &&
+    (subscription.items.data[0]?.quantity ?? 0) >= seatsAfter
+  const chargedFromOf = (subscription: StripeSubscription, proratedFrom: Date) =>
+    new Date(Math.max(proratedFrom.getTime(), (subscription.items.data[0]?.current_period_start ?? 0) * 1000))
   let offers: readonly Offer[] | undefined
   let runtime: { offer: RuntimeOffer; meters: SizeFigures<RuntimeMeter> } | undefined
   const offersOf = async () => {
@@ -352,18 +356,19 @@ export const createStripeBillingProvider = (
         })
       ).url,
     purchaseSeats: async ({ subscriptionId, seats, seatsAfter, purchasedAt, proratedFrom, idempotencyKey }) => {
-      if (isBoughtInTrial(await retrieveSubscription(subscriptionId), purchasedAt))
-        await setTrialSeats(subscriptionId, seatsAfter, `${idempotencyKey}-trial`)
-      else {
+      const subscription = await retrieveSubscription(subscriptionId)
+      if (subscription.status === 'trialing') await setTrialSeats(subscriptionId, seatsAfter, `${idempotencyKey}-trial`)
+      else if (!isAlreadySentInTrial(subscription, purchasedAt, seatsAfter)) {
+        const chargedFrom = chargedFromOf(subscription, proratedFrom)
         await setQuantity(subscriptionId, seatsAfter - seats, { proration_behavior: 'none' }, `${idempotencyKey}-base`)
         await setQuantity(
           subscriptionId,
           seatsAfter,
           {
             proration_behavior: 'always_invoice',
-            proration_date: Math.floor(proratedFrom.getTime() / 1000),
+            proration_date: Math.floor(chargedFrom.getTime() / 1000),
             payment_behavior: 'allow_incomplete',
-            invoice_settings: { description: seatPurchaseNoteOf({ seats, seatsAfter, proratedFrom }) },
+            invoice_settings: { description: seatPurchaseNoteOf({ seats, seatsAfter, proratedFrom: chargedFrom }) },
           },
           idempotencyKey,
         )

@@ -114,10 +114,16 @@ test('Team and runtime hour prices in several currencies are refused', async () 
   expect((await providerAnswering(200).runtimeOfferOf()).currency).toBe('usd')
 })
 
-type StripeSubscriptionState = Readonly<{ status: string; quantity: number; note?: string; trialEnd?: Date }>
+type StripeSubscriptionState = Readonly<{
+  status: string
+  quantity: number
+  note?: string
+  trialEnd?: Date
+  periodStart?: Date
+}>
 
 const subscriptionPostsOf = async (
-  { status, quantity, note = '', trialEnd }: StripeSubscriptionState,
+  { status, quantity, note = '', trialEnd, periodStart = new Date('2026-12-01T00:00:00Z') }: StripeSubscriptionState,
   send: (provider: BillingProvider) => Promise<void>,
 ) => {
   const posts: Record<string, string>[] = []
@@ -138,7 +144,7 @@ const subscriptionPostsOf = async (
       status,
       trial_end: trialEnd ? trialEnd.getTime() / 1000 : null,
       invoice_settings: { description: current.note || null },
-      items: { data: [{ id: 'si_1', quantity: current.quantity }] },
+      items: { data: [{ id: 'si_1', quantity: current.quantity, current_period_start: periodStart.getTime() / 1000 }] },
     })
   }) as typeof fetch
   await send(
@@ -233,4 +239,28 @@ test('seats kept at the renewal set the quantity with no invoice, with a note on
     { 'invoice_settings[description]': '' },
   ])
   expect(await subscriptionPostsOf({ status: 'trialing', quantity: 2, trialEnd }, renewal)).toEqual([])
+})
+
+test('a seat bought in the trial but first sent after it ended is charged from the start of the paid period', async () => {
+  const boughtLate = {
+    ...purchase,
+    purchasedAt: new Date('2026-12-30T23:58:00Z'),
+    proratedFrom: new Date('2026-12-30T00:00:00Z'),
+  }
+  const posts = await subscriptionPostsOf(
+    { status: 'active', quantity: 2, trialEnd, periodStart: trialEnd },
+    (provider) => provider.purchaseSeats(boughtLate),
+  )
+  expect(posts).toEqual([
+    {
+      'items[0][id]': 'si_1',
+      'items[0][quantity]': '3',
+      proration_behavior: 'always_invoice',
+      proration_date: String(trialEnd.getTime() / 1000),
+      payment_behavior: 'allow_incomplete',
+      'invoice_settings[description]': seatPurchaseNoteOf({ seats: 1, seatsAfter: 3, proratedFrom: trialEnd }),
+      idempotencyKey: 'seat-purchase-1',
+    },
+    trialNoteCleared,
+  ])
 })
