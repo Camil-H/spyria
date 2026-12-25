@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
+import type { BillingProvider } from '../contracts/billing-provider.ts'
 import {
   BillingProviderFailed,
   MeterEventRefused,
   PricesInSeveralCurrencies,
   PricesWithoutUnitAmount,
 } from '../domain/errors.ts'
+import { seatPurchaseNoteOf, trialSeatsNoteOf } from '../domain/seats.ts'
 import { createStripeBillingProvider } from './stripe-billing-provider.ts'
 
 const sizes = ['small', 'medium', 'large'] as const
@@ -110,4 +112,84 @@ test('Team and runtime hour prices in several currencies are refused', async () 
   await expect(mixed).rejects.toBeInstanceOf(PricesInSeveralCurrencies)
   await expect(mixed).rejects.toThrow('usd, eur')
   expect((await providerAnswering(200).runtimeOfferOf()).currency).toBe('usd')
+})
+
+const subscriptionPostsOf = async (
+  status: string,
+  quantity: number,
+  send: (provider: BillingProvider) => Promise<void>,
+) => {
+  const posts: Record<string, string>[] = []
+  let current = quantity
+  const fetchStripe = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const body = Object.fromEntries(new URLSearchParams(String(init.body)))
+      posts.push(body)
+      if (body['items[0][quantity]']) current = Number(body['items[0][quantity]'])
+      return Response.json({})
+    }
+    expect(new URL(String(input)).pathname).toBe('/v1/subscriptions/sub_1')
+    return Response.json({ status, items: { data: [{ id: 'si_1', quantity: current }] } })
+  }) as typeof fetch
+  await send(
+    createStripeBillingProvider(
+      {
+        secretKey: 'sk_test_fake',
+        lookupKeys: { 'team-monthly': 'team_monthly', 'team-yearly': 'team_yearly' },
+        runtimeLookupKeys: { small: 'runtime_small', medium: 'runtime_medium', large: 'runtime_large' },
+        includedHours: { small: 30, medium: 12, large: 3 },
+        runtimeTrialDays: 7,
+      },
+      { fetchStripe },
+    ),
+  )
+  return posts
+}
+
+const purchase = { subscriptionId: 'sub_1', seats: 1, seatsAfter: 3, idempotencyKey: 'seat-purchase-1' }
+const proratedFrom = new Date('2026-12-25T00:00:00Z')
+
+test('a seat bought after the trial is invoiced with a note naming the seats added and the total, then the note is cleared', async () => {
+  const posts = await subscriptionPostsOf('active', 2, (provider) =>
+    provider.purchaseSeats({ ...purchase, proratedFrom }),
+  )
+  expect(posts).toEqual([
+    {
+      'items[0][id]': 'si_1',
+      'items[0][quantity]': '3',
+      proration_behavior: 'always_invoice',
+      proration_date: String(proratedFrom.getTime() / 1000),
+      payment_behavior: 'allow_incomplete',
+      'invoice_settings[description]': seatPurchaseNoteOf({ seats: 1, seatsAfter: 3, proratedFrom }),
+    },
+    { 'invoice_settings[description]': '' },
+  ])
+})
+
+test('a seat change in the trial sets the seats once, with a note that nothing is charged yet, then clears the note', async () => {
+  const posts = await subscriptionPostsOf('trialing', 2, (provider) =>
+    provider.purchaseSeats({ ...purchase, proratedFrom }),
+  )
+  expect(posts).toEqual([
+    {
+      'items[0][id]': 'si_1',
+      'items[0][quantity]': '3',
+      proration_behavior: 'none',
+      'invoice_settings[description]': trialSeatsNoteOf(3),
+    },
+    { 'invoice_settings[description]': '' },
+  ])
+  expect(
+    await subscriptionPostsOf('trialing', 2, (provider) =>
+      provider.setSeatsAtRenewal({ subscriptionId: 'sub_1', seats: 2 }),
+    ),
+  ).toEqual([])
+})
+
+test('seats kept at the renewal after the trial change the quantity with no invoice and no note', async () => {
+  expect(
+    await subscriptionPostsOf('active', 3, (provider) =>
+      provider.setSeatsAtRenewal({ subscriptionId: 'sub_1', seats: 2 }),
+    ),
+  ).toEqual([{ 'items[0][id]': 'si_1', 'items[0][quantity]': '2', proration_behavior: 'none' }])
 })
