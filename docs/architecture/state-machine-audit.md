@@ -194,8 +194,8 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 
 **Issue 4. Runtime bring-up recorded the wrong outcome** (user stuck or misled, confirmed).
 - *A machine disconnecting while it installs the harness*: the gateway rejected pending requests with a plain `Error`, which bring-up wrapped as `HarnessInstallFailed`. That skips retries, so the runtime became `failed` with `install_failed: The runtime host disconnected`, a state ensure never leaves by itself, instead of waiting for the host. The same happened to create and start errors on the last attempt.
-  - Fix: the gateway rejects with `HostDisconnected`, a `HostNotConnected` (a host update still reports it as refused), and bring-up lets it through as host-gone.
-  - Test: `server/runtime-hosts/runtimes.integration.test.ts`, "a machine that disconnects while it installs the harness…".
+  - Fix: the gateway rejects with `HostDisconnected`, a `HostNotConnected` (a host update still reports it as refused), and bring-up lets it through as host-gone. A stop or removal cut short this way now stays pending like one whose host is not connected, and finishes when the host returns; before, its last attempt recorded the runtime stopped (or failed) while its container could still run.
+  - Tests: `server/runtime-hosts/runtimes.integration.test.ts`, "a machine that disconnects while it installs the harness…" and "a last stop attempt cut short by its host disconnecting…".
 - *A stale `host_online` written by bring-up*: the move to `installing` saved the snapshot read when the job started. A hello in between was undone, and the runtime then ran while showing "Host offline", with prompts waiting on it.
   - Fix: the move is built from the locked row (`runtime/operations/bring-up-runtime.ts`). No integration test: the interleaving needs a hello exactly between two calls of the job.
 - *A failed removal retried every 5 minutes forever*: a `failed` runtime idle for 7 days was sent to `removing` at every sweep. If the host kept refusing, it went back to `failed` without changing its idle time.
@@ -223,8 +223,8 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 **Issue 8. A running created machine whose host was offline was never stopped** (operator cost, confirmed).
 - The idle stop needs the host `online`. For an offline host the sweep asked the cloud, and acted only on stopped or missing; a machine still running was left alone.
 - A dead host process, a hello that keeps being refused, or a claim whose token never reached the host left the machine running and billed, with only the hours cap as a backstop.
-- Fix: a machine still running after its host has been offline for 30 minutes is wanted stopped, whatever its idle stop (`isOfflineLongEnoughToStop`, `runtime/operations/settle-created-hosts.ts`). A claim token that never reached the host still needs the machine re-created to pair again.
-- Tests: `runtime/domain/created-host.test.ts`, `server/runtime-hosts/created-hosts.integration.test.ts` ("a created host still running whose host has been offline…").
+- Fix: a machine still running after its host has been offline for 30 minutes is wanted stopped, whatever its idle stop (`isOfflineLongEnoughToStop`, `runtime/operations/settle-created-hosts.ts`). The 30 minutes count from the latest of the host's last heartbeat, its machine's last change and `runtime_hosts.offline_at`, the time Spyria took it offline. After a server outage, the first sweep takes every host offline at that moment, so healthy hosts have 30 minutes to reconnect instead of being stopped at once. A claim token that never reached the host still needs the machine re-created to pair again.
+- Tests: `runtime/domain/created-host.test.ts`, `server/runtime-hosts/created-hosts.integration.test.ts` ("a created host still running whose host has been offline…", "after a server outage…").
 
 **Issue 9. A job running more than 35 minutes ran twice at once** (confirmed in the worker).
 - The lease stopped extending at 30 minutes and the handler was never aborted, so after the next 5-minute lease another worker claimed the job while the first still ran it.

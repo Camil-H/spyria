@@ -386,6 +386,28 @@ test('a stop or a removal that runs out of attempts while its host is disconnect
   expect(host.containers.has(removing.id)).toBe(false)
 })
 
+test('a last stop attempt cut short by its host disconnecting does not record stopped a runtime that may still run, and the stop finishes once the host returns', async () => {
+  const host = await fakeHost('Docker host disconnecting mid-stop')
+  const chat = await newRuntimeChat()
+  const stopping = await runningRuntime(chat)
+  await database.$client`update runtimes set state = 'stopping' where id = ${stopping.id}`
+  const releaseStop = host.hold('stop')
+  const lastStopAttempt = runtimeJobs['runtime.stop']({
+    workspaceId: acme,
+    payload: { runtimeId: stopping.id },
+    isLastAttempt: true,
+    transact: (work) => zeroDatabase.transaction(work),
+  })
+  await waitFor(() => host.commands.some(({ op, runtimeId }) => op === 'stop' && runtimeId === stopping.id))
+  await host.disconnect()
+  await expect(lastStopAttempt).rejects.toThrow('The runtime host disconnected')
+  expect((await runtimeOf(chat)).state).toBe('stopping')
+  await host.connect()
+  await runtimeIn(chat, 'stopped')
+  expect(host.containers.get(stopping.id)?.running).toBe(false)
+  releaseStop()
+})
+
 test('after a server restart, a start that runs before the host reconnects leaves a runtime that already ran stopped, and it starts there once the host returns', async () => {
   const host = await fakeHost('Restarted server host')
   const chat = await newRuntimeChat()
