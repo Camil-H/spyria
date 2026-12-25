@@ -148,7 +148,7 @@ resource "google_cloud_run_v2_service" "server" {
       command = ["bun", "-e", module.settings.gateway_config_script]
       resources {
         cpu_idle = false
-        limits   = { cpu = "1", memory = "512Mi" }
+        limits   = { cpu = local.size.configure_cpu, memory = "512Mi" }
       }
       volume_mounts {
         name       = "gateway-data"
@@ -196,7 +196,7 @@ resource "google_cloud_run_v2_service" "server" {
       depends_on = ["configure"]
       resources {
         cpu_idle = false
-        limits   = { cpu = "1", memory = "1Gi" }
+        limits   = { cpu = local.size.gateway_cpu, memory = "1Gi" }
       }
       startup_probe {
         period_seconds    = 2

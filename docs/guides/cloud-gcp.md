@@ -102,10 +102,11 @@ When a host cannot update from Spyria (it is older than the release that brought
 ## What it runs
 
 - **Server:** Cloud Run, one always-allocated instance with session affinity. It has no run.app address, so only the load balancer reaches it. Migrations run before the server in its container.
-- **Images:** pulled through an Artifact Registry mirror of ghcr.io, which Cloud Run cannot pull from.
+- **Images:** pulled through an Artifact Registry mirror of ghcr.io, which Cloud Run cannot pull from. The mirror keeps the 3 latest versions of each image and deletes older ones after 30 days.
 - **HTTPS:** a global HTTPS load balancer with a managed certificate.
 - **zero-cache and gateway:** containers beside the server in its Cloud Run service, reached on localhost only, since Cloud Run counts any VM of the project, runtime hosts included, as internal.
 - **Postgres:** Cloud SQL Postgres 18, private address only, with deletion protection.
+- **Sizes:** `small` gives the server's Cloud Run instance 2 vCPU in all (1 for the server, half for zero-cache, a quarter each for the gateway and its configuration) and a 1 vCPU, 3.75 GB database that allows 200 connections; `medium` and `large` give 6 and 8 vCPU and databases of 4 and 8 vCPU. Changing the size, or upgrading a `small` deployment to the release that resized it, restarts the database: a minute or two without service.
 - **Secrets:** Secret Manager.
 - **Created hosts:** Compute Engine VMs that Spyria starts from the deployment's instance template for the workspaces that create a host, named `spyria-created-…`. They are not in the OpenTofu state, carry the labels `spyria-created-host`, `spyria-workspace` and `spyria-host`, and run with no service account. The server may change only instances and disks whose name starts with `spyria-created-`.
 - **Runtime host:** a Compute Engine VM without a public address, reaching the internet through Cloud NAT. Its runtimes cannot reach the VM's metadata endpoint (`169.254.169.254`, which hands out the VM's Google Cloud credentials) or private address ranges (such as `10.0.0.0/8` and `192.168.0.0/16`, where the database and the internal services are).
