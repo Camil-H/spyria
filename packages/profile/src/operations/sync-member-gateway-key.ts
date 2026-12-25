@@ -32,16 +32,17 @@ export const syncMemberGatewayKey = (
       if (added) throw new MemberNotFound(member.memberId)
       return undefined
     }
-    const syncedKeys = added ? [...keys, added.key] : keys
+    const syncedKeys = added ? [...keys.filter((key) => key.provider !== added.key.provider), added.key] : keys
     const name =
       virtualKeyName ?? (await transactor.run(({ memberGatewayKeys }) => memberGatewayKeys.reserveVirtualKeyName()))
     const savedId = await gateway.saveVirtualKey({ id: virtualKeyId, name, keys: syncedKeys })
     if (savedId === virtualKeyId && !added) return savedId
     try {
-      await transactor.run(async ({ llmCredentials, memberGatewayKeys, members }) => {
+      await transactor.run(async ({ llmCredentials, memberGatewayKeys, members, gatewayJobs }) => {
         if (added) {
           await members.lockActive()
-          await llmCredentials.add(added.credential, added.key)
+          for (const replacedKey of await llmCredentials.replace(added.credential, added.key))
+            await gatewayJobs.syncLater({ key: replacedKey })
         }
         if (savedId !== virtualKeyId) await memberGatewayKeys.setVirtualKey(savedId)
       })

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "llm_credentials_one_per_provider" ON "llm_credentials" ("workspace_id","user_id","provider");

@@ -869,7 +869,11 @@ export const llmCredentials = table(
     last4: text().notNull(),
     secretRef: text().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.workspaceId, table.id] }), memberReference(table, table.userId)],
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.id] }),
+    memberReference(table, table.userId),
+    uniqueIndex('llm_credentials_one_per_provider').on(table.workspaceId, table.userId, table.provider),
+  ],
 )
 
 export const memberGatewayKeys = table(

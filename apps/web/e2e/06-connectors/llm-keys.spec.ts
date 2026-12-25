@@ -57,6 +57,26 @@ test.describe('LLM keys', () => {
     })
   })
 
+  test('As a member, adding a key for a provider I already have warns me, then replaces my key', async ({ page }) => {
+    await openProfile(page, 'LLM keys')
+    await expect(credentialRowOf(page, 'Anthropic')).toHaveText('Anthropic••••a1b2Remove')
+    await llmSectionOf(page).getByRole('button', { name: 'Add key' }).click()
+    const dialog = addKeyDialogOf(page)
+    const warning = dialog.getByText('This replaces your Anthropic key ••••a1b2: you can have one key per provider.')
+
+    await dialog.getByLabel('Provider').selectOption({ label: 'OpenAI' })
+    await expect(warning).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeVisible()
+
+    await dialog.getByLabel('Provider').selectOption({ label: 'Anthropic' })
+    await expect(warning).toBeVisible()
+    await dialog.getByLabel('Secret').fill('sk-ant-replacement-9876')
+    await dialog.getByRole('button', { name: 'Replace', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(credentialRowOf(page, 'Anthropic')).toHaveCount(1)
+    await expect(credentialRowOf(page, 'Anthropic')).toHaveText('Anthropic••••9876Remove')
+  })
+
   test('As a member, I see my key masked, and the form takes only a provider and a secret', async ({ page }) => {
     await openProfile(page, 'LLM keys')
 

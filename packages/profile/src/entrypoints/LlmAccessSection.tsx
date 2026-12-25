@@ -37,7 +37,9 @@ export const LlmAccessSection = ({ workspaceId, memberId }: { workspaceId: Works
           ))}
         </ul>
       )}
-      {isAdding && <AddCredentialDialog workspaceId={workspaceId} onClose={() => setIsAdding(false)} />}
+      {isAdding && (
+        <AddCredentialDialog workspaceId={workspaceId} memberId={memberId} onClose={() => setIsAdding(false)} />
+      )}
       {removing && (
         <RemoveCredentialDialog
           workspaceId={workspaceId}

@@ -204,6 +204,36 @@ describe('a member’s LLM credentials', () => {
     expect(await boundKeyIdsOf(virtualKeyId)).toEqual(boundBefore)
   })
 
+  test('adding a key for a provider the member already has replaces it: one row, the virtual key bound to the new key only, and the old key deleted from the gateway', async () => {
+    const dana = await newAcmeMember()
+    expect(await postCredentialAs(dana, { provider: 'Mistral', secret: 'sk-first-key-1111' })).toMatchObject({
+      status: 201,
+    })
+    expect(await postCredentialAs(dana, { provider: 'OpenAI', secret: 'sk-other-key-3333' })).toMatchObject({
+      status: 201,
+    })
+    const [first] = (await credentialRows()).filter((row) => row.user_id === dana.userId && row.provider === 'Mistral')
+    const firstKey = gatewayKeyOf(first as { secret_ref: string })
+
+    expect(await postCredentialAs(dana, { provider: 'Mistral', secret: 'sk-second-key-2222' })).toEqual({
+      status: 201,
+      text: '',
+    })
+    const rows = (await credentialRows()).filter((row) => row.user_id === dana.userId)
+    expect(rows.map(({ provider, last4 }) => [provider, last4]).toSorted()).toEqual([
+      ['Mistral', '2222'],
+      ['OpenAI', '3333'],
+    ])
+    const secondKey = gatewayKeyOf(rows.find((row) => row.provider === 'Mistral') as { secret_ref: string })
+    const openAiKey = gatewayKeyOf(rows.find((row) => row.provider === 'OpenAI') as { secret_ref: string })
+    const virtualKeyId = await virtualKeyIdOf(dana.userId)
+    expect(await boundKeyIdsOf(virtualKeyId)).toEqual([secondKey.id, openAiKey.id].toSorted())
+    await jobDone('profile.gateway-sync', { memberId: dana.userId })
+    expect((await gateway.request(`/api/providers/mistral/keys/${firstKey.id}`)).status).toBe(404)
+    expect((await gateway.request(`/api/providers/mistral/keys/${secondKey.id}`)).status).toBe(200)
+    expect(await boundKeyIdsOf(virtualKeyId)).toEqual([secondKey.id, openAiKey.id].toSorted())
+  })
+
   test('a member cannot remove the credential of another member; removing one unbinds and deletes its gateway key, removing the last keeps the virtual key with no provider for tools', async () => {
     const dana = await newAcmeMember()
     for (const provider of ['OpenAI', 'Mistral'])
