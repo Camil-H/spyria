@@ -55,6 +55,7 @@ import {
   type UserTokens,
 } from './github-api.ts'
 import {
+  changesRequestedReviewIdOf,
   isSignedBy,
   pullRequestNumbersOf,
   pullRequestStepOf,
@@ -608,6 +609,11 @@ const isActionsJob = ({ app }: GitHubCheckRun) => app?.slug === 'github-actions'
 const failedStepOf = (steps: GitHubJobStep[]) => steps.find(isFailing)?.name ?? null
 
 const isPermissionRefused = (error: unknown) => error instanceof GitHubRequestFailed && error.status === 422
+const writePermissions = ['admin', 'write']
+const noPermissionOnNotFound = (error: unknown) => {
+  if (error instanceof GitHubRequestFailed && error.status === 404) return { permission: 'none' }
+  throw error
+}
 
 export const createRepositoryAccess = (database: Database, dependencies: GitHubDependencies): RepositoryAccess => ({
   cloneOf: async (workspaceId, repository) => {
@@ -725,6 +731,31 @@ export const createGitHubCheckouts = (database: Database, dependencies: GitHubDe
         comments: comments.nodes.map(({ author, body }) => ({ author: authorOf(author), body })),
       }))
     },
+    submittedReviewOf: async (chat, number, reviewId) => {
+      const { repository, token } = await readingOf(chat, { pull_requests: 'read' }, 'Pull requests')
+      return githubCall(chat.workspaceId, async () => {
+        const [review, comments] = await Promise.all([
+          api.review(token, repository, number, reviewId),
+          api.reviewComments(token, repository, number, reviewId),
+        ])
+        const permission = review.user
+          ? (await api.collaboratorPermission(token, repository, review.user.login).catch(noPermissionOnNotFound))
+              .permission
+          : 'none'
+        return {
+          state: review.state.toLowerCase(),
+          author: authorOf(review.user),
+          isBot: review.user?.type === 'Bot',
+          canWrite: writePermissions.includes(permission),
+          body: review.body ?? '',
+          comments: comments.map(({ path, line, original_line, body }) => ({
+            path,
+            line: line ?? original_line,
+            body,
+          })),
+        }
+      })
+    },
     pullRequestCommitsOf: async (chat, number) => {
       const { repository, token } = await readingOf(chat, { contents: 'read', pull_requests: 'read' }, 'Pull requests')
       return githubCall(chat.workspaceId, async () => {
@@ -822,12 +853,16 @@ export const createGitHubCheckouts = (database: Database, dependencies: GitHubDe
 
 type PullRequestCard = { workspaceId: string; id: string }
 type WebhookDelivery = { appId?: string; event?: string; deliveryId?: string; signature?: string; body: string }
+type PullRequestCardEvent = {
+  update: (step: PullRequestStep) => PullRequestStep
+  changesRequestedReviewId: number | undefined
+}
 
 export const receiveGitHubWebhook = async (
   database: Database,
   { secretBox }: GitHubDependencies,
   { appId, event = '', deliveryId = '', signature, body }: WebhookDelivery,
-  update: (card: PullRequestCard, change: (step: PullRequestStep) => PullRequestStep) => Promise<unknown>,
+  apply: (card: PullRequestCard, event: PullRequestCardEvent) => Promise<unknown>,
 ) => {
   const apps = await database.$client<{ workspaceId: string; encryptedWebhookSecret: string }[]>`
     select workspace_id as "workspaceId", encrypted_webhook_secret as "encryptedWebhookSecret" from github_apps
@@ -847,7 +882,9 @@ export const receiveGitHubWebhook = async (
     select workspace_id as "workspaceId", id from messages
     where workspace_id = ${workspaceId} and step->>'type' = 'pull_request'
       and step->>'repository' = ${payload.repository?.full_name ?? ''} and step->>'number' = any(${numbers})`
-  for (const card of cards) await update(card, (step) => updatedPullRequest(step, event, payload))
+  const changesRequestedReviewId = changesRequestedReviewIdOf(event, payload)
+  for (const card of cards)
+    await apply(card, { update: (step) => updatedPullRequest(step, event, payload), changesRequestedReviewId })
   await database.$client`
     insert into github_webhook_deliveries (workspace_id, delivery_id, received_at)
     values (${workspaceId}, ${deliveryId}, now()) on conflict do nothing`

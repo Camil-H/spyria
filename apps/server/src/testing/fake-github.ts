@@ -10,6 +10,8 @@ export const fakeGitHubLogin = 'alice-martin'
 export const fakeGitHubUserId = 1001
 export const fakeGitHubName = 'Alice Martin'
 export const fakeGitHubAppSlug = 'spyria-test'
+export const fakeGitHubReviewer = 'rita-reviewer'
+export const fakeGitHubReader = 'tom-reader'
 const installationId = 77
 const accessLifetimeSeconds = 8 * 60 * 60
 const grantedAppPermissions: Permissions = {
@@ -60,6 +62,14 @@ export type FakeReviewThread = {
   isOutdated: boolean
   comments: FakeComment[]
 }
+export type FakeReview = {
+  state: 'CHANGES_REQUESTED' | 'APPROVED' | 'COMMENTED' | 'DISMISSED'
+  author: string
+  authorType?: 'User' | 'Bot'
+  body: string
+  comments?: { path: string; line: number; body: string }[]
+}
+type StoredReview = Required<FakeReview> & { repository: string; pullRequest: number; id: number }
 export type FakeCheckRun = {
   repository: string
   headSha: string
@@ -171,6 +181,12 @@ export const startFakeGitHub = () => {
   const pullRequests: FakePullRequest[] = []
   const issues: FakeIssue[] = []
   const reviewThreads: FakeReviewThread[] = []
+  const reviews: StoredReview[] = []
+  const collaboratorPermissions = new Map([
+    [fakeGitHubLogin, 'admin'],
+    [fakeGitHubReviewer, 'write'],
+    [fakeGitHubReader, 'read'],
+  ])
   const checkRuns: FakeCheckRun[] = []
   const searches: string[] = []
   const appCreations: FakeAppCreation[] = []
@@ -281,6 +297,34 @@ export const startFakeGitHub = () => {
     git(bareOf(repository), 'update-ref', `refs/heads/${pullRequest.base}`, head)
     mergedHeads.set(pullRequest, head)
     return pullRequestJsonOf(webUrl, pullRequest)
+  }
+  const submitReview = (repository: string, branch: string, review: FakeReview) => {
+    const pullRequest = pullRequests.findLast((known) => known.repository === repository && known.head === branch)
+    if (!pullRequest) throw new Error(`No pull request from ${branch} in ${repository}`)
+    const stored = {
+      authorType: 'User' as const,
+      comments: [],
+      ...review,
+      repository,
+      pullRequest: pullRequest.number,
+      id: 9000 + reviews.length,
+    }
+    reviews.push(stored)
+    return {
+      action: 'submitted',
+      pull_request: pullRequestJsonOf(webUrl, pullRequest),
+      review: reviewJsonOf(stored),
+    }
+  }
+  const reviewJsonOf = ({ id, state, body, author, authorType }: StoredReview) => ({
+    id,
+    state,
+    body,
+    user: { login: author, type: authorType },
+  })
+  const dismissReview = (id: number) => {
+    const review = reviews.find((known) => known.id === id)
+    if (review) review.state = 'DISMISSED'
   }
   const isMergeable = (repository: string, branch: string, base: string) =>
     Bun.spawnSync(['git', 'merge-tree', '--write-tree', `refs/heads/${base}`, `refs/heads/${branch}`], {
@@ -458,6 +502,29 @@ export const startFakeGitHub = () => {
       const refused = installationTokenAllows(request, repository, 'contents', 'read')
       if (refused) return refused
       return new Response(git(bareOf(repository), 'show', '--format=', '--no-color', sha).trimStart())
+    }
+    const reviewRead = /^\/repos\/([\w.-]+\/[\w.-]+)\/pulls\/(\d+)\/reviews\/(\d+)(\/comments)?$/.exec(path)
+    if (reviewRead) {
+      const [, repository = '', number, id, isComments] = reviewRead
+      const refused = installationTokenAllows(request, repository, 'pull_requests', 'read')
+      if (refused) return refused
+      const review = reviews.find(
+        (known) => known.repository === repository && known.pullRequest === Number(number) && known.id === Number(id),
+      )
+      if (!review) return notFound()
+      return Response.json(
+        isComments
+          ? review.comments.map(({ path: file, line, body }) => ({ path: file, line, original_line: line, body }))
+          : reviewJsonOf(review),
+      )
+    }
+    const collaborator = /^\/repos\/([\w.-]+\/[\w.-]+)\/collaborators\/([\w.-]+)\/permission$/.exec(path)
+    if (collaborator) {
+      const [, repository = '', login = ''] = collaborator
+      const refused = installationTokenAllows(request, repository, 'metadata', 'read')
+      if (refused) return refused
+      const permission = collaboratorPermissions.get(login)
+      return permission ? Response.json({ permission }) : notFound()
     }
     const pulls = /^\/repos\/([\w.-]+\/[\w.-]+)\/pulls(?:\/(\d+))?$/.exec(path)
     if (pulls && installationTokenOf(request)) {
@@ -702,6 +769,8 @@ export const startFakeGitHub = () => {
     commitSubjectsOf,
     commitToBranch,
     mergePullRequest,
+    submitReview,
+    dismissReview,
     refusePushesTo,
     userTokens: () => [...userTokens.keys()],
     expireUserTokens: () => {

@@ -64,7 +64,7 @@ const RulesFields = ({ rules, onChange }: { rules: DevLoopRules; onChange: (rule
         onChange={(costLimitMicros) => onChange({ ...rules, costLimitMicros })}
       />
       <label className={labelClass}>
-        Pull requests in a row after merges (0 never continues)
+        Automatic runs in a row (0 never continues)
         <input
           type="number"
           required

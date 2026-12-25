@@ -72,7 +72,8 @@ const finishWork = async (unitOfWork: UnitOfWork, turn: Turn, input: unknown) =>
     return refused('This turn is for the review: call report_review with what the review found')
   if (!isActiveLoop(loop.step) || loop.step.lastPromptId !== prompt.id || loop.step.state !== 'working')
     return refused('These quality gates have ended: tell the owner the work is done')
-  await saveLoop(unitOfWork, loop, { ...loop.step, next: 'run', summary, remaining })
+  const keptRemaining = loop.step.reviewId === undefined ? null : (loop.step.remaining ?? null)
+  await saveLoop(unitOfWork, loop, { ...loop.step, next: 'run', summary, remaining: remaining ?? keptRemaining })
   return answered(finishedWorkText)
 }
 

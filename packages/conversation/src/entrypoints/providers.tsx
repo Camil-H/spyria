@@ -30,7 +30,7 @@ export const QuestionAnswererContext = createContext<{
   githubTools: readonly string[]
 }>({ answer: async () => 0, mayAnswerAsPrompter: false, viewerId: null, githubTools: [] })
 
-export const ContinueAfterMergeContext = createContext<{
+export const ContinueOnItsOwnContext = createContext<{
   latestLoopId: string | null
   switchTo: ((isOn: boolean) => Promise<unknown>) | undefined
 }>({ latestLoopId: null, switchTo: undefined })

@@ -28,7 +28,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0022](0022-no-screenshot-baselines.md) | No screenshot baselines; reviewers judge the looks |
 | [0023](0023-gateway-keys-serve-tools-without-model-keys.md) | Every member's gateway key serves tools, with or without a model key |
 | [0024](0024-typed-actors-on-events.md) | Events record a typed actor and the member it acts for (amended by 0055) |
-| [0025](0025-dev-loop.md) | Quality gates: server-run steps between the agent's turns (amended by 0058) |
+| [0025](0025-dev-loop.md) | Quality gates: server-run steps between the agent's turns (amended by 0058 and 0059) |
 | [0026](0026-published-images-one-entry-point.md) | Published, signed images per version; the server is the one entry point and forwards `/zero` |
 | [0027](0027-join-by-invited-address.md) | Who can join: by email domain or by invited address (superseded by 0029) |
 | [0028](0028-generic-oidc-must-confirm-addresses.md) | A generic OIDC provider must confirm the address it returns, with no per-workspace exception (amended by 0042) |
@@ -61,4 +61,5 @@ Each record states one decision: the context that called for it, what was decide
 | [0055](0055-slack-import.md) | Enterprise workspaces import a Slack export |
 | [0056](0056-always-allow-from-the-approval-card.md) | A tool is always allowed from its approval card, and each kind of tool has one approval choice (amends 0031) |
 | [0057](0057-self-serve-sign-up.md) | Self-serve sign-up starts from a link, accepts the operator's terms, and is limited per address and per instance (amends 0052 and 0053) |
-| [0058](0058-several-pull-requests-per-dev-chat.md) | A dev chat works through several pull requests, one branch at a time (amends 0025) |
+| [0058](0058-several-pull-requests-per-dev-chat.md) | A dev chat works through several pull requests, one branch at a time (amends 0025, amended by 0059) |
+| [0059](0059-wake-on-review.md) | A review that requests changes wakes the dev chat (amends 0025 and 0058) |

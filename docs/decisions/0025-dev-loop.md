@@ -1,6 +1,6 @@
 # 0025. Quality gates: server-run steps between the agent's turns
 
-Amended by [decision 0058](0058-several-pull-requests-per-dev-chat.md) (several pull requests per dev chat).
+Amended by [decision 0058](0058-several-pull-requests-per-dev-chat.md) (several pull requests per dev chat) and [decision 0059](0059-wake-on-review.md) (wake on review).
 
 ## Context
 

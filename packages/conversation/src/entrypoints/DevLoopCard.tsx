@@ -5,12 +5,14 @@ import { use } from 'react'
 import {
   type DevLoopState,
   type DevLoopStep,
+  hasContinueSwitch,
   isBlocking,
+  isContinuingOnItsOwn,
   isGateRunning,
   restartLabelOf,
   stepNameOf,
 } from '../domain/dev-loop.ts'
-import { ContinueAfterMergeContext } from './providers.tsx'
+import { ContinueOnItsOwnContext } from './providers.tsx'
 
 const stateLabels: Record<DevLoopState, string> = {
   working: 'Agent working',
@@ -46,19 +48,21 @@ const fixesOf = (config: DevLoopStepConfig, round: number) =>
     ? `sent back ${Math.min(round, config.fixes)} of ${config.fixes} times`
     : undefined
 
-const AfterMerge = ({ id, remaining, isOn }: { id: string | null; remaining: string; isOn: boolean }) => {
-  const { latestLoopId, switchTo } = use(ContinueAfterMergeContext)
-  const isLatest = id !== null && id === latestLoopId
+const ContinueOnItsOwn = ({ id, step }: { id: string | null; step: DevLoopStep }) => {
+  const { latestLoopId, switchTo } = use(ContinueOnItsOwnContext)
+  const isLatest = id !== null && id === latestLoopId && hasContinueSwitch(step)
+  const isOn = isContinuingOnItsOwn(step)
+  if (!step.remaining && !isLatest) return null
   return (
     <div className="flex flex-col gap-1.5 border-t border-line pt-2 text-xs">
-      <p className="whitespace-pre-wrap break-words">
-        <span className="text-muted">After merge: </span>
-        {remaining}
-      </p>
-      {isLatest && switchTo && (
-        <Switch label="Continue after merge" isOn={isOn} onToggle={() => void switchTo(!isOn)} />
+      {step.remaining && (
+        <p className="whitespace-pre-wrap break-words">
+          <span className="text-muted">After merge: </span>
+          {step.remaining}
+        </p>
       )}
-      {isLatest && !switchTo && !isOn && <p className="text-muted">Does not continue after merge</p>}
+      {isLatest && switchTo && <Switch label="Continue on its own" isOn={isOn} onToggle={() => void switchTo(!isOn)} />}
+      {isLatest && !switchTo && !isOn && <p className="text-muted">Does not continue on its own</p>}
     </div>
   )
 }
@@ -133,7 +137,7 @@ const DevLoopCard = ({ id, step }: { id: string | null; step: DevLoopStep }) => 
         </ul>
       )}
       {step.outcome && <p>{step.outcome}</p>}
-      {step.remaining && <AfterMerge id={id} remaining={step.remaining} isOn={step.continueAfterMerge !== false} />}
+      <ContinueOnItsOwn id={id} step={step} />
     </section>
   )
 }
