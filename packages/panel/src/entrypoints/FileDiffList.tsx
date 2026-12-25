@@ -130,7 +130,7 @@ export const FileDiffList = ({
               <ChevronRight aria-hidden className={`size-4 shrink-0 text-muted ${isOpen ? 'rotate-90' : ''}`} />
               <span className="mr-auto break-all">{change.path}</span>
               <span className="font-mono text-xs text-muted">
-                {change.status} +{change.additions} −{change.deletions}
+                {change.status !== 'Modified' && `${change.status} `}+{change.additions} −{change.deletions}
               </span>
             </button>
             {isOpen && <DiffTable change={change} label={label} layout={layout} />}
