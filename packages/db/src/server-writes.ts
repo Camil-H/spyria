@@ -1380,15 +1380,15 @@ export const scheduleWorkspaceDeletion = (tx: Transaction, workspaceId: string, 
     [workspaceId, purgeAt, workspaceCleanupJobTypes],
   )
 
-export const lockDuePurge = async (tx: Transaction, workspaceId: string) =>
-  (
-    await firstOnServer<{ isDue: boolean }>(
-      tx,
-      `select purge_at <= now() as "isDue" from workspaces where workspace_id = $1 and deleted_at is not null
-       for update`,
-      [workspaceId],
-    )
-  )?.isDue ?? false
+export const lockPurge = async (tx: Transaction, workspaceId: string) => {
+  const purge = await firstOnServer<{ dueInMilliseconds: number }>(
+    tx,
+    `select ceil(extract(epoch from purge_at - now()) * 1000)::double precision as "dueInMilliseconds"
+     from workspaces where workspace_id = $1 and deleted_at is not null and purge_at is not null for update`,
+    [workspaceId],
+  )
+  return purge && { dueInMilliseconds: Number(purge.dueInMilliseconds) }
+}
 
 export const isWorkspaceDeleted = async (tx: Transaction, workspaceId: string) =>
   (
