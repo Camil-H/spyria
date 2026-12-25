@@ -5,6 +5,14 @@ import { createDocker, createDockerReader } from './docker.ts'
 import { waitFor } from './testing.ts'
 
 setDefaultTimeout(300_000)
+const jpegSizeOf = (base64: string) => {
+  const bytes = Buffer.from(base64, 'base64')
+  const isFrameHeader = (marker: number) => marker >= 0xc0 && marker <= 0xc3
+  for (let offset = 2; offset + 9 < bytes.length; offset += 2 + bytes.readUInt16BE(offset + 2))
+    if (isFrameHeader(bytes[offset + 1] ?? 0))
+      return { width: bytes.readUInt16BE(offset + 7), height: bytes.readUInt16BE(offset + 5) }
+  return undefined
+}
 const failureOf = (promise: Promise<unknown>) =>
   promise.then(
     () => 'no failure',
@@ -61,7 +69,7 @@ const browserSession = async () => {
   return { lines, stream, answerOf }
 }
 
-test("a member's browser runs the runtime image beside the runtime, reaches the runtime's own server as localhost, refuses internal networks and blocked sites, hands a large download over as a file the host reads back whole, and leaves the runtime no way into its display, processes or a debugging port", async () => {
+test("a member's browser runs the runtime image beside the runtime, reaches the runtime's own server as localhost, refuses internal networks and blocked sites, streams frames at twice the density to a high-density screen, hands a large download over as a file the host reads back whole, and leaves the runtime no way into its display, processes or a debugging port", async () => {
   await runner.run({ op: 'create', runtimeId, image, apiKey: 'k'.repeat(32) })
   await runner.run({ op: 'start', runtimeId })
   await runner.run({ op: 'browser_start', runtimeId, browserKey })
@@ -92,6 +100,15 @@ test("a member's browser runs the runtime image beside the runtime, reaches the 
   })
   stream.send(JSON.stringify({ type: 'watch' }))
   await waitFor(() => lines.some((line) => line.type === 'frame'))
+  const panel = { width: 362, height: 800 }
+  stream.send(JSON.stringify({ type: 'resize', ...panel, scale: 2 }))
+  const isPanelFrame = (line: Record<string, unknown>) => line.type === 'frame' && line.width === panel.width
+  for (const deadline = Date.now() + 30_000; !lines.some(isPanelFrame); await Bun.sleep(100))
+    if (Date.now() > deadline) throw new Error(`No frame at the panel size: ${JSON.stringify(lines.slice(-3))}`)
+  expect(jpegSizeOf(String(lines.find(isPanelFrame)?.data))).toEqual({
+    width: panel.width * 2,
+    height: panel.height * 2,
+  })
 
   const downloadBytes = 40 * 1024 * 1024
   await answerOf({
