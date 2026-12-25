@@ -39,7 +39,7 @@ export const sweepAgentTurns = async (
         ? await agentClient.statusOf({ ...endpoint, conversationId: endpoint.conversationId }).catch(() => undefined)
         : undefined
     if (executionStatus === 'running') await runtimes.touch(chat)
-    else if (endpoint ? isSilent : isSilent || !(await runtimes.isWaitingOnHost(chat))) {
+    else if (endpoint ? isSilent : !(await runtimes.isWaitingOnHost(chat))) {
       eventSockets.stopStreaming(chat, promptId)
       await closeWithNotice(transactor, chat, promptId, endpoint ? agentNotices.noResponse : agentNotices.stoppedEarly)
     }
