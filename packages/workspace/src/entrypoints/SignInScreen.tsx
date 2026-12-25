@@ -24,9 +24,9 @@ const accountProviderLabels: Record<AccountProvider, string> = {
   oidc: 'Continue with single sign-on',
 }
 const workspaceProviderLabels: Record<SsoPreset, string> = {
-  google: "Continue with your organization's Google Workspace",
-  microsoft: "Continue with your organization's Microsoft Entra",
-  oidc: "Continue with your organization's sign-in",
+  google: 'Sign in with Google Workspace',
+  microsoft: 'Sign in with Microsoft Entra',
+  oidc: 'Sign in with your organization',
 }
 
 const noWorkspaceNotice =

@@ -26,7 +26,7 @@ const providerClientSecret = 'spyria-sso-e2e-secret'
 const unreachableIssuer = 'http://localhost:9/nothing'
 const discoveryFailure = /^The discovery of http:\/\/localhost:9\/nothing failed: check that the issuer is right/
 const accountSignInLabel = 'Continue with single sign-on'
-const organizationSignInLabel = "Continue with your organization's sign-in"
+const organizationSignInLabel = 'Sign in with your organization'
 const notEnforcedText = 'Members sign in with their own account, through the sign-in of this Spyria.'
 const enforcedText = "This workspace enforces SSO: only your organization's provider opens it"
 const noWorkspaceText =
@@ -118,7 +118,7 @@ test.describe('SSO', () => {
     await test.step('my email offers this Spyria and the sign-in of my organization, and I can use another address', async () => {
       await continueWith(page, 'nina@example.com')
       await expect(page.getByText('nina@example.com', { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Continue with/ })).toHaveText([
+      await expect(page.getByRole('button', { name: /^(Sign in with|Continue with) / })).toHaveText([
         accountSignInLabel,
         organizationSignInLabel,
       ])

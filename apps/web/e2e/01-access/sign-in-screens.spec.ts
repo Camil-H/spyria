@@ -55,9 +55,9 @@ test.describe('Sign-in screens', () => {
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByRole('button', { name: /^(Sign in with|Continue with) / })).toHaveText([
       'Sign in with Google',
-      "Continue with your organization's sign-in",
-      "Continue with your organization's Google Workspace",
-      "Continue with your organization's Microsoft Entra",
+      'Sign in with your organization',
+      'Sign in with Google Workspace',
+      'Sign in with Microsoft Entra',
     ])
     await expect(page.getByText('pat@example.com', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Use another address' }).click()
