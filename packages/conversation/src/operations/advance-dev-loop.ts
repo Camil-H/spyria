@@ -20,6 +20,8 @@ import {
   failedJobOutcome,
   finished,
   handOffOutcomeOf,
+  isPolledByAnotherJob,
+  isSameStep,
   limitOutcomeOf,
   noCiOutcomeOf,
   notRunOutcome,
@@ -158,6 +160,16 @@ const withLoop = <Result>(
     return work(unitOfWork, loop)
   })
 
+const withPlannedStep = <Result>(
+  dependencies: Dependencies,
+  job: LoopJob,
+  planned: Loop,
+  work: (unitOfWork: UnitOfWork, loop: Loop) => Promise<Result>,
+) =>
+  withLoop(dependencies, job, [planned.step.state], async (unitOfWork, current) =>
+    isSameStep(current.step, planned.step) ? work(unitOfWork, current) : undefined,
+  )
+
 const loopIn = (dependencies: Dependencies, job: LoopJob) =>
   dependencies.transactor.run(async ({ messages }) => loopOf(await messages.find(job.loopId)))
 
@@ -212,11 +224,11 @@ const startCommands = async (dependencies: Dependencies, job: LoopJob, loop: Loo
         .catch(() => ({ failure: 'The runtime could not start the checks: over to you' }))
     : { failure: 'The runtime stopped before the checks ran: over to you' }
   if ('failure' in started)
-    return withLoop(dependencies, job, ['running'], (unitOfWork, current) =>
+    return withPlannedStep(dependencies, job, loop, (unitOfWork, current) =>
       endLoop(unitOfWork, current, stopped(current.step, String(started.failure))),
     )
-  if ((started as ChecksRun).id !== runId) return keepPolling(dependencies, job, 'running', checksPollOf(dependencies))
-  return withLoop(dependencies, job, ['running'], async (unitOfWork, current) => {
+  if ((started as ChecksRun).id !== runId) return keepPolling(dependencies, job, loop, checksPollOf(dependencies))
+  return withPlannedStep(dependencies, job, loop, async (unitOfWork, current) => {
     await saveLoop(unitOfWork, current, { ...current.step, checksRunId: runId })
     await unitOfWork.devLoop.enqueue(
       devLoopJobTypes.pollChecks,
@@ -278,15 +290,10 @@ const resolveConflict = async (dependencies: Dependencies, job: LoopJob, loop: L
 const publish = async (dependencies: Dependencies, job: LoopJob, loop: Loop) => {
   const head = await headOf(dependencies, loop, await endpointOfLoop(dependencies, loop))
   if (head !== null && loop.step.checkedHead !== null && head !== loop.step.checkedHead)
-    return withLoop(dependencies, job, ['running'], (unitOfWork, current) =>
+    return withPlannedStep(dependencies, job, loop, (unitOfWork, current) =>
       moveOn(unitOfWork, current, restarted(current.step), 0),
     )
-  const isStillPublishing = await withLoop(
-    dependencies,
-    job,
-    ['running'],
-    async (_, current) => current.step.position === loop.step.position,
-  )
+  const isStillPublishing = await withPlannedStep(dependencies, job, loop, async () => true)
   if (!isStillPublishing) return undefined
   const published = await publishBranch(dependencies, {
     chat: chatOf(loop),
@@ -295,7 +302,7 @@ const publish = async (dependencies: Dependencies, job: LoopJob, loop: Loop) => 
     draft: loop.step.summary,
   })
   const isConflicting = published.isRefused && (await isOpenPullRequestConflicting(dependencies, loop))
-  return withLoop(dependencies, job, ['running'], async (unitOfWork, current) => {
+  return withPlannedStep(dependencies, job, loop, async (unitOfWork, current) => {
     if (isConflicting) {
       const baseBranch = (await unitOfWork.chats.get(current.card.chatId)).baseBranch ?? ''
       return endLoop(unitOfWork, current, stopped(current.step, refusedPushOutcomeOf(baseBranch, published.text)))
@@ -330,25 +337,26 @@ export const stopLoopAfterLastFailure = <Result>(
     throw error
   })
 
-export const runLoop = async (dependencies: Dependencies, job: LoopJob) => {
+export const runLoop = async (dependencies: Dependencies, job: LoopJob | ChecksJob) => {
   const loop = await loopIn(dependencies, job)
   if (loop?.step.state !== 'running') return undefined
+  if (isPolledByAnotherJob(loop.step, 'checksRunId' in job ? job.checksRunId : null)) return undefined
   const { position, pipeline } = loop.step
   const config = pipeline[position]
   if (position === 0 && loop.step.checkedHead === null) {
     const head = await headOf(dependencies, loop, await endpointOfLoop(dependencies, loop))
     if (head !== null)
-      return withLoop(dependencies, job, ['running'], (unitOfWork, current) =>
+      return withPlannedStep(dependencies, job, loop, (unitOfWork, current) =>
         moveOn(unitOfWork, current, { ...current.step, checkedHead: head }, 0),
       )
   }
   if (!config)
-    return withLoop(dependencies, job, ['running'], (unitOfWork, current) =>
+    return withPlannedStep(dependencies, job, loop, (unitOfWork, current) =>
       endLoop(unitOfWork, current, finished(current.step, readyOutcomeOf(current.step))),
     )
   if (config.kind === 'command') return startCommands(dependencies, job, loop, commandGroupAt(pipeline, position))
   if (config.kind === 'pull_request') return publish(dependencies, job, loop)
-  return withLoop(dependencies, job, ['running'], async (unitOfWork, current) => {
+  return withPlannedStep(dependencies, job, loop, async (unitOfWork, current) => {
     if (config.kind === 'ci' && current.step.pullRequestNumber === null)
       return endLoop(unitOfWork, current, finished(current.step, readyOutcomeOf(current.step)))
     if (config.kind === 'ci') {
@@ -416,8 +424,8 @@ const judgeCommands = (dependencies: Dependencies, job: ChecksJob, results: Chec
     )
   })
 
-const keepPolling = (dependencies: Dependencies, job: LoopJob, state: DevLoopStep['state'], every: number) =>
-  withLoop(dependencies, job, [state], async () => ({ retryInMilliseconds: every }))
+const keepPolling = (dependencies: Dependencies, job: LoopJob, planned: Loop, every: number) =>
+  withPlannedStep(dependencies, job, planned, async () => ({ retryInMilliseconds: every }))
 
 const recordFinishedChecks = (dependencies: Dependencies, job: ChecksJob, run: ChecksRun | undefined) =>
   withPolledRun(dependencies, job, async (unitOfWork, loop) => {

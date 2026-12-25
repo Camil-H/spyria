@@ -431,7 +431,7 @@ test('As a chat owner, the quality gates card shows each command of a group pass
   expect(await loopPromptsOf(id)).toEqual([])
 })
 
-test('As a chat owner, a quality gates job run again after the loop moved on, for an earlier turn or checks run, changes nothing', async () => {
+test('As a chat owner, a quality gates job run again after the loop moved on, for an earlier turn, a checks run or a step another job polls, changes nothing', async () => {
   expect(await setDevLoop(alice, settingsWith([commandStep('Quick', 'true'), { kind: 'review', fixes: 1 }]))).toEqual(
     succeeded,
   )
@@ -478,6 +478,8 @@ test('As a chat owner, a quality gates job run again after the loop moved on, fo
     where id = ${loopId}`
   const runningLaterChecks = (await loopOf(id))?.step
   await runAgain('job-poll-judged-checks', 'dev_loop.poll_checks', { checksRunId: quickRunId })
+  expect((await loopOf(id))?.step).toEqual(runningLaterChecks ?? {})
+  await runAgain('job-run-while-checks-are-polled', 'dev_loop.run', {})
   expect((await loopOf(id))?.step).toEqual(runningLaterChecks ?? {})
 })
 

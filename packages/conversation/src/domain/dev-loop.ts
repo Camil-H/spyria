@@ -152,8 +152,15 @@ export const restarted = (step: DevLoopStep): DevLoopStep => ({
   roundPromptId: step.lastPromptId,
   position: 0,
   checkedHead: null,
+  checksRunId: null,
   outcomes: step.pipeline.map(() => null),
 })
+
+export const isSameStep = (current: DevLoopStep, planned: DevLoopStep) =>
+  JSON.stringify(current) === JSON.stringify(planned)
+
+export const isPolledByAnotherJob = (step: DevLoopStep, polledRunId: string | null) =>
+  step.checksRunId !== null && step.checksRunId !== polledRunId
 
 export const restartLabelOf = (step: DevLoopStep) => {
   const first = step.pipeline[0]
