@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
 import { schema } from '@spyria/db/zero'
-import { workspaceId } from '@spyria/kernel'
+import { dayMilliseconds, workspaceId } from '@spyria/kernel'
 import { auditJobs } from '@spyria/usage/server'
 import {
   acme,
@@ -21,7 +21,6 @@ import {
 
 const { database, app, resultOf } = await openSharedTestApp()
 const sql = database.$client
-const dayMilliseconds = 24 * 3_600_000
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000)
 const daysAgo = (days: number) => new Date(Date.now() - days * dayMilliseconds)
 

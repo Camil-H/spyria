@@ -203,7 +203,7 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
   }
 }
 
-export const upgradeArgsOf = (cloud: UpgradeJob['cloud'], version: string, from: string) => [
+const upgradeArgsOf = (cloud: UpgradeJob['cloud'], version: string, from: string) => [
   'cloud-upgrade',
   cloud,
   version,

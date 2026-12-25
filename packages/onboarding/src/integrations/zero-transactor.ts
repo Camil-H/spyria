@@ -1,9 +1,7 @@
 import type { Transaction } from '@rocicorp/zero'
 import { transactorOver, workspacePermissionsOf, type ZeroContext, zql } from '@spyria/db/zero-queries'
 import type { OnboardingTransactor, UnitOfWork } from '../contracts/transactor.ts'
-import { isOnboardingTask, type OnboardingTask, scopeOf } from '../domain/tasks.ts'
-
-const seenHostStatuses = ['online', 'offline'] as const
+import { claimedRuntimeHostStatuses, type OnboardingTask, onboardingTasksIn, scopeOf } from '../domain/tasks.ts'
 
 export const createZeroTransactor = (tx: Transaction, { workspaceId, userId }: ZeroContext): OnboardingTransactor => {
   const isFound = async (row: Promise<unknown>) => (await row) !== undefined
@@ -24,7 +22,7 @@ export const createZeroTransactor = (tx: Transaction, { workspaceId, userId }: Z
               .where('workspaceId', workspaceId)
               .where('ownerId', 'IS', null)
               .where('removedAt', 'IS', null)
-              .where('status', 'IN', seenHostStatuses)
+              .where('status', 'IN', claimedRuntimeHostStatuses)
               .one(),
           ),
         ),
@@ -66,11 +64,9 @@ export const createZeroTransactor = (tx: Transaction, { workspaceId, userId }: Z
       records: async () => {
         const workspaceRows = await tx.run(zql.workspaceOnboarding.where('workspaceId', workspaceId))
         const memberRows = await tx.run(ownRows)
-        const tasksOf = (rows: readonly { task: string }[]) =>
-          new Set(rows.map(({ task }) => task).filter(isOnboardingTask))
         return {
-          completed: tasksOf([...workspaceRows, ...memberRows.filter((row) => row.completedAt != null)]),
-          skipped: tasksOf(memberRows.filter((row) => row.skippedAt != null)),
+          completed: onboardingTasksIn([...workspaceRows, ...memberRows.filter((row) => row.completedAt != null)]),
+          skipped: onboardingTasksIn(memberRows.filter((row) => row.skippedAt != null)),
         }
       },
       permissions: () => workspacePermissionsOf(tx, workspaceId, userId),

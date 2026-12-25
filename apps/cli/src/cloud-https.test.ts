@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { type Clock, type DnsRecord, finishHttps, type HttpsSteps, isPublished, type PublicDns } from './cloud-https.ts'
+import { type DnsRecord, finishHttps, type HttpsSteps, isPublished, type PublicDns } from './cloud-https.ts'
+import { fakeClock } from './testing/fakes.ts'
 
 const azureRecords: DnsRecord[] = [
   { name: 'spyria.example.com', type: 'CNAME', value: 'spyria-server.happy.centralus.azurecontainerapps.io' },
@@ -11,17 +12,6 @@ const dnsOf = (answers: Record<string, string[]>): PublicDns => ({
   txt: async (name) => answers[`TXT ${name}`] ?? [],
   ipv4: async (name) => answers[`A ${name}`] ?? [],
 })
-
-const fakeClock = (): Clock & { elapsed: () => number } => {
-  let now = 0
-  return {
-    now: () => now,
-    sleep: async (milliseconds) => {
-      now += milliseconds
-    },
-    elapsed: () => now,
-  }
-}
 
 const stepsOf = (overrides: Partial<HttpsSteps>) => {
   const happened: string[] = []

@@ -3,7 +3,7 @@ import { freemem, hostname } from 'node:os'
 import { join } from 'node:path'
 import { type Docker, DockerError } from './docker.ts'
 
-export type MemorySource = { docker: Docker; ownContainer: string; root?: string }
+type MemorySource = { docker: Docker; ownContainer: string; root?: string }
 
 const textOf = (path: string) => readFile(path, 'utf8').catch(() => '')
 

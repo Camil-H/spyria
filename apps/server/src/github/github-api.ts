@@ -2,11 +2,11 @@ import { createHash, createPrivateKey, createSign } from 'node:crypto'
 import { createBoundedCache, createSingleflight, withRetries } from '@spyria/kernel'
 import type { GitHubPullRequest } from './webhooks.ts'
 
-export type GitHubUrls = { apiUrl: string; webUrl: string }
+type GitHubUrls = { apiUrl: string; webUrl: string }
 export type UserTokens = { accessToken: string; refreshToken: string | null; accessExpiresAt: Date | null }
 type Installation = { id: number }
 type Requested = { token?: string; method?: string; body?: object; baseUrl?: string; accept?: string }
-export type GitHubCommit = {
+type GitHubCommit = {
   sha: string
   commit: { message: string; author: { name: string; date: string } | null }
 }
@@ -40,7 +40,7 @@ export type GitHubCheckAnnotation = {
   title: string | null
   message: string
 }
-export type GitHubReviewThreads = {
+type GitHubReviewThreads = {
   repository: {
     pullRequest: {
       reviewThreads: {
@@ -56,13 +56,13 @@ export type GitHubReviewThreads = {
     } | null
   } | null
 }
-export type GitHubReview = {
+type GitHubReview = {
   id: number
   state: string
   body: string | null
   user: { login: string; type: string } | null
 }
-export type GitHubReviewComment = { path: string; line: number | null; original_line: number | null; body: string }
+type GitHubReviewComment = { path: string; line: number | null; original_line: number | null; body: string }
 type CreatedApp = {
   id: number
   slug: string

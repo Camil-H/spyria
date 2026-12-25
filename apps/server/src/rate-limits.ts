@@ -78,7 +78,7 @@ export class RateLimited extends DomainError {
   }
 }
 
-export class FreeWorkspacesFromAddressLimited extends RateLimited {
+class FreeWorkspacesFromAddressLimited extends RateLimited {
   constructor(retryAfterSeconds: number) {
     super(
       retryAfterSeconds,
@@ -88,7 +88,7 @@ export class FreeWorkspacesFromAddressLimited extends RateLimited {
   }
 }
 
-export class FreeWorkspacesPaused extends RateLimited {
+class FreeWorkspacesPaused extends RateLimited {
   constructor(retryAfterSeconds: number) {
     super(
       retryAfterSeconds,
@@ -98,7 +98,7 @@ export class FreeWorkspacesPaused extends RateLimited {
   }
 }
 
-export class WorkspaceRateLimited extends RateLimited {
+class WorkspaceRateLimited extends RateLimited {
   constructor(retryAfterSeconds: number) {
     super(
       retryAfterSeconds,

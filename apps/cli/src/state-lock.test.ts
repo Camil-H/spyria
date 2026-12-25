@@ -82,6 +82,7 @@ const failureOf = (work: () => void) => {
   throw new Error('it did not fail')
 }
 
+const upgradeTasks = 'aws ecs list-tasks --region eu-west-1 --cluster spyria --family spyria-upgrade'
 const unlockCommand =
   'cd /home/ops/spyria-aws && /home/ops/.spyria/tools/tofu-1.10.6/tofu force-unlock -force 1df3041a-0000-4000-8000-000000000000'
 
@@ -177,7 +178,6 @@ test('a lock taken on this machine is never released while OpenTofu runs here, o
 })
 
 test('a lock held by the running upgrade job is never released from here, and no unlock command is offered', () => {
-  const upgradeTasks = 'aws ecs list-tasks --region eu-west-1 --cluster spyria --family spyria-upgrade'
   const { release, unlocked } = releaseOf(awsLockedBy('root@ip-10-0-1-23.ec2.internal', { [upgradeTasks]: '1' }).runner)
   const message = failureOf(() => clearStaleStateLock(release))
   expect(message).toBe(
@@ -188,7 +188,6 @@ test('a lock held by the running upgrade job is never released from here, and no
 })
 
 test('a lock whose owner looks like this machine is never released while the upgrade job runs', () => {
-  const upgradeTasks = 'aws ecs list-tasks --region eu-west-1 --cluster spyria --family spyria-upgrade'
   const questions: string[] = []
   const { release, unlocked } = releaseOf(awsLockedBy(machine, { [upgradeTasks]: '1' }).runner, {
     confirm: (question) => questions.push(question) > 0,
@@ -199,7 +198,6 @@ test('a lock whose owner looks like this machine is never released while the upg
 })
 
 test('a lock from another machine is never released from here; setup names it and the command for when that run stopped', () => {
-  const upgradeTasks = 'aws ecs list-tasks --region eu-west-1 --cluster spyria --family spyria-upgrade'
   const { release, unlocked } = releaseOf(awsLockedBy('alex@build-box', { [upgradeTasks]: '0' }).runner)
   expect(failureOf(() => clearStaleStateLock(release))).toBe(
     `Another machine or the upgrade job holds it: wait for that run to finish, then run spyria setup --cloud aws again. If it stopped without releasing the lock, release it with ${unlockCommand}`,

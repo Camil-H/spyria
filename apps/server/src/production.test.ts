@@ -88,8 +88,8 @@ test('email sending takes an smtp or smtps URL and a from address together', () 
   ])
 })
 
-test.each(['SPYRIA_GATEWAY_URL'])('%s is required', (name) => {
-  expect(problemsWith({ [name]: '' })).toEqual([`${name} is required.`])
+test('SPYRIA_GATEWAY_URL is required', () => {
+  expect(problemsWith({ SPYRIA_GATEWAY_URL: '' })).toEqual(['SPYRIA_GATEWAY_URL is required.'])
 })
 
 test('the gateway admin login is present and not the dev default', () => {

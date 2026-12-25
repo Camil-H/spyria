@@ -13,7 +13,7 @@ export type CheckoutRequest = Readonly<{
   returnUrl: string
 }>
 
-export type SeatPurchaseRequest = Readonly<{
+type SeatPurchaseRequest = Readonly<{
   subscriptionId: string
   seats: number
   seatsAfter: number

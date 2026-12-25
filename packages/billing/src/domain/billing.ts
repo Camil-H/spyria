@@ -1,4 +1,4 @@
-export const billingModes = ['off', 'stripe'] as const
+const billingModes = ['off', 'stripe'] as const
 export type Billing = (typeof billingModes)[number]
 
 export const billingOf = (setting: string | undefined): Billing => {

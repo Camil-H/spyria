@@ -272,7 +272,7 @@ export const browserStartFailureOf = (hostMessage: string) => {
 
 const browserFileIdPattern = /^[a-f0-9]{32}$/
 const maximumFileNameLength = 255
-export type BrowserDownload = Readonly<{ file: string; name: string; size: number }>
+type BrowserDownload = Readonly<{ file: string; name: string; size: number }>
 
 export const browserDownloadOf = (message: Record<string, unknown>): BrowserDownload | undefined => {
   const { file, name, size } = message

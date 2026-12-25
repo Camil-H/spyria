@@ -9,7 +9,7 @@ const maximumNameLength = 120
 export const maximumReplacedPathLength = 1000
 
 export type MediaKind = 'image' | 'audio' | 'video' | 'file'
-export type MediaFormat = Readonly<{ mediaType: string; kind: MediaKind }>
+type MediaFormat = Readonly<{ mediaType: string; kind: MediaKind }>
 export type Attachment = Readonly<{ id: string; name: string; mediaType: string; size: number; replaces?: string }>
 
 const bytesOf = (signature: string) => [...signature].map((character) => character.charCodeAt(0))

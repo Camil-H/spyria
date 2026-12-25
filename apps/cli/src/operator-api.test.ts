@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test'
 import { operatorAuthorizationOf, requestOperator } from './operator-api.ts'
-import { workspaceLinkKeyOf } from './workspace-link.ts'
+import { operatorSettings as settings } from './testing/fakes.ts'
 
-const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const signedForServerTest =
   'Spyria-Operator 2000000000.nonce-of-the-server-test.N5D65lPNyExX6AZeGk_E-YR3cj6wN2LXMNMiejnViT0fOIobgkZxulIDU8qnDd6v'
 

@@ -1,6 +1,6 @@
-export const subscriptionStatuses = ['trialing', 'active', 'past_due', 'canceled'] as const
+const subscriptionStatuses = ['trialing', 'active', 'past_due', 'canceled'] as const
 export type SubscriptionStatus = (typeof subscriptionStatuses)[number]
-export const billingIntervals = ['month', 'year'] as const
+const billingIntervals = ['month', 'year'] as const
 export type BillingInterval = (typeof billingIntervals)[number]
 
 export type ProviderInvoice = Readonly<{
@@ -26,7 +26,7 @@ export type ProviderSubscription = Readonly<{
   isUsageOnly: boolean
 }>
 
-export type SubscriptionState = Readonly<{
+type SubscriptionState = Readonly<{
   plan: 'team' | 'starter'
   status: SubscriptionStatus
   interval: BillingInterval
@@ -69,9 +69,6 @@ export const subscriptionStateOf = (subscription: ProviderSubscription): Subscri
     seats: subscription.seats,
   }
 }
-
-export const hasFailedPayment = ({ latestInvoice }: ProviderSubscription) =>
-  latestInvoice !== null && latestInvoice.status === 'open' && latestInvoice.attemptCount > 0
 
 export const hasSettledLastInvoice = ({ latestInvoice }: Pick<ProviderSubscription, 'latestInvoice'>) =>
   latestInvoice === null || latestInvoice.status === 'paid' || latestInvoice.status === 'void'

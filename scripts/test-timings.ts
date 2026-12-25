@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, isAbsolute } from 'node:path'
+import { attributeOf } from './junit.ts'
 
 type Timed = { title: string; file: string; seconds: number }
 type Spec = {
@@ -11,9 +12,6 @@ type Spec = {
 type Suite = { specs?: Spec[]; suites?: Suite[] }
 
 const checkDirectory = new URL('../.check/', import.meta.url).pathname
-const entities: Record<string, string> = { '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&' }
-const unescapeXml = (text: string) => text.replace(/&(quot|apos|lt|gt|amp);/g, (entity) => entities[entity] ?? entity)
-const attributeOf = (tag: string, name: string) => unescapeXml(new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? '')
 
 const report = (name: string, wallSeconds: number, tests: Timed[]) => {
   const summedSeconds = tests.reduce((total, test) => total + test.seconds, 0)

@@ -426,30 +426,29 @@ const delegationsOf = (conversation: ReturnType<typeof conversationWith>) =>
       : [],
   )
 
-test('the steps of a delegation are grouped into the delegate action whose task they carry', () => {
-  const conversation = conversationWith([
-    replyRow(2, 'step', { step: delegateAction('List the files', 'Two files.'), at: 2 }),
-    replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
-    replyRow(4, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
-    replyRow(5, 'agent', { body: 'Listed.', at: 12 }),
-  ])
-  expect(itemSummaryOf(conversation)).toEqual(['member', 'step tool', 'agent'])
-  expect(delegationsOf(conversation)).toMatchObject([
+test.each([
+  [
+    'the steps of a delegation are grouped into the delegate action whose task they carry',
+    [
+      replyRow(2, 'step', { step: delegateAction('List the files', 'Two files.'), at: 2 }),
+      replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
+      replyRow(4, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
+    ],
     { id: 'message-2', actionResult: 'Two files.', steps: ['message-3', 'message-4'], durationMilliseconds: 7000 },
-  ])
-})
-
-test('a delegate action stored after its delegation steps still gathers them, where the action sits', () => {
-  const conversation = conversationWith([
-    replyRow(2, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
-    replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
-    replyRow(4, 'step', { step: delegateAction('List the files', 'Two files.'), at: 10 }),
-    replyRow(5, 'agent', { body: 'Listed.', at: 12 }),
-  ])
-  expect(itemSummaryOf(conversation)).toEqual(['member', 'step tool', 'agent'])
-  expect(delegationsOf(conversation)).toMatchObject([
+  ],
+  [
+    'a delegate action stored after its delegation steps still gathers them, where the action sits',
+    [
+      replyRow(2, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
+      replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
+      replyRow(4, 'step', { step: delegateAction('List the files', 'Two files.'), at: 10 }),
+    ],
     { id: 'message-4', actionResult: 'Two files.', steps: ['message-2', 'message-3'], durationMilliseconds: 5000 },
-  ])
+  ],
+])('%s', (_, steps, delegation) => {
+  const conversation = conversationWith([...steps, replyRow(5, 'agent', { body: 'Listed.', at: 12 })])
+  expect(itemSummaryOf(conversation)).toEqual(['member', 'step tool', 'agent'])
+  expect(delegationsOf(conversation)).toMatchObject([delegation])
 })
 
 test('a delegation without a matching delegate action is still one group, at its first step', () => {

@@ -5,10 +5,10 @@ export type SignInMetadata = {
   challengeScopes?: string[]
 }
 export type OAuthClient = { clientId: string; clientSecret: string }
-export type OrganizationClientNeed = { provider: string; scopes: string[] }
+type OrganizationClientNeed = { provider: string; scopes: string[] }
 
 export const toolConsentCallbackPath = '/gateway-oauth/api/oauth/callback'
-export const signInClientName = 'Spyria'
+const signInClientName = 'Spyria'
 
 const textsOf = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []

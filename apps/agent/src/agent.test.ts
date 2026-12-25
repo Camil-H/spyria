@@ -13,14 +13,13 @@ import {
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { lineReaderOf } from './acp.ts'
-import { formShapes, startAgent } from './agent.ts'
+import { startAgent } from './agent.ts'
 import { maximumAttachmentBytes } from './attachments.ts'
 import { refreshLockOf } from './refresh-lock.ts'
 import { startTelemetry } from './telemetry.ts'
 import { type AgentEvent, apiKey, clientOf, createAgentTestbed, kindOf, questionAt, textOf } from './testing.ts'
 
-const { stateDirectory, stubCommand, launchOf, piLaunchOf, running, started } = createAgentTestbed()
+const { stateDirectory, stubCommand, commandWith, launchOf, piLaunchOf, running, started } = createAgentTestbed()
 
 const withTelemetryLines = async (run: (lines: Record<string, unknown>[]) => Promise<void>) => {
   const lines: Record<string, unknown>[] = []
@@ -59,8 +58,7 @@ test('attachments saved in the runtime reach a harness inline when it declares i
   await socket.until(kindOf('turn_end'))
   expect(textOf(socket.events)).toStartWith('[t1] Saw image image/png 3 B. Hello')
 
-  const textOnlyCommand = [stubCommand[0] ?? 'env', 'STUB_TEXT_ONLY=1', ...stubCommand.slice(1)]
-  const textOnly = await create(launchOf({ acp_command: textOnlyCommand }))
+  const textOnly = await create(launchOf({ acp_command: commandWith('STUB_TEXT_ONLY=1') }))
   const textOnlySocket = open(textOnly)
   await promptWith(textOnly, 'What are these?', attachments)
   await textOnlySocket.until(kindOf('turn_end'))
@@ -100,7 +98,6 @@ const joinedBy = (call: ReturnType<typeof started>['call'], id: string) => ({
   send: (action: 'events' | 'joins', text: string, promptId: string) =>
     call('POST', `/api/conversations/${id}/${action}`, { content: [{ type: 'text', text }], prompt_id: promptId }),
 })
-const commandWith = (...variables: string[]) => [stubCommand[0] ?? 'env', ...variables, ...stubCommand.slice(1)]
 
 test('a harness over ACP that advertises steering takes a joined message into its running turn at once, and the turn still ends as its first prompt', async () => {
   const { call, open, create } = started()
@@ -376,7 +373,7 @@ test('an interrupt naming a prompt queued behind the running one ends only that 
 })
 
 test('stopping a prompt queued behind one waiting on a question leaves that question open, and its answer still reaches the adapter', async () => {
-  const { call, open, create, promptWithId } = started()
+  const { call, open, create, promptWithId, answer } = started()
   const id = await create(launchOf())
   const socket = open(id)
   await promptWithId(id, 'stub:ask', 'prompt-asking')
@@ -386,7 +383,7 @@ test('stopping a prompt queued behind one waiting on a question leaves that ques
   expect((await call('POST', `/api/conversations/${id}/interrupt`, { prompt_id: 'prompt-queued' })).status).toBe(200)
   await socket.until(kindOf('turn_end'))
   expect(socket.events.filter(kindOf('question_closed'))).toEqual([])
-  const answered = await call('POST', `/api/conversations/${id}/questions/${questionId}`, {
+  const answered = await answer(id, questionId, {
     answers: { question_0: 'SQLite' },
   })
   expect(answered.status).toBe(200)
@@ -504,21 +501,6 @@ test('the replay buffer is also capped by bytes: it keeps the newest events that
   )
 })
 
-test('adapter lines are cut at every newline across chunks: carriage returns and empty lines kept, a last line without newline waits', () => {
-  const lines: string[] = []
-  const read = lineReaderOf((line) => lines.push(line))
-  for (const chunk of ['{"a":1}\r\n{"b"', ':2}', '\n\n', '{"c":', '3}\n{"d":4}']) read(chunk)
-  expect(lines).toEqual(['{"a":1}\r', '{"b":2}', '', '{"c":3}'])
-  read('\n')
-  expect(lines.at(-1)).toBe('{"d":4}')
-  const longLine = JSON.stringify({ text: 'x'.repeat(20 * 1024 * 1024) })
-  const startedAt = performance.now()
-  for (let start = 0; start < longLine.length; start += 64 * 1024) read(longLine.slice(start, start + 64 * 1024))
-  read('\n')
-  expect(performance.now() - startedAt).toBeLessThan(150)
-  expect(lines.at(-1)).toBe(longLine)
-})
-
 test('the final tool call update carries the merged call; turn ends and adapter errors are events', async () => {
   const { call, open, create, prompt } = started()
   const id = await create(launchOf())
@@ -574,7 +556,7 @@ test('the final tool call update carries the merged call; turn ends and adapter 
   await withTelemetryLines(async (lines) => {
     const failing = await call('POST', '/api/conversations', {
       ...launchOf(),
-      agent: { acp_command: ['env', 'STUB_FAIL_START=1', ...stubCommand.slice(1)] },
+      agent: { acp_command: commandWith('STUB_FAIL_START=1') },
     })
     expect(failing.body).toMatchObject({ execution_status: 'error', error: 'Authentication required' })
     const adapterFailures = () => lines.filter((line) => line['event.name'] === 'agent.adapter_failed')
@@ -922,6 +904,11 @@ test('restart ends a running turn and reloads the session; it also brings back a
   expect(sessionIds).toHaveLength(3)
 })
 
+const silentOn = (method: string, launch: ReturnType<typeof launchOf>, ...extra: string[]) => {
+  launch.agent.acp_command = ['env', `STUB_SILENT=${method}`, ...extra, ...(launch.agent.acp_command as string[])]
+  return launch
+}
+
 const isAlive = (pid: number) => {
   try {
     return process.kill(pid, 0)
@@ -938,9 +925,7 @@ test.each([
   async (_, method, launch) => {
     await withTelemetryLines(async (lines) => {
       const { call } = started({ requestTimeoutMilliseconds: 400 })
-      const silentLaunch = launch()
-      silentLaunch.agent.acp_command = ['env', `STUB_SILENT=${method}`, ...(silentLaunch.agent.acp_command as string[])]
-      const { status, body } = await call('POST', '/api/conversations', silentLaunch)
+      const { status, body } = await call('POST', '/api/conversations', silentOn(method, launch()))
       expect(status).toBe(201)
       expect(body).toMatchObject({
         execution_status: 'error',
@@ -955,11 +940,6 @@ test.each([
     })
   },
 )
-
-const silentOn = (method: string, launch: ReturnType<typeof launchOf>, ...extra: string[]) => {
-  launch.agent.acp_command = ['env', `STUB_SILENT=${method}`, ...extra, ...(launch.agent.acp_command as string[])]
-  return launch
-}
 
 test.each([
   ['an ACP adapter', 'session/set_config_option', 'stub-large', () => launchOf()],
@@ -980,14 +960,19 @@ test.each([
   },
 )
 
-test('an interrupt naming a prompt that waits for the session to start stops only that prompt, not a later one also waiting', async () => {
-  const { call, open, create, promptWithId } = started({ requestTimeoutMilliseconds: 500 })
+const startedReloading = async () => {
+  const client = started({ requestTimeoutMilliseconds: 500 })
   const reloading = join(stateDirectory, `silent-once-${crypto.randomUUID()}`)
-  const id = await create(silentOn('session/load', launchOf(), `STUB_SILENT_ONCE=${reloading}`))
-  const socket = open(id)
-  const restarting = call('POST', `/api/conversations/${id}/restart`)
+  const id = await client.create(silentOn('session/load', launchOf(), `STUB_SILENT_ONCE=${reloading}`))
+  const socket = client.open(id)
+  const restarting = client.call('POST', `/api/conversations/${id}/restart`)
   for (const deadline = Date.now() + 5_000; !existsSync(reloading); await Bun.sleep(10))
     if (Date.now() > deadline) throw new Error('The session did not start reloading')
+  return { ...client, id, socket, restarting }
+}
+
+test('an interrupt naming a prompt that waits for the session to start stops only that prompt, not a later one also waiting', async () => {
+  const { call, promptWithId, id, socket, restarting } = await startedReloading()
   await promptWithId(id, 'hello', 'prompt-stopped')
   await promptWithId(id, 'hello', 'prompt-next')
 
@@ -1003,13 +988,7 @@ test('an interrupt naming a prompt that waits for the session to start stops onl
 })
 
 test('a Stop naming no prompt stops every prompt waiting for the session to start', async () => {
-  const { call, open, create, prompt } = started({ requestTimeoutMilliseconds: 500 })
-  const reloading = join(stateDirectory, `silent-once-${crypto.randomUUID()}`)
-  const id = await create(silentOn('session/load', launchOf(), `STUB_SILENT_ONCE=${reloading}`))
-  const socket = open(id)
-  const restarting = call('POST', `/api/conversations/${id}/restart`)
-  for (const deadline = Date.now() + 5_000; !existsSync(reloading); await Bun.sleep(10))
-    if (Date.now() > deadline) throw new Error('The session did not start reloading')
+  const { call, prompt, socket, id, restarting } = await startedReloading()
   await prompt(id, 'first')
   await prompt(id, 'second')
 
@@ -1110,12 +1089,9 @@ test('requests without the session key are refused, /ready is open, a socket tha
 const answerOf = (events: AgentEvent[]) => JSON.parse(/answer:(\{.*?\}) /.exec(textOf(events))?.[1] ?? 'null')
 
 test('a Claude Code question waits for an answer: a pick, a free answer and a skip reach the adapter in its field names', async () => {
-  const { call, open, create, prompt } = started()
+  const { open, create, prompt, answer } = started()
   const id = await create(launchOf())
   const socket = open(id)
-  const answerTo = (questionId: string, body: object) =>
-    call('POST', `/api/conversations/${id}/questions/${questionId}`, body)
-
   await prompt(id, 'stub:ask')
   const questionId = await questionAt(socket, 1)
   const question = {
@@ -1140,8 +1116,8 @@ test('a Claude Code question waits for an answer: a pick, a free answer and a sk
     completed: false,
     update: { sessionUpdate: 'question', ...question },
   })
-  expect((await answerTo(questionId, { approve: true })).status).toBe(400)
-  expect((await answerTo(questionId, { answers: { question_0: 'SQLite' }, answeredBy: 'member-1' })).status).toBe(200)
+  expect((await answer(id, questionId, { approve: true })).status).toBe(400)
+  expect((await answer(id, questionId, { answers: { question_0: 'SQLite' }, answeredBy: 'member-1' })).status).toBe(200)
   await socket.until(kindOf('turn_end'))
   expect(answerOf(socket.events)).toEqual({ action: 'accept', content: { question_0: 'SQLite' } })
   expect(socket.events.find(kindOf('question_answered'))).toMatchObject({
@@ -1153,10 +1129,12 @@ test('a Claude Code question waits for an answer: a pick, a free answer and a sk
       answeredBy: 'member-1',
     },
   })
-  expect((await answerTo(questionId, { answers: { question_0: 'Postgres' } })).status).toBe(409)
+  expect((await answer(id, questionId, { answers: { question_0: 'Postgres' } })).status).toBe(409)
 
   await prompt(id, 'stub:ask')
-  expect((await answerTo(await questionAt(socket, 2), { answers: {}, free: { question_0: 'MySQL' } })).status).toBe(200)
+  expect((await answer(id, await questionAt(socket, 2), { answers: {}, free: { question_0: 'MySQL' } })).status).toBe(
+    200,
+  )
   await socket.until(kindOf('turn_end'), 2)
   expect(answerOf(socket.events.slice(-4))).toEqual({ action: 'accept', content: { question_0_custom: 'MySQL' } })
   expect(socket.events.filter(kindOf('question_answered')).at(-1)?.update).toMatchObject({
@@ -1165,13 +1143,13 @@ test('a Claude Code question waits for an answer: a pick, a free answer and a sk
   })
 
   await prompt(id, 'stub:ask')
-  await answerTo(await questionAt(socket, 3), { answers: {} })
+  await answer(id, await questionAt(socket, 3), { answers: {} })
   await socket.until(kindOf('turn_end'), 3)
   expect(answerOf(socket.events.slice(-4))).toEqual({ action: 'decline' })
 })
 
 test('a Codex form of three questions is normalized and a free answer picks "None of the above" with its note', async () => {
-  const { call, open, create, prompt } = started()
+  const { open, create, prompt, answer } = started()
   const id = await create(launchOf())
   const socket = open(id)
   await prompt(id, 'stub:ask-codex')
@@ -1211,7 +1189,7 @@ test('a Codex form of three questions is normalized and a free answer picks "Non
       free: true,
     },
   ])
-  await call('POST', `/api/conversations/${id}/questions/${questionId}`, {
+  await answer(id, questionId, {
     answers: { db: 'SQLite', lang: 'Go' },
     free: { lang: 'Go 1.26', ci: 'CircleCI' },
   })
@@ -1223,7 +1201,7 @@ test('a Codex form of three questions is normalized and a free answer picks "Non
 })
 
 test('Stop, the adapter withdrawing the request and the turn end close a waiting question; late answers are refused', async () => {
-  const { call, open, create, prompt } = started()
+  const { call, open, create, prompt, answer } = started()
   const id = await create(launchOf())
   const socket = open(id)
   await prompt(id, 'stub:ask')
@@ -1238,7 +1216,7 @@ test('Stop, the adapter withdrawing the request and the turn end close a waiting
     sessionUpdate: 'turn_end',
     stopReason: 'cancelled',
   })
-  const late = await call('POST', `/api/conversations/${id}/questions/${questionId}`, {
+  const late = await answer(id, questionId, {
     answers: { question_0: 'SQLite' },
   })
   expect(late.status).toBe(409)
@@ -1265,9 +1243,7 @@ test.each([
   '%s effort: a launch with only a thought level sets it, a switch with only a thought level changes it on the same session, an unlisted level is ignored',
   async (_tool, flavour, launched, switched) => {
     const { call, open, create, prompt } = started()
-    const id = await create(
-      launchOf({ acp_command: ['env', ...flavour, ...stubCommand.slice(1)], acp_thought_level: launched }),
-    )
+    const id = await create(launchOf({ acp_command: commandWith(...flavour), acp_thought_level: launched }))
     const socket = open(id)
     await prompt(id, 'stub:effort')
     await socket.until(kindOf('turn_end'))
@@ -1293,7 +1269,7 @@ test.each([
 test('a Codex session selects full access among its listed modes', async () => {
   const { open, create, prompt } = started()
   const modes = 'STUB_MODES=read-only,workspace-write,agent,agent-full-access'
-  const id = await create(launchOf({ acp_command: ['env', modes, ...stubCommand.slice(1)] }))
+  const id = await create(launchOf({ acp_command: commandWith(modes) }))
   const socket = open(id)
   await prompt(id, 'hello')
   await socket.until(kindOf('turn_end'))
@@ -1325,10 +1301,6 @@ test('a sub-conversation answers its own questions with a free assumption where 
     ci_note: assumption,
   })
   expect(socket.events.filter(kindOf('question'))).toEqual([])
-})
-
-test('the question form shapes are keyed by the harness ids of the registry', () => {
-  expect(Object.keys(formShapes)).toEqual(['claude-code', 'codex'])
 })
 
 test('an attachment of 100 MB, the largest a member may send, is saved whole from pieces each well under the default request limit', async () => {

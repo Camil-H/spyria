@@ -1,5 +1,5 @@
 type Refusal = { refusal: string }
-export type ScreenshotRequest = Readonly<{
+type ScreenshotRequest = Readonly<{
   url: string
   name: string
   viewport: (typeof viewports)[number]

@@ -40,6 +40,7 @@ import {
   chatId,
   externalGuestRoleId,
   ForeignWorkspace,
+  type MemberId,
   memberActor,
   memberId,
   memberRoleId,
@@ -81,6 +82,11 @@ const toChat = ({ createdAt, ownerKind, ownerUserId, ownerServiceIdentityId, ...
   originChatId: row.originChatId === null ? null : chatId(row.originChatId),
   ownerId: memberId(ownerUserId ?? ''),
   name: Name(row.name),
+})
+
+const toChatRole = <Row extends { permissions: readonly string[] }>(row: Row) => ({
+  ...row,
+  permissions: row.permissions as ChatPermission[],
 })
 
 const chatFields = ({ ownerId, ...chat }: Chat) => chat
@@ -139,10 +145,17 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       row.permissions.some((granted) => granted.permission === permission),
     ),
   })
+  const workspaceRow = () => tx.run(zql.workspaces.where('workspaceId', context.workspaceId).one())
   const repositoryRestrictionsOf = async () =>
-    repositoryRestrictionsFrom(
-      (await tx.run(zql.workspaces.where('workspaceId', context.workspaceId).one()))?.repositoryRestrictions,
-    )
+    repositoryRestrictionsFrom((await workspaceRow())?.repositoryRestrictions)
+  const memberOf = async (id: MemberId) => {
+    const row = await tx.run(membershipsInContext.where('userId', id).one())
+    return row && toMember(row)
+  }
+  const workspaceRoleById = async (id: string) => {
+    const row = await tx.run(workspaceRolesInContext.where('id', id).related('permissions').one())
+    return row && workspaceRoleOf(row)
+  }
   const grantsOf = async (roleId: string) =>
     tx.run(zql.workspaceRolePermissions.where('workspaceId', context.workspaceId).where('roleId', roleId))
   const chatRoleRowOf = (role: ChatRole) => ({
@@ -165,8 +178,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       setDevLoop: async (settings) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, devLoop: settings })
       },
-      browserSettings: async () =>
-        browserSettingsFrom((await tx.run(zql.workspaces.where('workspaceId', context.workspaceId).one()))?.browser),
+      browserSettings: async () => browserSettingsFrom((await workspaceRow())?.browser),
       setBrowserSettings: async (settings) => {
         await tx.mutate.workspaces.update({ workspaceId: context.workspaceId, browser: settings })
       },
@@ -211,15 +223,11 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       },
     },
     memberships: {
-      get: async (id) => {
-        const row = await tx.run(membershipsInContext.where('userId', id).one())
-        return row && toMember(row)
-      },
+      get: memberOf,
       lock: async (id) => {
         await lockActiveAdminIds(tx, context.workspaceId)
         await lockMembership(tx, context.workspaceId, id)
-        const row = await tx.run(membershipsInContext.where('userId', id).one())
-        return row && toMember(row)
+        return memberOf(id)
       },
       findByEmail: async (email) => {
         const user = await tx.run(
@@ -337,7 +345,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
     },
     chats: {
       get: async (id) => {
-        const row = await tx.run(zql.chats.where('workspaceId', context.workspaceId).where('id', id).one())
+        const row = await tx.run(chatsInContext.where('id', id).one())
         if (!row) throw new ChatNotFound(id)
         return toChat(row)
       },
@@ -377,11 +385,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       listRuntimeChats: async () => (await tx.run(chatsInContext.where('type', 'runtime'))).map(toChat),
       ...chatPermissionsOf(tx, context.workspaceId),
       participantRoles: async (id) =>
-        (
-          await tx.run(
-            zql.chatParticipants.where('workspaceId', context.workspaceId).where('chatId', id).related('role'),
-          )
-        ).map((row) => ({
+        (await tx.run(participantsInContext.where('chatId', id).related('role'))).map((row) => ({
           memberId: memberId(row.userId),
           permissions: (row.role?.permissions ?? []) as ChatPermission[],
         })),
@@ -432,7 +436,7 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
         })
       },
       placeInSidebar: async ({ memberId: member, chatIds }) => {
-        const participantsOf = zql.chatParticipants.where('workspaceId', context.workspaceId).where('userId', member)
+        const participantsOf = participantsInContext.where('userId', member)
         for (const [sidebarPosition, id] of chatIds.entries()) {
           if (!(await tx.run(participantsOf.where('chatId', id).one()))) throw new ChatNotFound(id)
           await tx.mutate.chatParticipants.update({
@@ -461,12 +465,11 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
     chatRoles: {
       get: async (id) => {
         const row = await tx.run(chatRolesInContext.where('id', id).one())
-        return row && { ...row, permissions: row.permissions as ChatPermission[] }
+        return row && toChatRole(row)
       },
-      list: async () =>
-        (await tx.run(chatRolesInContext)).map((row) => ({ ...row, permissions: row.permissions as ChatPermission[] })),
+      list: async () => (await tx.run(chatRolesInContext)).map(toChatRole),
       holders: async (id) => {
-        const rows = await tx.run(zql.chatParticipants.where('workspaceId', context.workspaceId).where('roleId', id))
+        const rows = await tx.run(participantsInContext.where('roleId', id))
         return {
           memberCount: new Set(rows.map((row) => row.userId)).size,
           chatCount: new Set(rows.map((row) => row.chatId)).size,
@@ -477,14 +480,10 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
       remove: (id) => tx.mutate.chatRoles.delete({ workspaceId: context.workspaceId, id }),
     },
     workspaceRoles: {
-      get: async (id) => {
-        const row = await tx.run(workspaceRolesInContext.where('id', id).related('permissions').one())
-        return row && workspaceRoleOf(row)
-      },
+      get: workspaceRoleById,
       lock: async (id) => {
         await lockWorkspaceRole(tx, context.workspaceId, id)
-        const row = await tx.run(workspaceRolesInContext.where('id', id).related('permissions').one())
-        return row && workspaceRoleOf(row)
+        return workspaceRoleById(id)
       },
       list: async () => (await tx.run(workspaceRolesInContext.related('permissions'))).map(workspaceRoleOf),
       holders: async (id) => ({

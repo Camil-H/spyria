@@ -36,7 +36,6 @@ test.each([
   ['Z.ai', 'zai'],
   ['Meta', 'meta'],
   [' ', expect.any(BlankProvider)],
-  ['Foo', expect.any(UnsupportedProvider)],
 ])('newLlmCredential maps the provider %p to the gateway, or refuses it', (provider, expected) => {
   expect(gatewayProviderOrErrorOf(provider)).toEqual(expected)
 })

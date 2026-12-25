@@ -27,7 +27,7 @@ export const snippetOf = (body: string, needle: string): Snippet => {
 }
 
 export type TextSegment<Block> = Readonly<{ text: string; block: Block }>
-export type SegmentPosition = Readonly<{ segment: number; offset: number }>
+type SegmentPosition = Readonly<{ segment: number; offset: number }>
 
 export const matchSpansIn = <Block>(segments: readonly TextSegment<Block>[], needle: string) => {
   let joined = ''

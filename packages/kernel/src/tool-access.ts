@@ -32,7 +32,7 @@ export const ownValueOf = <Value>(record: Readonly<Record<string, Value>> | unde
 export const isAllowedAtLevel = (level: AccessLevel, tool: ConnectionTool) =>
   level === accessLevels.write || (level === accessLevels.read && tool.readOnly)
 
-export const holderAccessOf = (connectionId: string, accessRows: readonly ToolServerAccess[], { roleId }: ToolHolder) =>
+const holderAccessOf = (connectionId: string, accessRows: readonly ToolServerAccess[], { roleId }: ToolHolder) =>
   accessRows.find((access) => access.connectionId === connectionId && access.roleId === roleId)
 
 export const toolsAllowedBy = (tools: readonly ConnectionTool[], access: ToolServerAccess | undefined) =>
@@ -45,7 +45,7 @@ export const grantedToolsOf = (server: GrantedServer, accessRows: readonly ToolS
     ? toolsAllowedBy(server.tools, holderAccessOf(server.id, accessRows, holder)).map(({ name }) => name)
     : []
 
-export const serverApprovalOf = (server: Pick<GrantedServer, 'signIn'>, preference?: ToolApprovalPreference) =>
+const serverApprovalOf = (server: Pick<GrantedServer, 'signIn'>, preference?: ToolApprovalPreference) =>
   preference?.serverApproval ?? (server.signIn === 'shared' ? toolApprovals.guest : toolApprovals.never)
 
 export const defaultToolApprovalOf = (

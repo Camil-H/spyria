@@ -1,11 +1,9 @@
 import { refusalOf, type WorkspaceId } from '@spyria/kernel'
 import type { SpyriaVersionView } from '../domain/spyria-version.ts'
+import type { GetAsMember, PostAsMember } from './http-body.ts'
 
 export const spyriaVersionPath = '/api/spyria-version'
 export const spyriaUpgradePath = '/api/spyria-version/upgrade'
-
-type PostAsMember = (workspaceId: WorkspaceId, path: string, body?: string) => Promise<Response>
-type GetAsMember = (workspaceId: WorkspaceId, path: string) => Promise<Response>
 
 const refusedUnlessOk = async (response: Response) => {
   if (response.ok) return response

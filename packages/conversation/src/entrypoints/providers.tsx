@@ -52,7 +52,7 @@ export const LinkedMessageContext = createContext<string | null>(null)
 
 export const HistoryPeriodContext = createContext<number | null>(null)
 
-export type NewVersion = Readonly<{ chatId: ChatId; file: File; replaces: string }>
+type NewVersion = Readonly<{ chatId: ChatId; file: File; replaces: string }>
 
 const createNewVersionInbox = () => {
   let waiting: NewVersion[] = []

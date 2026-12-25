@@ -11,7 +11,7 @@ export type Actor =
   | Readonly<{ kind: 'system'; id: string; onBehalfOf: MemberId | null }>
   | Readonly<{ kind: 'integration'; id: Integration; onBehalfOf: MemberId | null }>
 
-export type StoredActor = { kind: string | null; id: string | null; onBehalfOf: string | null }
+type StoredActor = { kind: string | null; id: string | null; onBehalfOf: string | null }
 
 export const memberActor = (id: MemberId): Actor => ({ kind: 'member', id })
 export const agentActor = (runtimeChatId: ChatId, onBehalfOf: MemberId | null): Actor => ({

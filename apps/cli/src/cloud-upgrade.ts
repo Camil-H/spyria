@@ -63,7 +63,7 @@ export const startTokenBridge = (environment: Environment, fetchWith: typeof fet
     },
   })
 
-export const jobBackendOf = (
+const jobBackendOf = (
   cloud: Cloud,
   backend: StateBackend,
   environment: Environment,

@@ -20,7 +20,7 @@ import {
 import { GitFork } from 'lucide-react'
 import { type SubmitEvent, useState } from 'react'
 
-export type ForkBranches = { startBranches: string[]; workingBranches: string[] }
+type ForkBranches = { startBranches: string[]; workingBranches: string[] }
 
 export type ForkAction = {
   branch: string | null

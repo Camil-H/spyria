@@ -4,7 +4,7 @@ import type { BrowserMessage, BrowserPage, BrowserState } from '../domain/browse
 import type { BrowserConnection } from './commands.ts'
 import { usePanelCommands } from './providers.tsx'
 
-export type ShownFrame = Readonly<{ data: string; width: number; height: number }>
+type ShownFrame = Readonly<{ data: string; width: number; height: number }>
 
 export const useLiveBrowser = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const { openBrowser, saveBrowserDownload } = usePanelCommands()

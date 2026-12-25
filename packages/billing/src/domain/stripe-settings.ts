@@ -1,7 +1,6 @@
 import type { Billing } from './billing.ts'
 import { type OfferName, trialDays } from './offers.ts'
-import type { HostSize } from './plans.ts'
-import type { SizeFigures } from './runtime-hours.ts'
+import { bySize, type SizeFigures } from './runtime-hours.ts'
 
 export type StripeSettings = Readonly<{
   secretKey: string
@@ -46,7 +45,7 @@ const settingOf = (environment: Environment, name: string) => (environment[name]
 const isHourCount = (value: string) => /^\d+(\.\d+)?$/.test(value)
 const isDayCount = (value: string) => value === '' || /^\d+$/.test(value)
 
-export const missingStripeSettingsOf = (billing: Billing, environment: Environment) =>
+const missingStripeSettingsOf = (billing: Billing, environment: Environment) =>
   billing === 'stripe' ? Object.values(settingNames).filter((name) => settingOf(environment, name) === '') : []
 
 export const stripeSettingsRefusalOf = (billing: Billing, environment: Environment) => {
@@ -60,12 +59,6 @@ export const stripeSettingsRefusalOf = (billing: Billing, environment: Environme
     ? undefined
     : `${runtimeTrialDaysName} must be a whole number of days from 0, such as 7`
 }
-
-const bySize = <Value>(figureOf: (size: HostSize) => Value): SizeFigures<Value> => ({
-  small: figureOf('small'),
-  medium: figureOf('medium'),
-  large: figureOf('large'),
-})
 
 export const stripeSettingsOf = (environment: Environment): StripeSettings => ({
   secretKey: settingOf(environment, settingNames.secretKey),

@@ -19,12 +19,11 @@ import {
   tfVariablesOf,
 } from './cloud.ts'
 import { parseFlags } from './flags.ts'
+import { encoded, publishedOf } from './testing/fakes.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'spyria-cloud-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
-const encoded = (text: string) => new TextEncoder().encode(text)
-const sha256Of = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 const bundleOf = (files: Record<string, string>) => encoded(JSON.stringify({ files }))
 const exampleOf = (cloud: string) =>
   readFileSync(new URL(`../../../deploy/tofu/examples/${cloud}/main.tf`, import.meta.url), 'utf8')
@@ -34,14 +33,7 @@ const releasedBundle = bundleOf({
   'examples/gcp/.terraform.lock.hcl': 'provider "registry.opentofu.org/hashicorp/google" {}',
 })
 const releaseWith = (assets: Record<string, Uint8Array>, checksummed = assets) => {
-  const checksums = Object.entries(checksummed)
-    .map(([name, bytes]) => `${sha256Of(bytes)}  ${name}\n`)
-    .join('')
-  const published: Record<string, Uint8Array> = {
-    ...assets,
-    'spyria-checksums.txt': encoded(checksums),
-    'spyria-checksums.txt.sigstore.json': encoded('bundle'),
-  }
+  const published = publishedOf(assets, checksummed)
   const downloaded: string[] = []
   const warnings: string[] = []
   return {

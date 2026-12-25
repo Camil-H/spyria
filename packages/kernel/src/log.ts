@@ -3,7 +3,7 @@ import { carriesQueryParameters, disclosableMessageOf } from './errors.ts'
 export type LogSeverity = 'INFO' | 'WARN' | 'ERROR'
 export type LogAttributes = Record<string, string | number | boolean | undefined>
 export type LogEvent = { event: string; body: string; attributes?: LogAttributes; error?: unknown }
-export type LogOutput = (severity: LogSeverity, logEvent: LogEvent) => void
+type LogOutput = (severity: LogSeverity, logEvent: LogEvent) => void
 
 const stackFramesOf = (stack = '') =>
   stack

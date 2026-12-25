@@ -1,32 +1,11 @@
 import { expect, test } from 'bun:test'
 import { messageId } from '@spyria/kernel'
 import type { ConversationMessage } from '../queries/get-conversation.ts'
+import { conversationMessageOf } from '../queries/testing.ts'
 import { threadContextOf } from './thread-context.ts'
 
-const messageOf = (message: Partial<ConversationMessage>): ConversationMessage => ({
-  id: messageId('message-root'),
-  kind: 'member',
-  authorName: 'Alice',
-  authorAvatar: null,
-  createdAt: new Date('2026-10-01T09:00:00.000Z'),
-  body: 'Can someone look at the flaky deploy?',
-  attachments: [],
-  step: null,
-  replyToId: null,
-  isOriginalHidden: false,
-  canEdit: false,
-  isQueued: false,
-  isDeleted: false,
-  isEdited: false,
-  isRunning: false,
-  canReply: true,
-  isOnViewersPrompt: false,
-  canQuote: true,
-  quote: null,
-  thread: null,
-  runtimes: [],
-  ...message,
-})
+const messageOf = (message: Partial<ConversationMessage>) =>
+  conversationMessageOf({ body: 'Can someone look at the flaky deploy?', canReply: true, canQuote: true, ...message })
 
 test('a thread copied as context names its channel and quotes its messages like a runtime seed, without its deleted messages', () => {
   const context = threadContextOf('ops', [

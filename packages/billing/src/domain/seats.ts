@@ -1,10 +1,10 @@
+import { dayMilliseconds } from '@spyria/kernel'
 import { SeatCountNotValid } from './errors.ts'
 
-const dayMilliseconds = 24 * 60 * 60 * 1000
 export const mostSeatsBoughtAtOnce = 1000
 
 export type SeatCount = Readonly<{ seatsInUse: number; seatsPaid: number }>
-export type SeatTaking = Readonly<{ kind: 'free' }> | Readonly<{ kind: 'purchase'; seats: number; seatsAfter: number }>
+type SeatTaking = Readonly<{ kind: 'free' }> | Readonly<{ kind: 'purchase'; seats: number; seatsAfter: number }>
 
 export const startOfUtcDay = (instant: Date) =>
   new Date(Math.floor(instant.getTime() / dayMilliseconds) * dayMilliseconds)
@@ -52,7 +52,7 @@ export type SeatPlan = Readonly<{
   mostRemovable: number
 }>
 
-export type SeatAddition = Readonly<{ seatsKept: number; seatsToBuy: number }>
+type SeatAddition = Readonly<{ seatsKept: number; seatsToBuy: number }>
 
 export const seatPlanOf = (count: SeatCount, keptAtRenewal: number | null): SeatPlan => {
   const seatsAtRenewal = renewalSeatsOf(count, keptAtRenewal)
@@ -69,7 +69,7 @@ export const seatAdditionOf = (plan: SeatPlan, seats: number): SeatAddition => {
   return { seatsKept, seatsToBuy: seats - seatsKept }
 }
 
-export type SeatChange = Readonly<{ direction: 'add' | 'remove'; seats: number }>
+type SeatChange = Readonly<{ direction: 'add' | 'remove'; seats: number }>
 
 export const seatChangeOf = (change: number): SeatChange =>
   change < 0 ? { direction: 'remove', seats: -change } : { direction: 'add', seats: change }
@@ -82,7 +82,7 @@ export const isSeatChangeAllowed = (plan: SeatPlan, change: number) =>
 export const steppedSeatChangeOf = (plan: SeatPlan, change: number) =>
   Math.min(Math.max(change, fewestSeatChangeOf(plan)), mostSeatsBoughtAtOnce)
 
-export type SeatInvoice = Readonly<{
+type SeatInvoice = Readonly<{
   seats: number
   seatsAfter: number
   proratedFrom: Date

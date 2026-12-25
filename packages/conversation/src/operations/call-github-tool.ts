@@ -14,7 +14,7 @@ import { isOpenPullRequest } from '../domain/pull-requests.ts'
 import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.ts'
 import type { AgentDependencies } from './agent-turn.ts'
 import { githubRefusalOf } from './github-access.ts'
-import { type Publication, publishBranch, updatePullRequest } from './publish-branch.ts'
+import { type Publication, publishBranch, refused, updatePullRequest } from './publish-branch.ts'
 import { startBranch } from './start-branch.ts'
 
 type Dependencies = Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>
@@ -22,7 +22,6 @@ type RepositoryDependencies = Omit<Dependencies, 'checkouts'> & { checkouts: Rep
 type RepositoryChat = { chat: AgentChat; baseBranch: string; pullRequestNumber: number | null }
 type Input = { chat: AgentChat; memberId: MemberId; name: string; input: unknown }
 
-const refused = (text: string): Publication => ({ isRefused: true, text })
 const answered = (text: string): Publication => ({ isRefused: false, text })
 
 const fetchBranch = async (

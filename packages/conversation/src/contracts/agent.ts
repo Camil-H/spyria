@@ -107,8 +107,8 @@ export type GitAuthor = Readonly<{ name: string; email: string }>
 type FetchedBundle = Readonly<{ head: string; bundle: string } | { failure: string }>
 export type RepositoryRead = Readonly<{ repository: string; branch: string | null; path: string | null }>
 type RepositoryArchive = Readonly<{ branch: string; head: string; archive: string } | { failure: string }>
-export type PullRequestCommit = Readonly<{ sha: string; message: string; author: string; committedAt: string }>
-export type PullRequestCommits = Readonly<{
+type PullRequestCommit = Readonly<{ sha: string; message: string; author: string; committedAt: string }>
+type PullRequestCommits = Readonly<{
   commits: readonly PullRequestCommit[]
   diffs: readonly string[]
   total: number

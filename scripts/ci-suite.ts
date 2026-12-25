@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { failuresSummaryOf, type Suite } from './e2e-summary.ts'
 import { readTimings, shardOf } from './integration-shards.ts'
+import { attributeOf, unescapeXml } from './junit.ts'
 
 type Selection = 'all' | string[]
 type Plan = { unit: Selection; integration: Selection; e2e: Selection; e2eRepeat: string[] }
@@ -51,12 +52,6 @@ const commandOf = (suite: string | undefined) => {
   throw new Error(`Unknown suite ${suite}: expected unit, integration, e2e or e2e-repeat`)
 }
 
-const entities: Record<string, string> = { '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&' }
-const unescapeXml = (text: string) =>
-  text
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&(quot|apos|lt|gt|amp);/g, (entity) => entities[entity] ?? entity)
-const attributeOf = (tag: string, name: string) => unescapeXml(new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? '')
 const escapeAnnotationData = (text: string) => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
 const escapeAnnotationProperty = (text: string) => escapeAnnotationData(text).replace(/:/g, '%3A').replace(/,/g, '%2C')
 

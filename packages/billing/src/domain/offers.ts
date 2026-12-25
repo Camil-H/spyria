@@ -18,5 +18,3 @@ export const offerNameFrom = (value: unknown): OfferName => {
   if (!name) throw new OfferNotValid()
   return name
 }
-
-export const intervalOfOffer = (name: OfferName): BillingInterval => (name === 'team-monthly' ? 'month' : 'year')

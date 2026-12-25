@@ -155,10 +155,12 @@ test('the loop stops at its time limit, and at its cost limit only when the cost
   expect(limitOutcomeOf(capped, startedAt, null)).toBeUndefined()
 })
 
-test('a run stops on the owner’s AI budget naming the period used up', () => {
-  expect(budgetUsedUpOutcomeOf('day', 'Alice')).toBe('Stopped: the daily AI budget of Alice is used up')
-  expect(budgetUsedUpOutcomeOf('week', 'Alice')).toBe('Stopped: the weekly AI budget of Alice is used up')
-  expect(budgetUsedUpOutcomeOf('month', 'Alice')).toBe('Stopped: the monthly AI budget of Alice is used up')
+test.each([
+  ['day', 'daily'],
+  ['week', 'weekly'],
+  ['month', 'monthly'],
+] as const)('a run stops on the owner’s AI budget naming the period used up: %s', (period, named) => {
+  expect(budgetUsedUpOutcomeOf(period, 'Alice')).toBe(`Stopped: the ${named} AI budget of Alice is used up`)
 })
 
 test('while a group of commands runs, each finished command gets its outcome and the next one is running; a poll with no new result changes nothing', () => {
@@ -460,6 +462,7 @@ test('the prompt after a review fences its text as untrusted and says what is le
       "```\nRename the total.\n\nsrc/app.ts:1\nUse a constant '''here'''\n```",
     ].join('\n\n'),
   )
-  expect(reviewWakePromptOf(12, { ...requestedChanges, body: 'x'.repeat(30_000) }, null)).not.toContain('is kept')
-  expect(reviewWakePromptOf(12, { ...requestedChanges, body: 'x'.repeat(30_000) }, null).length).toBeLessThan(21_000)
+  const longReviewPrompt = reviewWakePromptOf(12, { ...requestedChanges, body: 'x'.repeat(30_000) }, null)
+  expect(longReviewPrompt).not.toContain('is kept')
+  expect(longReviewPrompt.length).toBeLessThan(21_000)
 })

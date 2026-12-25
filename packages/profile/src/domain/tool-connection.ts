@@ -1,5 +1,5 @@
 export const connectionStatuses = { connected: 'Connected', needsReconnection: 'Needs reconnection' } as const
-export type ConnectionStatus = (typeof connectionStatuses)[keyof typeof connectionStatuses]
+type ConnectionStatus = (typeof connectionStatuses)[keyof typeof connectionStatuses]
 export const notConnectedStatus = 'Not connected'
 
 export type ToolConnection = Readonly<{ connectionId: string; status: ConnectionStatus }>

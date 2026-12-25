@@ -1,4 +1,4 @@
-export const organizationModes = ['one', 'several'] as const
+const organizationModes = ['one', 'several'] as const
 export type Organizations = (typeof organizationModes)[number]
 
 export const organizationsOf = (setting: string | undefined): Organizations => {

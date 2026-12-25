@@ -1,4 +1,4 @@
-import { type Docker, DockerError, type Mount } from './docker.ts'
+import { containerHardening, type Docker, DockerError, type Mount } from './docker.ts'
 import { harnessEnvironment, harnessesMountOf, harnessNames, installHarness, isHarnessInstalled } from './harnesses.ts'
 
 const conversationId = '[0-9a-f-]{32,36}'
@@ -22,7 +22,6 @@ const tokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/
 const claudeTokenValue = /"(?:accessToken|refreshToken)"\s*:\s*"([^"]{8,})"/g
 const minimumSecretLength = 8
 const readerTarget = '/workspace/project'
-const hardening = { CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], ReadonlyRootfs: true }
 
 type SignIn = { signedIn: boolean; secrets: unknown[] }
 const credentialStores = {
@@ -103,7 +102,7 @@ export const credentialsReaderBodyOf = (prefix: string, image: string, tool: Cre
   User: '10001:10001',
   NetworkDisabled: true,
   Labels: { 'spyria.managed': '1' },
-  HostConfig: { ...hardening, NetworkMode: 'none', Mounts: [credentialsMountOf(prefix, tool, readerTarget)] },
+  HostConfig: { ...containerHardening, NetworkMode: 'none', Mounts: [credentialsMountOf(prefix, tool, readerTarget)] },
 })
 
 const credentialsCommandOf = (tool: CredentialsTool, action: CredentialsAction) => {
@@ -131,7 +130,7 @@ export const credentialsContainerBodyOf = (
     AttachStderr: true,
     Labels: { 'spyria.managed': '1' },
     HostConfig: {
-      ...hardening,
+      ...containerHardening,
       NetworkMode: isLogin ? 'bridge' : 'none',
       AutoRemove: isLogin,
       Tmpfs: { '/home/spyria': 'uid=10001,gid=10001,mode=0700', '/tmp': '' },

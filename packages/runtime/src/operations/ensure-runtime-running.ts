@@ -79,7 +79,7 @@ const lockedRuntimeOfOpenChat = async ({ runtimes }: UnitOfWork, { workspaceId, 
   return existing
 }
 
-export type EnsuredRuntime = Runtime & { hostWake: HostWake }
+type EnsuredRuntime = Runtime & { hostWake: HostWake }
 
 const unplacedFailures = new Set<Runtime['failure']>(['no_host', 'no_capacity'])
 

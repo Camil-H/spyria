@@ -17,7 +17,7 @@ export type SeatPurchase = Readonly<{
   proratedFrom: Date
 }>
 
-export type SeatPurchaseNotice = SeatPurchase & Readonly<{ memberName: string | null }>
+type SeatPurchaseNotice = SeatPurchase & Readonly<{ memberName: string | null }>
 
 export type BillingLedger = {
   permissions(memberId: MemberId): Promise<readonly WorkspacePermission[]>

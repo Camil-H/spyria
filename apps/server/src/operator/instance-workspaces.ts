@@ -35,16 +35,16 @@ export type InstanceWorkspace = {
 type NamedWorkspace = { workspaceId: string; confirmedName: string }
 type ArchivedWorkspace = NamedWorkspace & { archivedCounts: unknown; archive: ArchiveReference }
 type Refusal = { status: 'not_found' } | { status: 'name_mismatch' }
-export type WorkspaceClosing = { status: 'closed' } | Refusal
-export type WorkspaceSuspending = { status: WorkspaceSuspension } | Refusal
-export type WorkspaceResuming = { status: 'resumed' | 'not_suspended' | 'being_removed' } | Refusal
-export type WorkspacePlanSetting = { status: 'set'; plan: WorkspacePlan } | { status: 'being_removed' } | Refusal
-export type WorkspacePurge =
+type WorkspaceClosing = { status: 'closed' } | Refusal
+type WorkspaceSuspending = { status: WorkspaceSuspension } | Refusal
+type WorkspaceResuming = { status: 'resumed' | 'not_suspended' | 'being_removed' } | Refusal
+type WorkspacePlanSetting = { status: 'set'; plan: WorkspacePlan } | { status: 'being_removed' } | Refusal
+type WorkspacePurge =
   | { status: 'purging'; releasedDomains: string[]; purgeAt: Date }
   | Refusal
   | { status: 'not_closed' }
   | { status: 'archive_incomplete' }
-export type ArchiveReadiness = 'ready' | 'not_found' | 'not_closed' | 'stopping' | 'purge_started'
+type ArchiveReadiness = 'ready' | 'not_found' | 'not_closed' | 'stopping' | 'purge_started'
 
 export const listInstanceWorkspaces = (sql: Sql) =>
   sql<InstanceWorkspace[]>`

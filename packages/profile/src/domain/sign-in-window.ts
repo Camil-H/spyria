@@ -1,4 +1,4 @@
-export type SignInCallback = { state: string | null; connected: boolean }
+type SignInCallback = { state: string | null; connected: boolean }
 export type SignInWindowWatch = { onWindowOutOfSight?: () => void }
 
 export const stateOfAuthorizeUrl = (authorizeUrl: string) =>

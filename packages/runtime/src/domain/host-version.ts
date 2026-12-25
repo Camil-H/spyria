@@ -1,7 +1,5 @@
 import { minimumHostProtocol, selfUpdateProtocol } from '@spyria/kernel'
 
-export { minimumHostProtocol, selfUpdateProtocol }
-
 type Versioned = {
   status: 'waiting' | 'online' | 'offline' | 'expired'
   hostVersion: string | null

@@ -1,12 +1,11 @@
 import { expect, test } from 'bun:test'
+import { minimumHostProtocol, selfUpdateProtocol } from '@spyria/kernel'
 import {
   canUpdateFromSpyria,
   helloOutcomeOf,
   hostUpdateOf,
   isHostOutOfDate,
-  minimumHostProtocol,
   runtimeHostsStatusOf,
-  selfUpdateProtocol,
   updateMessageOf,
 } from './host-version.ts'
 
