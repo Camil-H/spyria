@@ -1,6 +1,6 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { ToolName, ToolPlatform } from '../apps/cli/src/tools.ts'
 
 const repositoryRoot = new URL('../', import.meta.url).pathname
@@ -16,10 +16,23 @@ export type Change = {
   from: string
   to: string
   rebuild?: boolean
+  unchanged?: boolean
   links: string[]
   files: string[]
   apply: () => void
 }
+
+export const pendingOf = (changes: Change[]) => changes.filter((change) => !change.unchanged)
+
+const keptAt = (name: string, value: string, files: string[], apply: () => void): Change => ({
+  name,
+  from: value,
+  to: value,
+  unchanged: true,
+  links: [],
+  files,
+  apply,
+})
 
 const readText = (file: string) => readFileSync(join(repositoryRoot, file), 'utf8')
 const writeText = (file: string, text: string) => writeFileSync(join(repositoryRoot, file), text)
@@ -333,7 +346,7 @@ const writeImage = (repository: string, tag: string, digest: string) => {
     writeText(file, readText(file).replace(imageReferencePattern(repository), `${repository}:${tag}@${digest}`))
 }
 
-type ImageLookup = { repository: string; versionChange?: Change; refresh?: Change }
+type ImageLookup = { repository: string; kept: Change; versionChange?: Change; refresh?: Change }
 
 const imageChange = (
   repository: string,
@@ -379,6 +392,7 @@ const lookUpImage = async (
 ): Promise<ImageLookup> => {
   const rule = imageRules[repository]
   if (!rule) throw new Error(`No pin follows ${repository}`)
+  const kept = keptAt(repository, pin.tag, pin.files, () => writeImage(repository, pin.tag, pin.digest))
   if (!rule.versionsFromTool) {
     const newer = newerTagsOf(await imageTagsOf(repository), pin.tag, {
       sameMajor: rule.sameMajor,
@@ -388,6 +402,7 @@ const lookUpImage = async (
     if (latest)
       return {
         repository,
+        kept,
         versionChange: imageChange(repository, pin, {
           tag: latest,
           digest: await imageDigestOf(repository, latest),
@@ -396,7 +411,7 @@ const lookUpImage = async (
       }
   }
   const digest = await imageDigestOf(repository, pin.tag)
-  return { repository, refresh: digest === pin.digest ? undefined : refreshChange(repository, pin, digest) }
+  return { repository, kept, refresh: digest === pin.digest ? undefined : refreshChange(repository, pin, digest) }
 }
 
 export type TextEdit = { file: string; pattern: RegExp; replacementOf: (version: string) => string }
@@ -525,10 +540,10 @@ const npmChange = async (
   files: string[],
   write: (version: string) => void,
   isAllowed: (version: string) => boolean = () => true,
-): Promise<Change | undefined> => {
+): Promise<Change> => {
   const published = publishedAfter(await npmRegistryOf(name), pinned).filter(isAllowed)
   const latest = published.at(-1)
-  if (!latest) return undefined
+  if (!latest) return keptAt(name, pinned, files, () => write(pinned))
   return {
     name,
     from: pinned,
@@ -610,7 +625,6 @@ const playwrightChanges = async () => {
     browserPins['playwright-core'] ?? '',
     (version) => testVersions.has(version),
   )
-  if (!core) return []
   const test: Change = {
     ...core,
     name: '@playwright/test',
@@ -629,6 +643,7 @@ const zeroNpmChange = (image: Change): Change => {
     name: '@rocicorp/zero',
     from: pin.version,
     to: image.to,
+    unchanged: image.unchanged,
     links: [],
     files: [...pin.files, 'bun.lock'],
     apply: () => writeNpmVersion('@rocicorp/zero', image.to, workspaceManifestFiles()),
@@ -676,54 +691,76 @@ export const checksumsIn = (text: string, assets: Record<ToolPlatform, string>) 
   ) as Record<ToolPlatform, string>
 }
 
-export const writeToolPins = (text: string, tool: ToolName, version: string, sha256: Record<ToolPlatform, string>) => {
-  const { versionConstant } = toolSources[tool]
-  const block = new RegExp(`(\\n  ${tool}: \\{[\\s\\S]*?sha256: \\{)[\\s\\S]*?(\\n    \\})`)
-  const versionLine = new RegExp(`const ${versionConstant} = '[^']+'`)
-  if (!block.test(text) || !versionLine.test(text))
+const toolBlockOf = (tool: ToolName) => new RegExp(`(\\n  ${tool}: \\{[\\s\\S]*?sha256: \\{)([\\s\\S]*?)(\\n    \\})`)
+const toolVersionLineOf = (tool: ToolName) => new RegExp(`const ${toolSources[tool].versionConstant} = '([^']+)'`)
+
+export const toolPinsIn = (text: string, tool: ToolName) => {
+  const version = text.match(toolVersionLineOf(tool))?.[1]
+  const checksums = text.match(toolBlockOf(tool))?.[2] ?? ''
+  const sha256 = Object.fromEntries(
+    toolPlatforms.map((platform) => [platform, checksums.match(new RegExp(`${platform}: '([0-9a-f]{64})'`))?.[1]]),
+  )
+  if (!version || Object.values(sha256).some((checksum) => checksum === undefined))
     throw new Error(`${toolsFile} no longer pins ${tool} where expected`)
-  const checksums = toolPlatforms.map((platform) => `\n      ${platform}: '${sha256[platform]}',`).join('')
-  return text.replace(versionLine, `const ${versionConstant} = '${version}'`).replace(block, `$1${checksums}$2`)
+  return { version, sha256: sha256 as Record<ToolPlatform, string> }
 }
+
+export const writeToolPins = (text: string, tool: ToolName, version: string, sha256: Record<ToolPlatform, string>) => {
+  toolPinsIn(text, tool)
+  const checksums = toolPlatforms.map((platform) => `\n      ${platform}: '${sha256[platform]}',`).join('')
+  return text
+    .replace(toolVersionLineOf(tool), `const ${toolSources[tool].versionConstant} = '${version}'`)
+    .replace(toolBlockOf(tool), `$1${checksums}$3`)
+}
+
+type ToolImage = { repository: string; tag: string; digest: string; files: string[] }
+
+const toolChangeOf = (tool: ToolName, version: string, sha256: Record<ToolPlatform, string>, images: ToolImage[]) => ({
+  files: [toolsFile, ...images.flatMap((image) => image.files)],
+  apply: () => {
+    writeText(toolsFile, writeToolPins(readText(toolsFile), tool, version, sha256))
+    for (const image of images) writeImage(image.repository, image.tag, image.digest)
+  },
+})
 
 const toolChanges = async (imagePins: Map<string, { tag: string; digest: string; files: string[] }>) =>
   Promise.all(
-    (Object.keys(toolSources) as ToolName[]).map(async (tool): Promise<Change | undefined> => {
+    (Object.keys(toolSources) as ToolName[]).map(async (tool): Promise<Change> => {
       const source = toolSources[tool]
-      const pinned = readText(toolsFile).match(new RegExp(`const ${source.versionConstant} = '([^']+)'`))?.[1]
-      if (!pinned) throw new Error(`${toolsFile} no longer pins ${tool} where expected`)
+      const name = tool === 'tofu' ? 'OpenTofu' : 'cosign'
+      const pinned = toolPinsIn(readText(toolsFile), tool)
+      const pinnedImages = [...imagePins]
+        .filter(([repository]) => imageRules[repository]?.versionsFromTool === tool)
+        .map(([repository, pin]) => ({ repository, ...pin }))
       const published = [...(await gitTagsOf(source.repository)).keys()]
         .filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag))
         .map((tag) => tag.slice(1))
-        .filter((version) => Bun.semver.order(version, pinned) > 0)
+        .filter((version) => Bun.semver.order(version, pinned.version) > 0)
         .sort(Bun.semver.order)
       const latest = published.at(-1)
-      if (!latest) return undefined
+      if (!latest) {
+        const kept = toolChangeOf(tool, pinned.version, pinned.sha256, pinnedImages)
+        return keptAt(name, pinned.version, kept.files, kept.apply)
+      }
       const download = `https://github.com/${source.repository}/releases/download/v${latest}/${source.checksumsOf(latest)}`
       const response = await fetch(download)
       if (!response.ok) throw new Error(`GitHub answered ${response.status} for the checksums of ${tool} ${latest}`)
       const assets = Object.fromEntries(toolPlatforms.map((platform) => [platform, source.assetOf(latest, platform)]))
       const sha256 = checksumsIn(await response.text(), assets as Record<ToolPlatform, string>)
       const images = await Promise.all(
-        [...imagePins]
-          .filter(([repository]) => imageRules[repository]?.versionsFromTool === tool)
-          .map(async ([repository, pin]) => {
-            const tag = pin.tag.replace(/\d+\.\d+\.\d+/, latest)
-            return { repository, tag, digest: await imageDigestOf(repository, tag), files: pin.files }
-          }),
+        pinnedImages.map(async (image) => {
+          const tag = image.tag.replace(/\d+\.\d+\.\d+/, latest)
+          return { ...image, tag, digest: await imageDigestOf(image.repository, tag) }
+        }),
       )
       return {
-        name: tool === 'tofu' ? 'OpenTofu' : 'cosign',
-        from: pinned,
+        name,
+        from: pinned.version,
         to: latest,
         links: published.map(
           (version) => `[${version}](https://github.com/${source.repository}/releases/tag/v${version})`,
         ),
-        files: [toolsFile, ...images.flatMap((image) => image.files)],
-        apply: () => {
-          writeText(toolsFile, writeToolPins(readText(toolsFile), tool, latest, sha256))
-          for (const image of images) writeImage(image.repository, image.tag, image.digest)
-        },
+        ...toolChangeOf(tool, latest, sha256, images),
       }
     }),
   )
@@ -749,24 +786,25 @@ export const actionPinsIn = (files: { file: string; text: string }[]) => {
 const actionChanges = async () => {
   const pins = actionPinsIn(workflowFiles().map((file) => ({ file, text: readText(file) })))
   return Promise.all(
-    [...pins.values()].map(async (pin): Promise<Change | undefined> => {
+    [...pins.values()].map(async (pin): Promise<Change> => {
       const repository = pin.action.split('/').slice(0, 2).join('/')
       const tags = await gitTagsOf(repository)
       const newer = newerTagsOf([...tags.keys()], pin.tag)
       const latest = newer.at(-1)
       const commit = latest ? tags.get(latest) : undefined
-      if (!latest || !commit) return undefined
       const pattern = new RegExp(`uses: ${escaped(pin.action)}@[0-9a-f]{40} # v[\\w.]+`, 'g')
+      const writeAction = (to: { commit: string; tag: string }) => () => {
+        for (const file of workflowFiles())
+          writeText(file, readText(file).replace(pattern, `uses: ${pin.action}@${to.commit} # ${to.tag}`))
+      }
+      if (!latest || !commit) return keptAt(pin.action, pin.tag, pin.files, writeAction(pin))
       return {
         name: pin.action,
         from: pin.tag,
         to: latest,
         links: newer.map((tag) => `[${tag}](https://github.com/${repository}/releases/tag/${tag})`),
         files: pin.files,
-        apply: () => {
-          for (const file of workflowFiles())
-            writeText(file, readText(file).replace(pattern, `uses: ${pin.action}@${commit} # ${latest}`))
-        },
+        apply: writeAction({ commit, tag: latest }),
       }
     }),
   )
@@ -791,7 +829,10 @@ const imageVersionChanges = async (context: Context, group: GroupId) =>
   Promise.all(
     [...context.imagePins.keys()]
       .filter((repository) => imageRules[repository]?.group === group && !imageRules[repository]?.versionsFromTool)
-      .map(async (repository) => (await context.imageLookupOf(repository)).versionChange),
+      .map(async (repository) => {
+        const lookup = await context.imageLookupOf(repository)
+        return lookup.versionChange ?? lookup.kept
+      }),
   )
 
 const imageRefreshChanges = async (context: Context, group: GroupId) =>
@@ -800,7 +841,7 @@ const imageRefreshChanges = async (context: Context, group: GroupId) =>
       .filter((repository) => (imageRules[repository]?.digestRefreshGroup ?? 'image-refresh') === group)
       .map(async (repository) => {
         const lookup = await context.imageLookupOf(repository)
-        return lookup.versionChange ? undefined : lookup.refresh
+        return lookup.versionChange ? lookup.kept : (lookup.refresh ?? lookup.kept)
       }),
   )
 
@@ -858,8 +899,8 @@ export const groups: Group[] = [
     title: 'Bun',
     checklist: [productionImageCheck, 'In a dev chat, the Spyria runtime installs the new Bun (`.spyria/setup.sh`).'],
     changesOf: async (context) => [
-      ...(await imageVersionChanges(context, 'bun')).map(
-        (change) => change && withTextEdits(change, bunTextEdits, bunVersionOfTag),
+      ...(await imageVersionChanges(context, 'bun')).map((change) =>
+        withTextEdits(change, bunTextEdits, bunVersionOfTag),
       ),
       ...(await Promise.all(
         [...workspaceDependencies()]
@@ -873,8 +914,8 @@ export const groups: Group[] = [
     title: 'Node',
     checklist: [productionImageCheck, 'The runtime image build passes its npm version check.'],
     changesOf: async (context) =>
-      (await imageVersionChanges(context, 'node')).map(
-        (change) => change && withTextEdits(change, nodeTextEdits, (tag) => tag.split('-')[0] ?? tag),
+      (await imageVersionChanges(context, 'node')).map((change) =>
+        withTextEdits(change, nodeTextEdits, (tag) => tag.split('-')[0] ?? tag),
       ),
   },
   {
@@ -885,7 +926,7 @@ export const groups: Group[] = [
       'Read the release notes for a change to permissions, the schema or the replication: none needs a migration here.',
     ],
     changesOf: async (context) =>
-      (await imageVersionChanges(context, 'zero')).flatMap((change) => (change ? [change, zeroNpmChange(change)] : [])),
+      (await imageVersionChanges(context, 'zero')).flatMap((change) => [change, zeroNpmChange(change)]),
   },
   {
     id: 'bifrost',
@@ -946,7 +987,8 @@ export const branchOf = (group: GroupId) => `deps/${group}`
 const isRebuildOnly = (changes: Change[]) => changes.every((change) => change.rebuild)
 const isMajor = (change: Change) => !change.rebuild && isMajorChange(change.from, change.to)
 
-export const titleOf = (group: Group, changes: Change[]) => {
+export const titleOf = (group: Group, followed: Change[]) => {
+  const changes = pendingOf(followed)
   if (isRebuildOnly(changes)) {
     const names = changes.map((change) => change.name)
     return `build: ${group.title}: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` and ${names.length - 2} more` : ''}`
@@ -960,8 +1002,9 @@ export const titleOf = (group: Group, changes: Change[]) => {
 
 const majorColumnOf = (change: Change) => (change.rebuild ? 'rebuild' : isMajor(change) ? '**major**' : '')
 
-export const bodyOf = (group: Group, changes: Change[]) =>
-  [
+export const bodyOf = (group: Group, followed: Change[]) => {
+  const changes = pendingOf(followed)
+  return [
     `The weekly pin check found newer versions for ${group.title}. Only stable releases count, except for a package pinned at a pre-release, which follows its channel.`,
     '',
     '| Package | Change | Major |',
@@ -985,6 +1028,7 @@ export const bodyOf = (group: Group, changes: Change[]) =>
     '',
     'Nothing merges automatically. See "Pin bump pull requests" in `docs/guides/development.md`.',
   ].join('\n')
+}
 
 export const touchesWorkflows = (changes: Change[]) =>
   changes.some((change) => change.files.some((file) => file.startsWith('.github/workflows/')))
@@ -1003,8 +1047,9 @@ export const stepOf = ({
   hasWorkflowToken: boolean
 }): Step => {
   if (failed) return 'skip-failed'
-  if (changes.length === 0) return hasOpenPullRequest ? 'close' : 'nothing'
-  if (touchesWorkflows(changes) && !hasWorkflowToken) return 'needs-token'
+  const pending = pendingOf(changes)
+  if (pending.length === 0) return hasOpenPullRequest ? 'close' : 'nothing'
+  if (touchesWorkflows(pending) && !hasWorkflowToken) return 'needs-token'
   return 'open-or-update'
 }
 
@@ -1029,6 +1074,22 @@ const regenerateHostLock = () => {
   }
 }
 
+let biomeCopy: string | undefined
+
+const keepBiomeBeforeAnyInstall = () => {
+  const wrapper = realpathSync(join(repositoryRoot, 'node_modules/.bin/biome'))
+  const binary = Bun.resolveSync(`@biomejs/cli-${process.platform}-${process.arch}/biome`, dirname(wrapper))
+  const copy = join(mkdtempSync(join(tmpdir(), 'spyria-biome-')), 'biome')
+  cpSync(binary, copy)
+  chmodSync(copy, 0o755)
+  biomeCopy = copy
+}
+
+const biomeBeforeAnyInstall = () => {
+  if (!biomeCopy) throw new Error('Biome must be kept before any install, so a package just installed never runs')
+  return biomeCopy
+}
+
 const refreshLockfiles = () => {
   const changed = changedFiles()
   if (changed.some((file) => workspaceManifestFiles().includes(file))) run(['bun', 'install', '--ignore-scripts'])
@@ -1039,11 +1100,12 @@ const refreshLockfiles = () => {
         cwd: join(repositoryRoot, directory),
       })
   const formatted = changedFiles().filter((file) => /\.(ts|json)$/.test(file))
-  if (formatted.length > 0) run(['bunx', 'biome', 'format', '--write', '--no-errors-on-unmatched', ...formatted])
+  if (formatted.length > 0)
+    run([biomeBeforeAnyInstall(), 'format', '--write', '--no-errors-on-unmatched', ...formatted])
 }
 
 const applyChanges = (changes: Change[]) => {
-  for (const change of changes) change.apply()
+  for (const change of [...changes.filter((change) => change.unchanged), ...pendingOf(changes)]) change.apply()
   refreshLockfiles()
 }
 
@@ -1134,7 +1196,8 @@ const lookUpGroups = async (): Promise<Outcome[]> => {
   )
 }
 
-const summaryOf = ({ group, changes, error }: Outcome) => {
+const summaryOf = ({ group, changes: followed, error }: Outcome) => {
+  const changes = pendingOf(followed)
   if (error) return `${group.title}: the lookup failed, so it is left as it is (${error})`
   if (changes.length === 0) return `${group.title} is on its latest versions`
   return [
@@ -1151,9 +1214,10 @@ const writeLocally = (outcomes: Outcome[], groupId: string) => {
     process.exitCode = 1
     return
   }
-  if (outcome.changes.length === 0) return
-  applyChanges(outcome.changes)
-  console.log(`Wrote ${outcome.changes.length} new pins for ${outcome.group.title}`)
+  const changes = pendingOf(outcome.changes)
+  if (changes.length === 0) return
+  applyChanges(changes)
+  console.log(`Wrote ${changes.length} new pins for ${outcome.group.title}`)
 }
 
 const openPullRequests = (outcomes: Outcome[]) => {
@@ -1182,6 +1246,7 @@ const openPullRequests = (outcomes: Outcome[]) => {
 
 if (import.meta.main) {
   const argumentsGiven = process.argv.slice(2)
+  keepBiomeBeforeAnyInstall()
   const writeIndex = argumentsGiven.indexOf('--write')
   if (argumentsGiven.includes('--pull-requests')) {
     run(['git', 'fetch', '--quiet', 'origin', baseBranch])

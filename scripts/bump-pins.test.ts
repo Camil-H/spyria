@@ -18,11 +18,13 @@ import {
   newerTagsOf,
   nodeTextEdits,
   npmGroupOf,
+  pendingOf,
   publishedAfter,
   registryLocationOf,
   repositoryImagePins,
   stepOf,
   titleOf,
+  toolPinsIn,
   unfollowedImages,
   workspaceDependencies,
   writeToolPins,
@@ -170,7 +172,7 @@ test('every workspace dependency is pinned to one version and falls into one gro
 })
 
 test('every GitHub Action pinned by commit names its version, so it can be followed', () => {
-  const files = ['.github/workflows/ci.yml', '.github/actions/setup/action.yml'].map((file) => ({
+  const files = [...new Bun.Glob('.github/**/*.yml').scanSync({ cwd: repositoryRoot, dot: true })].map((file) => ({
     file,
     text: readRepositoryFile(file),
   }))
@@ -182,7 +184,7 @@ test('every GitHub Action pinned by commit names its version, so it can be follo
   ).toBe(true)
 })
 
-test('a tool bump rewrites its version and the checksum of each platform, and nothing else', () => {
+test('a tool bump rewrites its version and the checksum of each platform, and leaves the other tool as pinned', () => {
   const tools = readRepositoryFile('apps/cli/src/tools.ts')
   const sha256 = {
     linux_amd64: 'a'.repeat(64),
@@ -190,14 +192,30 @@ test('a tool bump rewrites its version and the checksum of each platform, and no
     darwin_amd64: 'c'.repeat(64),
     darwin_arm64: 'd'.repeat(64),
   }
-  const written = writeToolPins(tools, 'cosign', '3.1.7', sha256)
-  expect(written).toContain("const cosignVersion = '3.1.7'")
-  expect(written).toContain(`darwin_arm64: '${'d'.repeat(64)}'`)
-  expect(written).toContain("const tofuVersion = '1.10.6'")
-  expect(written).toContain("linux_amd64: '15b7bed76420b50da3e121769c43341df8cd57d751ca14e6dbe9c850124c6dac'")
-  expect(written.split('\n').length).toBe(tools.split('\n').length)
+  for (const [tool, other] of [
+    ['cosign', 'tofu'],
+    ['tofu', 'cosign'],
+  ] as const) {
+    const written = writeToolPins(tools, tool, '99.1.7', sha256)
+    expect(toolPinsIn(written, tool)).toEqual({ version: '99.1.7', sha256 })
+    expect(toolPinsIn(written, other)).toEqual(toolPinsIn(tools, other))
+    expect(written.split('\n').length).toBe(tools.split('\n').length)
+    expect(writeToolPins(written, tool, toolPinsIn(tools, tool).version, toolPinsIn(tools, tool).sha256)).toBe(tools)
+  }
 })
 
+test('a pin with nothing newer is written back as develop has it, so a bump left on an open branch is undone', () => {
+  const hono = changeOf({ name: 'hono', from: '4.13.28', to: '4.13.28', unchanged: true })
+  const jose = changeOf({ name: 'jose', from: '6.2.12', to: '6.3.1' })
+  const libraries = groupOf('libraries')
+  expect(pendingOf([hono, jose])).toEqual([jose])
+  expect(titleOf(libraries, [hono, jose])).toBe('build: Libraries: jose 6.2.12 → 6.3.1')
+  expect(bodyOf(libraries, [hono, jose])).not.toContain('`hono`')
+  expect(stepOf({ failed: false, changes: [hono], hasOpenPullRequest: true, hasWorkflowToken: true })).toBe('close')
+  expect(stepOf({ failed: false, changes: [hono, jose], hasOpenPullRequest: true, hasWorkflowToken: true })).toBe(
+    'open-or-update',
+  )
+})
 test('the checksums come from the release file, and a platform missing from it fails the lookup', () => {
   const assets = {
     linux_amd64: 'cosign-linux-amd64',

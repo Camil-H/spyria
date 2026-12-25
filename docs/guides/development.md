@@ -179,7 +179,7 @@ Every Monday, and on demand (**Actions → Pin bumps → Run workflow**), `.gith
 | `node` | the `node` images, to Node's LTS releases only, plus `.node-version`, `engines`, `README.md` and the prerequisites table |
 | `zero` | the `rocicorp/zero` image and the `@rocicorp/zero` client, always to the same version |
 | `bifrost`, `postgres` | their image everywhere it is pinned; Postgres within its major, since a new major needs `pg_upgrade` and a decision |
-| `images` | Caddy, cloudflared, the docker CLI, distroless, Dex and Pebble |
+| `images` | Caddy, cloudflared, the docker CLI, Dex and Pebble; distroless publishes no version tag (`nonroot`), so only `image-refresh` moves it |
 | `tools` | OpenTofu and cosign in `apps/cli/src/tools.ts` with the checksums their release publishes, and their images in `apps/cli/Dockerfile` |
 | `github-actions` | every action pinned by commit (`@<sha> # v7.0.1`), and the gitleaks image in `ci.yml` |
 | `react`, `drizzle`, `opentelemetry`, `markdown`, `ui`, `build`, `libraries` | the workspace's npm packages by family; `libraries` takes every package no other group claims |
@@ -189,10 +189,11 @@ The rules:
 
 - From npm, only stable versions count, never one above npm's `latest` tag or deprecated. A package pinned at a pre-release (`drizzle-orm 1.0.0-rc.4`) follows its channel (`rc.6`) until a stable version comes out.
 - An image tag only moves to a newer tag of the same shape (`24.24.0-bookworm-slim` to `26.15.1-bookworm-slim`, never to `-trixie-slim`), and the digest written is the one the registry gives for that tag.
-- Every image pinned by digest must carry its version and be followed by a group: `bun run test` fails otherwise, so a new image gets a group in `imageRules` when it is added.
+- Every image pinned by digest must carry its tag and be followed by a group: `bun run test` fails otherwise, so a new image gets a group in `imageRules` when it is added.
+- No package the run installs ever runs: installs skip lifecycle scripts, and files are formatted with a copy of the Biome binary `develop` installed, taken before any install, so a new Biome release never runs with the push token.
 - A group whose lookup fails (a registry answering 503, say) is left as it is, pull request and branch included; the run reports it and fails at the end, and the other groups go through.
 - When every pin of a group is on its latest version, nothing is opened, and a bump pull request still open for that group is closed.
-- When that pull request is still open, a later run merges `develop` into its branch and writes the latest versions in the same commit. Conflicts in the group's own files take `develop`'s side before the new pins are written; a conflict in any other file fails the run for that group, by name, and leaves the branch for you to merge by hand.
+- When that pull request is still open, a later run merges `develop` into its branch and writes every pin of the group in the same commit: the latest version where there is one, and `develop`'s otherwise, so a version dropped since (deprecated, say) does not stay on the branch. Conflicts in the group's own files take `develop`'s side before the new pins are written; a conflict in any other file fails the run for that group, by name, and leaves the branch for you to merge by hand.
 
 The OpenTofu provider lockfiles (`.terraform.lock.hcl`) are left out on purpose: they stay on provider releases from before HashiCorp's release signing keys were stolen on 5 December 2026 (commit `9a3791bb`), and a weekly bump would pull in exactly the releases they refuse to trust.
 
