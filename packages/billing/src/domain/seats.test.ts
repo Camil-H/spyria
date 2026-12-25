@@ -8,13 +8,11 @@ import {
   seatAdditionOf,
   seatChangeOf,
   seatPlanOf,
-  seatPurchaseNoteOf,
   seatsAtRenewalFrom,
   seatsToBuyFrom,
   seatTakingOf,
   startOfUtcDay,
   steppedSeatChangeOf,
-  trialSeatsNoteOf,
 } from './seats.ts'
 
 test('a seat purchase is dated at 00:00 UTC of the day it is bought', () => {
@@ -90,16 +88,4 @@ test('a seat change adds seats when positive and removes them when negative, wit
   expect(allEnding).toEqual({ available: 2, endingAtRenewal: 2, seatsAtRenewal: 1, mostRemovable: 0 })
   expect(isSeatChangeAllowed(allEnding, -1)).toBe(false)
   expect(steppedSeatChangeOf(allEnding, -1)).toBe(0)
-})
-
-test('a seat invoice says how many seats were added and the total, or that the trial charges nothing yet', () => {
-  expect(seatPurchaseNoteOf({ seats: 1, seatsAfter: 3, proratedFrom: new Date('2026-12-25T00:00:00Z') })).toBe(
-    '1 seat added on Dec 25, 2026, bringing the workspace to 3 seats. This invoice charges the added seat from that day until the next renewal.',
-  )
-  expect(seatPurchaseNoteOf({ seats: 2, seatsAfter: 4, proratedFrom: new Date('2026-12-31T23:00:00Z') })).toBe(
-    '2 seats added on Dec 31, 2026, bringing the workspace to 4 seats. This invoice charges the added seats from that day until the next renewal.',
-  )
-  expect(trialSeatsNoteOf(1)).toBe(
-    'Free trial: the workspace now has 1 seat. Nothing is charged until the trial ends, then each seat is billed.',
-  )
 })

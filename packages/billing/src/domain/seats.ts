@@ -81,18 +81,3 @@ export const isSeatChangeAllowed = (plan: SeatPlan, change: number) =>
 
 export const steppedSeatChangeOf = (plan: SeatPlan, change: number) =>
   Math.min(Math.max(change, fewestSeatChangeOf(plan)), mostSeatsBoughtAtOnce)
-
-const seatCountOf = (seats: number) => `${seats} ${seats === 1 ? 'seat' : 'seats'}`
-
-const utcDateOf = (instant: Date) =>
-  instant.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
-
-export const trialSeatsNoteOf = (seats: number) =>
-  `Free trial: the workspace now has ${seatCountOf(seats)}. Nothing is charged until the trial ends, then each seat is billed.`
-
-export const seatPurchaseNoteOf = ({
-  seats,
-  seatsAfter,
-  proratedFrom,
-}: Readonly<{ seats: number; seatsAfter: number; proratedFrom: Date }>) =>
-  `${seatCountOf(seats)} added on ${utcDateOf(proratedFrom)}, bringing the workspace to ${seatCountOf(seatsAfter)}. This invoice charges the added ${seats === 1 ? 'seat' : 'seats'} from that day until the next renewal.`
