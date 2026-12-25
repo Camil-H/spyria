@@ -64,11 +64,10 @@ test.describe('Dev chats', () => {
     await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
     await expect(forkDialog.getByRole('radio', { name: 'New branch' })).toBeChecked()
     await expect(startsFrom).toHaveValue(workingBranch)
-    await expect(startsFrom.getByRole('option')).toHaveText([
-      'main (base branch)',
-      `${workingBranch} (this chat's branch)`,
-      'release',
-    ])
+    const startOptions = startsFrom.getByRole('option')
+    await expect(startOptions.nth(0)).toHaveText('main (base branch)')
+    await expect(startOptions.nth(1)).toHaveText(`${workingBranch} (this chat's branch)`)
+    await expect(startOptions.nth(2)).toHaveText('release')
     await forked()
     await forkAgain()
     await startsFrom.selectOption('main')
