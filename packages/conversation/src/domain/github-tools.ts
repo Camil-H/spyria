@@ -49,6 +49,7 @@ export type GitHubToolCall =
   | { tool: 'publish'; action: PublishAction; draft: PullRequestDraft }
   | { tool: 'update_pull_request'; change: PullRequestChange }
   | { tool: 'fetch_branch'; branch: string }
+  | { tool: 'start_branch'; name: string }
   | { tool: 'read_repository'; repository: string; branch: string | null; path: string | null }
   | { tool: 'read_review_threads'; number: number | null }
   | { tool: 'read_checks'; number: number | null }
@@ -57,7 +58,7 @@ export type GitHubToolCall =
 
 export const githubToolsPath = '/mcp/github'
 export const githubToolsInstructions =
-  "This runtime has no GitHub credentials, by design: git fetch, git pull, git push, gh and GitHub's API cannot reach this chat's repository from here. Use these tools instead. fetch_branch brings a branch into origin/<branch>; merge it rather than rebasing, since push_branch only fast-forwards the working branch. read_repository copies the files of another repository the workspace can use into /workspace/repositories/<owner>/<repo>, without its history; call it again to refresh the copy. push_branch, open_pull_request and update_pull_request act with the GitHub account of the member who prompted. read_review_threads, read_checks, list_issues and read_issue read the repository's pull request reviews, CI results and issues."
+  "This runtime has no GitHub credentials, by design: git fetch, git pull, git push, gh and GitHub's API cannot reach this chat's repository from here. Use these tools instead. fetch_branch brings a branch into origin/<branch>; merge it rather than rebasing, since push_branch only fast-forwards the working branch. start_branch starts a new working branch from the latest base branch once the chat's pull request is merged or closed. read_repository copies the files of another repository the workspace can use into /workspace/repositories/<owner>/<repo>, without its history; call it again to refresh the copy. push_branch, open_pull_request and update_pull_request act with the GitHub account of the member who prompted. read_review_threads, read_checks, list_issues and read_issue read the repository's pull request reviews, CI results and issues."
 
 const branchNamePattern = /^\w[\w./-]*$/
 const repositoryNamePattern = /^\w[\w-]*\/(?!\.\.?$)[\w.][\w.-]*$/
@@ -96,6 +97,16 @@ const githubToolSchemas = [
     description:
       "Change the title or the description of this chat's open pull request with the prompting member's GitHub account.",
     inputSchema: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } } },
+  },
+  {
+    name: 'start_branch',
+    description:
+      "Once this chat's pull request is merged or closed, start a new working branch from the latest base branch, to work on the next pull request in this chat. The new branch is named after name. Commit or drop your changes first: it refuses commits that are in no pull request.",
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'A few words naming the work, such as fix-invoice-tax' } },
+      required: ['name'],
+    },
   },
   {
     name: 'fetch_branch',
@@ -216,6 +227,12 @@ export const githubToolCallOf = (name: string, input: unknown): GitHubToolCall |
     return isBranchName(branch)
       ? { tool: name, branch }
       : { refusal: `${branch || 'An empty name'} is not a branch name` }
+  }
+  if (name === 'start_branch') {
+    const branchName = textOf(parameters.name)?.trim() ?? ''
+    return branchName && branchName.length <= maximumBranchNameLength
+      ? { tool: name, name: branchName }
+      : { refusal: 'Name the work of the new branch in a few words' }
   }
   if (name === 'read_repository') return readRepositoryCallOf(parameters)
   if (name === 'read_review_threads' || name === 'read_checks') {

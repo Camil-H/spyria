@@ -50,18 +50,22 @@ export type DevLoopStep = {
   pullRequestNumber: number | null
   publishedAt: number | null
   outcome: string | null
+  remaining?: string | null
+  continueAfterMerge?: boolean
+  continuation?: number
 }
 export type DevLoopPromptStep = {
   type: 'dev_loop_prompt'
   loopId: MessageId
-  phase: DevLoopStepKind | 'review_request'
+  phase: DevLoopStepKind | 'review_request' | 'after_merge'
 }
 type FailureVerdict = { rounds: number[]; kind: 'fix' | 'reconsider' | 'stop'; name: string; limit: number }
 
 export type DevLoopJobType = (typeof devLoopJobTypes)[keyof typeof devLoopJobTypes]
-export type DevLoopJobPayload = { loopId: MessageId; promptId?: MessageId; checksRunId?: string }
+export type DevLoopJobPayload = { loopId: MessageId; promptId?: MessageId; checksRunId?: string; mergedNumber?: number }
 export const devLoopJobTypes = {
   afterTurn: 'dev_loop.after_turn',
+  afterMerge: 'dev_loop.after_merge',
   run: 'dev_loop.run',
   pollChecks: 'dev_loop.poll_checks',
   ci: 'dev_loop.ci',
@@ -117,6 +121,40 @@ export const newDevLoop = (
   publishedAt: null,
   outcome: null,
 })
+
+export const continuedLoop = (
+  startPromptId: MessageId,
+  startedAt: number,
+  repository: string | null,
+  rules: DevLoopRules,
+  continuation: number,
+): DevLoopStep => ({
+  ...newDevLoop(startPromptId, startedAt, repository, rules, { title: '', body: '' }),
+  next: null,
+  continuation,
+})
+
+export const afterMergePhase = 'after_merge'
+const maximumRemainingCharacters = 4_000
+
+export const remainingOf = (value: unknown) =>
+  typeof value === 'string' && value.trim() ? value.trim().slice(0, maximumRemainingCharacters) : null
+
+export const isContinuedAfterMerge = (step: DevLoopStep, mergedNumber: number) =>
+  Boolean(step.remaining) && step.continueAfterMerge !== false && step.pullRequestNumber === mergedNumber
+
+export const continuationOf = (step: DevLoopStep) => step.continuation ?? 0
+
+export const afterMergePromptOf = (mergedNumber: number, baseBranch: string, remaining: string) =>
+  [
+    `Pull request #${mergedNumber} was merged into ${baseBranch}. You said this was left to do after it:`,
+    remaining,
+    'If work remains, call start_branch to start a new branch from the updated base, then continue and call finish_work when it is done. If nothing remains, say so and do not call start_branch.',
+  ].join('\n\n')
+
+export const mergedOutcomeOf = (mergedNumber: number) => `Pull request #${mergedNumber} was merged`
+export const continuationsUsedOutcomeOf = (continuations: number) =>
+  `Stopped after ${continuations} pull ${continuations === 1 ? 'request' : 'requests'} in a row: write to continue`
 
 export const stepNameOf = (config: DevLoopStepConfig) =>
   config.kind === 'command'
@@ -393,6 +431,11 @@ const finishWorkTool = {
     properties: {
       title: { type: 'string', description: 'The pull request title' },
       body: { type: 'string', description: 'The pull request description: what changed, why, and how it was tested' },
+      remaining: {
+        type: 'string',
+        description:
+          "What is left of the owner's request once this pull request is merged, if this pull request does not finish it. Spyria sends it back to you after the merge. Leave it out when this pull request finishes the work.",
+      },
     },
     required: ['title', 'body'],
   },

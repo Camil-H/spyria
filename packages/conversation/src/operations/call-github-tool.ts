@@ -14,6 +14,7 @@ import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.
 import type { AgentDependencies } from './agent-turn.ts'
 import { githubRefusalOf } from './github-access.ts'
 import { type Publication, publishBranch, updatePullRequest } from './publish-branch.ts'
+import { startBranch } from './start-branch.ts'
 
 type Dependencies = Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>
 type RepositoryDependencies = Omit<Dependencies, 'checkouts'> & { checkouts: RepositoryCheckouts }
@@ -73,7 +74,7 @@ const readPullRequest = async (
 const repositoryTool = (
   dependencies: RepositoryDependencies,
   repositoryChat: RepositoryChat,
-  call: Exclude<GitHubToolCall, { tool: 'publish' | 'update_pull_request' }>,
+  call: Exclude<GitHubToolCall, { tool: 'publish' | 'update_pull_request' | 'start_branch' }>,
 ) => {
   const { checkouts } = dependencies
   const { chat } = repositoryChat
@@ -95,6 +96,7 @@ export const callGitHubTool = async (dependencies: Dependencies, { chat, memberI
       action: call.action,
       draft: call.draft,
     })
+  if (call.tool === 'start_branch') return startBranch(dependencies, { chat, memberId, name: call.name })
   if (call.tool === 'update_pull_request')
     return updatePullRequest(dependencies, { chat, actor: agentActor(chat.chatId, memberId), change: call.change })
   const { transactor, checkouts } = dependencies

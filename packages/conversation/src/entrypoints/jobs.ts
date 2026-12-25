@@ -35,6 +35,7 @@ import { type AgentLlm, createSpyriaAgentClient } from '../integrations/spyria-a
 import { workspaceJobTypes } from '../integrations/workspace-jobs.ts'
 import { createTransactingZeroTransactor } from '../integrations/zero-transactor.ts'
 import {
+  continueLoopAfterMerge,
   continueLoopAfterTurn,
   judgeLoopCi,
   pollLoopChecks,
@@ -63,6 +64,7 @@ import {
 } from '../operations/model-calls.ts'
 import { joinRunningTurn, promptAgent, startAgentSession } from '../operations/prompt-agent.ts'
 import { applyPullRequestEvent } from '../operations/publish-branch.ts'
+import { readPullRequestCommits } from '../operations/read-pull-request-commits.ts'
 import {
   downloadWorkspaceFiles,
   readRuntimeMedia,
@@ -100,6 +102,7 @@ const restartSessionPayload = z.object({
 })
 const loopPayload = z.object({ loopId: z.pipe(id, z.transform(messageId)) })
 const afterTurnPayload = z.extend(loopPayload, { promptId: z.pipe(id, z.transform(messageId)) })
+const afterMergePayload = z.extend(loopPayload, { mergedNumber: z.int().check(z.positive()) })
 const pollChecksPayload = z.extend(loopPayload, { checksRunId: z.string() })
 const memberRemovedPayload = z.object({
   memberId: z.pipe(id, z.transform(memberId)),
@@ -178,6 +181,8 @@ export const createAgentHandlers = ({
         sweepAgentTurns(dependenciesOf(workspaceId), { workspaceId, now: now() }),
       [devLoopJobTypes.afterTurn]: ({ workspaceId, payload }: AgentJob) =>
         continueLoopAfterTurn(dependenciesOf(workspaceId), { workspaceId, ...afterTurnPayload.parse(payload) }),
+      [devLoopJobTypes.afterMerge]: ({ workspaceId, payload }: AgentJob) =>
+        continueLoopAfterMerge(dependenciesOf(workspaceId), { workspaceId, ...afterMergePayload.parse(payload) }),
       [devLoopJobTypes.run]: ({ workspaceId, payload, isLastAttempt }: AgentJob) => {
         const job = { workspaceId, ...loopPayload.parse(payload) }
         return stopLoopAfterLastFailure(dependenciesOf(workspaceId), job, isLastAttempt, () =>
@@ -229,6 +234,8 @@ export const createAgentHandlers = ({
         )
       return recorded
     },
+    readPullRequestCommits: (chat: AgentChat, member: MemberId, number: number) =>
+      readPullRequestCommits(dependenciesOf(chat.workspaceId), { chat, memberId: member, number }),
     readWorkspace: (chat: AgentChat, member: MemberId, read: WorkspaceRead, path: string) =>
       readWorkspace(dependenciesOf(chat.workspaceId), { chat, memberId: member, read, path }),
     watchBrowser: (chat: AgentChat, member: MemberId, viewer: BrowserViewer) =>

@@ -49,6 +49,7 @@ import {
   mergeOf,
   pushedOf,
   repositoryCopyOf,
+  startBranchOf,
   statusOf,
   treeOf,
 } from './workspace.ts'
@@ -156,9 +157,9 @@ const conversationRoute =
 const socketRoute = /^\/sockets\/events\/([\w-]+)$/
 const workspaceRoute = /^\/api\/workspace\/(tree|file|media|chunk|changes|commits|status|checks)$/
 const branchReads = { changes: changesOf, commits: commitLogOf, status: statusOf }
-const workspaceActions = { bundle: bundleOf, fetch: fetchOf, merge: mergeOf, pushed: pushedOf }
+const workspaceActions = { bundle: bundleOf, fetch: fetchOf, merge: mergeOf, branch: startBranchOf, pushed: pushedOf }
 const workspaceActionRoute =
-  /^\/api\/workspace\/(bundle|fetch|merge|pushed|repository|screenshot|checks|download|forget)$/
+  /^\/api\/workspace\/(bundle|fetch|merge|branch|pushed|repository|screenshot|checks|download|forget)$/
 const setupToolCallId = 'spyria-setup'
 const setupCallOf = (command: string) => ({ toolCallId: setupToolCallId, title: command, kind: 'execute' })
 const setupStartOf = (command: string) => ({

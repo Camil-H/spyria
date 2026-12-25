@@ -5,7 +5,11 @@ import type { GitHubPullRequest } from './webhooks.ts'
 export type GitHubUrls = { apiUrl: string; webUrl: string }
 export type UserTokens = { accessToken: string; refreshToken: string | null; accessExpiresAt: Date | null }
 type Installation = { id: number }
-type Requested = { token?: string; method?: string; body?: object; baseUrl?: string }
+type Requested = { token?: string; method?: string; body?: object; baseUrl?: string; accept?: string }
+export type GitHubCommit = {
+  sha: string
+  commit: { message: string; author: { name: string; date: string } | null }
+}
 type GraphQlAnswer<Result> = { data?: Result; errors?: { type?: string; message: string }[] }
 export type GitHubIssue = {
   number: number
@@ -110,14 +114,14 @@ export const createGitHubApi = ({ apiUrl, webUrl }: GitHubUrls) => {
   const readsInFlight = createSingleflight<string>()
   const send = (
     path: string,
-    { token, method = 'GET', body, baseUrl = apiUrl }: Requested,
+    { token, method = 'GET', body, baseUrl = apiUrl, accept = 'application/vnd.github+json' }: Requested,
     headers: Record<string, string>,
   ) => {
     const sent = (signal: AbortSignal) =>
       fetch(`${baseUrl}${path}`, {
         method,
         headers: {
-          accept: 'application/vnd.github+json',
+          accept,
           ...(token && { authorization: `Bearer ${token}` }),
           'x-github-api-version': '2022-11-28',
           ...(body && { 'content-type': 'application/json' }),
@@ -135,7 +139,7 @@ export const createGitHubApi = ({ apiUrl, webUrl }: GitHubUrls) => {
     return new GitHubRequestFailed(response.status, method, pathOf(path), message ?? response.statusText)
   }
   const read = (path: string, requested: Requested) => {
-    const url = `${requested.baseUrl ?? apiUrl}${path}`
+    const url = `${requested.accept ?? ''} ${requested.baseUrl ?? apiUrl}${path}`
     const tokenDigest = createHash('sha512')
       .update(requested.token ?? '')
       .digest('base64url')
@@ -242,6 +246,10 @@ export const createGitHubApi = ({ apiUrl, webUrl }: GitHubUrls) => {
       }),
     job: (token: string, fullName: string, jobId: number) =>
       request<{ steps: GitHubJobStep[] }>(`/repos/${fullName}/actions/jobs/${jobId}`, { token }),
+    pullRequestCommits: (token: string, fullName: string, number: number) =>
+      request<GitHubCommit[]>(`/repos/${fullName}/pulls/${number}/commits?per_page=100`, { token }),
+    commitDiff: (token: string, fullName: string, sha: string) =>
+      read(`/repos/${fullName}/commits/${sha}`, { token, accept: 'application/vnd.github.diff' }),
     jobLog: (token: string, fullName: string, jobId: number) =>
       read(`/repos/${fullName}/actions/jobs/${jobId}/logs`, { token }),
     searchIssues: (token: string, query: string) =>

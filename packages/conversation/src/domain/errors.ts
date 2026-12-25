@@ -84,6 +84,18 @@ export const ChatArchived = errorKind(
   ConversationError,
 )
 
+export const PullRequestNotInChat = errorKind(
+  'pull_request_not_in_chat',
+  (number: number) => `Pull request #${number} is not one of this chat's`,
+  ConversationError,
+)
+
+export const NotChatOwner = errorKind(
+  'not_chat_owner',
+  (ownerName: string) => `Only ${ownerName} can change this in the chat`,
+  ConversationError,
+)
+
 export const ChatFrozen = errorKind(
   'chat_frozen',
   () => 'This chat is frozen: its owner left the workspace',

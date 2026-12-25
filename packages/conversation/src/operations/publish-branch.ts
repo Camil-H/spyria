@@ -9,6 +9,7 @@ import {
 } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
+import { devLoopJobTypes, isContinuedAfterMerge } from '../domain/dev-loop.ts'
 import type { PullRequestChange } from '../domain/github-tools.ts'
 import { type Message, newMessage } from '../domain/message.ts'
 import { MessageBody } from '../domain/message-body.ts'
@@ -23,6 +24,7 @@ import {
   withRecordedReviews,
 } from '../domain/pull-requests.ts'
 import type { AgentDependencies } from './agent-turn.ts'
+import { loopOf } from './dev-loop-turns.ts'
 import { githubRefusalOf } from './github-access.ts'
 
 type Dependencies = Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>
@@ -74,12 +76,16 @@ export const applyPullRequestEvent = (
   { transactor }: { transactor: ConversationTransactor },
   { actor, cardId, update }: { actor: Actor; cardId: MessageId; update: (step: PullRequestStep) => PullRequestStep },
 ) =>
-  transactor.run(async ({ messages }) => {
+  transactor.run(async ({ messages, devLoop }) => {
     const card = await messages.lock(cardId)
     if (card.step?.type !== 'pull_request') return
     const step = update(card.step)
-    if (JSON.stringify(step) !== JSON.stringify(card.step))
-      await messages.record({ type: 'message.step_changed', actor, message: { ...card, step } })
+    if (JSON.stringify(step) === JSON.stringify(card.step)) return
+    await messages.record({ type: 'message.step_changed', actor, message: { ...card, step } })
+    if (card.step.state === 'merged' || step.state !== 'merged') return
+    const loop = loopOf(await messages.devLoopCard(card.chatId))
+    if (loop && isContinuedAfterMerge(loop.step, step.number))
+      await devLoop.enqueue(devLoopJobTypes.afterMerge, { loopId: loop.card.id, mergedNumber: step.number })
   })
 
 const pushAndRecord = async (

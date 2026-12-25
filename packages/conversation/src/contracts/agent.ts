@@ -99,13 +99,19 @@ export type RepositoryCheckout = Readonly<{
   author?: GitAuthor
   setupCommand?: string
 }>
-type WorkspaceAction = 'fetch' | 'merge' | 'pushed' | 'repository' | 'screenshot' | 'checks'
+type WorkspaceAction = 'fetch' | 'merge' | 'branch' | 'pushed' | 'repository' | 'screenshot' | 'checks'
 type BranchBundle = Readonly<{ bundle: string } | { failure: string }>
 export type BundleOf = (branch: string, prerequisite: string | null) => Promise<BranchBundle>
 export type GitAuthor = Readonly<{ name: string; email: string }>
 type FetchedBundle = Readonly<{ head: string; bundle: string } | { failure: string }>
 export type RepositoryRead = Readonly<{ repository: string; branch: string | null; path: string | null }>
 type RepositoryArchive = Readonly<{ branch: string; head: string; archive: string } | { failure: string }>
+export type PullRequestCommit = Readonly<{ sha: string; message: string; author: string; committedAt: string }>
+export type PullRequestCommits = Readonly<{
+  commits: readonly PullRequestCommit[]
+  diffs: readonly string[]
+  total: number
+}>
 export type RepositoryCheckouts = {
   checkoutOf(chat: AgentChat): Promise<RepositoryCheckout | undefined>
   pushBranch(
@@ -126,6 +132,7 @@ export type RepositoryCheckouts = {
   ): Promise<PullRequestStep>
   reviewThreadsOf(chat: AgentChat, number: number): Promise<ReviewThread[]>
   checkRunsOf(chat: AgentChat, number: number): Promise<PullRequestChecks>
+  pullRequestCommitsOf(chat: AgentChat, number: number): Promise<PullRequestCommits>
   issuesOf(chat: AgentChat, filter: IssueFilter): Promise<IssueSummary[]>
   issueOf(chat: AgentChat, number: number): Promise<Issue>
 }

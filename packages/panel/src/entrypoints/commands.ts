@@ -13,6 +13,7 @@ export type PanelCommands = {
   leaveChat: Command<{ chatId: ChatId }>
   switchChatToolServer: Command<{ chatId: ChatId; connectionId: string; isOn: boolean }>
   readWorkspace: Command<{ chatId: ChatId; read: WorkspaceRead; path: string }, WorkspaceReading>
+  readPullRequestCommits: Command<{ chatId: ChatId; number: number }, WorkspaceReading>
   wakeWorkspace: Command<{ chatId: ChatId }>
   saveBrowserDownload: (input: { workspaceId: WorkspaceId; token: string; onRefused: (reason: string) => void }) => void
   downloadWorkspaceFiles: (input: {

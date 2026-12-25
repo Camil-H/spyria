@@ -24,11 +24,14 @@ export type PullRequestStep = {
   comments: ReviewComment[]
   changes?: { files: number; additions: number; deletions: number }
   updatedAt?: string
+  headBranch?: string
 }
 export type PullRequestDraft = { title: string; body: string }
 
 const closedStates: PullRequestStep['state'][] = ['merged', 'closed']
 export const isOpenPullRequest = (step: PullRequestStep) => !closedStates.includes(step.state)
+export const isOnBranch = (step: PullRequestStep, branch: string | null) =>
+  step.headBranch === undefined || step.headBranch === branch
 export type PublishAction = 'push' | 'pull_request'
 
 export const noPublisher = 'Pushing needs the GitHub account of a member'
@@ -76,3 +79,30 @@ export const reviewPromptOf = (pullRequest: Pick<PullRequestStep, 'number' | 'co
       ({ path, line, author, body }) => `- ${path}${line === null ? '' : `:${line}`} (${author}): ${body}`,
     ),
   ].join('\n')
+
+type ShownCommit = Readonly<{ sha: string; message: string; author: string; committedAt: string }>
+const maximumShownCommitPatchCharacters = 400_000
+
+export const pullRequestCommitsReadingOf = (
+  commits: readonly ShownCommit[],
+  diffs: readonly string[],
+  total: number,
+) => {
+  const newestFirst = commits.map((commit, index) => ({ commit, diff: diffs[index] ?? '' })).toReversed()
+  const log = newestFirst
+    .flatMap(({ commit: { sha, message, author, committedAt } }) => {
+      const [subject = '', ...body] = message.split('\n')
+      return [sha, subject, author, committedAt, body.join('\n').trim()]
+    })
+    .join('\0')
+  const patches = newestFirst.map(({ commit, diff }) => `\0${commit.sha}\n${diff}`).join('')
+  const isCut = patches.length > maximumShownCommitPatchCharacters
+  return {
+    isLive: false,
+    log,
+    commitPatches: isCut ? patches.slice(0, maximumShownCommitPatchCharacters) : patches,
+    hasMoreCommits: total > commits.length,
+    truncated: isCut,
+    cut: isCut ? ['commitPatches'] : [],
+  }
+}

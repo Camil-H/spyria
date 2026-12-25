@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  continuationsOf,
   type DevLoopRules,
   type DevLoopSettings,
   defaultDevLoopRules,
@@ -30,6 +31,15 @@ test('stored settings read back as they are; anything invalid reads as no settin
   expect(devLoopSettingsFrom(settings)).toEqual(settings)
   expect(devLoopSettingsFrom(null)).toBeNull()
   expect(devLoopSettingsFrom(withRules({ ...appRules, timeLimitMinutes: 5 }))).toBeNull()
+})
+
+test('rules continue after a merge up to 5 times in a row unless they say otherwise, from 0 to 20', () => {
+  expect(continuationsOf(appRules)).toBe(5)
+  expect(continuationsOf({ ...appRules, continuations: 0 })).toBe(0)
+  expect(isDevLoopSettings(withRules({ ...appRules, continuations: 20 }))).toBe(true)
+  expect(isDevLoopSettings(withRules({ ...appRules, continuations: 21 }))).toBe(false)
+  expect(isDevLoopSettings(withRules({ ...appRules, continuations: -1 }))).toBe(false)
+  expect(isDevLoopSettings(withRules({ ...appRules, continuations: 1.5 }))).toBe(false)
 })
 
 test('a repository follows its own rules, else the default rules, else the built-in ones, which are off', () => {

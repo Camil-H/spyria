@@ -29,7 +29,7 @@ const githubReadTools = [
   'list_issues',
   'read_issue',
 ]
-const allGitHubTools = ['push_branch', 'open_pull_request', 'update_pull_request', ...githubReadTools]
+const allGitHubTools = ['push_branch', 'open_pull_request', 'update_pull_request', 'start_branch', ...githubReadTools]
 
 const toolResultsOf = (replies: { step?: unknown }[]) =>
   replies.flatMap(({ step }) => {
@@ -168,6 +168,7 @@ test('the agent pushes and opens a pull request with the prompterâ€™s own GitHub
       review: null,
       comments: [],
       changes: { files: 1, additions: 1, deletions: 1 },
+      headBranch: branch,
     },
   })
   const [posted] = await database.$client`
@@ -294,6 +295,7 @@ test('the agent pushes and opens a pull request with its tools on the prompterâ€
     'push_branch',
     'open_pull_request',
     'update_pull_request',
+    'start_branch',
     'fetch_branch',
     'read_repository',
     'read_review_threads',

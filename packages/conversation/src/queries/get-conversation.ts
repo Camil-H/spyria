@@ -31,7 +31,7 @@ import { stillRunningOf, taskReportOf } from '../domain/delegation.ts'
 import { type DevLoopStep, isActiveLoop, isDevLoopPrompt, movedCardLabelOf } from '../domain/dev-loop.ts'
 import { isInChatFlow } from '../domain/history.ts'
 import { authorNameOf, isAgentActivity, isChangeableBy, isFrozen, quotableKinds } from '../domain/message.ts'
-import type { PullRequestStep } from '../domain/pull-requests.ts'
+import { isOnBranch, type PullRequestStep } from '../domain/pull-requests.ts'
 import { isQueuedPrompt } from '../domain/queued-prompts.ts'
 import { type RunsOn, runsOnOf } from '../domain/session-routing.ts'
 import { conversationChatIn } from './conversation-chat.ts'
@@ -121,6 +121,7 @@ export type Conversation = Readonly<{
   messages: readonly ConversationMessage[]
   items: readonly ConversationItem[]
   activeDevLoop: DevLoopStep | null
+  latestDevLoopId: string | null
 }>
 
 export const durationLabelOf = (milliseconds: number) => {
@@ -519,7 +520,9 @@ export const getConversation =
           (latest, message) => (latest && latest.seq > message.seq ? latest : message),
           undefined,
         )
-    const pullRequest = latestCardOf('pull_request')?.step as PullRequestStep | undefined
+    const latestPullRequest = latestCardOf('pull_request')?.step as PullRequestStep | undefined
+    const pullRequest =
+      latestPullRequest && isOnBranch(latestPullRequest, chat.gitBranch) ? latestPullRequest : undefined
     const loopCard = latestCardOf('dev_loop')
     const activeLoopCard = loopCard && isActiveLoop(loopCard.step as DevLoopStep) ? loopCard : undefined
     return {
@@ -570,5 +573,6 @@ export const getConversation =
         turnItemsOf(messages.filter((message) => message.id !== activeLoopCard?.id).flatMap(withThoughtsApart)),
       ),
       activeDevLoop: (activeLoopCard?.step as DevLoopStep | undefined) ?? null,
+      latestDevLoopId: loopCard?.id ?? null,
     }
   }

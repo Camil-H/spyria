@@ -82,6 +82,7 @@ export const devLoopArgument = z.nullable(
         isOn: z.boolean(),
         timeLimitMinutes: z.number(),
         costLimitMicros: z.nullable(z.number()),
+        continuations: z.optional(z.number()),
         steps: z.array(stepArgument),
       }),
     ),

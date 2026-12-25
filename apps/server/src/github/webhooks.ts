@@ -9,7 +9,7 @@ export type GitHubPullRequest = {
   draft?: boolean
   merged?: boolean
   merged_at?: string | null
-  head: { sha: string }
+  head: { sha: string; ref?: string }
   updated_at?: string
   mergeable?: boolean | null
   commits?: number
@@ -58,6 +58,7 @@ export const pullRequestStepOf = (
           deletions: pullRequest.deletions ?? 0,
         }
       : previous?.changes
+  const headBranch = pullRequest.head.ref ?? previous?.headBranch
   return {
     type: 'pull_request',
     repository,
@@ -81,6 +82,7 @@ export const pullRequestStepOf = (
     ...((pullRequest.updated_at ?? previous?.updatedAt) && {
       updatedAt: pullRequest.updated_at ?? previous?.updatedAt,
     }),
+    ...(headBranch && { headBranch }),
   }
 }
 

@@ -104,6 +104,10 @@ export const githubTools: readonly GitHubTool[] = [
   githubWriteTool('push_branch', "Pushes the chat's working branch, fast-forward only"),
   githubWriteTool('open_pull_request', 'Pushes, then opens a pull request into the base branch'),
   githubWriteTool('update_pull_request', "Changes the title or the description of the chat's open pull request"),
+  githubWriteTool(
+    'start_branch',
+    'Starts a new working branch from the latest base branch, once the pull request is merged',
+  ),
   githubReadTool('fetch_branch', 'Fetches a branch of the repository into the runtime'),
   githubReadTool('read_repository', "Copies the files of another of the workspace's repositories into the runtime"),
   githubReadTool('read_review_threads', "Reads a pull request's review threads"),

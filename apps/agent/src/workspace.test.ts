@@ -466,6 +466,54 @@ test('an update fetches the base from a thin bundle into refs/spyria/base only a
   })
 })
 
+test('a new branch starts from the fetched base once every commit is pushed, keeping the old branch, and refuses unpushed commits, changes and invalid requests', async () => {
+  const upstream = workingCopyOf('upstream-branch', source)
+  git(upstream, 'checkout', '-q', 'main')
+  const copy = workingCopyOf('next-branch', upstream)
+  write(copy, { 'src/app.ts': 'export const total = 2\n' })
+  git(copy, 'commit', '-q', '-am', 'Fix the total')
+  const merged = revisionOf(copy, 'HEAD')
+  const previousBase = revisionOf(upstream, 'main')
+  write(upstream, { 'src/app.ts': 'export const total = 2\n' })
+  git(upstream, 'commit', '-q', '-am', 'Fix the total (#12)')
+  const head = revisionOf(upstream, 'main')
+  const bundle = await baseBundleOf(upstream, previousBase)
+  const { call } = started({ workspaceDirectory: copy })
+  const request = { base: 'main', head, bundle, branch: 'spyria/timings-0d3c9a' }
+  expect((await call('POST', '/api/workspace/branch', request)).body).toEqual({
+    error: '1 commit of this branch is in no pull request: open a pull request for it or drop it first',
+  })
+  expect((await call('POST', '/api/workspace/pushed', { head: merged })).status).toBe(200)
+  write(copy, { 'scratch.txt': 'dirty\n' })
+  expect((await call('POST', '/api/workspace/branch', request)).body).toEqual({
+    error: 'Commit or drop the uncommitted changes before starting a new branch',
+  })
+  rmSync(join(copy, 'scratch.txt'))
+  for (const invalid of [
+    { ...request, branch: '../main' },
+    { ...request, branch: 3 },
+    { ...request, head: 'HEAD' },
+  ])
+    expect((await call('POST', '/api/workspace/branch', invalid)).status).toBe(422)
+  expect(await call('POST', '/api/workspace/branch', request)).toEqual({
+    status: 200,
+    body: { branch: 'spyria/timings-0d3c9a', head },
+  })
+  expect(outputOf(copy, 'branch', '--show-current')).toBe('spyria/timings-0d3c9a\n')
+  expect(revisionOf(copy, 'HEAD')).toBe(head)
+  expect(revisionOf(copy, 'spyria/next-branch')).toBe(merged)
+  expect((await call('GET', '/api/workspace/status?base=main')).body).toEqual({
+    head,
+    baseHead: head,
+    aheadOfBase: 0,
+    behindBase: 0,
+    uncommitted: 0,
+  })
+  expect((await call('POST', '/api/workspace/branch', request)).body).toMatchObject({
+    error: expect.stringContaining('The branch spyria/timings-0d3c9a could not be started'),
+  })
+})
+
 test('a conflicting update is aborted, leaving the working copy clean, and names the conflicting paths', async () => {
   const upstream = workingCopyOf('upstream-conflict', source)
   git(upstream, 'checkout', '-q', 'main')

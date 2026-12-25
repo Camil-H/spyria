@@ -107,6 +107,7 @@ export { createGatewaySessionClassifier } from './integrations/gateway-session-c
 export {
   chatGitHubToolsPathOf,
   chatGitPathOf,
+  chatPullRequestCommitsPathOf,
   chatQuestionPathOf,
   chatRoutingPathOf,
   chatWorkspacePathOf,

@@ -7,6 +7,7 @@ import {
   findingsToVerifyOf,
   isActiveLoop,
   newDevLoop,
+  remainingOf,
   reportReviewTool,
   reviewFindingsOf,
   unresolvedIdsOf,
@@ -28,7 +29,12 @@ const finishedWorkText =
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
 
-const startLoop = async (unitOfWork: UnitOfWork, { chat, prompt, rules }: Turn, summary: Loop['step']['summary']) => {
+const startLoop = async (
+  unitOfWork: UnitOfWork,
+  { chat, prompt, rules }: Turn,
+  summary: Loop['step']['summary'],
+  remaining: string | null,
+) => {
   if (!prompt.authorId || prompt.authorId !== chat.ownerId || chat.isOwnerRemoved) {
     const ownerName = chat.ownerId ? await unitOfWork.members.displayNameOf(chat.ownerId) : 'the owner'
     return refused(`Only ${ownerName}'s prompts start quality gates: tell the members here that the work is done`)
@@ -43,7 +49,7 @@ const startLoop = async (unitOfWork: UnitOfWork, { chat, prompt, rules }: Turn, 
       kind: 'step',
       authorId: prompt.authorId,
       body: MessageBody('dev_loop'),
-      step: newDevLoop(prompt.id, prompt.createdAt.getTime(), chat.repository, rules, summary),
+      step: { ...newDevLoop(prompt.id, prompt.createdAt.getTime(), chat.repository, rules, summary), remaining },
       createdAt: new Date(),
       replyToId: null,
     }),
@@ -56,16 +62,17 @@ const finishWork = async (unitOfWork: UnitOfWork, turn: Turn, input: unknown) =>
   const title = textOf(parameters.title).trim()
   if (!title) return refused('Give the pull request a title')
   const summary = { title, body: textOf(parameters.body) }
+  const remaining = remainingOf(parameters.remaining)
   const { loop, prompt } = turn
   if (!loop)
     return prompt.step?.type === 'dev_loop_prompt'
       ? refused('These quality gates have ended')
-      : startLoop(unitOfWork, turn, summary)
+      : startLoop(unitOfWork, turn, summary, remaining)
   if (loop.step.state === 'reviewing' && loop.step.lastPromptId === prompt.id)
     return refused('This turn is for the review: call report_review with what the review found')
   if (!isActiveLoop(loop.step) || loop.step.lastPromptId !== prompt.id || loop.step.state !== 'working')
     return refused('These quality gates have ended: tell the owner the work is done')
-  await saveLoop(unitOfWork, loop, { ...loop.step, next: 'run', summary })
+  await saveLoop(unitOfWork, loop, { ...loop.step, next: 'run', summary, remaining })
   return answered(finishedWorkText)
 }
 

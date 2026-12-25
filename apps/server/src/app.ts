@@ -35,6 +35,7 @@ import {
   chatGitHubToolsPathOf,
   chatGitPathOf,
   chatMediaPathOf,
+  chatPullRequestCommitsPathOf,
   chatQuestionPathOf,
   chatRoutingPathOf,
   chatWorkspacePathOf,
@@ -297,6 +298,7 @@ const statusByErrorCode: Record<string, number> = {
   too_many_pending_uploads: 413,
   attachment_storage_full: 413,
   attachment_not_found: 404,
+  pull_request_not_in_chat: 404,
   runtime_media_unavailable: 404,
   replaced_path_not_valid: 400,
   workspace_file_unavailable: 404,
@@ -830,6 +832,16 @@ export const createApp = ({
             read,
             context.req.query('path') ?? '',
           ),
+      )
+    })
+    .get(chatPullRequestCommitsPathOf(':chatId', ':number'), compress(), async (context) => {
+      const number = Number(context.req.param('number'))
+      if (!Number.isSafeInteger(number) || number < 1) return context.json({ error: 'invalid_pull_request' }, 400)
+      const { workspaceId, userId } = context.get('zeroContext')
+      return endpointResponse('Reading the commits of a pull request', 200, () =>
+        agentBridge
+          .forDatabase(context.get('database'))
+          .readPullRequestCommits({ workspaceId, chatId: chatId(context.req.param('chatId') ?? '') }, userId, number),
       )
     })
     .post(chatAttachmentsPathOf(':chatId'), rateLimited('uploads'), (context) =>
