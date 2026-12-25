@@ -1,8 +1,9 @@
-import type { ChatId, ChatVisibility, MemberId, WorkspaceId } from '@spyria/kernel'
+import { type ChatId, type ChatVisibility, isDirectChat, type MemberId, type WorkspaceId } from '@spyria/kernel'
 import {
   BaseBranchNotWorkable,
   BranchChoiceConflict,
   BranchNeedsRepository,
+  DirectChatNotArchivable,
   InvalidBranchName,
   SourceChatArchived,
 } from './errors.ts'
@@ -33,7 +34,10 @@ export type ChatChange = Readonly<{
   actorId: MemberId
 }>
 
-export const archivedChat = (chat: Chat): Chat => ({ ...chat, archived: true })
+export const archivedChat = (chat: Chat): Chat => {
+  if (isDirectChat(chat)) throw new DirectChatNotArchivable()
+  return { ...chat, archived: true }
+}
 
 export const renamedChat = (chat: Chat, name: Name): Chat => ({ ...chat, name })
 

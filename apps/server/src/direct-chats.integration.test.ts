@@ -11,6 +11,7 @@ import {
   leeInAcme,
   mcpCall,
   missingPermission,
+  newChat,
   openSharedTestApp,
   rpcOf,
   runtimeTurn,
@@ -165,4 +166,69 @@ test("an agent prompted by a member of a direct message can neither post in it n
   expect(await spyriaCall(host, token, 'read_public_chat', { chatId })).toMatchObject({ isError: true })
   const agentMessages = await database.$client`select id from messages where chat_id = ${chatId} and kind = 'agent'`
   expect([...agentMessages]).toEqual([])
+})
+
+test('the ids of direct messages are kept: no chat is created or started under one', async () => {
+  const reservedId = 'dm-taken'
+  expect(
+    await resultOf(aliceInAcme, 'workspace.createChat', {
+      workspaceId: acme,
+      id: reservedId,
+      name: 'Bob',
+      type: 'channel',
+      visibility: 'private',
+      projectId: null,
+    }),
+  ).toEqual(failedWith('dm-taken is kept for a direct message'))
+  expect(
+    await resultOf(aliceInAcme, 'conversation.startRuntimeFromMessage', {
+      workspaceId: acme,
+      id: `message-${crypto.randomUUID()}`,
+      chatId: directChatIdOf(bob, lee),
+      messageId: 'message-welcome-1',
+    }),
+  ).toEqual(failedWith(`${directChatIdOf(bob, lee)} is kept for a direct message`))
+  expect(await chatRow(reservedId)).toBeUndefined()
+  expect(await chatRow(directChatIdOf(bob, lee))).toBeUndefined()
+})
+
+test("openDirectChat refuses a chat under the pair's id that is not their direct message, and adds nobody to it", async () => {
+  const takenId = directChatIdOf(bob, lee)
+  await newChat({ id: takenId, ownerId: alice, type: 'runtime' })
+  expect(await openDirectChat(bobInAcme, lee)).toEqual(
+    failedWith('This chat is not a direct message between these two members'),
+  )
+  expect(await participantsOf(takenId)).toEqual([{ userId: alice, roleId: 'owner' }])
+  await database.$client`delete from chat_participants where chat_id = ${takenId}`
+  await database.$client`delete from chats where id = ${takenId}`
+})
+
+test('a direct message is never archived: archiving it is refused, and archiving its project only takes it out', async () => {
+  const chatId = directChatIdOf(alice, bob)
+  expect(await openDirectChat(aliceInAcme, bob)).toEqual(succeeded)
+  expect(await resultOf(aliceInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId })).toEqual(
+    failedWith('A direct message cannot be archived'),
+  )
+  const projectId = `project-${crypto.randomUUID()}`
+  expect(
+    await resultOf(aliceInAcme, 'workspace.createProject', { workspaceId: acme, id: projectId, name: 'Talks' }),
+  ).toEqual(succeeded)
+  expect(await resultOf(aliceInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId })).toEqual(succeeded)
+  expect(
+    await resultOf(aliceInAcme, 'workspace.archiveProject', { workspaceId: acme, projectId, chatsPolicy: 'archive' }),
+  ).toEqual(succeeded)
+  expect(await chatRow(chatId)).toMatchObject({ archived: false })
+  expect(
+    await database.$client`select project_id as "projectId" from chat_participants where chat_id = ${chatId} and user_id = ${alice}`,
+  ).toEqual([{ projectId: null }] as never)
+})
+
+test('an admin cannot transfer a direct message to someone else', async () => {
+  const chatId = directChatIdOf(alice, bob)
+  expect(await openDirectChat(bobInAcme, alice)).toEqual(succeeded)
+  expect(await resultOf(aliceInAcme, 'workspace.transferChat', { workspaceId: acme, chatId, ownerId: lee })).toEqual(
+    staysBetweenTwo,
+  )
+  expect(await chatRow(chatId)).toMatchObject({ ownerUserId: alice })
+  expect((await participantsOf(chatId)).map(({ userId }) => userId)).not.toContain(lee)
 })

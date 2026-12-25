@@ -142,9 +142,11 @@ export const ChatRow = ({
                   {isPublic ? 'Make private' : 'Make public'}
                 </Item>
               )}
-              <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
-                Archive chat
-              </Item>
+              {!isDirect && (
+                <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
+                  Archive chat
+                </Item>
+              )}
             </>
           )}
           {chat.canLeave && (

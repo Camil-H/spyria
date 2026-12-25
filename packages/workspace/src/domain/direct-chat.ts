@@ -1,11 +1,23 @@
-import { type ChatId, chatId, type MemberId, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, chatId, isDirectChat, type MemberId, type WorkspaceId } from '@spyria/kernel'
 import type { Chat } from './chat.ts'
-import { NoDirectChatWithSelf } from './errors.ts'
+import { NoDirectChatWithSelf, NotTheirDirectChat, ReservedChatId } from './errors.ts'
 import { Name } from './name.ts'
+
+const directChatIdPrefix = 'dm-'
 
 export const directChatIdOf = (firstMemberId: MemberId, secondMemberId: MemberId): ChatId => {
   if (firstMemberId === secondMemberId) throw new NoDirectChatWithSelf()
-  return chatId(`dm-${[firstMemberId, secondMemberId].toSorted().join('-')}`)
+  return chatId(`${directChatIdPrefix}${[firstMemberId, secondMemberId].toSorted().join('-')}`)
+}
+
+export const requireOrdinaryChatId = (id: string) => {
+  if (id.startsWith(directChatIdPrefix)) throw new ReservedChatId(id)
+  return chatId(id)
+}
+
+export const requireDirectChatOf = (chat: Chat, memberIds: readonly MemberId[]) => {
+  if (!isDirectChat(chat) || !memberIds.includes(chat.ownerId)) throw new NotTheirDirectChat()
+  return chat
 }
 
 export const directChat = ({

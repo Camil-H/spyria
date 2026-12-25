@@ -1,4 +1,4 @@
-import type { MemberId, ProjectId, WorkspaceId } from '@spyria/kernel'
+import { isDirectChat, type MemberId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
 import { archivedChat, type Chat } from './chat.ts'
 import { ProjectNotFound } from './errors.ts'
 import type { Name } from './name.ts'
@@ -22,5 +22,6 @@ export const renamedProject = (project: Project, name: Name): Project => ({ ...p
 
 export const archivedProject = (project: Project, chats: readonly Chat[], chatsPolicy: ChatsPolicy) => ({
   project: { ...project, archived: true },
-  archivedChats: chatsPolicy === 'archive' ? chats.filter((chat) => !chat.archived).map(archivedChat) : [],
+  archivedChats:
+    chatsPolicy === 'archive' ? chats.filter((chat) => !chat.archived && !isDirectChat(chat)).map(archivedChat) : [],
 })

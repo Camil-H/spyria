@@ -1,6 +1,7 @@
-import { type ChatId, chatId, type MemberId } from '@spyria/kernel'
+import type { ChatId, MemberId } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { type BranchChoice, startRuntimeChat } from '../domain/chat.ts'
+import { requireOrdinaryChatId } from '../domain/direct-chat.ts'
 import { requireRepositoryForMember } from '../domain/github.ts'
 import { Name } from '../domain/name.ts'
 
@@ -11,7 +12,7 @@ export const createChatFromChat = ({ transactor }: Dependencies, { id, sourceCha
   transactor.run(async (unitOfWork) => {
     const chat = startRuntimeChat(
       await unitOfWork.chats.get(sourceChatId),
-      { id: chatId(id), name: Name(name), ownerId },
+      { id: requireOrdinaryChatId(id), name: Name(name), ownerId },
       branch,
     )
     if (chat.repository)
