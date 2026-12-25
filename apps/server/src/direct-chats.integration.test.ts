@@ -225,7 +225,7 @@ test('a direct message is never archived: archiving it is refused, and archiving
 
 test('an admin cannot transfer a direct message to someone else', async () => {
   const chatId = directChatIdOf(alice, bob)
-  expect(await openDirectChat(bobInAcme, alice)).toEqual(succeeded)
+  expect(await openDirectChat(aliceInAcme, bob)).toEqual(succeeded)
   expect(await resultOf(aliceInAcme, 'workspace.transferChat', { workspaceId: acme, chatId, ownerId: lee })).toEqual(
     staysBetweenTwo,
   )
