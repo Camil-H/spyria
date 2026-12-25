@@ -216,11 +216,9 @@ test('a purge job that runs before its purge time stays queued until then, rathe
         from jobs join workspaces using (workspace_id)
         where jobs.workspace_id = ${stark} and jobs.type = 'workspace.purge'`
     )[0]
-  await waitFor(
-    async () =>
-      (await purgeJobOfStark())?.state === 'queued' && ((await purgeJobOfStark())?.untilPurgeMilliseconds ?? 0) < 100,
-  )
-  expect(await purgeJobOfStark()).toMatchObject({ state: 'queued' })
+  const isRescheduledForPurgeTime = (job: Awaited<ReturnType<typeof purgeJobOfStark>>) =>
+    job?.state === 'queued' && Math.abs(job.untilPurgeMilliseconds) < 100
+  await waitFor(async () => isRescheduledForPurgeTime(await purgeJobOfStark()))
   expect(await workspaceOf(stark)).toMatchObject({ isDeleted: true })
 
   await purgeWorkspaceNow(database, stark)
