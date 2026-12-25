@@ -371,6 +371,41 @@ export const mergeOf = async (
   return conflicts.length > 0 ? { conflicts } : { failure: `The merge failed: ${merged.errors.trim()}` }
 }
 
+const isBranchName = (branch: unknown): branch is string =>
+  typeof branch === 'string' && branchPattern.test(branch) && !branch.includes('..')
+
+const unpublishedCommitsOf = async (root: string, env: Record<string, string>) => {
+  const isPushed = Boolean((await git(root, ['rev-parse', '--verify', '--quiet', pushedRef], env)).trim())
+  const unpublished = await git(
+    root,
+    ['rev-list', '--count', 'HEAD', '--not', baseRef, '--remotes', ...(isPushed ? [pushedRef] : [])],
+    env,
+  )
+  return Number(unpublished.trim())
+}
+
+export const startBranchOf = async (
+  root: string,
+  { base, branch, head, bundle }: { base?: unknown; branch?: unknown; head?: unknown; bundle?: unknown },
+  env: Record<string, string>,
+) => {
+  const fetched = fetchedBranchOf({ branch: base, head, bundle })
+  if (!fetched || !isBranchName(branch)) return { failure: 'The branch request is not valid' }
+  if ((await git(root, ['status', '--porcelain'], env)).trim())
+    return { failure: 'Commit or drop the uncommitted changes before starting a new branch' }
+  if (!(await fetchedInto(root, baseRef, fetched, env)))
+    return { failure: `The base branch ${fetched.branch} could not be read from the bundle` }
+  const unpublished = await unpublishedCommitsOf(root, env)
+  if (unpublished > 0)
+    return {
+      failure: `${unpublished === 1 ? '1 commit' : `${unpublished} commits`} of this branch ${unpublished === 1 ? 'is' : 'are'} in no pull request: open a pull request for ${unpublished === 1 ? 'it' : 'them'} or drop ${unpublished === 1 ? 'it' : 'them'} first`,
+    }
+  const switched = await gitBytes(root, ['switch', '--quiet', '--no-track', '--create', branch, baseRef], env)
+  if (!switched.isDone) return { failure: `The branch ${branch} could not be started: ${switched.errors.trim()}` }
+  await gitBytes(root, ['update-ref', '-d', pushedRef], env)
+  return { branch, head: fetched.head }
+}
+
 export const pushedOf = async (root: string, { head }: { head?: unknown }, env: Record<string, string>) => {
   if (typeof head !== 'string' || !commitPattern.test(head)) return { failure: 'The pushed head is not valid' }
   if (!(await isCommit(root, head, env))) return { failure: 'The pushed head is not in the runtime' }

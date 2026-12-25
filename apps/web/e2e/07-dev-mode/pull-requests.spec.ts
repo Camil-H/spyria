@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto'
 import type { WorkerStack } from '../stack'
 import {
   type AgentScript,
@@ -15,11 +14,11 @@ import {
   type Page,
   runAgent,
   sendMessage,
+  sendWebhook,
   serverUrl,
   test,
 } from './fixtures'
 
-const webhookSecret = 'e2e-webhook-secret'
 const cardOf = (page: Page) => messageItemsOf(page).getByRole('region', { name: 'Pull request #1' })
 const chipOf = (page: Page, state: string) => mainOf(page).getByRole('link', { name: `PR #1 · ${state}` })
 
@@ -29,22 +28,6 @@ const headShaOf = async (workerStack: WorkerStack, chatId: string) => {
   const query = new URLSearchParams({ db: workerStack.databaseName, repository: 'acme/app', branch: String(branch) })
   const { headSha } = (await (await fetch(`${serverUrl}/test/github?${query}`)).json()) as { headSha: string }
   return headSha
-}
-const sendWebhook = async (workerStack: WorkerStack, event: string, payload: object, secret = webhookSecret) => {
-  const { appId = '' } = (await (await fetch(`${serverUrl}/test/github-app`)).json()) as { appId?: string }
-  const body = JSON.stringify({ repository: { full_name: 'acme/app' }, ...payload })
-  const response = await fetch(`${serverUrl}/api/github/webhooks?db=${workerStack.databaseName}`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-github-event': event,
-      'x-github-delivery': crypto.randomUUID(),
-      'x-github-hook-installation-target-id': appId,
-      'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`,
-    },
-    body,
-  })
-  return response.status
 }
 const openPullRequest = async (page: Page, agentScript: AgentScript, chatId: string) => {
   const opening = { tool: 'open_pull_request', arguments: { title: 'Fix the totals', body: '- Fix the totals' } }

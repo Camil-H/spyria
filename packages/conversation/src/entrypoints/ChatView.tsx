@@ -38,6 +38,7 @@ import {
   ChatMediaContext,
   ChatNameContext,
   type ComposerQuote,
+  ContinueAfterMergeContext,
   HistoryPeriodContext,
   LinkedMessageContext,
   LoadedRemoteImagesContext,
@@ -224,6 +225,13 @@ export const ChatView = ({
         quote ? { chatId, threadRootId, quote } : isQuotingIn(threadRootId, current) ? undefined : current,
       ),
   }
+  const continueAfterMerge = {
+    latestLoopId: conversation.latestDevLoopId,
+    switchTo:
+      conversation.isOwner && !conversation.isFrozen
+        ? (isOn: boolean) => commands.switchContinueAfterMerge({ workspaceId, chatId, isOn })
+        : undefined,
+  }
   const toolsAwaitingApproval = new Set(
     live.messages.flatMap(({ step }) =>
       step?.type === 'question' && step.approval ? [`${step.approval.tool} (${step.approval.server})`] : [],
@@ -311,50 +319,56 @@ export const ChatView = ({
           githubTools: mayUseGitHub && githubTools?.chatId === chatId ? githubTools.tools : [],
         }}
       >
-        <ToolsAwaitingApprovalContext value={toolsAwaitingApproval}>
-          <ChatMediaContext value={{ chatId, isRuntime: conversation.type === 'runtime' }}>
-            <LoadedRemoteImagesContext value={{ sources: remoteImagesLoadedHere, load: loadRemoteImage }}>
-              <LinkedMessageContext value={linkedMessageId}>
-                <QuoteContext value={quotes}>
-                  <MentionNamesContext value={mentionNames}>
-                    <ChatNameContext value={conversation.title}>
-                      <div ref={setMessagesElement} className="flex min-h-0 flex-1 flex-col">
-                        <HistoryPeriodContext value={historyPeriodDays}>
-                          <MessageList
-                            conversation={conversation}
-                            items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
-                            isComplete={chatMessages.isComplete}
-                            onLoadEarlier={
-                              chatMessages.isComplete && chatMessages.hasEarlier ? chatMessages.loadEarlier : undefined
-                            }
-                            onStop={
-                              conversation.canConfigure ? () => commands.stopAgent({ workspaceId, chatId }) : undefined
-                            }
-                            forkAction={conversation.isOwner ? undefined : forkAction}
-                            findTargetId={findTargetId}
-                            historyNotice={chatHistoryNoticeOf({
-                              periodDays: historyPeriodDays,
-                              hasHiddenHistory: conversation.hasHiddenHistory,
-                              hasExpiredHistory: conversation.hasExpiredHistory,
-                            })}
-                          />
-                        </HistoryPeriodContext>
-                      </div>
-                    </ChatNameContext>
-                  </MentionNamesContext>
-                </QuoteContext>
-              </LinkedMessageContext>
-            </LoadedRemoteImagesContext>
-          </ChatMediaContext>
-        </ToolsAwaitingApprovalContext>
+        <ContinueAfterMergeContext value={continueAfterMerge}>
+          <ToolsAwaitingApprovalContext value={toolsAwaitingApproval}>
+            <ChatMediaContext value={{ chatId, isRuntime: conversation.type === 'runtime' }}>
+              <LoadedRemoteImagesContext value={{ sources: remoteImagesLoadedHere, load: loadRemoteImage }}>
+                <LinkedMessageContext value={linkedMessageId}>
+                  <QuoteContext value={quotes}>
+                    <MentionNamesContext value={mentionNames}>
+                      <ChatNameContext value={conversation.title}>
+                        <div ref={setMessagesElement} className="flex min-h-0 flex-1 flex-col">
+                          <HistoryPeriodContext value={historyPeriodDays}>
+                            <MessageList
+                              conversation={conversation}
+                              items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
+                              isComplete={chatMessages.isComplete}
+                              onLoadEarlier={
+                                chatMessages.isComplete && chatMessages.hasEarlier
+                                  ? chatMessages.loadEarlier
+                                  : undefined
+                              }
+                              onStop={
+                                conversation.canConfigure
+                                  ? () => commands.stopAgent({ workspaceId, chatId })
+                                  : undefined
+                              }
+                              forkAction={conversation.isOwner ? undefined : forkAction}
+                              findTargetId={findTargetId}
+                              historyNotice={chatHistoryNoticeOf({
+                                periodDays: historyPeriodDays,
+                                hasHiddenHistory: conversation.hasHiddenHistory,
+                                hasExpiredHistory: conversation.hasExpiredHistory,
+                              })}
+                            />
+                          </HistoryPeriodContext>
+                        </div>
+                      </ChatNameContext>
+                    </MentionNamesContext>
+                  </QuoteContext>
+                </LinkedMessageContext>
+              </LoadedRemoteImagesContext>
+            </ChatMediaContext>
+          </ToolsAwaitingApprovalContext>
+          {conversation.activeDevLoop && (
+            <div className="max-h-64 shrink-0 overflow-y-auto">
+              <Suspense>
+                <DevLoopCard id={conversation.latestDevLoopId} step={conversation.activeDevLoop} />
+              </Suspense>
+            </div>
+          )}
+        </ContinueAfterMergeContext>
       </QuestionAnswererContext>
-      {conversation.activeDevLoop && (
-        <div className="max-h-64 shrink-0 overflow-y-auto">
-          <Suspense>
-            <DevLoopCard step={conversation.activeDevLoop} />
-          </Suspense>
-        </div>
-      )}
       {isRunsOnOpen && runsOnChoices && runsOnChoices.length > 1 && (
         <fieldset aria-label="Runs on">
           <SegmentedChoice

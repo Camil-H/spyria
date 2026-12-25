@@ -34,6 +34,7 @@ export type ConversationCommands = {
   markChatRead: Command<{ chatId: ChatId }>
   markThreadRead: Command<{ chatId: ChatId; threadRootId: MessageId }>
   stopAgent: Command<{ chatId: ChatId }>
+  switchContinueAfterMerge: Command<{ chatId: ChatId; isOn: boolean }>
   retryAgent: Command<{ chatId: ChatId }>
   restartSession: Command<{ chatId: ChatId }>
   stopRuntime: Command<{ chatId: ChatId }>
@@ -62,6 +63,7 @@ export type ConversationCommands = {
   chatRouting: Command<{ chatId: ChatId }, ChatRoutingRead>
   answerQuestion: Command<{ chatId: ChatId; questionId: string; answer: QuestionAnswer }, number>
   readWorkspace: Command<{ chatId: ChatId; read: WorkspaceRead; path: string }, WorkspaceReading>
+  readPullRequestCommits: Command<{ chatId: ChatId; number: number }, WorkspaceReading>
   wakeWorkspace: Command<{ chatId: ChatId }, void>
   saveBrowserDownload: (input: { workspaceId: WorkspaceId; token: string; onRefused: (reason: string) => void }) => void
   downloadWorkspaceFiles: (input: {

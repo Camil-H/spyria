@@ -1,14 +1,19 @@
 import { expect, test } from 'bun:test'
 import { type DevLoopRules, type DevLoopStepConfig, DomainError, defaultDevLoopRules, messageId } from '@spyria/kernel'
 import {
+  afterMergePromptOf,
   budgetUsedUpOutcomeOf,
   checksFixPromptOf,
   ciVerdictOf,
   commandGroupAt,
   conflictFixPromptOf,
   conflictOutcomeOf,
+  continuationOf,
+  continuationsUsedOutcomeOf,
+  continuedLoop,
   type DevLoopStep,
   failedAt,
+  isContinuedAfterMerge,
   isGateRunning,
   isPolledByAnotherJob,
   isSameStep,
@@ -20,6 +25,7 @@ import {
   readyOutcomeOf,
   reconsiderPromptOf,
   refusedPushOutcomeOf,
+  remainingOf,
   restarted,
   restartLabelOf,
   reviewFindingsOf,
@@ -375,4 +381,35 @@ test('handing over after a conflict says what the update did and why the gates s
   expect(refusedPushOutcomeOf('main', 'The branch could not be pushed: [remote rejected]')).toBe(
     'The pull request conflicts with main and the push was refused: over to you\nThe branch could not be pushed: [remote rejected]',
   )
+})
+
+test('a merge continues the loop that published the pull request when the agent said what is left and the owner kept it on', () => {
+  const published = { ...loop, pullRequestNumber: 12, remaining: 'Refresh the timings' }
+  expect(isContinuedAfterMerge(published, 12)).toBe(true)
+  expect(isContinuedAfterMerge(published, 13)).toBe(false)
+  expect(isContinuedAfterMerge({ ...published, continueAfterMerge: false }, 12)).toBe(false)
+  expect(isContinuedAfterMerge({ ...published, remaining: null }, 12)).toBe(false)
+  expect(isContinuedAfterMerge(loop, 12)).toBe(false)
+})
+
+test('what is left is trimmed and capped, and empty means nothing is left', () => {
+  expect(remainingOf('  Refresh the timings \n')).toBe('Refresh the timings')
+  expect(remainingOf('   ')).toBeNull()
+  expect(remainingOf(3)).toBeNull()
+  expect(remainingOf('x'.repeat(5_000))?.length).toBe(4_000)
+})
+
+test('a continued loop waits for finish_work, counts its place in the row and starts with no summary', () => {
+  const continued = continuedLoop(messageId('wake-1'), startedAt, 'acme/app', pipeline, 3)
+  expect(continued).toMatchObject({ state: 'working', next: null, continuation: 3, summary: { title: '', body: '' } })
+  expect(continuationOf(continued)).toBe(3)
+  expect(continuationOf(loop)).toBe(0)
+})
+
+test('the prompt after a merge names the pull request, the base and what is left, and the cap reads in plain words', () => {
+  expect(afterMergePromptOf(12, 'develop', 'Refresh the timings')).toBe(
+    'Pull request #12 was merged into develop. You said this was left to do after it:\n\nRefresh the timings\n\nIf work remains, call start_branch to start a new branch from the updated base, then continue and call finish_work when it is done. If nothing remains, say so and do not call start_branch.',
+  )
+  expect(continuationsUsedOutcomeOf(5)).toBe('Stopped after 5 pull requests in a row: write to continue')
+  expect(continuationsUsedOutcomeOf(1)).toBe('Stopped after 1 pull request in a row: write to continue')
 })

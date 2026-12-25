@@ -365,6 +365,19 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
           )
       },
       pullRequestCard: (id) => ownedStepCard(id, 'pull_request'),
+      hasPullRequestCard: async (id, number) =>
+        (
+          await tx.run(
+            zql.messages
+              .where('workspaceId', contextWorkspaceId)
+              .where('chatId', id)
+              .where('kind', 'step')
+              .where('body', 'pull_request'),
+          )
+        ).some((row) => {
+          const step = row.step as StoredStep | null
+          return step?.type === 'pull_request' && step.number === number
+        }),
       devLoopCard: (id) => ownedStepCard(id, 'dev_loop'),
       seedFor: async (prompt) => {
         const memberMessages = zql.messages
@@ -780,6 +793,23 @@ export const createZeroTransactor = (tx: Transaction, contextWorkspaceId: Worksp
             type: 'branch.pushed',
             actor,
             payload: { branch, head },
+            createdAt: new Date(),
+          })
+      },
+      startBranch: async ({ chatId: id, actor, branch, baseBranch, head }) => {
+        await tx.mutate.chats.update({
+          workspaceId: contextWorkspaceId,
+          id,
+          gitBranch: branch,
+          startBranch: baseBranch,
+        })
+        if (tx.location === 'server')
+          await appendChatEvent(tx, {
+            workspaceId: contextWorkspaceId,
+            chatId: id,
+            type: 'branch.started',
+            actor,
+            payload: { branch, baseBranch, head },
             createdAt: new Date(),
           })
       },

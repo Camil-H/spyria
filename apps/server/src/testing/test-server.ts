@@ -435,6 +435,10 @@ const app = createApp({
     }
     return context.json({ head: fakeGitHub.commitToBranch(repository, commit) })
   })
+  .post('/test/github-merge', async (context) => {
+    const { repository, branch } = (await context.req.json()) as { repository: string; branch: string }
+    return context.json(fakeGitHub.mergePullRequest(repository, branch))
+  })
   .post('/test/token', async (context) => {
     const { db = '', user = '', workspace = '' } = context.req.query()
     return context.json(await issueTestSession(databaseByName(db), workspace, user, db))

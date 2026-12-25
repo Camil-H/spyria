@@ -246,7 +246,7 @@ export const startFakeGitHub = () => {
       : []
   const changesOf = (repository: string, branch: string, base: string) => {
     const files = branchHeadOf(repository, branch)
-      ? git(bareOf(repository), 'diff', '--numstat', `refs/heads/${base}...refs/heads/${branch}`)
+      ? git(bareOf(repository), 'diff', '--numstat', `${base}...refs/heads/${branch}`)
           .split('\n')
           .filter(Boolean)
           .map((line) => line.split('\t').map((count) => Number(count) || 0))
@@ -257,27 +257,54 @@ export const startFakeGitHub = () => {
       deletions: files.reduce((total, [, deleted = 0]) => total + deleted, 0),
     }
   }
+  const baseHeads = new Map<FakePullRequest, string>()
+  const mergedHeads = new Map<FakePullRequest, string>()
+  const pullRequestCommitsOf = (pullRequest: FakePullRequest) =>
+    git(
+      bareOf(pullRequest.repository),
+      'log',
+      '--reverse',
+      '--format=%H%x1f%an%x1f%aI%x1f%B%x1e',
+      `${baseHeads.get(pullRequest)}..${mergedHeads.get(pullRequest) ?? `refs/heads/${pullRequest.head}`}`,
+    )
+      .split('\x1e')
+      .map((record) => record.trim())
+      .filter(Boolean)
+      .map((record) => {
+        const [sha = '', name = '', date = '', message = ''] = record.split('\x1f')
+        return { sha, commit: { message: message.trim(), author: { name, date } } }
+      })
+  const mergePullRequest = (repository: string, branch: string) => {
+    const pullRequest = pullRequests.findLast((known) => known.repository === repository && known.head === branch)
+    if (!pullRequest) throw new Error(`No pull request from ${branch} in ${repository}`)
+    const head = branchHeadOf(repository, pullRequest.head)
+    git(bareOf(repository), 'update-ref', `refs/heads/${pullRequest.base}`, head)
+    mergedHeads.set(pullRequest, head)
+    return pullRequestJsonOf(webUrl, pullRequest)
+  }
   const isMergeable = (repository: string, branch: string, base: string) =>
     Bun.spawnSync(['git', 'merge-tree', '--write-tree', `refs/heads/${base}`, `refs/heads/${branch}`], {
       cwd: bareOf(repository),
       stdout: 'ignore',
       stderr: 'ignore',
     }).exitCode === 0
-  const pullRequestJsonOf = (
-    origin: string,
-    { repository, number, title, head, base, isConflicting, laggingHead }: FakePullRequest,
-  ) => ({
-    number,
-    html_url: `${origin}/${repository}/pull/${number}`,
-    title,
-    state: 'open',
-    draft: false,
-    merged: false,
-    head: { sha: laggingHead ?? branchHeadOf(repository, head), ref: head },
-    mergeable: isConflicting === undefined ? isMergeable(repository, head, base) : !isConflicting,
-    commits: commitSubjectsOf(repository, head, base).length,
-    ...changesOf(repository, head, base),
-  })
+  const pullRequestJsonOf = (origin: string, pullRequest: FakePullRequest) => {
+    const { repository, number, title, head, base, isConflicting, laggingHead } = pullRequest
+    const mergedHead = mergedHeads.get(pullRequest)
+    const baseRevision = mergedHead ? (baseHeads.get(pullRequest) ?? base) : `refs/heads/${base}`
+    return {
+      number,
+      html_url: `${origin}/${repository}/pull/${number}`,
+      title,
+      state: mergedHead ? 'closed' : 'open',
+      draft: false,
+      merged: mergedHead !== undefined,
+      head: { sha: mergedHead ?? laggingHead ?? branchHeadOf(repository, head), ref: head },
+      mergeable: isConflicting === undefined ? isMergeable(repository, head, base) : !isConflicting,
+      commits: commitSubjectsOf(repository, head, baseRevision).length,
+      ...changesOf(repository, head, baseRevision),
+    }
+  }
   const fakeCommentJsonOf = ({ author, body }: FakeComment) => ({ user: { login: author }, body })
   const issueJsonOf = (origin: string, issue: FakeIssue) => ({
     number: issue.number,
@@ -414,6 +441,24 @@ export const startFakeGitHub = () => {
       const repository = repositoryNamed(branches[1] ?? '')
       return repository ? Response.json(branchNamesOf(repository).map((name) => ({ name }))) : notFound()
     }
+    const pullCommits = /^\/repos\/([\w.-]+\/[\w.-]+)\/pulls\/(\d+)\/commits$/.exec(path)
+    if (pullCommits) {
+      const [, repository = '', number] = pullCommits
+      const refused = installationTokenAllows(request, repository, 'pull_requests', 'read')
+      if (refused) return refused
+      const numbered = pullRequests.filter(
+        (known) => known.repository === repository && known.number === Number(number),
+      )
+      const pullRequest = numbered.findLast((known) => mergedHeads.has(known)) ?? numbered.at(-1)
+      return pullRequest ? Response.json(pullRequestCommitsOf(pullRequest)) : notFound()
+    }
+    const commitDiff = /^\/repos\/([\w.-]+\/[\w.-]+)\/commits\/([0-9a-f]{40})$/.exec(path)
+    if (commitDiff && request.headers.get('accept') === 'application/vnd.github.diff') {
+      const [, repository = '', sha = ''] = commitDiff
+      const refused = installationTokenAllows(request, repository, 'contents', 'read')
+      if (refused) return refused
+      return new Response(git(bareOf(repository), 'show', '--format=', '--no-color', sha).trimStart())
+    }
     const pulls = /^\/repos\/([\w.-]+\/[\w.-]+)\/pulls(?:\/(\d+))?$/.exec(path)
     if (pulls && installationTokenOf(request)) {
       const [, repository = '', number] = pulls
@@ -439,7 +484,7 @@ export const startFakeGitHub = () => {
         const ownPullRequests = pullRequests.filter(
           (known) => known.repository === repository && known.authorToken === token,
         )
-        pullRequests.push({
+        const opened = {
           repository,
           title,
           body,
@@ -447,7 +492,9 @@ export const startFakeGitHub = () => {
           base,
           authorToken: token,
           number: ownPullRequests.length + 1,
-        })
+        }
+        pullRequests.push(opened)
+        baseHeads.set(opened, branchHeadOf(repository, base))
       }
       const pullRequest = pullRequests.findLast(
         (known) =>
@@ -654,6 +701,7 @@ export const startFakeGitHub = () => {
     branchHeadOf,
     commitSubjectsOf,
     commitToBranch,
+    mergePullRequest,
     refusePushesTo,
     userTokens: () => [...userTokens.keys()],
     expireUserTokens: () => {

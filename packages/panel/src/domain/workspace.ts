@@ -126,7 +126,7 @@ const patchesByShaOf = (commitPatches: unknown) =>
       }),
   )
 
-const commitGroupsOf = (commits: WorkspaceReading): ChangeGroup[] => {
+export const commitGroupsOf = (commits: WorkspaceReading): ChangeGroup[] => {
   const commitsBySha = new Map(commitsOf(commits.log).map((commit) => [commit.sha, commit]))
   const patchesBySha = patchesByShaOf(commits.commitPatches)
   const groups = [...new Set([...commitsBySha.keys(), ...patchesBySha.keys()])].map((sha) => {

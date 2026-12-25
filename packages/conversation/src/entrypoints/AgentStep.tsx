@@ -178,7 +178,7 @@ export const AgentStep = ({ message }: { message: ConversationMessage }) => {
   if (step?.type === 'dev_loop')
     return (
       <Suspense>
-        <DevLoopCard step={step} />
+        <DevLoopCard id={message.id} step={step} />
       </Suspense>
     )
   if (step?.type === 'pull_request')

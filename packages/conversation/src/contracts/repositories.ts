@@ -41,6 +41,7 @@ export type MessageRepository = {
   history(chatId: ChatId): Promise<Message[]>
   seedFor(prompt: Message): Promise<Message | undefined>
   pullRequestCard(chatId: ChatId): Promise<Message | undefined>
+  hasPullRequestCard(chatId: ChatId, number: number): Promise<boolean>
   devLoopCard(chatId: ChatId): Promise<Message | undefined>
 }
 
@@ -201,6 +202,7 @@ export type ChatRepository = {
   changeParticipant(change: ParticipantChange): Promise<void>
   recordRuntimeOrigin(origin: RuntimeOrigin): Promise<void>
   recordPush(push: { chatId: ChatId; actor: Actor; branch: string; head: string | null }): Promise<void>
+  startBranch(start: { chatId: ChatId; actor: Actor; branch: string; baseBranch: string; head: string }): Promise<void>
   localSessionsAllowed(): Promise<boolean>
   setupCommandOf(repository: string | null): Promise<string | null>
   hasAgentSession(chatId: ChatId): Promise<boolean>

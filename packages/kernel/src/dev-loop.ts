@@ -9,6 +9,7 @@ export type DevLoopRules = Readonly<{
   isOn: boolean
   timeLimitMinutes: number
   costLimitMicros: number | null
+  continuations?: number
   steps: readonly DevLoopStepConfig[]
 }>
 export type DevLoopSettings = Readonly<{ rules: readonly DevLoopRules[] }>
@@ -17,7 +18,9 @@ export const devLoopRange = {
   fixes: { minimum: 0, maximum: 10 },
   timeoutMinutes: { minimum: 1, maximum: 120 },
   timeLimitMinutes: { minimum: 10, maximum: 24 * 60 },
+  continuations: { minimum: 0, maximum: 20 },
 } as const
+export const defaultContinuations = 5
 const maximumSteps = 20
 const maximumNameLength = 60
 const maximumCommandLength = 2_000
@@ -29,6 +32,7 @@ export const defaultDevLoopRules: DevLoopRules = {
   isOn: false,
   timeLimitMinutes: 4 * 60,
   costLimitMicros: null,
+  continuations: defaultContinuations,
   steps: [{ kind: 'review', fixes: 2 }, { kind: 'pull_request' }, { kind: 'ci', fixes: 2 }],
 }
 
@@ -64,10 +68,14 @@ export const isInPublishingOrder = (steps: readonly DevLoopStepConfig[]) => {
 }
 
 export const isDevLoopRules = (value: unknown): value is DevLoopRules => {
-  const { repository, isOn, timeLimitMinutes, costLimitMicros, steps } = (value ?? {}) as Record<string, unknown>
+  const { repository, isOn, timeLimitMinutes, costLimitMicros, continuations, steps } = (value ?? {}) as Record<
+    string,
+    unknown
+  >
   if (repository !== null && !isText(repository, maximumRepositoryLength)) return false
   if (typeof isOn !== 'boolean' || !isWithin(timeLimitMinutes, devLoopRange.timeLimitMinutes)) return false
   if (costLimitMicros !== null && !(Number.isSafeInteger(costLimitMicros) && Number(costLimitMicros) > 0)) return false
+  if (continuations !== undefined && !isWithin(continuations, devLoopRange.continuations)) return false
   if (!Array.isArray(steps) || steps.length > maximumSteps || !steps.every(isStep)) return false
   const isSingle = singleKinds.every((kind) => steps.filter((step) => step.kind === kind).length <= 1)
   const names = steps.flatMap((step) => (step.kind === 'command' ? [step.name.trim().toLowerCase()] : []))
@@ -88,6 +96,8 @@ export const rulesOf = (settings: DevLoopSettings | null, repository: string | n
   settings?.rules.find((known) => known.repository === repository) ??
   settings?.rules.find((known) => known.repository === null) ??
   defaultDevLoopRules
+
+export const continuationsOf = (rules: DevLoopRules) => rules.continuations ?? defaultContinuations
 
 export const isAnyRuleOn = (settings: DevLoopSettings | null) => settings?.rules.some(({ isOn }) => isOn) ?? false
 

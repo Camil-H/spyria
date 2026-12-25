@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
 import {
   answerNewAiChat,
@@ -11,11 +12,31 @@ import {
   openSettings,
   panelTabOf,
   sendMessage,
+  serverUrl,
   tabPanelOf,
   workingIndicatorOf,
 } from '../fixtures.ts'
+import type { WorkerStack } from '../stack.ts'
 
 export * from '../fixtures.ts'
+
+export const webhookSecret = 'e2e-webhook-secret'
+export const sendWebhook = async (workerStack: WorkerStack, event: string, payload: object, secret = webhookSecret) => {
+  const { appId = '' } = (await (await fetch(`${serverUrl}/test/github-app`)).json()) as { appId?: string }
+  const body = JSON.stringify({ repository: { full_name: 'acme/app' }, ...payload })
+  const response = await fetch(`${serverUrl}/api/github/webhooks?db=${workerStack.databaseName}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-github-event': event,
+      'x-github-delivery': crypto.randomUUID(),
+      'x-github-hook-installation-target-id': appId,
+      'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`,
+    },
+    body,
+  })
+  return response.status
+}
 
 export type AgentScript = (chatId: string, script: object) => Promise<void>
 

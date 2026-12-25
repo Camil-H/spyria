@@ -9,6 +9,8 @@ export const commandOutputPathOf = (chatId: string, stepId: string) => `/api/cha
 export const chatRoutingPathOf = (chatId: string) => `/api/chats/${chatId}/routing`
 export const chatQuestionPathOf = (chatId: string, questionId: string) => `/api/chats/${chatId}/questions/${questionId}`
 export const chatWorkspacePathOf = (chatId: string, read: string) => `/api/chats/${chatId}/workspace/${read}`
+export const chatPullRequestCommitsPathOf = (chatId: string, number: string) =>
+  `/api/chats/${chatId}/pull-requests/${number}/commits`
 export const chatGitPathOf = (chatId: string, action: string) => `/api/chats/${chatId}/git/${action}`
 export const chatGitHubToolsPathOf = (chatId: string) => `/api/chats/${chatId}/github-tools`
 
@@ -104,6 +106,11 @@ export const createHttpChatCommands = (
       workspaceId,
       `${chatWorkspacePathOf(chatId, read)}?${new URLSearchParams({ path })}`,
     )
+    if (!response.ok) throw await refusalFrom(response)
+    return (await response.json()) as WorkspaceReading
+  },
+  readPullRequestCommits: async ({ workspaceId, chatId, number }: ChatInput & { number: number }) => {
+    const response = await getAsMember(workspaceId, chatPullRequestCommitsPathOf(chatId, String(number)))
     if (!response.ok) throw await refusalFrom(response)
     return (await response.json()) as WorkspaceReading
   },

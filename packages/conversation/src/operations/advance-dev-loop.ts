@@ -1,7 +1,17 @@
-import { type MessageId, messageId, rulesOf, systemActor, type WorkspaceId } from '@spyria/kernel'
+import {
+  continuationsOf,
+  type DevLoopRules,
+  type MessageId,
+  messageId,
+  rulesOf,
+  systemActor,
+  type WorkspaceId,
+} from '@spyria/kernel'
 import type { AgentChat, AgentEndpoint } from '../contracts/agent.ts'
 import type { UnitOfWork } from '../contracts/transactor.ts'
 import {
+  afterMergePhase,
+  afterMergePromptOf,
   budgetUsedUpOutcomeOf,
   type CheckResult,
   checksFixPromptOf,
@@ -13,6 +23,9 @@ import {
   commandGroupAt,
   conflictFixPromptOf,
   conflictOutcomeOf,
+  continuationOf,
+  continuationsUsedOutcomeOf,
+  continuedLoop,
   type DevLoopPromptStep,
   type DevLoopStep,
   devLoopJobTypes,
@@ -20,9 +33,12 @@ import {
   failedJobOutcome,
   finished,
   handOffOutcomeOf,
+  isActiveLoop,
+  isContinuedAfterMerge,
   isPolledByAnotherJob,
   isSameStep,
   limitOutcomeOf,
+  mergedOutcomeOf,
   noCiOutcomeOf,
   notRunOutcome,
   notUpdatedOutcomeOf,
@@ -479,3 +495,74 @@ export const judgeLoopCi = async (dependencies: Dependencies, job: LoopJob, isLa
     return { retryInMilliseconds: ciPollOf(dependencies) }
   })
 }
+
+const postContinuedLoop = async (
+  unitOfWork: UnitOfWork,
+  loop: Loop,
+  { rules, continuation, text }: { rules: DevLoopRules; continuation: number; text: string },
+) => {
+  const { workspaceId, chatId } = loop.card
+  const actor = systemActor(devLoopActor, loop.ownerId)
+  const promptId = messageId(crypto.randomUUID())
+  const cardId = messageId(crypto.randomUUID())
+  const prompt = newMessage({
+    id: promptId,
+    workspaceId,
+    chatId,
+    kind: 'member',
+    authorId: loop.ownerId,
+    body: MessageBody(text),
+    step: { type: 'dev_loop_prompt', loopId: cardId, phase: afterMergePhase },
+    createdAt: new Date(),
+    replyToId: null,
+  })
+  await unitOfWork.messages.record({ type: 'message.posted', actor, message: prompt })
+  await unitOfWork.messages.record({
+    type: 'message.posted',
+    actor,
+    message: newMessage({
+      id: cardId,
+      workspaceId,
+      chatId,
+      kind: 'step',
+      authorId: loop.ownerId,
+      body: MessageBody('dev_loop'),
+      step: continuedLoop(promptId, Date.now(), loop.step.repository, rules, continuation),
+      createdAt: new Date(),
+      replyToId: null,
+    }),
+  })
+  await unitOfWork.agentJobs.prompt(prompt)
+}
+
+export const continueLoopAfterMerge = (
+  { transactor, usedUpBudgetPeriodOf }: Dependencies,
+  { loopId, mergedNumber }: LoopJob & { mergedNumber: number },
+) =>
+  transactor.run(async (unitOfWork) => {
+    const loop = await lockedLoopOf(unitOfWork, loopId)
+    if (!loop?.step.remaining || !isContinuedAfterMerge(loop.step, mergedNumber)) return
+    if ((await unitOfWork.messages.devLoopCard(loop.card.chatId))?.id !== loop.card.id) return
+    const chat = await unitOfWork.chats.get(loop.card.chatId)
+    if (chat.isOwnerRemoved || chat.archived || !chat.baseBranch) return
+    if (isActiveLoop(loop.step)) await endLoop(unitOfWork, loop, finished(loop.step, mergedOutcomeOf(mergedNumber)))
+    const rules = rulesOf(await unitOfWork.devLoop.settings(), loop.step.repository)
+    const continuations = continuationsOf(rules)
+    if (!rules.isOn || continuations === 0) return
+    const lastPrompt = await unitOfWork.messages.get(loop.step.lastPromptId)
+    const continuation = continuationOf(loop.step) + 1
+    if (continuation > continuations)
+      return appendNotice(unitOfWork, lastPrompt, continuationsUsedOutcomeOf(continuations))
+    const usedUpPeriod = chat.localSession ? null : await usedUpBudgetPeriodOf?.(loop.card.workspaceId, loop.ownerId)
+    if (usedUpPeriod)
+      return appendNotice(
+        unitOfWork,
+        lastPrompt,
+        budgetUsedUpOutcomeOf(usedUpPeriod, await unitOfWork.members.displayNameOf(loop.ownerId)),
+      )
+    return postContinuedLoop(unitOfWork, loop, {
+      rules,
+      continuation,
+      text: afterMergePromptOf(mergedNumber, chat.baseBranch, loop.step.remaining),
+    })
+  })

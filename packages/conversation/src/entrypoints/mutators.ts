@@ -9,6 +9,7 @@ import { createZeroRuntimeRetrier } from '../integrations/runtime-agent-runtimes
 import { createZeroRuntimeChatStarter } from '../integrations/workspace-runtime-chat-starter.ts'
 import { createZeroTransactor } from '../integrations/zero-transactor.ts'
 import { changeMemberRole } from '../operations/change-member-role.ts'
+import { switchContinueAfterMerge } from '../operations/continue-after-merge.ts'
 import { deleteMessage } from '../operations/delete-message.ts'
 import { editMessage } from '../operations/edit-message.ts'
 import { forkChat } from '../operations/fork-chat.ts'
@@ -83,6 +84,9 @@ export const conversationMutators = defineMutators({
     stopAgent: defineMutator(chatArguments, async ({ tx, ctx, args }) => {
       if (tx.location === 'server') await stopAgent(dependenciesOf(tx, ctx, args), { ...args, memberId: ctx.userId })
     }),
+    switchContinueAfterMerge: defineMutator(z.extend(chatArguments, { isOn: z.boolean() }), ({ tx, ctx, args }) =>
+      switchContinueAfterMerge(dependenciesOf(tx, ctx, args), { ...args, memberId: ctx.userId }),
+    ),
     restartSession: defineMutator(chatArguments, async ({ tx, ctx, args }) => {
       if (tx.location === 'server')
         await restartSession(dependenciesOf(tx, ctx, args), { ...args, memberId: ctx.userId })

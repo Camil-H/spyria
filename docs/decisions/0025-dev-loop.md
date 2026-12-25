@@ -1,5 +1,7 @@
 # 0025. Quality gates: server-run steps between the agent's turns
 
+Amended by [decision 0058](0058-several-pull-requests-per-dev-chat.md) (several pull requests per dev chat).
+
 ## Context
 
 A dev chat today stops at the agent's own judgement: it writes code, maybe runs the checks it thinks of, and the owner finds out on the pull request whether lint, types, tests or CI pass. Every round trip after that ("fix the failing test", "address the review comments", "resolve the conflicts") is a prompt the owner types or a button they press. Large teams that run coding agents at scale converged on the same shape: deterministic steps the orchestrator runs itself, interleaved with agent turns, with a hard cap on rounds and a human at the end ([Stripe's minions](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents) allow at most two CI rounds; [Anthropic's code review](https://claude.dev/blog/solving-code-review-at-anthropic) caps author–reviewer rounds at three after one pull request went through more than 50 rounds overnight, mostly on code that predated it).

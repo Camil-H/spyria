@@ -78,6 +78,7 @@ type StatePurpose = 'github-connection' | 'github-app'
 const connectionStateLifetimeMilliseconds = 10 * 60 * 1000
 const appCreationStateLifetimeMilliseconds = 60 * 60 * 1000
 const maximumCachedAuthors = 1000
+const maximumShownPullRequestCommits = 30
 const secretLabels: Record<keyof GitHubSecrets, string> = {
   clientSecret: 'A client secret',
   privateKey: 'A private key',
@@ -723,6 +724,24 @@ export const createGitHubCheckouts = (database: Database, dependencies: GitHubDe
         isOutdated,
         comments: comments.nodes.map(({ author, body }) => ({ author: authorOf(author), body })),
       }))
+    },
+    pullRequestCommitsOf: async (chat, number) => {
+      const { repository, token } = await readingOf(chat, { contents: 'read', pull_requests: 'read' }, 'Pull requests')
+      return githubCall(chat.workspaceId, async () => {
+        const all = await api.pullRequestCommits(token, repository, number)
+        const shown = all.slice(-maximumShownPullRequestCommits)
+        const diffs = await Promise.all(shown.map(({ sha }) => api.commitDiff(token, repository, sha)))
+        return {
+          commits: shown.map(({ sha, commit }) => ({
+            sha,
+            message: commit.message,
+            author: commit.author?.name ?? '',
+            committedAt: commit.author?.date ?? '',
+          })),
+          diffs,
+          total: all.length,
+        }
+      })
     },
     checkRunsOf: async (chat, number) => {
       const { repository, token, tokenOf } = await readingOf(chat, { pull_requests: 'read', checks: 'read' }, 'Checks')
