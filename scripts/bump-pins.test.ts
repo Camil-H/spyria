@@ -27,6 +27,7 @@ import {
   toolPinsIn,
   unfollowedImages,
   workspaceDependencies,
+  writeOrderOf,
   writeToolPins,
 } from './bump-pins.ts'
 
@@ -216,6 +217,36 @@ test('a pin with nothing newer is written back as develop has it, so a bump left
     'open-or-update',
   )
 })
+
+test('on an open branch every pin is written, those with nothing newer first, so a real change is never overwritten', () => {
+  const branch = new Map([
+    ['zod', '4.6.1'],
+    ['jose', '6.2.12'],
+    ['ghcr.io/gitleaks/gitleaks', 'v8.29.0'],
+  ])
+  const writing = (name: string, value: string) => () => branch.set(name, value)
+  const changes = [
+    changeOf({ name: 'jose', from: '6.2.12', to: '6.3.1', apply: writing('jose', '6.3.1') }),
+    changeOf({
+      name: 'ghcr.io/gitleaks/gitleaks',
+      from: 'v8.30.1',
+      to: 'v8.31.0',
+      apply: writing('ghcr.io/gitleaks/gitleaks', 'v8.31.0'),
+    }),
+    changeOf({ name: 'zod', from: '4.6.7', to: '4.6.7', unchanged: true, apply: writing('zod', '4.6.7') }),
+    changeOf({
+      name: 'ghcr.io/gitleaks/gitleaks',
+      from: 'v8.30.1',
+      to: 'v8.30.1',
+      unchanged: true,
+      apply: writing('ghcr.io/gitleaks/gitleaks', 'v8.30.1'),
+    }),
+  ]
+  for (const change of writeOrderOf(changes)) change.apply()
+  expect(Object.fromEntries(branch)).toEqual({ zod: '4.6.7', jose: '6.3.1', 'ghcr.io/gitleaks/gitleaks': 'v8.31.0' })
+  expect(writeOrderOf(changes)).toHaveLength(changes.length)
+})
+
 test('the checksums come from the release file, and a platform missing from it fails the lookup', () => {
   const assets = {
     linux_amd64: 'cosign-linux-amd64',

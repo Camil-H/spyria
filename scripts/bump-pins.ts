@@ -1105,8 +1105,13 @@ const refreshLockfiles = () => {
     run([biomeBeforeAnyInstall(), 'format', '--write', '--no-errors-on-unmatched', ...formatted])
 }
 
+export const writeOrderOf = (changes: Change[]) => [
+  ...changes.filter((change) => change.unchanged),
+  ...pendingOf(changes),
+]
+
 const applyChanges = (changes: Change[]) => {
-  for (const change of [...changes.filter((change) => change.unchanged), ...pendingOf(changes)]) change.apply()
+  for (const change of writeOrderOf(changes)) change.apply()
   refreshLockfiles()
 }
 
@@ -1247,8 +1252,8 @@ const openPullRequests = (outcomes: Outcome[]) => {
 
 if (import.meta.main) {
   const argumentsGiven = process.argv.slice(2)
-  keepBiomeBeforeAnyInstall()
   const writeIndex = argumentsGiven.indexOf('--write')
+  if (writeIndex !== -1 || argumentsGiven.includes('--pull-requests')) keepBiomeBeforeAnyInstall()
   if (argumentsGiven.includes('--pull-requests')) {
     run(['git', 'fetch', '--quiet', 'origin', baseBranch])
     run(['git', 'checkout', '--quiet', '--force', '--detach', `origin/${baseBranch}`])
