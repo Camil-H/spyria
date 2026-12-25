@@ -145,6 +145,22 @@ test('a runtime idle for more than an hour stops unless its host is offline, a s
     expect(idleFor(state, 365 * 24 * 60 * minute)).toBeUndefined()
 })
 
+test('a runtime whose removal failed is tried again once a day, rather than at every sweep', () => {
+  const failedRemoval = (sinceFailure: number) =>
+    idleStepOf(
+      runtime({
+        state: 'failed',
+        failure: 'remove_failed',
+        lastActiveAt: now - 30 * 24 * 60 * minute,
+        stateChangedAt: now - sinceFailure,
+      }),
+      now,
+    )
+  expect(failedRemoval(5 * minute)).toBeUndefined()
+  expect(failedRemoval(24 * 60 * minute)).toBeUndefined()
+  expect(failedRemoval(24 * 60 * minute + 1)).toBe('removing')
+})
+
 test('the idle cutoffs the sweep locks by are the last activity times past which a runtime stops or is removed', () => {
   const { stopBefore, removeBefore } = idleCutoffsAt(now)
   expect(idleStepOf(runtime({ state: 'running', hostOnline: true, lastActiveAt: stopBefore }), now)).toBeUndefined()

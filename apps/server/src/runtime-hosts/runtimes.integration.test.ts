@@ -796,6 +796,26 @@ test('a sign-in expiring while its machine is removed waits for the removal and 
   expect(host?.capacity.expiredSignIns).toEqual({})
 })
 
+test('a machine that disconnects while it installs the harness leaves the runtime waiting for the machine, not failed with a made-up install reason, and it runs once the machine is back', async () => {
+  const machine = await newMachine()
+  const chat = await newRuntimeChat('Machine chat', undefined, defaultHarness)
+  const releaseInstall = machine.hold('install')
+  await ensure(chat)
+  await runtimeIn(chat, 'installing')
+  const { id } = await runtimeOf(chat)
+  const capturedConsole = captureConsole()
+  await machine.disconnect()
+  releaseInstall()
+
+  await waitFor(async () => (await jobsOf('runtime.create', id)).some((job) => job.state === 'done'), 15_000)
+  capturedConsole.restore()
+  expect(await runtimeOf(chat)).toMatchObject({ id, state: 'failed', failure: 'no_host' })
+
+  await machine.connect()
+  await ensure(chat)
+  await runtimeIn(chat, 'running')
+})
+
 test("a failed install fails the runtime at once with npm's reason and stops its container to release its network; a retry removes it from its host, installs and runs, and failed runtimes idle for 7 days are removed by the sweep", async () => {
   const machine = await newMachine()
   const [retriedChat, abandonedChat] = [

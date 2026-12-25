@@ -55,10 +55,12 @@ export const bringUpRuntime = async (
     }
     if (harness && !(await provider.hasHarness({ ...sandbox, harness }))) {
       const installing = started.state === 'installing' ? started : transitioned(started, 'installing', now)
-      await recordIfUnchanged(transactor, started, ({ runtimes }) => runtimes.save(installing))
+      await recordIfUnchanged(transactor, started, ({ runtimes }, current) =>
+        runtimes.save(current.state === 'installing' ? current : transitioned(current, 'installing', now)),
+      )
       started = installing
       await provider.installHarness({ ...sandbox, harness }).catch((error: Error) => {
-        throw new HarnessInstallFailed(error.message)
+        throw error instanceof HostNotConnected ? error : new HarnessInstallFailed(error.message)
       })
     }
     if (status !== 'running' || isRecreated) await provider.start(sandbox)

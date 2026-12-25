@@ -4,6 +4,7 @@ export type * from './contracts/sandbox-provider.ts'
 export { claimCodeFromBytes } from './domain/claim.ts'
 export { machineSizes } from './domain/created-host.ts'
 export {
+  HostDisconnected,
   HostMarkedOffline,
   HostNotConnected,
   HostNotRegistered,

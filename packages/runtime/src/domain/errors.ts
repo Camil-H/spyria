@@ -50,6 +50,9 @@ export class HostNotConnected extends Error {
     super(`Runtime host ${hostId} is not connected`)
   }
 }
+export class HostDisconnected extends HostNotConnected {
+  override readonly message = 'The runtime host disconnected'
+}
 export const HostMarkedOffline = errorKind(
   'host_marked_offline',
   () => 'This host was marked offline after missing its heartbeats: say hello again',
