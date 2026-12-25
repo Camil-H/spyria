@@ -24,14 +24,17 @@ import {
   SegmentedChoice,
   ServiceIcon,
   StatusBadge,
+  smallButtonClass,
   useGuardedAction,
 } from '@spyria/ui'
 import { ChevronRight } from 'lucide-react'
 import { type ReactNode, type SubmitEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { OAuthClientRequired } from '../domain/errors.ts'
+import { connectionStatuses } from '../domain/tool-connection.ts'
 import { type OAuthClient, toolConsentCallbackPath } from '../domain/tool-server-sign-in.ts'
 import { type ConnectionInput, type ConnectionSignIn, connectionSignIns } from '../domain/workspace-connection.ts'
+import { getToolConnections } from '../queries/get-tool-connections.ts'
 import { getWorkspacePermissions } from '../queries/get-workspace-permissions.ts'
 import {
   type ListedWorkspaceConnection,
@@ -196,7 +199,7 @@ const ConnectionForm = ({
           <p className="basis-full text-xs text-muted">
             {isShared
               ? 'Every member uses the login you enter here: only for servers without their own sign-in, such as API-key or internal servers.'
-              : 'A sign-in window opens: you sign in once so Spyria can list the tools. Members then connect their own account in their profile.'}
+              : 'A sign-in window opens: you sign in once so Spyria can list the tools. Then you and each member connect your own account to use it in chats.'}
           </p>
         </fieldset>
       )}
@@ -328,6 +331,7 @@ const ServerCard = ({
   needsAttention = false,
   actions,
   dialogs,
+  footer,
   children,
 }: {
   name: string
@@ -337,6 +341,7 @@ const ServerCard = ({
   needsAttention?: boolean
   actions?: ReactNode
   dialogs?: ReactNode
+  footer?: ReactNode
   children: ReactNode
 }) => {
   const [isOpen, setIsOpen] = useState(needsAttention)
@@ -367,6 +372,7 @@ const ServerCard = ({
         {actions}
       </div>
       {isOpen && <div className={serverBodyClass}>{children}</div>}
+      {footer}
       {dialogs}
     </li>
   )
@@ -378,6 +384,38 @@ const connectionStatusOf = (connection: ListedWorkspaceConnection) => {
     <StatusBadge tone={connection.isReviewed ? 'ok' : 'attention'}>
       {connection.isReviewed ? toolCountsOf(connection.tools) : `To review · ${toolCountsOf(connection.tools)}`}
     </StatusBadge>
+  )
+}
+
+const OwnAccountPrompt = ({ workspaceId, connectionId }: { workspaceId: WorkspaceId; connectionId: string }) => {
+  const commands = useProfileCommands()
+  const { errorMessage, isPending, run } = useGuardedAction()
+  const { isWindowOutOfSight, watching } = useSignInWindowWatch()
+  const own = useQuery(getToolConnections, workspaceId, useSession().memberId).find(({ id }) => id === connectionId)
+  if (!own || own.signIn !== connectionSignIns.member || own.status === connectionStatuses.connected) return null
+  const connectVerb = own.status ? 'Reconnect' : 'Connect'
+  const connect = () => run(() => watching((watch) => commands.connectTool({ workspaceId, tool: own.name, ...watch })))
+  return (
+    <section aria-label={`Your ${own.name} account`} className="flex flex-col gap-2 border-t border-line px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted">
+          {own.status
+            ? `Connect your ${own.name} account again to use it in your chats.`
+            : `${own.name} is ready for your workspace. Connect your own account to use it in your chats.`}
+        </p>
+        <button
+          type="button"
+          aria-label={`${connectVerb} your ${own.name} account`}
+          className={smallButtonClass}
+          disabled={isPending && !isWindowOutOfSight}
+          onClick={connect}
+        >
+          {connectVerb}
+        </button>
+      </div>
+      <SignInWindowNotice isWindowOutOfSight={isWindowOutOfSight} />
+      <ErrorMessage message={errorMessage} />
+    </section>
   )
 }
 
@@ -401,6 +439,7 @@ const ConnectionCard = ({
       status={connectionStatusOf(connection)}
       summary={`${signInSummaryOf(connection)} · ${connection.url}`}
       needsAttention={!connection.isReviewed || connection.setupId !== null || isCorrecting}
+      footer={<OwnAccountPrompt workspaceId={workspaceId} connectionId={connection.id} />}
       actions={
         <RowMenu
           label={`Actions for ${connection.name}`}
