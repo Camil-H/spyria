@@ -23,6 +23,7 @@ type SeatCharge = Readonly<{
   seats: number
   seatsAfter: number
   proratedFrom: Date
+  purchasedAt: Date
   isDeclined: boolean
 }>
 type Request = { request: (path: string, init: RequestInit) => Response | Promise<Response> }

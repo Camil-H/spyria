@@ -316,6 +316,38 @@ test('a seat purchase is sent with its idempotency key and dated 00:00 UTC that 
   expect(fakeStripe.seatCharges).toHaveLength(1)
 })
 
+test('a seat bought in the trial and not yet sent when the paid period starts stays paid, so the next join buys exactly one seat', async () => {
+  const subscriptionId = await startTeam()
+  await inviteDirectly('dana@example.com')
+  await signInWithAccount(database, verifiedIdentity('dana@example.com'), 'stripe')
+  const seatsWithDana = (await planOfAcme())?.seatsPaid ?? 0
+  const paidPeriodStart = new Date()
+  const subscription = fakeStripe.subscriptions.get(subscriptionId)
+  if (!subscription) throw new Error('The fake Stripe lost the subscription')
+  Object.assign(subscription, {
+    providerStatus: 'active',
+    trialEndsAt: paidPeriodStart,
+    currentPeriodStart: paidPeriodStart,
+    currentPeriodEnd: new Date(paidPeriodStart.getTime() + 30 * 86_400_000),
+  })
+  expect((await fakeStripe.deliver(billed, 'customer.subscription.updated', subscriptionId)).body.outcome).toBe(
+    'applied',
+  )
+  expect((await planOfAcme())?.seatsPaid).toBe(seatsWithDana)
+  await inviteDirectly('eve@example.com')
+  await signInWithAccount(database, verifiedIdentity('eve@example.com'), 'stripe')
+  expect((await seatPurchasesOfAcme()).map(({ seats, seatsAfter }) => ({ seats, seatsAfter }))).toEqual([
+    { seats: 1, seatsAfter: seatsWithDana },
+    { seats: 1, seatsAfter: seatsWithDana + 1 },
+  ])
+  await runBillingJob(billingJobTypes.sendSeats)
+  expect(fakeStripe.seatCharges.map(({ seats, seatsAfter }) => ({ seats, seatsAfter }))).toEqual([
+    { seats: 1, seatsAfter: seatsWithDana },
+    { seats: 1, seatsAfter: seatsWithDana + 1 },
+  ])
+  expect(fakeStripe.subscriptions.get(subscriptionId)?.seats).toBe(seatsWithDana + 1)
+})
+
 test('a failed seat charge still admits the member, and the failed payment starts the 72-hour grace', async () => {
   const subscriptionId = await startTeam({ isPaid: true })
   fakeStripe.declineCharges(true)

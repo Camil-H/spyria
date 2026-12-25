@@ -34,7 +34,13 @@ export const applySubscription = async (
 ) => {
   const current = await ledger.lockPlan()
   if (!current) return 'ignored' as const
-  const projection = projectionOf(current, subscription, now)
+  const unsentPurchases = await ledger.unsentPurchases(subscription.id)
+  const projection = projectionOf(
+    current,
+    subscription,
+    now,
+    Math.max(0, ...unsentPurchases.map(({ seatsAfter }) => seatsAfter)),
+  )
   if (projection.kind === 'ignored') return 'ignored' as const
   if (projection.kind === 'duplicate') {
     await provider.cancelSubscription({ subscriptionId: subscription.id, refund: true })

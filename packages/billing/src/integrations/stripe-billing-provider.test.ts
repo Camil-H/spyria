@@ -111,3 +111,115 @@ test('Team and runtime hour prices in several currencies are refused', async () 
   await expect(mixed).rejects.toThrow('usd, eur')
   expect((await providerAnswering(200).runtimeOfferOf()).currency).toBe('usd')
 })
+
+type SentUpdate = Readonly<{ form: Record<string, string>; idempotencyKey: string | null }>
+
+const stripeWithSubscription = ({
+  quantity,
+  trialEnd,
+  failingKeys = new Set<string>(),
+}: {
+  quantity: number
+  trialEnd: Date | null
+  failingKeys?: Set<string>
+}) => {
+  const sent: SentUpdate[] = []
+  let currentQuantity = quantity
+  const fetchStripe = (async (_input: string | URL | Request, init?: RequestInit) => {
+    if (init?.method === 'GET')
+      return Response.json({
+        id: 'sub_1',
+        trial_end: trialEnd === null ? null : Math.floor(trialEnd.getTime() / 1000),
+        items: { data: [{ id: 'si_1', quantity: currentQuantity }] },
+      })
+    const idempotencyKey = new Headers(init?.headers).get('idempotency-key')
+    const form = Object.fromEntries(new URLSearchParams(String(init?.body)))
+    sent.push({ form, idempotencyKey })
+    if (idempotencyKey && failingKeys.has(idempotencyKey)) return Response.json({}, { status: 500 })
+    if (form['items[0][quantity]']) currentQuantity = Number(form['items[0][quantity]'])
+    return Response.json({})
+  }) as typeof fetch
+  const provider = createStripeBillingProvider(
+    {
+      secretKey: 'sk_test_fake',
+      lookupKeys: { 'team-monthly': 'team_monthly', 'team-yearly': 'team_yearly' },
+      runtimeLookupKeys: { small: 'runtime_small', medium: 'runtime_medium', large: 'runtime_large' },
+      includedHours: { small: 30, medium: 12, large: 3 },
+      runtimeTrialDays: 7,
+    },
+    { fetchStripe },
+  )
+  return { provider, sent }
+}
+
+const purchaseOn = (purchasedAt: string) => ({
+  subscriptionId: 'sub_1',
+  seats: 1,
+  seatsAfter: 3,
+  purchasedAt: new Date(purchasedAt),
+  proratedFrom: new Date('2026-12-25T00:00:00Z'),
+  idempotencyKey: 'purchase-a',
+})
+
+test('a seat bought after the trial is invoiced with a memo naming the seats added, then the memo is cleared for later invoices', async () => {
+  const { provider, sent } = stripeWithSubscription({ quantity: 2, trialEnd: new Date('2026-12-01T00:00:00Z') })
+  await provider.purchaseSeats(purchaseOn('2026-12-25T10:00:00Z'))
+  expect(sent).toEqual([
+    {
+      idempotencyKey: 'purchase-a',
+      form: {
+        'items[0][id]': 'si_1',
+        'items[0][quantity]': '3',
+        proration_behavior: 'always_invoice',
+        proration_date: String(Date.parse('2026-12-25T00:00:00Z') / 1000),
+        payment_behavior: 'allow_incomplete',
+        'invoice_settings[description]':
+          '1 seat added on Dec 25, 2026, bringing the workspace to 3 seats. This invoice charges the added seat from that day until the next renewal.',
+      },
+    },
+    { idempotencyKey: 'purchase-a-memo-cleared', form: { 'invoice_settings[description]': '' } },
+  ])
+})
+
+test('a seat bought during the trial says so on its invoice, even when sent after the trial ended', async () => {
+  const trialMemo =
+    'Free trial: the workspace now has 3 seats. Nothing is charged until the trial ends, then each seat is billed.'
+  for (const trialEnd of [new Date('2026-12-31T00:00:00Z'), new Date('2026-12-26T00:00:00Z')]) {
+    const { provider, sent } = stripeWithSubscription({ quantity: 2, trialEnd })
+    await provider.purchaseSeats(purchaseOn('2026-12-25T10:00:00Z'))
+    expect(sent.map(({ form }) => form['invoice_settings[description]'])).toEqual([trialMemo, ''])
+  }
+})
+
+test('a purchase sent again after its memo failed to clear sends the same update under the same key, then clears the memo', async () => {
+  const failingKeys = new Set(['purchase-a-memo-cleared'])
+  const { provider, sent } = stripeWithSubscription({
+    quantity: 2,
+    trialEnd: new Date('2026-12-01T00:00:00Z'),
+    failingKeys,
+  })
+  await expect(provider.purchaseSeats(purchaseOn('2026-12-25T10:00:00Z'))).rejects.toBeInstanceOf(BillingProviderFailed)
+  failingKeys.clear()
+  await provider.purchaseSeats(purchaseOn('2026-12-25T10:00:00Z'))
+  expect(sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+    'purchase-a',
+    'purchase-a-memo-cleared',
+    'purchase-a',
+    'purchase-a-memo-cleared',
+  ])
+  expect(sent[2]).toEqual(sent[0])
+})
+
+test('the seats a purchase stands on are set first without a charge or a memo when Stripe does not have them yet', async () => {
+  const { provider, sent } = stripeWithSubscription({ quantity: 1, trialEnd: null })
+  await provider.purchaseSeats(purchaseOn('2026-12-25T10:00:00Z'))
+  expect(sent[0]).toEqual({
+    idempotencyKey: 'purchase-a-base',
+    form: { 'items[0][id]': 'si_1', 'items[0][quantity]': '2', proration_behavior: 'none' },
+  })
+  expect(sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+    'purchase-a-base',
+    'purchase-a',
+    'purchase-a-memo-cleared',
+  ])
+})

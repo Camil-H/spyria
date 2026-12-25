@@ -10,6 +10,7 @@ import {
 import { type Offer, offerNames } from '../domain/offers.ts'
 import { type HostSize, hostSizes } from '../domain/plans.ts'
 import type { RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
+import { seatInvoiceMemoOf } from '../domain/seats.ts'
 import type { StripeSettings } from '../domain/stripe-settings.ts'
 import type { BillingInterval, ProviderInvoice, ProviderSubscription } from '../domain/subscription.ts'
 
@@ -153,22 +154,15 @@ export const createStripeBillingProvider = (
     request<StripeSubscription>('GET', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
       expand: ['latest_invoice'],
     })
-  const setQuantity = async (
-    subscriptionId: string,
-    quantity: number,
-    proration: Parameters,
-    idempotencyKey?: string,
-  ) => {
+  const setSeatsAtRenewal = async ({ subscriptionId, seats }: { subscriptionId: string; seats: number }) => {
     const subscription = await retrieveSubscription(subscriptionId)
     const [item] = subscription.items.data
     if (!item) throw new BillingProviderFailed()
-    if (item.quantity === quantity && proration.proration_behavior === 'none') return
-    await request(
-      'POST',
-      `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
-      { items: [{ id: item.id, quantity }], ...proration },
-      idempotencyKey,
-    )
+    if (item.quantity === seats) return
+    await request('POST', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+      items: [{ id: item.id, quantity: seats }],
+      proration_behavior: 'none',
+    })
   }
   let offers: readonly Offer[] | undefined
   let runtime: { offer: RuntimeOffer; meters: SizeFigures<RuntimeMeter> } | undefined
@@ -331,21 +325,41 @@ export const createStripeBillingProvider = (
           return_url: returnUrl,
         })
       ).url,
-    purchaseSeats: async ({ subscriptionId, seats, seatsAfter, proratedFrom, idempotencyKey }) => {
-      await setQuantity(subscriptionId, seatsAfter - seats, { proration_behavior: 'none' }, `${idempotencyKey}-base`)
-      await setQuantity(
-        subscriptionId,
-        seatsAfter,
+    purchaseSeats: async ({ subscriptionId, seats, seatsAfter, proratedFrom, purchasedAt, idempotencyKey }) => {
+      const subscription = await retrieveSubscription(subscriptionId)
+      const [item] = subscription.items.data
+      if (!item) throw new BillingProviderFailed()
+      const path = `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`
+      if ((item.quantity ?? 0) < seatsAfter - seats)
+        await request(
+          'POST',
+          path,
+          { items: [{ id: item.id, quantity: seatsAfter - seats }], proration_behavior: 'none' },
+          `${idempotencyKey}-base`,
+        )
+      await request(
+        'POST',
+        path,
         {
+          items: [{ id: item.id, quantity: seatsAfter }],
           proration_behavior: 'always_invoice',
           proration_date: Math.floor(proratedFrom.getTime() / 1000),
           payment_behavior: 'allow_incomplete',
+          invoice_settings: {
+            description: seatInvoiceMemoOf({
+              seats,
+              seatsAfter,
+              purchasedAt,
+              proratedFrom,
+              trialEndsAt: subscription.trial_end === null ? null : dateOfSeconds(subscription.trial_end),
+            }),
+          },
         },
         idempotencyKey,
       )
+      await request('POST', path, { invoice_settings: { description: '' } }, `${idempotencyKey}-memo-cleared`)
     },
-    setSeatsAtRenewal: ({ subscriptionId, seats }) =>
-      setQuantity(subscriptionId, seats, { proration_behavior: 'none' }),
+    setSeatsAtRenewal,
     cancelSubscription: async ({ subscriptionId, refund, invoiceNow = false }) => {
       const subscription = await retrieveSubscription(subscriptionId)
       if (subscription.status !== 'canceled')

@@ -58,7 +58,12 @@ export const isPaidTeam = (plan: PlanBilling | undefined): plan is PlanBilling =
 
 const isSameInstant = (left: Date | null, right: Date) => left !== null && left.getTime() === right.getTime()
 
-export const projectionOf = (current: PlanBilling, subscription: ProviderSubscription, now: Date): Projection => {
+export const projectionOf = (
+  current: PlanBilling,
+  subscription: ProviderSubscription,
+  now: Date,
+  seatsAfterUnsentPurchases: number,
+): Projection => {
   if (current.plan === 'enterprise') return { kind: 'ignored' }
   if (isAwaitingFirstPayment(subscription)) return { kind: 'ignored' }
   const state = subscriptionStateOf(subscription)
@@ -82,7 +87,7 @@ export const projectionOf = (current: PlanBilling, subscription: ProviderSubscri
       trialEndsAt: state.trialEndsAt,
       currentPeriodStart: state.currentPeriodStart,
       currentPeriodEnd: state.currentPeriodEnd,
-      seatsPaid: !isTeam ? 0 : isSamePeriod ? Math.max(current.seatsPaid, state.seats) : state.seats,
+      seatsPaid: !isTeam ? 0 : Math.max(isSamePeriod ? current.seatsPaid : 0, state.seats, seatsAfterUnsentPurchases),
       seatsAtRenewal: isTeam && isSamePeriod ? current.seatsAtRenewal : null,
       graceEndsAt,
       fellToStarterAt: isTeam ? null : fellToStarter ? now : current.fellToStarterAt,

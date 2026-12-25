@@ -41,8 +41,8 @@ const subscription = (overrides: Partial<ProviderSubscription> = {}): ProviderSu
   ...overrides,
 })
 
-const projectedPlanOf = (current: PlanBilling, from: ProviderSubscription, at = now) => {
-  const projection = projectionOf(current, from, at)
+const projectedPlanOf = (current: PlanBilling, from: ProviderSubscription, at = now, unsent = 0) => {
+  const projection = projectionOf(current, from, at, unsent)
   if (projection.kind !== 'projected') throw new Error(`expected a projection, got ${projection.kind}`)
   return projection
 }
@@ -93,6 +93,13 @@ test('within a period the seats paid keep the seats bought in the app, and a new
   expect(projectedPlanOf(team, renewed).plan).toMatchObject({ seatsPaid: 4, seatsAtRenewal: null, trialEndsAt: null })
 })
 
+test('a new period keeps the seats of a purchase not yet sent to Stripe, so the next join does not buy that seat again', () => {
+  const team = { ...projectedPlanOf(starter, subscription({ seats: 2 })).plan, seatsPaid: 3 }
+  const renewed = subscription({ seats: 2, providerStatus: 'active', currentPeriodStart: periodEnd })
+  expect(projectedPlanOf(team, renewed, now, 3).plan.seatsPaid).toBe(3)
+  expect(projectedPlanOf(team, renewed, now, 1).plan.seatsPaid).toBe(2)
+})
+
 test('a failed payment starts a 72-hour grace once, and a payment clears it', () => {
   const team = projectedPlanOf(starter, subscription({ providerStatus: 'active' })).plan
   const failing = projectedPlanOf(team, subscription({ providerStatus: 'past_due' }))
@@ -124,18 +131,18 @@ test('a canceled subscription falls to Starter once, with no seats and no grace'
 
 test('a subscription whose first payment has not succeeded changes nothing: no Team, no grace, and no duplicate to refund', () => {
   const incomplete = subscription({ providerStatus: 'incomplete', trialEndsAt: null })
-  expect(projectionOf(starter, incomplete, now)).toEqual({ kind: 'ignored' })
+  expect(projectionOf(starter, incomplete, now, 0)).toEqual({ kind: 'ignored' })
   const team = projectedPlanOf(starter, subscription()).plan
-  expect(projectionOf(team, { ...incomplete, id: 'sub_2' }, now)).toEqual({ kind: 'ignored' })
+  expect(projectionOf(team, { ...incomplete, id: 'sub_2' }, now, 0)).toEqual({ kind: 'ignored' })
 })
 
 test('a second live subscription is a duplicate, and an old canceled one changes nothing', () => {
   const team = projectedPlanOf(starter, subscription()).plan
-  expect(projectionOf(team, subscription({ id: 'sub_2' }), now)).toEqual({ kind: 'duplicate' })
-  expect(projectionOf(team, subscription({ id: 'sub_2', providerStatus: 'canceled' }), now)).toEqual({
+  expect(projectionOf(team, subscription({ id: 'sub_2' }), now, 0)).toEqual({ kind: 'duplicate' })
+  expect(projectionOf(team, subscription({ id: 'sub_2', providerStatus: 'canceled' }), now, 0)).toEqual({
     kind: 'ignored',
   })
-  expect(projectionOf(starter, subscription({ id: 'sub_0', providerStatus: 'canceled' }), now)).toEqual({
+  expect(projectionOf(starter, subscription({ id: 'sub_0', providerStatus: 'canceled' }), now, 0)).toEqual({
     kind: 'ignored',
   })
 })
@@ -150,7 +157,7 @@ test('a new subscription after a canceled one puts the workspace back on Team', 
 })
 
 test('an Enterprise workspace is set by the operator and never projected from a subscription', () => {
-  expect(projectionOf({ ...starter, plan: 'enterprise' }, subscription(), now)).toEqual({ kind: 'ignored' })
+  expect(projectionOf({ ...starter, plan: 'enterprise' }, subscription(), now, 0)).toEqual({ kind: 'ignored' })
 })
 
 test('a projection keeps the runtime offer, the limit an Admin set and the usage subscription, also once it falls to Starter', () => {
