@@ -66,38 +66,40 @@ export const serviceBrandOf = (name: string, url = '') => {
   )
 }
 
-export const domainNameOf = (url: string) => {
-  const domainName = hostOf(url).split('.').at(-2) ?? ''
-  return /[a-z]/.test(domainName) ? domainName : ''
+const mcpSubdomain = 'mcp'
+const countryEndingPattern = /^[a-z]{2}$/
+const countrySecondLevels = new Set(['ac', 'co', 'com', 'edu', 'go', 'gob', 'gov', 'ne', 'net', 'or', 'org'])
+
+const isCountrySecondLevel = (domainName: string, ending: string) =>
+  countryEndingPattern.test(ending) && countrySecondLevels.has(domainName)
+
+export const brandDomainOf = (url: string) => {
+  const labels = hostOf(url).split('.')
+  const [domainName = '', ...ending] = labels[0] === mcpSubdomain ? labels.slice(1) : labels
+  const [topLevel = ''] = ending
+  const isBrandDomain = ending.length === 1 && /[a-z]/.test(domainName) && !isCountrySecondLevel(domainName, topLevel)
+  return isBrandDomain ? domainName : ''
 }
 
 type SimpleIconFile = { slug: string; hex: string; file: string }
 
-export type SimpleIconsByName = ReadonlyMap<string, SimpleIconFile>
+export type SimpleIconsBySlug = ReadonlyMap<string, SimpleIconFile>
 
 const simpleIconFilesPath = '/simple-icons/'
 
-export const simpleIconsByNameOf = (icons: readonly { title: string; slug: string; hex: string }[]) => {
-  const named = icons.map(({ title, slug, hex }) => ({
-    title,
-    icon: { slug, hex, file: `${simpleIconFilesPath}${slug}.svg` },
-  }))
-  return new Map([
-    ...named.map(({ title, icon }) => [compactNameOf(title), icon] as const),
-    ...named.map(({ icon }) => [icon.slug, icon] as const),
-  ]) satisfies SimpleIconsByName
+export const simpleIconsBySlugOf = (icons: readonly { slug: string; hex: string }[]): SimpleIconsBySlug =>
+  new Map(icons.map(({ slug, hex }) => [slug, { slug, hex, file: `${simpleIconFilesPath}${slug}.svg` }]))
+
+export const simpleIconOfDomain = (url: string, iconsBySlug: SimpleIconsBySlug) => {
+  const brandDomain = brandDomainOf(url)
+  return brandDomain ? iconsBySlug.get(brandDomain) : undefined
 }
 
-export const simpleIconOfDomain = (url: string, iconsByName: SimpleIconsByName) => {
-  const domainName = domainNameOf(url)
-  return domainName ? iconsByName.get(domainName) : undefined
-}
+let loadingSimpleIcons: Promise<SimpleIconsBySlug> | undefined
 
-let loadingSimpleIcons: Promise<SimpleIconsByName> | undefined
-
-export const loadSimpleIconsByName = () => {
+export const loadSimpleIconsBySlug = () => {
   loadingSimpleIcons ??= import('simple-icons/icons.json').then(
-    ({ default: icons }) => simpleIconsByNameOf(icons),
+    ({ default: icons }) => simpleIconsBySlugOf(icons),
     (error: unknown) => {
       loadingSimpleIcons = undefined
       throw error

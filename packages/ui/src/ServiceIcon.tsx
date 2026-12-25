@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
-  domainNameOf,
-  loadSimpleIconsByName,
+  brandDomainOf,
+  loadSimpleIconsBySlug,
   logoColorOf,
-  type SimpleIconsByName,
+  type SimpleIconsBySlug,
   serviceBrandOf,
   simpleIconOfDomain,
 } from './service-brands.ts'
@@ -11,26 +11,26 @@ import {
 const iconSize = 16
 const iconClass = 'size-4 shrink-0'
 
-const useSimpleIconsByName = (isWanted: boolean) => {
-  const [iconsByName, setIconsByName] = useState<SimpleIconsByName>()
+const useSimpleIconsBySlug = (isWanted: boolean) => {
+  const [iconsBySlug, setIconsBySlug] = useState<SimpleIconsBySlug>()
   useEffect(() => {
     if (!isWanted) return
     let isMounted = true
-    loadSimpleIconsByName().then(
-      (loaded) => isMounted && setIconsByName(loaded),
+    loadSimpleIconsBySlug().then(
+      (loaded) => isMounted && setIconsBySlug(loaded),
       () => undefined,
     )
     return () => {
       isMounted = false
     }
   }, [isWanted])
-  return iconsByName
+  return iconsBySlug
 }
 
 export const ServiceIcon = ({ name, url = '' }: { name: string; url?: string }) => {
   const logo = serviceBrandOf(name, url)?.logo
-  const iconsByName = useSimpleIconsByName(!logo && domainNameOf(url) !== '')
-  const domainIcon = !logo && iconsByName ? simpleIconOfDomain(url, iconsByName) : undefined
+  const iconsBySlug = useSimpleIconsBySlug(!logo && brandDomainOf(url) !== '')
+  const domainIcon = !logo && iconsBySlug ? simpleIconOfDomain(url, iconsBySlug) : undefined
   if (domainIcon)
     return (
       <span

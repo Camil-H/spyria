@@ -7,7 +7,7 @@ import {
   serviceBrandOf,
   serviceBrands,
   simpleIconOfDomain,
-  simpleIconsByNameOf,
+  simpleIconsBySlugOf,
 } from './service-brands.ts'
 
 const webPublicFolder = join(import.meta.dir, '../../../apps/web/public')
@@ -48,16 +48,16 @@ describe('serviceBrandOf', () => {
 })
 
 describe('simpleIconOfDomain', () => {
-  const iconsByName = simpleIconsByNameOf(simpleIcons)
+  const iconsBySlug = simpleIconsBySlugOf(simpleIcons)
 
-  test('finds the logo of any brand Simple Icons draws, by the domain name of the server', () => {
-    expect(simpleIconOfDomain('https://mcp.linear.app/mcp', iconsByName)).toEqual({
+  test('finds the logo of any brand Simple Icons draws, when the server is on a domain of that brand', () => {
+    expect(simpleIconOfDomain('https://mcp.linear.app/mcp', iconsBySlug)).toEqual({
       slug: 'linear',
       hex: '5E6AD2',
       file: '/simple-icons/linear.svg',
     })
-    expect(simpleIconOfDomain('https://mcp.stripe.com', iconsByName)?.slug).toBe('stripe')
-    expect(simpleIconOfDomain('https://huggingface.co/mcp', iconsByName)?.slug).toBe('huggingface')
+    expect(simpleIconOfDomain('https://mcp.stripe.com', iconsBySlug)?.slug).toBe('stripe')
+    expect(simpleIconOfDomain('https://huggingface.co/mcp', iconsBySlug)?.slug).toBe('huggingface')
   })
 
   test('does not take a brand for an everyday word in the name of a server on another domain', () => {
@@ -74,18 +74,53 @@ describe('simpleIconOfDomain', () => {
     ]
     for (const name of everydayNames) {
       const url = `https://${name.toLowerCase().replaceAll(' ', '-')}.tools.example.com/mcp`
-      expect(simpleIconOfDomain(url, iconsByName)).toBeUndefined()
+      expect(simpleIconOfDomain(url, iconsBySlug)).toBeUndefined()
     }
   })
 
-  test('takes no brand from the subdomains of a server', () => {
-    expect(simpleIconOfDomain('https://files.corp.example/mcp', iconsByName)).toBeUndefined()
+  test('does not show the logo of the platform that hosts or tunnels to a server', () => {
+    const hostedServers = [
+      'https://billing-mcp.vercel.app/mcp',
+      'https://billing.netlify.app/mcp',
+      'https://team.github.io/mcp',
+      'https://a1b2c3.ngrok.io/mcp',
+      'https://billing.up.railway.app/mcp',
+      'https://billing.railway.app/mcp',
+      'https://billing.deno.dev/mcp',
+      'https://billing.replit.app/mcp',
+      'https://billing.glitch.me/mcp',
+      'https://script.google.com/macros/s/abc/exec',
+    ]
+    for (const url of hostedServers) expect(simpleIconOfDomain(url, iconsBySlug)).toBeUndefined()
+  })
+
+  test('does not read a two-part country ending as the domain name', () => {
+    const countryEndings = [
+      'https://mcp.example.net.au/mcp',
+      'https://mcp.example.org.uk/mcp',
+      'https://example.co.uk/mcp',
+      'https://mcp.example.com.au/mcp',
+      'https://mcp.example.co.jp/mcp',
+      'https://mcp.net.au/mcp',
+      'https://mcp.org.uk/mcp',
+    ]
+    for (const url of countryEndings) expect(simpleIconOfDomain(url, iconsBySlug)).toBeUndefined()
+  })
+
+  test('takes no brand from any other subdomain of a server', () => {
+    expect(simpleIconOfDomain('https://files.corp.example/mcp', iconsBySlug)).toBeUndefined()
+    expect(simpleIconOfDomain('https://tools.linear.app/mcp', iconsBySlug)).toBeUndefined()
+  })
+
+  test('matches the slug of a brand, not its title written without accents', () => {
+    expect(simpleIconOfDomain('https://mcp.rt.com/mcp', iconsBySlug)).toBeUndefined()
+    expect(simpleIconOfDomain('https://mcp.rte.ie/mcp', iconsBySlug)?.slug).toBe('rte')
   })
 
   test('knows nothing of a server without a domain name', () => {
-    expect(simpleIconOfDomain('http://10.0.0.42:8080/mcp', iconsByName)).toBeUndefined()
-    expect(simpleIconOfDomain('http://localhost:3000/mcp', iconsByName)).toBeUndefined()
-    expect(simpleIconOfDomain('not a url', iconsByName)).toBeUndefined()
+    expect(simpleIconOfDomain('http://10.0.0.42:8080/mcp', iconsBySlug)).toBeUndefined()
+    expect(simpleIconOfDomain('http://localhost:3000/mcp', iconsBySlug)).toBeUndefined()
+    expect(simpleIconOfDomain('not a url', iconsBySlug)).toBeUndefined()
   })
 })
 
