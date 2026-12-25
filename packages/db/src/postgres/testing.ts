@@ -451,6 +451,7 @@ export const startTestGateway = async ({
   const gatewayConfig = JSON.parse(readFileSync(new URL('../../../../deploy/bifrost.json', import.meta.url), 'utf8'))
   const clientConfig = { ...gatewayConfig.client, mcp_oauth_private_allowlist: ['host.docker.internal'] }
   const frameworkConfig = { pricing: { pricing_url: `file://${gatewayDatasheetTarget}` } }
+  const logsWriter = { batch_interval: '20ms' }
   const networkConfig = {
     base_url: fakeLlmUrl,
     default_request_timeout_in_seconds: 60,
@@ -467,6 +468,7 @@ export const startTestGateway = async ({
     gatewayConfig,
     clientConfig,
     frameworkConfig,
+    logsWriter,
     gatewayDatasheet: createHash('sha256').update(readFileSync(gatewayDatasheetFile)).digest('hex'),
     gatewayProviders,
     openAiCompatibleProviders,
@@ -518,7 +520,7 @@ export const startTestGateway = async ({
       client: clientConfig,
       framework: frameworkConfig,
       config_store: store,
-      logs_store: store,
+      logs_store: { ...store, writer: logsWriter },
     }),
   )
   const remove = async () => {

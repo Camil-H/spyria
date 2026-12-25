@@ -40,7 +40,7 @@ const unsureRoute: FakeRouteAnswer = { tier: 'medium', confidence: 'low', effort
 const decisionConfidenceOf = (confidence: string | number) =>
   typeof confidence === 'number' ? confidence : confidence === 'high' ? 0.95 : 0.5
 const slowRouteMilliseconds = 1_000
-const defaultWordDelayMilliseconds = 30
+const streamedWordDelayMilliseconds = 30
 const workingDirectory = '/workspace/project/'
 const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
 const completionOf = (choice: object, extra: object = {}) => ({
@@ -178,7 +178,7 @@ const webSearchReplyOf = (query: string) =>
     usage: { input_tokens: 40, output_tokens: 12, server_tool_use: { web_search_requests: 1 } },
   })
 
-const anthropicReplyOf = async (request: AnthropicRequest, script: FakeLlmScript) => {
+const anthropicReplyOf = async (request: AnthropicRequest, script: FakeLlmScript, wordDelayMilliseconds: number) => {
   const messages = request.messages ?? []
   const promptIndex = messages.findLastIndex((message) => message.role === 'user' && promptTextOf(message.content))
   const answeredSteps = messages.slice(promptIndex).filter((message) => message.role === 'assistant').length
@@ -234,7 +234,7 @@ const anthropicReplyOf = async (request: AnthropicRequest, script: FakeLlmScript
       for (const [index, block] of blocks.entries()) {
         send({ type: 'content_block_start', index, content_block: block.start })
         for (const delta of block.deltas) {
-          await Bun.sleep(script.wordDelayMilliseconds ?? defaultWordDelayMilliseconds)
+          await Bun.sleep(script.wordDelayMilliseconds ?? wordDelayMilliseconds)
           send({ type: 'content_block_delta', index, delta })
         }
         send({ type: 'content_block_stop', index })
@@ -307,6 +307,7 @@ export const createFakeLlm = (
     isClassifier: boolean,
     prompt?: string,
   ) => FakeLlmScript | undefined | Promise<FakeLlmScript | undefined>,
+  { wordDelayMilliseconds = streamedWordDelayMilliseconds }: { wordDelayMilliseconds?: number } = {},
 ) =>
   new Hono()
     .get('/v1/models', (context) =>
@@ -335,6 +336,7 @@ export const createFakeLlm = (
       return anthropicReplyOf(
         request,
         (await scriptOf(context.req.raw, false, prompt && promptTextOf(prompt.content))) ?? {},
+        wordDelayMilliseconds,
       )
     })
     .post('/v1/systemone', async (context) => {
@@ -443,7 +445,7 @@ export const createFakeLlm = (
             ['content', wordsOf(text)],
           ] as const)
             for (const word of words) {
-              await Bun.sleep(script.wordDelayMilliseconds ?? defaultWordDelayMilliseconds)
+              await Bun.sleep(script.wordDelayMilliseconds ?? wordDelayMilliseconds)
               controller.enqueue(eventOf(completionOf({ delta: { [field]: word }, finish_reason: null })))
               await holdOnce()
             }

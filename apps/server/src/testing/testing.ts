@@ -253,7 +253,7 @@ const startSharedTestApp = async () => {
     })
     .route(
       '/',
-      createFakeLlm(() => fakeLlmScript && { ...fakeLlmScript, held: holds.wait }),
+      createFakeLlm(() => fakeLlmScript && { ...fakeLlmScript, held: holds.wait }, { wordDelayMilliseconds: 0 }),
     )
   const llmGateway = llmGatewayAt(`http://127.0.0.1:${integrationGatewayPort}`)
   setModelDirectory(llmGateway.listedModels)
