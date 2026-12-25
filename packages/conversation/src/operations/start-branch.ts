@@ -23,7 +23,7 @@ const startingChatOf = ({ transactor }: Pick<Dependencies, 'transactor'>, { chat
     return {
       baseBranch: stored.baseBranch,
       refusal:
-        (await githubRefusalOf(unitOfWork, chat.chatId, memberId, 'start_branch')) ??
+        (isOwnersTurn ? await githubRefusalOf(unitOfWork, chat.chatId, memberId, 'start_branch') : undefined) ??
         startBranchRefusalOf(
           card?.step?.type === 'pull_request' ? card.step : undefined,
           stored.gitBranch,

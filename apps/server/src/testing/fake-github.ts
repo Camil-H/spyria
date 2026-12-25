@@ -246,7 +246,7 @@ export const startFakeGitHub = () => {
       : []
   const changesOf = (repository: string, branch: string, base: string) => {
     const files = branchHeadOf(repository, branch)
-      ? git(bareOf(repository), 'diff', '--numstat', `refs/heads/${base}...refs/heads/${branch}`)
+      ? git(bareOf(repository), 'diff', '--numstat', `${base}...refs/heads/${branch}`)
           .split('\n')
           .filter(Boolean)
           .map((line) => line.split('\t').map((count) => Number(count) || 0))
@@ -291,6 +291,7 @@ export const startFakeGitHub = () => {
   const pullRequestJsonOf = (origin: string, pullRequest: FakePullRequest) => {
     const { repository, number, title, head, base, isConflicting, laggingHead } = pullRequest
     const mergedHead = mergedHeads.get(pullRequest)
+    const baseRevision = mergedHead ? (baseHeads.get(pullRequest) ?? base) : `refs/heads/${base}`
     return {
       number,
       html_url: `${origin}/${repository}/pull/${number}`,
@@ -300,8 +301,8 @@ export const startFakeGitHub = () => {
       merged: mergedHead !== undefined,
       head: { sha: mergedHead ?? laggingHead ?? branchHeadOf(repository, head), ref: head },
       mergeable: isConflicting === undefined ? isMergeable(repository, head, base) : !isConflicting,
-      commits: commitSubjectsOf(repository, head, base).length,
-      ...changesOf(repository, head, base),
+      commits: commitSubjectsOf(repository, head, baseRevision).length,
+      ...changesOf(repository, head, baseRevision),
     }
   }
   const fakeCommentJsonOf = ({ author, body }: FakeComment) => ({ user: { login: author }, body })
