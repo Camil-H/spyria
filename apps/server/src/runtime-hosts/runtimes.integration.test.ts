@@ -445,6 +445,7 @@ test('a stop or a removal that keeps failing while its host stays connected reco
   await sweep()
   await runtimeIn(stoppingChat, 'stopped')
   await runtimeIn(removingChat, 'failed')
+  await waitFor(async () => (await jobsOf('runtime.stop', stopping.id)).every(({ state }) => state !== 'running'))
   capturedConsole.restore()
   expect((await runtimeOf(removingChat)).failure).toBe('remove_failed')
   expect((await jobsOf('runtime.stop', stopping.id)).map(({ state, attempts }) => ({ state, attempts }))).toEqual([
