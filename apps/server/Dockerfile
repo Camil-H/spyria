@@ -1,9 +1,9 @@
-FROM oven/bun:1.5.0-slim AS web
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS web
 WORKDIR /app
 COPY . .
 RUN bun install --frozen-lockfile && VITE_ZERO_URL=/zero bun run --cwd apps/web build
 
-FROM oven/bun:1.5.0-slim
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY . .

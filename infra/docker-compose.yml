@@ -2,7 +2,7 @@ name: spyria
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     container_name: spyria-postgres
     command: postgres -c wal_level=logical -c max_replication_slots=20 -c max_wal_senders=20 -c max_slot_wal_keep_size=4GB
     environment:
@@ -19,7 +19,7 @@ services:
       retries: 30
 
   dex:
-    image: dexidp/dex:v2.46.1
+    image: dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
     container_name: spyria-dex
     command: dex serve /etc/dex/config.yaml
     environment:
@@ -34,7 +34,7 @@ services:
       retries: 30
 
   zero-cache:
-    image: rocicorp/zero:1.9.0
+    image: rocicorp/zero:1.9.0@sha256:f80683bf3ddf08be26c68ddd94589fada29a0b8a4597668b090006c09041d4cd
     container_name: spyria-zero-cache
     profiles: [zero]
     depends_on:
@@ -62,7 +62,7 @@ services:
       retries: 60
 
   gateway-database:
-    image: postgres:18
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     container_name: spyria-gateway-database
     profiles: [gateway]
     depends_on:

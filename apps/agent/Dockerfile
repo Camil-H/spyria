@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 RUN [ "$(npm config get min-release-age-exclude)" != undefined ] \
   || { echo "npm $(npm --version) has no min-release-age-exclude: harness installs need npm 11.17 or later" >&2; exit 1; }
 RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates poppler-utils \
