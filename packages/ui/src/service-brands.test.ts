@@ -48,7 +48,7 @@ describe('serviceBrandOf', () => {
 })
 
 describe('simpleIconOfDomain', () => {
-  const iconsBySlug = simpleIconsBySlugOf(simpleIcons)
+  const iconsBySlug = simpleIconsBySlugOf(Object.fromEntries(simpleIcons.map(({ slug, hex }) => [slug, hex])))
 
   test('finds the logo of any brand Simple Icons draws, when the server is on a domain of that brand', () => {
     expect(simpleIconOfDomain('https://mcp.linear.app/mcp', iconsBySlug)).toEqual({
@@ -105,6 +105,20 @@ describe('simpleIconOfDomain', () => {
       'https://mcp.org.uk/mcp',
     ]
     for (const url of countryEndings) expect(simpleIconOfDomain(url, iconsBySlug)).toBeUndefined()
+  })
+
+  test('does not show the logo of a hosting platform for a deployment named mcp on it', () => {
+    const deploymentsNamedMcp = [
+      'https://mcp.vercel.app/mcp',
+      'https://mcp.netlify.app/mcp',
+      'https://mcp.github.io/mcp',
+      'https://mcp.ngrok.io/mcp',
+      'https://mcp.deno.dev/mcp',
+      'https://mcp.glitch.me/mcp',
+      'https://mcp.replit.app/mcp',
+      'https://mcp.railway.app/mcp',
+    ]
+    for (const url of deploymentsNamedMcp) expect(simpleIconOfDomain(url, iconsBySlug)).toBeUndefined()
   })
 
   test('takes no brand from any other subdomain of a server', () => {

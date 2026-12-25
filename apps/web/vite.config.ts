@@ -1,4 +1,4 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -14,14 +14,28 @@ const gzipped = promisify(gzip)
 const brotliCompressed = promisify(brotliCompress)
 
 const simpleIconFilesPath = '/simple-icons/'
+const simpleIconHexBySlugFile = 'hex-by-slug.json'
 const simpleIconFilePattern = /^\/[a-z0-9]+\.svg$/
-const simpleIconsFolder = join(dirname(createRequire(import.meta.url).resolve('simple-icons')), 'icons')
+const requireFromWeb = createRequire(import.meta.url)
+const simpleIconsFolder = join(dirname(requireFromWeb.resolve('simple-icons')), 'icons')
+
+const simpleIconHexBySlug = async () => {
+  const icons: { slug: string; hex: string }[] = JSON.parse(
+    await readFile(requireFromWeb.resolve('simple-icons/icons.json'), 'utf8'),
+  )
+  return JSON.stringify(Object.fromEntries(icons.map(({ slug, hex }) => [slug, hex])))
+}
 
 const simpleIconFiles = (): Plugin => ({
   name: 'spyria-simple-icon-files',
   configureServer: (server) => {
     server.middlewares.use(simpleIconFilesPath, (request, response, next) => {
       const fileName = request.url ?? ''
+      if (fileName === `/${simpleIconHexBySlugFile}`)
+        return simpleIconHexBySlug().then((hexBySlug) => {
+          response.setHeader('content-type', 'application/json')
+          response.end(hexBySlug)
+        }, next)
       if (!simpleIconFilePattern.test(fileName)) return next()
       readFile(join(simpleIconsFolder, fileName)).then(
         (icon) => {
@@ -33,12 +47,14 @@ const simpleIconFiles = (): Plugin => ({
     })
   },
   generateBundle: async function () {
-    for (const fileName of await readdir(simpleIconsFolder))
-      this.emitFile({
-        type: 'asset',
-        fileName: `${simpleIconFilesPath.slice(1)}${fileName}`,
-        source: await readFile(join(simpleIconsFolder, fileName)),
-      })
+    this.emitFile({
+      type: 'asset',
+      fileName: `${simpleIconFilesPath.slice(1)}${simpleIconHexBySlugFile}`,
+      source: await simpleIconHexBySlug(),
+    })
+  },
+  writeBundle: async ({ dir = '' }) => {
+    await cp(simpleIconsFolder, join(dir, simpleIconFilesPath), { recursive: true })
   },
 })
 

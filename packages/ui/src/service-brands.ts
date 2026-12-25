@@ -67,6 +67,26 @@ export const serviceBrandOf = (name: string, url = '') => {
 }
 
 const mcpSubdomain = 'mcp'
+const hostingDomains = new Set([
+  'codesandbox.io',
+  'deno.dev',
+  'deno.net',
+  'github.io',
+  'gitlab.io',
+  'gitpod.io',
+  'glitch.me',
+  'koyeb.app',
+  'modal.run',
+  'netlify.app',
+  'ngrok.app',
+  'ngrok.io',
+  'railway.app',
+  'replit.app',
+  'stackblitz.io',
+  'tailscale.net',
+  'vercel.app',
+  'windsurf.build',
+])
 const countryEndingPattern = /^[a-z]{2}$/
 const countrySecondLevels = new Set(['ac', 'co', 'com', 'edu', 'go', 'gob', 'gov', 'ne', 'net', 'or', 'org'])
 
@@ -75,9 +95,15 @@ const isCountrySecondLevel = (domainName: string, ending: string) =>
 
 export const brandDomainOf = (url: string) => {
   const labels = hostOf(url).split('.')
-  const [domainName = '', ...ending] = labels[0] === mcpSubdomain ? labels.slice(1) : labels
+  const brandLabels = labels[0] === mcpSubdomain ? labels.slice(1) : labels
+  const [domainName = '', ...ending] = brandLabels
   const [topLevel = ''] = ending
-  const isBrandDomain = ending.length === 1 && /[a-z]/.test(domainName) && !isCountrySecondLevel(domainName, topLevel)
+  const isHostedDeployment = brandLabels !== labels && hostingDomains.has(brandLabels.join('.'))
+  const isBrandDomain =
+    ending.length === 1 &&
+    /[a-z]/.test(domainName) &&
+    !isCountrySecondLevel(domainName, topLevel) &&
+    !isHostedDeployment
   return isBrandDomain ? domainName : ''
 }
 
@@ -86,9 +112,19 @@ type SimpleIconFile = { slug: string; hex: string; file: string }
 export type SimpleIconsBySlug = ReadonlyMap<string, SimpleIconFile>
 
 const simpleIconFilesPath = '/simple-icons/'
+const simpleIconHexBySlugPath = `${simpleIconFilesPath}hex-by-slug.json`
 
-export const simpleIconsBySlugOf = (icons: readonly { slug: string; hex: string }[]): SimpleIconsBySlug =>
-  new Map(icons.map(({ slug, hex }) => [slug, { slug, hex, file: `${simpleIconFilesPath}${slug}.svg` }]))
+export const simpleIconsBySlugOf = (hexBySlug: Readonly<Record<string, string>>): SimpleIconsBySlug =>
+  new Map(
+    Object.entries(hexBySlug).map(([slug, hex]) => [slug, { slug, hex, file: `${simpleIconFilesPath}${slug}.svg` }]),
+  )
+
+const fetchSimpleIconHexBySlug = async () => {
+  const response = await fetch(simpleIconHexBySlugPath)
+  if (!response.ok) throw new Error(`simple icons index answered ${response.status}`)
+  const hexBySlug: Record<string, string> = await response.json()
+  return hexBySlug
+}
 
 export const simpleIconOfDomain = (url: string, iconsBySlug: SimpleIconsBySlug) => {
   const brandDomain = brandDomainOf(url)
@@ -98,13 +134,10 @@ export const simpleIconOfDomain = (url: string, iconsBySlug: SimpleIconsBySlug) 
 let loadingSimpleIcons: Promise<SimpleIconsBySlug> | undefined
 
 export const loadSimpleIconsBySlug = () => {
-  loadingSimpleIcons ??= import('simple-icons/icons.json').then(
-    ({ default: icons }) => simpleIconsBySlugOf(icons),
-    (error: unknown) => {
-      loadingSimpleIcons = undefined
-      throw error
-    },
-  )
+  loadingSimpleIcons ??= fetchSimpleIconHexBySlug().then(simpleIconsBySlugOf, (error: unknown) => {
+    loadingSimpleIcons = undefined
+    throw error
+  })
   return loadingSimpleIcons
 }
 
