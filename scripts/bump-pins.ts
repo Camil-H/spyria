@@ -1091,6 +1091,19 @@ const biomeBeforeAnyInstall = () => {
   return biomeCopy
 }
 
+export const filesOwnedBy = (changes: Change[], workspaceManifests: string[]) => {
+  const files = changes.flatMap((change) => change.files)
+  const lockfiles = [
+    ...(files.some((file) => workspaceManifests.includes(file) || file === 'bun.lock')
+      ? ['bun.lock', 'apps/host/bun.lock']
+      : []),
+    ...npmLockedDirectories
+      .filter((directory) => files.includes(`${directory}/package.json`))
+      .map((directory) => `${directory}/package-lock.json`),
+  ]
+  return [...new Set([...files, ...lockfiles])]
+}
+
 export const lockfilesToRegenerate = (changed: string[], workspaceManifests: string[]) => {
   const workspace = changed.some(
     (file) => workspaceManifests.includes(file) || file === 'bun.lock' || file === 'apps/host/bun.lock',
@@ -1158,7 +1171,7 @@ const openOrUpdatePullRequest = (group: Group, changes: Change[]) => {
   const openPullRequest = openPullRequestOf(branch)
   run(['git', 'fetch', '--quiet', 'origin', baseBranch, ...(openPullRequest ? [branch] : [])])
   run(['git', 'checkout', '--quiet', '--force', '-B', branch, `origin/${openPullRequest ? branch : baseBranch}`])
-  if (openPullRequest) mergeBaseBranch(branch, [...new Set(changes.flatMap((change) => change.files))])
+  if (openPullRequest) mergeBaseBranch(branch, filesOwnedBy(changes, workspaceManifestFiles()))
   applyChanges(changes)
   const changed = isMerging() || run(['git', 'status', '--porcelain']) !== ''
   if (changed) {

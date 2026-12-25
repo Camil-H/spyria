@@ -10,6 +10,7 @@ import {
   type Change,
   checksumsIn,
   conflictsOutside,
+  filesOwnedBy,
   type Group,
   groups,
   imagePinsOf,
@@ -348,4 +349,24 @@ test('a lockfile that changed on its own, such as one taken from develop in a me
     host: false,
     npmDirectories: [],
   })
+})
+
+test('a group owns the lockfiles its manifests regenerate, so a conflict in them takes develop and is rebuilt', () => {
+  const manifests = ['package.json', 'apps/web/package.json', 'packages/db/package.json']
+  const zero = [
+    changeOf({ name: 'rocicorp/zero', from: '1.9.0', to: '1.13.0', files: ['infra/docker-compose.yml'] }),
+    changeOf({ name: '@rocicorp/zero', from: '1.9.0', to: '1.13.0', files: ['packages/db/package.json', 'bun.lock'] }),
+  ]
+  expect(filesOwnedBy(zero, manifests)).toEqual([
+    'infra/docker-compose.yml',
+    'packages/db/package.json',
+    'bun.lock',
+    'apps/host/bun.lock',
+  ])
+  const node = [changeOf({ name: 'node', from: '24', to: '26', files: ['apps/agent/Dockerfile', 'package.json'] })]
+  expect(filesOwnedBy(node, manifests)).toContain('apps/host/bun.lock')
+  const pi = [changeOf({ name: 'pi', from: '1.10.0', to: '1.12.0', files: ['apps/agent/pi/package.json'] })]
+  expect(filesOwnedBy(pi, manifests)).toEqual(['apps/agent/pi/package.json', 'apps/agent/pi/package-lock.json'])
+  const caddy = [changeOf({ name: 'caddy', from: '2.11.2', to: '2.11.9', files: ['deploy/compose.prod.yml'] })]
+  expect(filesOwnedBy(caddy, manifests)).toEqual(['deploy/compose.prod.yml'])
 })
