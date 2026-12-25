@@ -102,6 +102,48 @@ test('a branch that merged its base pushes, with the base commits its bundle sta
   expect(git('-C', 'merge-upstream.git', 'rev-parse', 'feature')).toBe(mergedHead)
 }, 30_000)
 
+test('a branch fast-forwarded onto the merge commit of its own pull request pushes, though its bundle starts from that merge commit only; a rewritten branch is still refused', async () => {
+  git('init', '-q', '--bare', 'merged-upstream.git')
+  git('clone', '-q', 'merged-upstream.git', 'merged-runtime')
+  const runtime = join(directory, 'merged-runtime')
+  const commit = (message: string) => {
+    writeFileSync(join(runtime, `${message}.txt`), message)
+    git('-C', 'merged-runtime', 'add', '.')
+    git('-C', 'merged-runtime', 'commit', '-q', '-m', message)
+    return git('-C', 'merged-runtime', 'rev-parse', 'HEAD')
+  }
+  commit('base')
+  git('-C', 'merged-runtime', 'push', '-q', 'origin', 'main')
+  git('-C', 'merged-runtime', 'checkout', '-q', '-b', 'feature')
+  commit('feature')
+  git('-C', 'merged-runtime', 'push', '-q', 'origin', 'feature')
+  git('-C', 'merged-runtime', 'checkout', '-q', 'main')
+  commit('other-work')
+  git('-C', 'merged-runtime', 'merge', '-q', '--no-ff', '-m', 'Merge pull request #1', 'feature')
+  const mergeCommit = git('-C', 'merged-runtime', 'rev-parse', 'HEAD')
+  git('-C', 'merged-runtime', 'push', '-q', 'origin', 'main')
+  git('-C', 'merged-runtime', 'checkout', '-q', 'feature')
+  git('-C', 'merged-runtime', 'merge', '-q', '--ff-only', 'main')
+  const nextHead = commit('next-work')
+  const bundleOf = async (branch: string) => {
+    const bundled = Bun.spawnSync(['git', 'bundle', 'create', '-', `refs/heads/${branch}`, `^${mergeCommit}`], {
+      cwd: runtime,
+      stderr: 'pipe',
+    })
+    return { bundle: Buffer.from(bundled.stdout).toString('base64') }
+  }
+  const url = `file://${join(directory, 'merged-upstream.git')}`
+  const push = () => pushBundle({ url, token: 'unused', branch: 'feature', baseBranch: 'main', bundleOf })
+
+  expect(await push()).toEqual({ head: nextHead })
+  expect(git('-C', 'merged-upstream.git', 'rev-parse', 'feature')).toBe(nextHead)
+
+  git('-C', 'merged-runtime', 'reset', '-q', '--hard', mergeCommit)
+  commit('rewritten-work')
+  expect(await push()).toEqual({ failure: expect.stringContaining('non-fast-forward') })
+  expect(git('-C', 'merged-upstream.git', 'rev-parse', 'feature')).toBe(nextHead)
+}, 30_000)
+
 test('a repository archive holds the files at the tip of the default branch or the one named, only the path asked for, and names what is missing or too large', async () => {
   git('init', '-q', 'read-upstream')
   const upstream = join(directory, 'read-upstream')

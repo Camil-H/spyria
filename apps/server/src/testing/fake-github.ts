@@ -290,11 +290,28 @@ export const startFakeGitHub = () => {
         const [sha = '', name = '', date = '', message = ''] = record.split('\x1f')
         return { sha, commit: { message: message.trim(), author: { name, date } } }
       })
-  const mergePullRequest = (repository: string, branch: string) => {
+  const mergeCommitOf = (pullRequest: FakePullRequest, head: string) =>
+    git(
+      bareOf(pullRequest.repository),
+      '-c',
+      'user.name=GitHub',
+      '-c',
+      'user.email=noreply@github.com',
+      'commit-tree',
+      `${head}^{tree}`,
+      '-p',
+      branchHeadOf(pullRequest.repository, pullRequest.base),
+      '-p',
+      head,
+      '-m',
+      `Merge pull request #${pullRequest.number} from ${pullRequest.head}`,
+    )
+  const mergePullRequest = (repository: string, branch: string, { withMergeCommit = false } = {}) => {
     const pullRequest = pullRequests.findLast((known) => known.repository === repository && known.head === branch)
     if (!pullRequest) throw new Error(`No pull request from ${branch} in ${repository}`)
     const head = branchHeadOf(repository, pullRequest.head)
-    git(bareOf(repository), 'update-ref', `refs/heads/${pullRequest.base}`, head)
+    const mergedBase = withMergeCommit ? mergeCommitOf(pullRequest, head) : head
+    git(bareOf(repository), 'update-ref', `refs/heads/${pullRequest.base}`, mergedBase)
     mergedHeads.set(pullRequest, head)
     return pullRequestJsonOf(webUrl, pullRequest)
   }

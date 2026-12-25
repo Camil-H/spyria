@@ -183,6 +183,40 @@ test('As a chat owner, I merge the pull request of an agent that said what is le
   })
 })
 
+test('As a chat owner, work the agent commits on the branch of a pull request merged with a merge commit reaches GitHub in a new pull request when it finishes', async () => {
+  await withHostAndRules(settingsWith())
+  const { id, branch, number } = await devChatWithPublishedWork(undefined)
+  const merged = fakeGitHub.mergePullRequest('acme/app', branch, { withMergeCommit: true })
+  expect(
+    await sendWebhook('pull_request', {
+      action: 'closed',
+      repository: { full_name: 'acme/app' },
+      pull_request: merged,
+    }),
+  ).toBe('applied')
+  stack.setFakeLlmScript({
+    steps: [
+      { tool: 'read_checks', arguments: {} },
+      { tool: 'fetch_branch', arguments: { branch: 'main' } },
+      { command: 'git merge -q --ff-only origin/main' },
+      committing('// timings', 'Refresh the timings'),
+      finishing('Refresh timings'),
+    ],
+    text: 'Done.',
+  })
+  await stack.answered(await stack.prompt(id, 'Refresh the timings too'))
+  await loopEnds(id, 2)
+
+  expect(await toolResultsOf(id, 'read_checks')).toEqual([
+    'This chat has no open pull request: give the number of the one to read',
+  ])
+  expect(await latestLoopOf(id)).toMatchObject({ state: 'done', summary: { title: 'Refresh timings' } })
+  const [first, next] = await pullRequestCardsOf(id)
+  expect(first).toMatchObject({ number, state: 'merged', headBranch: branch })
+  expect(next).toMatchObject({ number: number + 1, state: 'open', headBranch: branch })
+  expect(fakeGitHub.commitSubjectsOf('acme/app', branch)).toEqual(['Refresh the timings'])
+})
+
 test('As a chat owner, a pull request closed without merging, a pull request that finishes the work, or Continue on its own turned off leaves the chat quiet; only I may turn it off', async () => {
   await withHostAndRules(settingsWith())
   const closed = await devChatWithPublishedWork('Refresh the timings')

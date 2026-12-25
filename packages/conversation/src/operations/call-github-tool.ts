@@ -10,6 +10,7 @@ import {
   repositoryNotAllowedRefusalOf,
   reviewThreadsTextOf,
 } from '../domain/github-tools.ts'
+import { isOpenPullRequest } from '../domain/pull-requests.ts'
 import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.ts'
 import type { AgentDependencies } from './agent-turn.ts'
 import { githubRefusalOf } from './github-access.ts'
@@ -66,7 +67,7 @@ const readPullRequest = async (
   { tool, number }: Extract<GitHubToolCall, { tool: 'read_review_threads' | 'read_checks' }>,
 ) => {
   const read = number ?? pullRequestNumber
-  if (read === null) return refused('This chat has no pull request: give the number of the one to read')
+  if (read === null) return refused('This chat has no open pull request: give the number of the one to read')
   if (tool === 'read_checks') return answered(checkRunsTextOf(read, await checkouts.checkRunsOf(chat, read)))
   return answered(reviewThreadsTextOf(read, await checkouts.reviewThreadsOf(chat, read)))
 }
@@ -106,7 +107,7 @@ export const callGitHubTool = async (dependencies: Dependencies, { chat, memberI
     const card = await messages.pullRequestCard(chat.chatId)
     return {
       baseBranch: (await chats.get(chat.chatId)).baseBranch,
-      pullRequestNumber: card?.step?.type === 'pull_request' ? card.step.number : null,
+      pullRequestNumber: card?.step?.type === 'pull_request' && isOpenPullRequest(card.step) ? card.step.number : null,
       refusal:
         (await githubRefusalOf(unitOfWork, chat.chatId, memberId, name)) ??
         (call.tool === 'read_repository' && !(await members.mayUseRepository(memberId, call.repository))
