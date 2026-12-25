@@ -4,10 +4,25 @@ import { SpiresBackground } from './SpiresBackground.tsx'
 
 const greetings = [
   'Quiet in here. Your agents are standing by.',
-  'The agents are stretching. Give them something to do.',
-  'Every good pull request starts with a chat.',
   'Nothing open yet. The best ideas start as a message.',
   'All caught up? Then it is a fine time to start something.',
+  "That email you keep putting off? Let's draft it together.",
+  'A blank page is easier with someone to think out loud with.',
+  'Meeting in ten minutes? Get the summary in two.',
+  'Big project, small first step. Start a chat.',
+  'Your to-do list called. It would like to be shorter.',
+  'Ask the question you were saving for later.',
+  'Coffee ready? The agents already are.',
+  'One good question beats ten long meetings.',
+  'Clean slate. What should be done by tonight?',
+  'Ideas are cheap here. Try three.',
+  'Start rough. The second draft is where the help comes in.',
+  'Got a messy doc? Bring it here and make it tidy.',
+  'The best plans start as a quick message.',
+  'Somewhere a spreadsheet is waiting to make sense.',
+  'Hand off the busywork. Keep the interesting part.',
+  'Your team is one message away.',
+  'Good work starts with a good conversation.',
 ]
 
 const ShortcutHint = ({ keys, label }: { keys: string; label: string }) => (

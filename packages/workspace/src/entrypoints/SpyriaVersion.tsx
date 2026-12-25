@@ -38,10 +38,9 @@ const UpgradeDialog = ({
       {view.upgrader ? (
         <>
           <p className="text-sm text-muted">
-            Spyria is unavailable for a few minutes, for every workspace on it, and running agent turns stop.{' '}
-            {view.upgrader === 'cloud'
-              ? `If ${target} does not start, Spyria ${view.version} keeps running.`
-              : `It backs up its databases first, and goes back to ${view.version} with them if ${target} does not start.`}
+            Spyria is unavailable for a few minutes, for every workspace on it, and running agents stop.
+            {view.upgrader !== 'cloud' &&
+              ` It backs up its databases first, and goes back to ${view.version} with them if ${target} does not start.`}
           </p>
           <button
             type="button"
