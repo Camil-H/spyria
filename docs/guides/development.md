@@ -184,6 +184,10 @@ To read and merge one:
 3. Work through the description's checklist by hand: on one machine, sign in with a real subscription, then send one real prompt to the harness (for Pi, rebuild the image and use a real API key). See [Manual checks](./testing.md#manual-checks).
 4. Merge it yourself. Nothing merges automatically. Closing it without merging does not skip that version: the next run opens it again, so fix what breaks instead.
 
+### Pinned versions
+
+Every npm dependency is pinned to an exact version (`bunfig.toml` sets `install.exact`, so `bun add` writes one too), and every container image to an exact version and its digest (`postgres:18.7@sha256:…`), in the Dockerfiles, both Compose files, the OpenTofu settings and the docker tests alike. A build of the same commit is then the same build, and a version only changes in a pull request that CI tested. Peer dependencies and `engines` keep their ranges.
+
 ### Host dependencies and lockfiles
 
 The host image installs exactly `apps/host/bun.lock`. After changing a host dependency:

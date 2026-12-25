@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/outfit";
 @import "@fontsource/roboto/latin-500.css";
-@plugin "tailwind-scrollbar";
 @source "../../../../packages";
 @custom-variant dark {
   &:where([data-color-mode="dark"], [data-color-mode="dark"] *) {
@@ -233,4 +232,8 @@ body {
 
 @utility font-stroked {
   -webkit-text-stroke: 0.03em currentColor;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
 }

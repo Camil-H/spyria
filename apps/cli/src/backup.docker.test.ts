@@ -14,14 +14,15 @@ if (!hasDocker) console.warn('Skipping the backup Docker test: Docker is unavail
 const deployment = `spyria-test-backup-${crypto.randomUUID().slice(0, 8)}`
 const folder = mkdtempSync(join(tmpdir(), `${deployment}-`))
 const health = Bun.serve({ port: 0, fetch: () => new Response('ok') })
-const sleeper = (name: string) => `  ${name}:\n    image: postgres:18\n    entrypoint: [sleep, infinity]\n`
+const sleeper = (name: string) =>
+  `  ${name}:\n    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579\n    entrypoint: [sleep, infinity]\n`
 writeFileSync(
   join(folder, 'compose.yml'),
   [
     `name: ${deployment}`,
     'services:',
     '  postgres:',
-    '    image: postgres:18',
+    '    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579',
     '    environment: { POSTGRES_USER: spyria, POSTGRES_PASSWORD: test, POSTGRES_DB: spyria }',
     '    healthcheck: { test: pg_isready -h 127.0.0.1 -U spyria -d spyria, interval: 1s, retries: 60 }',
     sleeper('server'),

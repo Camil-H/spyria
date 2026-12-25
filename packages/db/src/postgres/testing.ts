@@ -398,7 +398,12 @@ export const startTestDex = () =>
     [
       ...['--label', `spyria.config=${createHash('sha256').update(readFileSync(testDexConfig)).digest('hex')}`],
       ...['-p', `127.0.0.1:${new URL(testDexIssuer).port}:5556`, '-v', `${testDexConfig}:/etc/dex/config.yaml:ro`],
-      ...['dexidp/dex:v2.43.1', 'dex', 'serve', '/etc/dex/config.yaml'],
+      ...[
+        'dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab',
+        'dex',
+        'serve',
+        '/etc/dex/config.yaml',
+      ],
     ],
     async () => (await httpStatusOf(`${testDexIssuer}/.well-known/openid-configuration`)) === 200,
   )
@@ -426,7 +431,13 @@ export const startTestPostgres = () => {
     [
       ...['--network', testNetwork, '-p', `127.0.0.1:${new URL(testPostgresUrl).port}:5432`],
       ...['--tmpfs', '/var/lib/postgresql:size=4g', '--shm-size', '1g'],
-      ...['-e', 'POSTGRES_USER=spyria', '-e', `POSTGRES_PASSWORD=${new URL(testPostgresUrl).password}`, 'postgres:18'],
+      ...[
+        '-e',
+        'POSTGRES_USER=spyria',
+        '-e',
+        `POSTGRES_PASSWORD=${new URL(testPostgresUrl).password}`,
+        'postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579',
+      ],
       ...['postgres', '-c', 'wal_level=logical', '-c', 'max_slot_wal_keep_size=1GB', '-c', 'max_wal_size=1GB'],
       ...['-c', 'max_connections=300', '-c', 'max_replication_slots=40', '-c', 'max_wal_senders=40'],
     ],

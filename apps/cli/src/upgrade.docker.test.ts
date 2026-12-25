@@ -18,7 +18,7 @@ mkdirSync(releaseFolder)
 const health = Bun.serve({ port: 0, fetch: () => new Response('ok') })
 const sleeper = (name: string, extra: string[] = []) => [
   `  ${name}:`,
-  '    image: postgres:18',
+  '    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579',
   '    entrypoint: [sleep, infinity]',
   ...extra,
 ]
@@ -26,7 +26,7 @@ const releaseOne = [
   `name: ${deployment}`,
   'services:',
   '  postgres:',
-  '    image: postgres:18',
+  '    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579',
   '    environment: { POSTGRES_USER: spyria, POSTGRES_PASSWORD: test, POSTGRES_DB: spyria }',
   '    healthcheck: { test: pg_isready -h 127.0.0.1 -U spyria -d spyria, interval: 1s, retries: 60 }',
   ...sleeper('server'),
@@ -35,10 +35,10 @@ const releaseOne = [
   '',
 ].join('\n')
 const releaseTwo = releaseOne.replace(
-  '  server:\n    image: postgres:18\n    entrypoint: [sleep, infinity]\n',
+  '  server:\n    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579\n    entrypoint: [sleep, infinity]\n',
   [
     '  migrate:',
-    '    image: postgres:18',
+    '    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579',
     '    environment: { PGPASSWORD: test }',
     `    entrypoint: [sh, -c, "psql -h postgres -U spyria -d spyria -c 'create table added_by_two (id int)' && exit 1"]`,
     '    depends_on: { postgres: { condition: service_healthy } }',

@@ -5,7 +5,7 @@ x-server-image: &server-image ${SPYRIA_IMAGES:-ghcr.io/camil-h}/spyria-server:${
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     container_name: ${SPYRIA_DEPLOYMENT}-postgres
     command: postgres -c wal_level=logical -c max_connections=200 -c max_slot_wal_keep_size=10GB
     shm_size: 1g
@@ -105,7 +105,7 @@ services:
       retries: 6
 
   zero-cache:
-    image: rocicorp/zero:1.9.0
+    image: rocicorp/zero:1.9.0@sha256:f80683bf3ddf08be26c68ddd94589fada29a0b8a4597668b090006c09041d4cd
     container_name: ${SPYRIA_DEPLOYMENT}-zero-cache
     depends_on:
       migrate:
@@ -135,7 +135,7 @@ services:
       retries: 6
 
   gateway-database:
-    image: postgres:18
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     container_name: ${SPYRIA_DEPLOYMENT}-gateway-database
     depends_on:
       postgres:
@@ -230,7 +230,7 @@ services:
 
   cloudflared:
     profiles: [cloudflare]
-    image: cloudflare/cloudflared:2026.10.2
+    image: cloudflare/cloudflared:2026.10.2@sha256:0e56c13c7058fcef9c4f0e7d83372f82330548dbf8f8b366f3d8b506526d93b2
     container_name: ${SPYRIA_DEPLOYMENT}-cloudflared
     command: [tunnel, --no-autoupdate, --metrics, 127.0.0.1:2000, run]
     environment:

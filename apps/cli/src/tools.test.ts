@@ -88,6 +88,6 @@ test('the tools are fetched for Linux and macOS on x64 and arm64 only', () => {
 
 test('the upgrade job image runs the OpenTofu and cosign that setup pins', () => {
   const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8')
-  expect(dockerfile).toContain(`ghcr.io/opentofu/opentofu:${pinnedTools.tofu.version} `)
-  expect(dockerfile).toContain(`ghcr.io/sigstore/cosign/cosign:v${pinnedTools.cosign.version} `)
+  expect(dockerfile).toContain(`ghcr.io/opentofu/opentofu:${pinnedTools.tofu.version}@sha256:`)
+  expect(dockerfile).toContain(`ghcr.io/sigstore/cosign/cosign:v${pinnedTools.cosign.version}@sha256:`)
 })

@@ -10,7 +10,7 @@ if (!hasDocker) console.warn('Skipping the Caddy Docker test: Docker is unavaila
 
 const pebbleImage =
   'ghcr.io/letsencrypt/pebble:2.10.0@sha256:68cf1ec8a8db96f64244d5f559c448bc8e54f2934e0dd53a414eabffda7a6f22'
-const nodeImage = 'node:24-bookworm-slim'
+const nodeImage = 'node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202'
 const deployFolder = join(import.meta.dir, '../../../deploy')
 const caddyImage = readFileSync(join(deployFolder, 'compose.prod.yml'), 'utf8').match(/image: (caddy:\S+)/)?.[1] ?? ''
 const hostname = 'spyria.test'
