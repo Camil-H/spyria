@@ -45,6 +45,7 @@ export type RuntimeHost = Readonly<{
   hostVersion: string | null
   protocolVersion: number
   lastSeenAt: number | null
+  offlineAt: number | null
   createdBy: MemberId
   ownerId: MemberId | null
   createdAt: number
@@ -69,6 +70,7 @@ export const waitingHostOf = (
   hostVersion: null,
   protocolVersion: 0,
   lastSeenAt: null,
+  offlineAt: null,
   removedAt: null,
   deleteRuntimesOnRemoval: false,
   machineState: null,

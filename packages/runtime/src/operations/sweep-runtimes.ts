@@ -22,7 +22,7 @@ const takeStaleHostsOffline = async ({ transactor }: Dependencies, workspaceId: 
   for (const staleHost of onlineHosts.filter((host) => isHostStale(host, now)))
     await transactor.run(async (unitOfWork) => {
       const host = await unitOfWork.runtimeHosts.get(workspaceId, staleHost.id)
-      if (isHostStale(host, now)) await takeHostOffline(unitOfWork, host)
+      if (isHostStale(host, now)) await takeHostOffline(unitOfWork, host, now)
     })
 }
 

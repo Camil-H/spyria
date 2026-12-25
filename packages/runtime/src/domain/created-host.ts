@@ -190,7 +190,7 @@ export const isRunningUnpaired = (host: CreatedHost, now: number) =>
 export const createKeyOf = (host: CreatedHost) => `${host.id}-${host.machineStateChangedAt ?? 0}`
 
 const offlineFor = (host: CreatedHost, now: number) =>
-  now - Math.max(host.lastSeenAt ?? 0, host.machineStateChangedAt ?? 0)
+  now - Math.max(host.lastSeenAt ?? 0, host.offlineAt ?? 0, host.machineStateChangedAt ?? 0)
 
 export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
   host.removedAt === null &&

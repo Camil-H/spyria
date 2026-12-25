@@ -186,7 +186,7 @@ export const createHostSessionHandlers = (
     host: ConnectedHost,
     heartbeat: { memoryFreeBytes: number; running: number } & Partial<Omit<HostDeclaration, 'personal'>>,
   ) => transact((tx) => recordHostHeartbeat(dependenciesOf(tx), { ...host, ...heartbeat, now: Date.now() })),
-  offline: (host: ConnectedHost) => transact((tx) => markHostOffline(dependenciesOf(tx), host)),
+  offline: (host: ConnectedHost) => transact((tx) => markHostOffline(dependenciesOf(tx), { ...host, now: Date.now() })),
   reconcile: (host: ConnectedHost, provider: SandboxProvider) =>
     reconcileHostRuntimes(
       { transactor: createTransactingZeroTransactor(transact), provider },

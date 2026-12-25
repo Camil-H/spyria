@@ -71,6 +71,7 @@ export default drizzleZeroConfig(tables, {
       hostVersion: true,
       protocolVersion: true,
       lastSeenAt: true,
+      offlineAt: true,
       createdBy: true,
       ownerId: true,
       createdAt: true,

@@ -650,6 +650,7 @@ test('the sweep records a created host stopped outside Spyria as wanted stopped,
   const offlineForAnHour = (hostId: string) =>
     database.$client`
       update runtime_hosts set status = 'offline', last_seen_at = now() - interval '1 hour',
+        offline_at = now() - interval '1 hour',
         machine_state_changed_at = now() - interval '1 hour' where id = ${hostId}`
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
@@ -679,7 +680,7 @@ test('a created host still running whose host has been offline for more than thi
   const offlineSince = (hostId: string, minutes: number) =>
     database.$client`
       update runtime_hosts set status = 'offline', last_seen_at = now() - make_interval(mins => ${minutes}),
-        machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
+        offline_at = now() - make_interval(mins => ${minutes}), machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
   await waitFor(async () => (await hostRow(hostId)).status === 'offline')
@@ -695,6 +696,20 @@ test('a created host still running whose host has been offline for more than thi
   expect((await periodsOf(hostId)).every(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
 })
 
+test('after a server outage, a created host whose heartbeats stopped with the server gets thirty minutes to come back before its machine is stopped', async () => {
+  const hostId = await runningCreatedHost()
+  ;(await pairHost(hostId)).close()
+  await waitFor(async () => (await hostRow(hostId)).status === 'offline')
+  await database.$client`
+    update runtime_hosts set status = 'online', last_seen_at = now() - interval '1 hour', offline_at = null,
+      machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
+  await sweep()
+  expect(await hostRow(hostId)).toMatchObject({ status: 'offline', machine_desired_state: 'running' })
+  await database.$client`update runtime_hosts set offline_at = now() - interval '31 minutes' where id = ${hostId}`
+  await sweep()
+  expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
+})
+
 test('a machine powered off from inside, still billed, is started when wanted running and deallocated when wanted stopped', async () => {
   const hostId = await runningCreatedHost()
   fakeCloud.states.set(hostId, 'poweredOff')
@@ -704,6 +719,7 @@ test('a machine powered off from inside, still billed, is started when wanted ru
   fakeCloud.states.set(hostId, 'poweredOff')
   await database.$client`
     update runtime_hosts set status = 'offline', last_seen_at = now() - interval '1 hour',
+        offline_at = now() - interval '1 hour',
       machine_state_changed_at = now() - interval '1 hour' where id = ${hostId}`
   await sweep()
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')

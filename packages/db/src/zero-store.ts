@@ -402,7 +402,15 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
   const connectionAccessOf = mappedRows((access: ZeroRows['connectionAccess'][number]) => access)
   const toolApprovalsOf = mappedRows(withMemberId<ZeroRows['toolApprovals'][number]>)
   const runtimeHostsOf = mappedRows(
-    ({ lastSeenAt, createdBy, createdAt, removedAt, protocolVersion, ...host }: ZeroRows['runtimeHosts'][number]) => ({
+    ({
+      lastSeenAt,
+      offlineAt,
+      createdBy,
+      createdAt,
+      removedAt,
+      protocolVersion,
+      ...host
+    }: ZeroRows['runtimeHosts'][number]) => ({
       ...host,
       protocolVersion: protocolVersion ?? 0,
     }),

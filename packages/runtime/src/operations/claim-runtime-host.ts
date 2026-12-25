@@ -21,7 +21,7 @@ export const claimRuntimeHost = async ({ transactor }: Dependencies, { code, now
     if (refusal) return { refusal }
     const planRefusal = planRefusalOfPairing(host, plan)
     if (planRefusal) return { refusal: planRefusal }
-    await runtimeHosts.save({ ...host, status: 'offline' })
+    await runtimeHosts.save({ ...host, status: 'offline', offlineAt: now })
     await runtimeHosts.setSecretHash(host, 'token', tokenHash)
     return { workspaceId: host.workspaceId, hostId: host.id, token }
   })
