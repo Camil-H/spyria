@@ -51,3 +51,14 @@ With quality gates on, the agent checks its own work before the owner sees it: i
 Each gate but the pull request either sends the failure back to the agent, up to a number of times set per gate, or hands over to the owner. After a fix, the gates run again from the first. The default set is a code review, the pull request and CI.
 
 The run hands over to the owner when every gate passed ("Ready for your review on pull request #N"), a gate keeps failing, the agent ends a turn without `finish_work`, the run hits its time or cost limit or an AI budget, a member writes in the chat, the owner or an Editor presses **Stop**, or the gates are turned off. Only the owner's prompts start a run, and the gates' messages run on the owner's key.
+
+### Several pull requests in one chat
+
+A chat can work through several pull requests, one branch at a time, without losing the agent's context.
+
+- **What is left.** When the agent calls `finish_work`, it can say what comes after this pull request. The Quality gates card shows it as **After merge**.
+- **Continuing after a merge.** Once that pull request is merged, the chat continues on its own: a Quality gates prompt tells the agent what was merged and what was left, and the agent calls `start_branch` to start a new branch from the updated base, then works until `finish_work` again.
+- **Turning it off.** The owner can turn off **Continue after merge** on the card. A pull request closed without merging never continues.
+- **Pull requests in a row after merges.** This rule caps how many pull requests follow each other without a member's prompt (5 by default, 0 never continues). Past it, the chat says "Stopped after N pull requests in a row: write to continue".
+- **Starting a branch.** Only the agent starts a branch, on the owner's prompts: ask it to. It refuses while the current pull request is open, or while a commit or a change is in no pull request.
+- **The Changes tab.** Uncommitted changes come first, then the current pull request with its branch's commits. Earlier pull requests come below, folded until opened, each with its last 30 commits read from GitHub. The header chip shows only the current pull request.

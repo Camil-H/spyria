@@ -1,14 +1,17 @@
 import { useQuery } from '@spyria/db/react'
 import { useSession } from '@spyria/session'
-import { formatClockTime, iconButtonClass, useNotify } from '@spyria/ui'
+import { iconButtonClass, useNotify } from '@spyria/ui'
 import { ChevronsDownUp, ChevronsUpDown, FileDiff, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { branchStatusOf, changeGroupsOf } from '../domain/workspace.ts'
+import { getBranchPullRequests } from '../queries/get-branch-pull-requests.ts'
 import { getDevBranch } from '../queries/get-dev-branch.ts'
 import { BranchStatusLine } from './BranchStatusLine.tsx'
+import { ChangeGroupSections } from './ChangeGroupSections.tsx'
+import { EarlierPullRequest } from './EarlierPullRequest.tsx'
 import { EmptyState } from './EmptyState.tsx'
-import { FileDiffList } from './FileDiffList.tsx'
+import { PullRequestSummary } from './PullRequestSummary.tsx'
 import type { TabProps } from './TabProps.ts'
 import { UpdateFromBase } from './UpdateFromBase.tsx'
 import { emptyClass, moreCommitsNotice } from './ui.ts'
@@ -19,6 +22,7 @@ import { WorkspaceStatus } from './WorkspaceStatus.tsx'
 const ChangesTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
   const { memberId } = useSession()
   const { workingBranch, baseBranch } = useQuery(getDevBranch, workspaceId, chatId, memberId)
+  const pullRequests = useQuery(getBranchPullRequests, workspaceId, chatId)
   const changesReading = useWorkspaceReading(workspaceId, chatId, 'changes')
   const commitsReading = useWorkspaceReading(workspaceId, chatId, 'commits')
   const statusReading = useWorkspaceReading(workspaceId, chatId, 'status')
@@ -90,40 +94,21 @@ const ChangesTab = ({ workspaceId, chatId, actionsSlot }: TabProps) => {
           </>,
           actionsSlot,
         )}
-      {isRead && changeGroups.length === 0 && (
+      {isRead && changeGroups.length === 0 && !pullRequests.current && pullRequests.earlier.length === 0 && (
         <EmptyState Icon={FileDiff} title="No changes" hint="Edits on the working branch against its base show here." />
       )}
-      {changeGroups.map(({ sha, title, commit, changes, isCut }) => (
-        <section
-          key={sha ?? title}
-          aria-label={sha ? `Commit ${sha}` : title || undefined}
-          className="flex flex-col gap-2"
-        >
-          {(sha || title) && (
-            <h3 className="text-xs font-medium text-muted">
-              {sha && <span className="font-mono font-normal">{sha} </span>}
-              {title}
-            </h3>
-          )}
-          {commit && (
-            <div className="-mt-1.5 flex flex-col gap-1 text-xs text-muted">
-              <span>
-                {commit.author}
-                {commit.committedAt && ` · ${formatClockTime(new Date(commit.committedAt))}`}
-              </span>
-              {commit.body && <p className="whitespace-pre-wrap break-words text-ink">{commit.body}</p>}
-            </div>
-          )}
-          <FileDiffList
-            changes={changes}
-            groupName={sha ? `commit ${sha}` : title.toLowerCase()}
-            isExpanded={(path) => isExpanded(sha ?? title, path)}
-            onToggle={(path) => toggle(sha ?? title, path)}
-          />
-          {isCut && <p className={emptyClass}>Diff truncated</p>}
-        </section>
-      ))}
+      <ChangeGroupSections groups={changeGroups.filter(({ sha }) => !sha)} isExpanded={isExpanded} toggle={toggle} />
+      {pullRequests.current && <PullRequestSummary pullRequest={pullRequests.current} />}
+      <ChangeGroupSections groups={changeGroups.filter(({ sha }) => sha)} isExpanded={isExpanded} toggle={toggle} />
       {commits?.hasMoreCommits === true && <p className={emptyClass}>{moreCommitsNotice}</p>}
+      {pullRequests.earlier.map((pullRequest) => (
+        <EarlierPullRequest
+          key={pullRequest.number}
+          workspaceId={workspaceId}
+          chatId={chatId}
+          pullRequest={pullRequest}
+        />
+      ))}
     </div>
   )
 }

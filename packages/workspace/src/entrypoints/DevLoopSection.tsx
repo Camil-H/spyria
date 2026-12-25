@@ -1,5 +1,6 @@
 import { useQuery } from '@spyria/db/react'
 import {
+  continuationsOf,
   type DevLoopRules,
   type DevLoopSettings,
   defaultDevLoopSettings,
@@ -62,6 +63,20 @@ const RulesFields = ({ rules, onChange }: { rules: DevLoopRules; onChange: (rule
         micros={rules.costLimitMicros}
         onChange={(costLimitMicros) => onChange({ ...rules, costLimitMicros })}
       />
+      <label className={labelClass}>
+        Pull requests in a row after merges (0 never continues)
+        <input
+          type="number"
+          required
+          min={devLoopRange.continuations.minimum}
+          max={devLoopRange.continuations.maximum}
+          className={`${fieldClass} w-28`}
+          value={Number.isNaN(continuationsOf(rules)) ? '' : continuationsOf(rules)}
+          onChange={(event) =>
+            onChange({ ...rules, continuations: event.target.value === '' ? Number.NaN : Number(event.target.value) })
+          }
+        />
+      </label>
     </fieldset>
   </div>
 )
