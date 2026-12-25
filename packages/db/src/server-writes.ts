@@ -212,15 +212,15 @@ export const saveWorkspacePlan = async (
   await recordWorkspacePlanChange(tx, workspaceId)
 }
 
-export const lockWorkspaceSubscriptionStatus = async (tx: Transaction, workspaceId: string) =>
-  (
-    await firstOnServer<{ status: SubscriptionStatus | null }>(
-      tx,
-      `select subscription_status as status from workspace_plans
-       where workspace_id = $1 and provider_subscription_id is not null for update`,
-      [workspaceId],
-    )
-  )?.status
+export const lockWorkspaceSubscriptionStatus = async (tx: Transaction, workspaceId: string) => {
+  const plan = await firstOnServer<{ hasSubscription: boolean; status: SubscriptionStatus | null }>(
+    tx,
+    `select provider_subscription_id is not null as "hasSubscription", subscription_status as status
+     from workspace_plans where workspace_id = $1 for update`,
+    [workspaceId],
+  )
+  return plan?.hasSubscription ? plan.status : undefined
+}
 
 export const detachWorkspaceSubscription = (tx: Transaction, workspaceId: string) =>
   onServer(
