@@ -19,7 +19,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { isAnswerableBy } from '../domain/agent-status.ts'
 import { ChatFrozen } from '../domain/errors.ts'
-import { forkableBranchesOf } from '../domain/fork-branches.ts'
+import { otherForkableBranchesOf } from '../domain/fork-branches.ts'
 import { chatHistoryNoticeOf } from '../domain/history.ts'
 import { runsOnNames, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { getConversation } from '../queries/get-conversation.ts'
@@ -192,13 +192,18 @@ export const ChatView = ({
   const { repository } = conversation
   const forkAction = {
     branch: repository ? conversation.gitBranch : null,
-    listForkableBranches: async () => {
+    listOtherBranches: async () => {
       if (!repository) return []
       const [branches, repositories] = await Promise.all([
         commands.listBranches({ workspaceId, repository }),
         commands.listRepositories({ workspaceId }),
       ])
-      return forkableBranchesOf(branches, { repository, baseBranch: conversation.baseBranch, repositories })
+      return otherForkableBranchesOf(branches, {
+        repository,
+        baseBranch: conversation.baseBranch,
+        workingBranch: conversation.gitBranch,
+        repositories,
+      })
     },
     fork: async (workingBranch: string | null) =>
       navigate(

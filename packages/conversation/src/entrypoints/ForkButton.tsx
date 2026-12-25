@@ -22,7 +22,7 @@ import { type SubmitEvent, useState } from 'react'
 
 export type ForkAction = {
   branch: string | null
-  listForkableBranches: () => Promise<string[]>
+  listOtherBranches: () => Promise<string[]>
   fork: (workingBranch: string | null) => Promise<unknown>
 }
 
@@ -33,7 +33,7 @@ const branchQuestion = 'Which branch does your fork work on?'
 const chipClass = `flex w-fit items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`
 
 const ForkDialog = ({
-  action: { branch, listForkableBranches, fork },
+  action: { branch, listOtherBranches, fork },
   onClose,
 }: {
   action: ForkAction
@@ -47,9 +47,8 @@ const ForkDialog = ({
   const choose = (chosen: BranchChoice) => {
     setChoice(chosen)
     if (chosen !== 'other' || branches) return
-    listForkableBranches().then(
-      (usable) => {
-        const otherBranches = usable.filter((name) => name !== branch)
+    listOtherBranches().then(
+      (otherBranches) => {
         setBranches(otherBranches)
         setChosenBranch(otherBranches[0] ?? '')
       },

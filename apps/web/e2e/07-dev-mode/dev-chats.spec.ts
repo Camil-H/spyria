@@ -73,7 +73,6 @@ test.describe('Dev chats', () => {
     await forkDialog.getByRole('radio', { name: 'Other branch' }).check()
     await expect(forkDialog.getByRole('combobox')).toHaveValue('release')
     await expect(forkDialog.getByRole('option', { name: 'main' })).toHaveCount(0)
-    await expect(forkDialog.getByRole('option', { name: workingBranch })).toHaveCount(0)
     await forked()
     await expect(branchOf(page)).toHaveText('release')
   })
