@@ -26,7 +26,7 @@ export type ForkAction = {
   fork: (workingBranch: string | null) => Promise<unknown>
 }
 
-type BranchChoice = 'new' | 'existing'
+type BranchChoice = 'new' | 'current' | 'other'
 
 const forkLabel = 'Fork into my session'
 const branchQuestion = 'Which branch does your fork work on?'
@@ -46,11 +46,12 @@ const ForkDialog = ({
   const [listingFailure, setListingFailure] = useState<string | null>(null)
   const choose = (chosen: BranchChoice) => {
     setChoice(chosen)
-    if (chosen === 'new' || branches) return
+    if (chosen !== 'other' || branches) return
     listForkableBranches().then(
       (usable) => {
-        setBranches(usable)
-        setChosenBranch(branch && usable.includes(branch) ? branch : (usable[0] ?? ''))
+        const otherBranches = usable.filter((name) => name !== branch)
+        setBranches(otherBranches)
+        setChosenBranch(otherBranches[0] ?? '')
       },
       (error: Error) => {
         setBranches([])
@@ -60,9 +61,11 @@ const ForkDialog = ({
   }
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
-    run(() => fork(choice === 'new' ? null : chosenBranch))
+    const workingBranchOf = { new: null, current: branch, other: chosenBranch }
+    run(() => fork(workingBranchOf[choice]))
   }
-  const isExisting = choice === 'existing'
+  const branchHintOf = { new: `Starts from ${branch}`, current: `Works on ${branch}`, other: null }
+  const isOther = choice === 'other'
   return (
     <Dialog label={forkLabel} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-3">
@@ -73,14 +76,14 @@ const ForkDialog = ({
           <SegmentedChoice
             label={branchQuestion}
             name="fork-branch"
-            options={['new', 'existing'] as const}
-            labels={{ new: 'New branch', existing: 'Use a branch' }}
+            options={['new', 'current', 'other'] as const}
+            labels={{ new: 'New branch', current: 'Current branch', other: 'Other branch' }}
             value={choice}
             onChange={choose}
           />
-          {!isExisting && <p className="text-xs break-all text-muted">Starts from {branch}</p>}
+          {branchHintOf[choice] && <p className="text-xs break-all text-muted">{branchHintOf[choice]}</p>}
         </div>
-        {isExisting && (
+        {isOther && (
           <label className={labelClass}>
             Branch
             <select
@@ -98,8 +101,8 @@ const ForkDialog = ({
             </select>
           </label>
         )}
-        <ErrorMessage message={errorMessage ?? (isExisting ? listingFailure : null)} />
-        <button type="submit" className={buttonClass} disabled={isPending || (isExisting && !chosenBranch)}>
+        <ErrorMessage message={errorMessage ?? (isOther ? listingFailure : null)} />
+        <button type="submit" className={buttonClass} disabled={isPending || (isOther && !chosenBranch)}>
           {isPending ? 'Forking…' : 'Fork'}
         </button>
       </form>

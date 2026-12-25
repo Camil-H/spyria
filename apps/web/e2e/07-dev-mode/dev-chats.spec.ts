@@ -41,7 +41,7 @@ test.describe('Dev chats', () => {
     await expect(branchOf(page)).toHaveText(workingBranch)
   })
 
-  test('As a member, I fork my dev chat onto a new branch built on its own, or onto another branch of the repository that I pick, never its base branch', {
+  test('As a member, I fork my dev chat onto a new branch built on its own, onto its current branch, or onto another branch of the repository that I pick, never its base branch', {
     tag: ['@spec-34', '@spec-39'],
   }, async ({ page }) => {
     await configureGitHubApp(page)
@@ -53,18 +53,27 @@ test.describe('Dev chats', () => {
       await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Fix totals (fork)' })).toBeVisible()
       return page.url().split('/').at(-1) ?? ''
     }
+    const backToSource = async () => {
+      await mainOf(page).getByRole('link', { name: 'Forked from Fix totals' }).click()
+      await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Fix totals', exact: true })).toBeVisible()
+      await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
+    }
 
     await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
     await expect(forkDialog.getByRole('radio', { name: 'New branch' })).toBeChecked()
     await expect(forkDialog.getByText(`Starts from ${workingBranch}`)).toBeVisible()
     const newBranchFork = await forked()
     await expect(branchOf(page)).toHaveText(`spyria/fix-totals-fork-${newBranchFork.replace(/-/g, '').slice(0, 6)}`)
-    await mainOf(page).getByRole('link', { name: 'Forked from Fix totals' }).click()
-    await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Fix totals', exact: true })).toBeVisible()
-    await mainOf(page).getByRole('button', { name: 'Fork into my session' }).click()
-    await forkDialog.getByRole('radio', { name: 'Use a branch' }).check()
+    await backToSource()
+    await forkDialog.getByRole('radio', { name: 'Current branch' }).check()
+    await expect(forkDialog.getByText(`Works on ${workingBranch}`)).toBeVisible()
+    await forked()
+    await expect(branchOf(page)).toHaveText(workingBranch)
+    await backToSource()
+    await forkDialog.getByRole('radio', { name: 'Other branch' }).check()
     await expect(forkDialog.getByRole('combobox')).toHaveValue('release')
     await expect(forkDialog.getByRole('option', { name: 'main' })).toHaveCount(0)
+    await expect(forkDialog.getByRole('option', { name: workingBranch })).toHaveCount(0)
     await forked()
     await expect(branchOf(page)).toHaveText('release')
   })
