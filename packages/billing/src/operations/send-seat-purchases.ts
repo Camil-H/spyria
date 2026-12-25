@@ -17,7 +17,6 @@ export const sendNextSeatPurchase = ({ transactor, provider }: Dependencies, { n
         seats: purchase.seats,
         seatsAfter: purchase.seatsAfter,
         proratedFrom: purchase.proratedFrom,
-        purchasedAt: purchase.purchasedAt,
         idempotencyKey: `seat-purchase-${purchase.id}`,
       })
       await ledger.markPurchaseSent(purchase.id, now)

@@ -325,38 +325,34 @@ export const createStripeBillingProvider = (
           return_url: returnUrl,
         })
       ).url,
-    purchaseSeats: async ({ subscriptionId, seats, seatsAfter, proratedFrom, purchasedAt, idempotencyKey }) => {
+    purchaseSeats: async ({ subscriptionId, seats, seatsAfter, proratedFrom, idempotencyKey }) => {
       const subscription = await retrieveSubscription(subscriptionId)
       const [item] = subscription.items.data
       if (!item) throw new BillingProviderFailed()
       const path = `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`
-      if ((item.quantity ?? 0) < seatsAfter - seats)
+      const seatsInStripe = item.quantity ?? 0
+      if (seatsInStripe < seatsAfter - seats)
         await request(
           'POST',
           path,
           { items: [{ id: item.id, quantity: seatsAfter - seats }], proration_behavior: 'none' },
           `${idempotencyKey}-base`,
         )
-      await request(
-        'POST',
-        path,
-        {
-          items: [{ id: item.id, quantity: seatsAfter }],
-          proration_behavior: 'always_invoice',
-          proration_date: Math.floor(proratedFrom.getTime() / 1000),
-          payment_behavior: 'allow_incomplete',
-          invoice_settings: {
-            description: seatInvoiceMemoOf({
-              seats,
-              seatsAfter,
-              purchasedAt,
-              proratedFrom,
-              trialEndsAt: subscription.trial_end === null ? null : dateOfSeconds(subscription.trial_end),
-            }),
+      if (seatsInStripe < seatsAfter) {
+        const isInTrial = subscription.status === 'trialing'
+        await request(
+          'POST',
+          path,
+          {
+            items: [{ id: item.id, quantity: seatsAfter }],
+            proration_behavior: 'always_invoice',
+            proration_date: Math.floor(proratedFrom.getTime() / 1000),
+            payment_behavior: 'allow_incomplete',
+            invoice_settings: { description: seatInvoiceMemoOf({ seats, seatsAfter, proratedFrom, isInTrial }) },
           },
-        },
-        idempotencyKey,
-      )
+          isInTrial ? `${idempotencyKey}-in-trial` : idempotencyKey,
+        )
+      }
       await request('POST', path, { invoice_settings: { description: '' } }, `${idempotencyKey}-memo-cleared`)
     },
     setSeatsAtRenewal,

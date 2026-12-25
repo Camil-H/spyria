@@ -18,7 +18,6 @@ export type SeatPurchaseRequest = Readonly<{
   seats: number
   seatsAfter: number
   proratedFrom: Date
-  purchasedAt: Date
   idempotencyKey: string
 }>
 
