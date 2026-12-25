@@ -7,6 +7,7 @@ import {
   renewalSeatsOf,
   seatAdditionOf,
   seatChangeOf,
+  seatInvoiceMemoOf,
   seatPlanOf,
   seatsAtRenewalFrom,
   seatsToBuyFrom,
@@ -88,4 +89,22 @@ test('a seat change adds seats when positive and removes them when negative, wit
   expect(allEnding).toEqual({ available: 2, endingAtRenewal: 2, seatsAtRenewal: 1, mostRemovable: 0 })
   expect(isSeatChangeAllowed(allEnding, -1)).toBe(false)
   expect(steppedSeatChangeOf(allEnding, -1)).toBe(0)
+})
+
+test('the invoice of a seat added outside the trial says how many seats were added, from which day, and the new total', () => {
+  const paid = { proratedFrom: new Date('2026-12-25T00:00:00Z'), isInTrial: false }
+  expect(seatInvoiceMemoOf({ ...paid, seats: 1, seatsAfter: 3 })).toBe(
+    '1 seat added on Dec 25, 2026, bringing the workspace to 3 seats. This invoice charges the added seat from that day until the next renewal.',
+  )
+  expect(seatInvoiceMemoOf({ ...paid, seats: 2, seatsAfter: 4 })).toBe(
+    '2 seats added on Dec 25, 2026, bringing the workspace to 4 seats. This invoice charges the added seats from that day until the next renewal.',
+  )
+})
+
+test('the invoice of a seat added during the trial says nothing is charged until the trial ends', () => {
+  expect(
+    seatInvoiceMemoOf({ seats: 1, seatsAfter: 2, proratedFrom: new Date('2026-12-30T00:00:00Z'), isInTrial: true }),
+  ).toBe(
+    'Free trial: the workspace now has 2 seats. Nothing is charged until the trial ends, then each seat is billed.',
+  )
 })
