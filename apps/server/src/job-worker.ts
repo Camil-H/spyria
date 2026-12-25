@@ -67,7 +67,8 @@ export const retryDelayOf = (
       )
     : attempt * retryDelayMilliseconds
 
-const isOneQueuedJobType = (type: string) => type.endsWith('.sweep') || type === 'usage.sync' || type === historyJobType
+const oneQueuedJobTypes: readonly string[] = ['usage.sync', historyJobType]
+const isOneQueuedJobType = (type: string) => type.endsWith('.sweep') || oneQueuedJobTypes.includes(type)
 const abandonedJobError = 'The server stopped while running this job'
 const queuedJobsChannel = 'jobs_queued'
 const uniqueViolation = '23505'
@@ -431,7 +432,7 @@ export const listFailedJobs = (database: Database) =>
 export const retryFailedJobs = async (database: Database, jobIdOrAll: string) => {
   const retried = await database.$client<{ id: string; isRequeued: boolean }[]>`
     with matched as (
-      select workspace_id, id, ((type like '%.sweep' or type = 'usage.sync') and (
+      select workspace_id, id, ((type like '%.sweep' or type = any(${oneQueuedJobTypes}::text[])) and (
         exists(select 1 from jobs as queued
           where queued.workspace_id = jobs.workspace_id and queued.type = jobs.type and queued.state = 'queued')
         or row_number() over (partition by workspace_id, type order by finished_at desc nulls last, id) > 1

@@ -377,6 +377,27 @@ test('the session sweep runs without a log line, deletes only expired sessions, 
     expect((await sweepsOf(workspaceId)).filter((job) => job.state === 'queued')).toHaveLength(1)
 })
 
+test('jobs:retry drops a dead history retention run already scheduled again, and still requeues the other dead jobs', async () => {
+  await deleteDeadJobs()
+  await database.$client`delete from jobs where workspace_id = ${globex} and type = 'history.retention'`
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state, finished_at) values
+      (${globex}, 'job-next-history-run', 'history.retention', '{}', now() + interval '1 hour', 0, 'queued', null),
+      (${globex}, 'job-dead-history-run', 'history.retention', '{}', now(), 5, 'failed', now() - interval '2 hours')`
+  await addDeadJob('job-dead-prompt-beside-history', 'message-missing')
+
+  expect(await retryFailedJobs(database, 'all')).toEqual({
+    requeued: ['job-dead-prompt-beside-history'],
+    dropped: ['job-dead-history-run'],
+  })
+  expect(
+    (await database.select().from(jobs))
+      .filter((job) => job.workspaceId === globex && job.type === 'history.retention')
+      .map(({ id, state }) => ({ id, state })),
+  ).toEqual([{ id: 'job-next-history-run', state: 'queued' }])
+  await database.$client`delete from jobs where id = 'job-dead-prompt-beside-history'`
+})
+
 test('jobs:retry drops a dead sweep already scheduled or superseded by a later failure, and a sweep that failed within the hour is not scheduled again', async () => {
   const runtimeSweepsOfGlobex = async () =>
     (await database.select().from(jobs))
