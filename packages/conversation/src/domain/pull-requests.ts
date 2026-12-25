@@ -31,7 +31,7 @@ export type PullRequestDraft = { title: string; body: string }
 const closedStates: PullRequestStep['state'][] = ['merged', 'closed']
 export const isOpenPullRequest = (step: PullRequestStep) => !closedStates.includes(step.state)
 export const isOnBranch = (step: PullRequestStep, branch: string | null) =>
-  step.headBranch === undefined || step.headBranch === branch
+  step.headBranch === undefined ? isOpenPullRequest(step) : step.headBranch === branch
 export type PublishAction = 'push' | 'pull_request'
 
 export const noPublisher = 'Pushing needs the GitHub account of a member'

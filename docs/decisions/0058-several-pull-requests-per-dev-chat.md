@@ -20,4 +20,5 @@ A dev chat had one working branch for its whole life, so it had one pull request
 - A chat continues on the owner's key and rights after a merge it did not type a prompt for. The owner agreed to this by naming what is left, through the agent, and can turn it off on the card or for the whole repository in the rules.
 - The harness keeps its context across pull requests. Spyria passes on only what `finish_work` said was left.
 - No migration: the working branch, the pull request cards and the gates runs keep their shapes, and a card now records its head branch.
+- A card recorded before it held its head branch counts as the working branch's only while it is open, since an open one stops a new branch from starting. A merged or closed one is an earlier pull request, so it no longer sits over the commits of the branch started after it.
 - A branch start is in the event log, not in the audit log.

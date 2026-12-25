@@ -4,6 +4,7 @@ import {
   checkStateOf,
   checksOf,
   githubAccessRefusalOf,
+  isOnBranch,
   publishToolOf,
   reviewPromptOf,
   withRecordedReviews,
@@ -87,4 +88,25 @@ test('a pull request read back after a push keeps the reviews, comments and chec
     headSha: 'second',
     checks: { 'check_run:2': 'passing' },
   })
+})
+
+test('a pull request is on the branch it was opened from, and one recorded without its branch only while it is open', () => {
+  const pullRequest = {
+    type: 'pull_request' as const,
+    repository: 'acme/app',
+    number: 7,
+    url: 'https://github.com/acme/app/pull/7',
+    title: 'Fix the totals',
+    state: 'merged' as const,
+    headSha: 'first',
+    commits: 1,
+    checks: {},
+    review: null,
+    comments: [],
+  }
+  const workingBranch = 'spyria/timings-0d3c9a'
+  expect(isOnBranch({ ...pullRequest, headBranch: workingBranch }, workingBranch)).toBe(true)
+  expect(isOnBranch({ ...pullRequest, headBranch: 'spyria/shards-0d3c9a' }, workingBranch)).toBe(false)
+  expect(isOnBranch(pullRequest, workingBranch)).toBe(false)
+  expect(isOnBranch({ ...pullRequest, state: 'open' }, workingBranch)).toBe(true)
 })
