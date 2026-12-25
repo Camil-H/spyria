@@ -148,6 +148,7 @@ export type ChatRow = {
   gitBranch: string | null
   repository: string | null
   baseBranch: string | null
+  startBranch: string | null
   originChatId: ChatId | null
   agentTurnMessageId: MessageId | null
   agentTurnReplyToId: MessageId | null

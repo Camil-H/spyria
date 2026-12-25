@@ -29,6 +29,7 @@ export const chatInAcme: Chat = {
   gitBranch: 'main',
   repository: null,
   baseBranch: null,
+  startBranch: null,
   originChatId: null,
 }
 

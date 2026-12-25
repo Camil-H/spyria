@@ -49,6 +49,7 @@ export const createChat = (
       gitBranch: null,
       repository: null,
       baseBranch: null,
+      startBranch: null,
       originChatId: null,
     }
     const project = projectId && ownedProject(await unitOfWork.projects.get(projectId), ownerId)

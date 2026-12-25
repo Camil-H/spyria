@@ -624,6 +624,7 @@ export const chats = table(
     gitBranch: text(),
     repository: text(),
     baseBranch: text(),
+    startBranch: text(),
     originChatId: text(),
     agentTurnMessageId: text(),
     agentTurnReplyToId: text(),

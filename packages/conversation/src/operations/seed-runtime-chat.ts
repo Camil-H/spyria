@@ -1,6 +1,6 @@
 import { type ChatId, type MemberId, memberActor, messageId as toMessageId, type WorkspaceId } from '@spyria/kernel'
 import type { MemberDirectory } from '../contracts/repositories.ts'
-import type { RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
+import type { BranchChoice, RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
 import type { UnitOfWork } from '../contracts/transactor.ts'
 import { carriedAttachmentsOf, requireWorkspaceRoomFor } from '../domain/attachments.ts'
 import { authorNameOf, type Message, newMessage } from '../domain/message.ts'
@@ -15,7 +15,7 @@ type Seed = {
   memberId: MemberId
   header: string
   quoted: readonly Message[]
-  workingBranch: string | null
+  branch: BranchChoice
 }
 
 const quotedMessagesOf = async (members: MemberDirectory, messages: readonly Message[]) => {
@@ -34,13 +34,13 @@ const totalSizeOf = (attachments: readonly { size: number }[]) =>
 export const seedRuntimeChat = async (
   { messages, members, attachments }: UnitOfWork,
   runtimeChatStarter: RuntimeChatStarter,
-  { id, workspaceId, chatId, sourceChatId, name, memberId, header, quoted, workingBranch }: Seed,
+  { id, workspaceId, chatId, sourceChatId, name, memberId, header, quoted, branch }: Seed,
 ) => {
   const seedId = toMessageId(id)
   const quotedMessages = await quotedMessagesOf(members, quoted)
   const carried = carriedAttachmentsOf(seedId, seedAttachmentsOf(quotedMessages))
   if (carried.length > 0) requireWorkspaceRoomFor(totalSizeOf(carried), await attachments.storedBytes(memberId))
-  await runtimeChatStarter.start({ id: chatId, sourceChatId, name, ownerId: memberId, workingBranch })
+  await runtimeChatStarter.start({ id: chatId, sourceChatId, name, ownerId: memberId, branch })
   await messages.record({
     type: 'message.posted',
     actor: memberActor(memberId),

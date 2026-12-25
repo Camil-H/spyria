@@ -31,6 +31,7 @@ const id = z.string().check(z.minLength(1))
 const chatIdArgument = z.pipe(id, z.transform(chatId))
 const messageIdArgument = z.pipe(id, z.transform(messageId))
 const memberIdArgument = z.pipe(id, z.transform(memberId))
+const branchArgument = z.nullable(z.string().check(z.maxLength(255)))
 
 const workspaceArguments = z.object({ workspaceId: id })
 const chatArguments = z.extend(workspaceArguments, { chatId: chatIdArgument })
@@ -138,12 +139,13 @@ export const conversationMutators = defineMutators({
         id,
         chatId: chatIdArgument,
         sourceChatId: chatIdArgument,
-        workingBranch: z.nullable(z.string().check(z.maxLength(255))),
+        workingBranch: branchArgument,
+        startBranch: z.optional(branchArgument),
       }),
-      ({ tx, ctx, args }) =>
+      ({ tx, ctx, args: { workingBranch, startBranch = null, ...args } }) =>
         forkChat(
           { ...dependenciesOf(tx, ctx, args), runtimeChatStarter: createZeroRuntimeChatStarter(tx, ctx) },
-          { ...args, memberId: ctx.userId },
+          { ...args, memberId: ctx.userId, branch: { workingBranch, startBranch } },
         ),
     ),
   },

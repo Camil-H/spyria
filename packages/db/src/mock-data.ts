@@ -56,6 +56,7 @@ const chat = (
   gitBranch: runtime?.gitBranch ?? null,
   repository: null,
   baseBranch: null,
+  startBranch: null,
   originChatId: null,
   agentTurnMessageId: null,
   agentTurnReplyToId: null,

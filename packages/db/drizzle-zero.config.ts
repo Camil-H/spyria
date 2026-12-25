@@ -30,6 +30,7 @@ export default drizzleZeroConfig(tables, {
       gitBranch: true,
       repository: true,
       baseBranch: true,
+      startBranch: true,
       originChatId: true,
       agentTurnMessageId: true,
       agentTurnReplyToId: true,

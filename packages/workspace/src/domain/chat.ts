@@ -1,5 +1,11 @@
 import type { ChatId, ChatVisibility, MemberId, WorkspaceId } from '@spyria/kernel'
-import { BaseBranchNotWorkable, BranchNeedsRepository, InvalidBranchName, SourceChatArchived } from './errors.ts'
+import {
+  BaseBranchNotWorkable,
+  BranchChoiceConflict,
+  BranchNeedsRepository,
+  InvalidBranchName,
+  SourceChatArchived,
+} from './errors.ts'
 import { isValidBranchName, workingBranchOf } from './github.ts'
 import type { Name } from './name.ts'
 
@@ -17,6 +23,7 @@ export type Chat = Readonly<{
   gitBranch: string | null
   repository: string | null
   baseBranch: string | null
+  startBranch: string | null
   originChatId: ChatId | null
 }>
 
@@ -34,25 +41,39 @@ export const visibleChat = (chat: Chat, visibility: ChatVisibility): Chat => ({ 
 
 type StartedChatFields = { id: ChatId; name: Name; ownerId: MemberId }
 
-const requireUsableBranch = (source: Chat, branch: string) => {
+export type BranchChoice = Readonly<{ workingBranch: string | null; startBranch: string | null }>
+
+const requireBranchName = (source: Chat, branch: string) => {
   if (source.mode !== 'dev') throw new BranchNeedsRepository()
   if (!isValidBranchName(branch)) throw new InvalidBranchName(branch)
-  if (branch === source.baseBranch) throw new BaseBranchNotWorkable(branch)
 }
 
-const continuedDevFieldsOf = (source: Chat, { id, name }: StartedChatFields, workingBranch: string | null) =>
+const requireUsableChoice = (source: Chat, { workingBranch, startBranch }: BranchChoice) => {
+  if (workingBranch !== null && startBranch !== null) throw new BranchChoiceConflict()
+  if (startBranch !== null) requireBranchName(source, startBranch)
+  if (workingBranch === null) return
+  requireBranchName(source, workingBranch)
+  if (workingBranch === source.baseBranch) throw new BaseBranchNotWorkable(workingBranch)
+}
+
+const continuedDevFieldsOf = (
+  source: Chat,
+  { id, name }: StartedChatFields,
+  { workingBranch, startBranch }: BranchChoice,
+) =>
   source.mode === 'dev'
     ? {
         mode: source.mode,
         repository: source.repository,
         baseBranch: source.baseBranch,
         gitBranch: workingBranch ?? workingBranchOf(name, id),
+        startBranch,
       }
-    : { mode: null, gitBranch: null, repository: null, baseBranch: null }
+    : { mode: null, gitBranch: null, repository: null, baseBranch: null, startBranch: null }
 
-export const startRuntimeChat = (source: Chat, fields: StartedChatFields, workingBranch: string | null): Chat => {
+export const startRuntimeChat = (source: Chat, fields: StartedChatFields, choice: BranchChoice): Chat => {
   if (source.archived) throw new SourceChatArchived()
-  if (workingBranch !== null) requireUsableBranch(source, workingBranch)
+  requireUsableChoice(source, choice)
   return {
     ...fields,
     workspaceId: source.workspaceId,
@@ -60,7 +81,7 @@ export const startRuntimeChat = (source: Chat, fields: StartedChatFields, workin
     visibility: 'private',
     model: null,
     reasoningEffort: null,
-    ...continuedDevFieldsOf(source, fields, workingBranch),
+    ...continuedDevFieldsOf(source, fields, choice),
     originChatId: source.id,
     archived: false,
   }
