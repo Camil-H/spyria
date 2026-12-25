@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import {
   actionPinsIn,
+  applyChanges,
   applyTextEdit,
   bodyOf,
   branchOf,
@@ -27,7 +28,6 @@ import {
   toolPinsIn,
   unfollowedImages,
   workspaceDependencies,
-  writeOrderOf,
   writeToolPins,
 } from './bump-pins.ts'
 
@@ -224,7 +224,11 @@ test('on an open branch every pin is written, those with nothing newer first, so
     ['jose', '6.2.12'],
     ['ghcr.io/gitleaks/gitleaks', 'v8.29.0'],
   ])
-  const writing = (name: string, value: string) => () => branch.set(name, value)
+  const written: string[] = []
+  const writing = (name: string, value: string) => () => {
+    branch.set(name, value)
+    written.push(name)
+  }
   const changes = [
     changeOf({ name: 'jose', from: '6.2.12', to: '6.3.1', apply: writing('jose', '6.3.1') }),
     changeOf({
@@ -242,9 +246,13 @@ test('on an open branch every pin is written, those with nothing newer first, so
       apply: writing('ghcr.io/gitleaks/gitleaks', 'v8.30.1'),
     }),
   ]
-  for (const change of writeOrderOf(changes)) change.apply()
+  let refreshedAfter = -1
+  applyChanges(changes, () => {
+    refreshedAfter = written.length
+  })
   expect(Object.fromEntries(branch)).toEqual({ zod: '4.6.7', jose: '6.3.1', 'ghcr.io/gitleaks/gitleaks': 'v8.31.0' })
-  expect(writeOrderOf(changes)).toHaveLength(changes.length)
+  expect(written).toHaveLength(changes.length)
+  expect(refreshedAfter).toBe(changes.length)
 })
 
 test('the checksums come from the release file, and a platform missing from it fails the lookup', () => {

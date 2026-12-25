@@ -1105,14 +1105,9 @@ const refreshLockfiles = () => {
     run([biomeBeforeAnyInstall(), 'format', '--write', '--no-errors-on-unmatched', ...formatted])
 }
 
-export const writeOrderOf = (changes: Change[]) => [
-  ...changes.filter((change) => change.unchanged),
-  ...pendingOf(changes),
-]
-
-const applyChanges = (changes: Change[]) => {
-  for (const change of writeOrderOf(changes)) change.apply()
-  refreshLockfiles()
+export const applyChanges = (changes: Change[], afterWriting: () => void = refreshLockfiles) => {
+  for (const change of [...changes.filter((change) => change.unchanged), ...pendingOf(changes)]) change.apply()
+  afterWriting()
 }
 
 const openPullRequestOf = (branch: string) =>
