@@ -10,6 +10,7 @@ The install guides (install, one page per cloud, operations, security and troubl
 - [Contexts and apps](architecture/contexts.md): what each package and app owns, its entries, and how contexts talk.
 - [Security](architecture/security.md): sign-in, workspace scoping, permissions and roles, credentials, rate limits, secrets and logging.
 - [State machines](architecture/state-machines.md): every lifecycle (jobs, runtimes, hosts, turns, sessions, upgrades…) with its states, invariants and transitions, and the invalid states found reachable.
+- [State machine audit](architecture/state-machine-audit.md): each lifecycle with its states, invariants and transition table, the invalid states and transitions the code could reach, which are fixed and which remain open, ranked by impact.
 
 ## Decisions
 
