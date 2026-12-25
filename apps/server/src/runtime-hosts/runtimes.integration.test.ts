@@ -8,6 +8,7 @@ import {
   createRuntimeTransactor,
   ensureRuntimeRunning,
   expireSignIn,
+  HostDisconnected,
   retryRuntime,
   stopChatRuntime,
   touchRuntime,
@@ -392,15 +393,18 @@ test('a last stop attempt cut short by its host disconnecting does not record st
   const stopping = await runningRuntime(chat)
   await database.$client`update runtimes set state = 'stopping' where id = ${stopping.id}`
   const releaseStop = host.hold('stop')
-  const lastStopAttempt = runtimeJobs['runtime.stop']({
+  const lastStopAttemptError = runtimeJobs['runtime.stop']({
     workspaceId: acme,
     payload: { runtimeId: stopping.id },
     isLastAttempt: true,
     transact: (work) => zeroDatabase.transaction(work),
-  })
+  }).then(
+    () => undefined,
+    (error: unknown) => error,
+  )
   await waitFor(() => host.commands.some(({ op, runtimeId }) => op === 'stop' && runtimeId === stopping.id))
   await host.disconnect()
-  await expect(lastStopAttempt).rejects.toThrow('The runtime host disconnected')
+  expect(await lastStopAttemptError).toBeInstanceOf(HostDisconnected)
   expect((await runtimeOf(chat)).state).toBe('stopping')
   await host.connect()
   await runtimeIn(chat, 'stopped')
