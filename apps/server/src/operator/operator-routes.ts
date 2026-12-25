@@ -1,4 +1,4 @@
-import { PlanNotValid, SubscriptionStillLive } from '@spyria/billing/server'
+import { PlanNotValid } from '@spyria/billing/server'
 import type { Database } from '@spyria/db/postgres'
 import { log } from '@spyria/kernel'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
@@ -132,14 +132,10 @@ export const createOperatorRoutes = ({ tokenSecret, database, rateLimited }: Ope
       const { plan } = context.get('operatorBody') as { plan?: unknown }
       const setting = await setWorkspacePlanByOperator(database, named, plan).catch((error: unknown) => {
         if (error instanceof PlanNotValid) return { status: 'plan_not_valid' as const, message: error.message }
-        if (error instanceof SubscriptionStillLive)
-          return { status: 'subscription_still_live' as const, message: error.message }
         throw error
       })
       if (setting.status === 'plan_not_valid')
         return context.json({ error: setting.status, message: setting.message }, 400)
-      if (setting.status === 'subscription_still_live')
-        return context.json({ error: setting.status, message: setting.message }, 409)
       if (setting.status !== 'set') return refusalOf(context, setting.status)
       log.info({
         event: 'operator.workspace_plan_set',

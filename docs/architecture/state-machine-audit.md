@@ -112,7 +112,7 @@ Invariants:
 - `team` paid through Stripe implies a live status (trialing, active, past due).
 - `grace_ends_at` is set exactly when the plan is team and the status is `past_due`.
 - `fell_to_starter_at` is set only on starter.
-- **A plan the operator set is never tied to a subscription.** The operator refuses while one is live, and detaches one that ended.
+- **A plan the operator set is never tied to an ended subscription.** Setting a plan detaches one that ended; a live one stays attached and keeps billing, as `runtime-hours.integration.test.ts` pins for a move from Team to Enterprise.
 
 | From | To | Trigger | Guard |
 |---|---|---|---|
@@ -121,7 +121,7 @@ Invariants:
 | team, live | starter, canceled | webhook for A, grace deadline | `fellToStarter`: guests end, hosts stop, kept hosts removed in 30 days |
 | any, live subscription A | unchanged; subscription B canceled with refund | webhook for B | duplicate checkout |
 | enterprise | unchanged | webhook | ignored |
-| any, no live subscription | any plan, subscription detached | operator plan set | refused while a subscription is live |
+| any | any plan; an ended subscription detached, a live one kept | operator plan set | plan row locked first |
 
 **Grace**: no grace → grace (`past_due`, +72 h, a deadline job) → cleared (any other status) or fallen (the deadline job reads Stripe and cancels).
 
@@ -181,12 +181,9 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 - Fix: `lockPurge` returns the time left, and a purge job that runs early reschedules itself for then (`packages/workspace/src/operations/purge-workspace.ts`).
 - Test: `server/workspace-deletion.integration.test.ts`, "a purge job that runs before its purge time stays queued…".
 
-**Issue 2. An operator's plan change ignored the Stripe subscription** (money, confirmed). `saveWorkspacePlan` rewrote `plan` only.
-- *Live Team set to Enterprise*: webhooks are ignored on Enterprise and nothing cancels the subscription, so the customer kept paying for Team.
-- *Live Team set to Starter*: the next Stripe event, the renewal at the latest, put Team back. Meanwhile seats were given away free and checkout refused as already live.
-- *Team granted over an ended subscription A*: any late event about A (a retry, an invoice event) projected A as canceled while the plan read team. So `fellToStarter` fired: guests expelled, hosts stopped, kept hosts deleted in 30 days.
-- Fix: the operator's plan set is refused with `subscription_still_live` (409, shown by `spyria workspace-plan`) while a subscription is live, and detaches an ended one, so its events no longer match the workspace (`billing/operations/set-workspace-plan-by-operator.ts`).
-- Tests: `server/operator/operator.integration.test.ts` (both cases), `apps/cli/src/workspace-plan.test.ts`.
+**Issue 2. An operator's plan granted over an ended subscription could be taken away** (user stuck, confirmed). `saveWorkspacePlan` rewrote `plan` only, so the ended subscription A stayed the workspace's. Any late event about A (a retry, an invoice event) projected A as canceled while the plan read team, so `fellToStarter` fired: guests expelled, hosts stopped, kept hosts deleted in 30 days.
+- Fix: the operator's plan set locks the plan row and detaches an ended subscription, so its events no longer match the workspace; a live one stays attached (`billing/operations/set-workspace-plan-by-operator.ts`).
+- Tests: `server/operator/operator.integration.test.ts` (ended and live cases).
 
 **Issue 3. A failed machine kept being billed** (money, confirmed).
 - A machine that failed to stop (or to start again, or kept "changing" for 300 passes) became `failed` without closing its open period. `failed` counts as settled and the idle stop needs `running`, so nothing closed it: its hours counted forever, past the hours cap, and the next Start reused the old period at the old size.
@@ -220,6 +217,8 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 ### Open, ranked
 
 Each needs a decision or a vendor fact before a safe fix.
+
+0. **An operator's plan over a live subscription keeps it billing** (money, confirmed; a decision). Setting Enterprise over a live Team subscription leaves the customer paying for Team, since webhooks are ignored on Enterprise; setting Starter is undone by the next Stripe event, the renewal at the latest. `runtime-hours.integration.test.ts` pins the move to Enterprise with the Team subscription kept open as intended, so refusing it, or cancelling the subscription on the way, is a product decision. Cancelling first in Stripe passes the workspace through Starter (guests ended, hosts stopped).
 
 1. **One refused seat purchase blocks every later one, and the renewal quantity** (money, confirmed; `billing/operations/send-seat-purchases.ts`).
    - Purchases are sent oldest first, and a refusal rolls the job back, so later purchases and `setSeatsAtRenewal` never run. Removed members are still billed at renewal.

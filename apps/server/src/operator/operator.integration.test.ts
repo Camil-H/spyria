@@ -834,7 +834,7 @@ const subscriptionOf = async (workspaceId: string) =>
       where workspace_id = ${workspaceId}`
   )[0]
 
-test('the operator cannot set the plan of a workspace that still pays through a live subscription, so the customer is never billed for a plan they no longer have', async () => {
+test('the operator’s plan on a workspace that still pays through a live subscription leaves that subscription tied to the workspace', async () => {
   await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
   for (const status of ['trialing', 'active', 'past_due']) {
     await database.$client`
@@ -842,14 +842,9 @@ test('the operator cannot set the plan of a workspace that still pays through a 
       values (${wayne}, 'team', now(), 'sub-live', ${status})
       on conflict (workspace_id) do update set plan = 'team', provider_subscription_id = 'sub-live',
         subscription_status = excluded.subscription_status`
-    for (const plan of ['enterprise', 'starter', 'team']) {
-      const refused = await setPlan(wayne, 'Wayne', { plan })
-      expect(refused.status).toBe(409)
-      expect(await refused.json()).toMatchObject({ error: 'subscription_still_live' })
-    }
-    expect(await subscriptionOf(wayne)).toEqual({ plan: 'team', subscriptionId: 'sub-live', status })
+    expect((await setPlan(wayne, 'Wayne', { plan: 'enterprise' })).status).toBe(200)
+    expect(await subscriptionOf(wayne)).toEqual({ plan: 'enterprise', subscriptionId: 'sub-live', status })
   }
-  expect(await operatorLogOf(wayne)).toEqual([])
 })
 
 test('the operator’s plan on a workspace whose subscription ended is no longer tied to that subscription, so its late events cannot take the plan away', async () => {

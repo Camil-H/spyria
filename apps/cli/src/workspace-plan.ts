@@ -56,10 +56,7 @@ export const setWorkspacePlan = async (
     fetcher,
     [400, 409],
   )
-  if (response.status === 409) {
-    const { error, message } = (await response.json()) as { error?: string; message?: string }
-    throw error === 'subscription_still_live' && message ? new Error(message) : beingRemoved
-  }
+  if (response.status === 409) throw beingRemoved
   if (response.status === 400) throw new Error(((await response.json()) as { message?: string }).message ?? usage)
   return { name }
 }

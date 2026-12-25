@@ -389,9 +389,9 @@ test('a machine that fails to stop stops counting its hours, since Spyria no lon
   expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
   await reconcile(hostId)
   expect((await hostRow(hostId)).machine_state).toBe('running')
-  expect(await periodsOf(hostId)).toEqual([
-    { size: 'small', stoppedAt: expect.any(Date) },
-    { size: 'large', stoppedAt: null },
+  expect((await periodsOf(hostId)).map(({ size, stoppedAt }) => ({ size, isStopped: stoppedAt !== null }))).toEqual([
+    { size: 'small', isStopped: true },
+    { size: 'large', isStopped: false },
   ])
 })
 
