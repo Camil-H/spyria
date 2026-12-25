@@ -18,7 +18,7 @@ import {
 import { reconcileLater } from './reconcile-later.ts'
 
 type Dependencies = { transactor: RuntimeTransactor; createdHosts?: CreatedHostSettings }
-type Input = { workspaceId: WorkspaceId; now: number }
+type Input = { workspaceId: WorkspaceId; now: number; watchingHostsSince: number }
 
 const reconciledWhen = (
   { transactor }: Dependencies,
@@ -75,7 +75,7 @@ const settleOfflineMachine = async (dependencies: Dependencies, input: Input, li
   await reconciledWhen(dependencies, input, listed, async (host) => {
     if (!isOfflineWhileRunning(host, input.now)) return undefined
     if (power === 'missing') return host
-    if (power === 'running' && !isOfflineLongEnoughToStop(host, input.now)) return undefined
+    if (power === 'running' && !isOfflineLongEnoughToStop(host, input.now, input.watchingHostsSince)) return undefined
     return wanting(host, 'stopped')
   })
 }

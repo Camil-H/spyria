@@ -30,12 +30,14 @@ export const createRuntimeJobs = (
     warmCheckMilliseconds,
     createdHosts,
     billing = 'off',
+    watchingHostsSince = Date.now(),
   }: {
     currentImage?: string
     repositories?: RepositoryAccess
     warmCheckMilliseconds?: number
     createdHosts?: CreatedHostSettings
     billing?: ZeroContext['billing']
+    watchingHostsSince?: number
   } = {},
 ) => {
   const dependenciesOf = (transact: Job['transact']) => ({
@@ -69,7 +71,7 @@ export const createRuntimeJobs = (
     [runtimeJobTypes.sweep]: ({ workspaceId, transact }: Job) =>
       sweepRuntimes(
         { transactor: createTransactingZeroTransactor(transact, billing), createdHosts },
-        { workspaceId, now: Date.now() },
+        { workspaceId, now: Date.now(), watchingHostsSince },
       ),
     [machineReconcileJobType]: ({ workspaceId, payload, isLastAttempt, transact }: Job) =>
       reconcileMachine(

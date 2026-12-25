@@ -59,7 +59,11 @@ const gateway = createRuntimeHostGateway({
 const app = createApp({ database, ...testAuthSettings, runtimeHosts: gateway, createdHosts })
 const appWithoutCloud = createApp({ database, ...testAuthSettings, runtimeHosts: gateway })
 const server = Bun.serve({ port: 0, fetch: app.fetch, websocket: serverWebSocket })
-const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, { currentImage: testSpyriaAgentImage, createdHosts })
+const runtimeJobs = createRuntimeJobs(gateway.sandboxProvider, {
+  currentImage: testSpyriaAgentImage,
+  createdHosts,
+  watchingHostsSince: Date.now() - 24 * 60 * 60_000,
+})
 const openedSockets: WebSocket[] = []
 beforeEach(() => fakeCloud.reset())
 afterEach(() => {
@@ -151,14 +155,15 @@ const queuedReconciles = async (hostId: string) =>
     await database.$client`
       select id from jobs where type = 'runtime.machine_reconcile' and state = 'queued' and payload->>'hostId' = ${hostId}`
   ).length
-const sweep = () =>
-  runtimeJobs['runtime.sweep']({
+const sweepWith = (jobs: typeof runtimeJobs) =>
+  jobs['runtime.sweep']({
     workspaceId: acme,
     payload: {},
     isLastAttempt: false,
     isRetry: false,
     transact: (work) => zeroDatabase.transaction(work),
   })
+const sweep = () => sweepWith(runtimeJobs)
 const workspaceJobs = createWorkspaceJobs({ cleanupPollMilliseconds: 1, failedCleanupRetryMilliseconds: 1 })
 const workspaceJob = (
   workspace: WorkspaceId,
@@ -650,7 +655,6 @@ test('the sweep records a created host stopped outside Spyria as wanted stopped,
   const offlineForAnHour = (hostId: string) =>
     database.$client`
       update runtime_hosts set status = 'offline', last_seen_at = now() - interval '1 hour',
-        offline_at = now() - interval '1 hour',
         machine_state_changed_at = now() - interval '1 hour' where id = ${hostId}`
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
@@ -680,7 +684,7 @@ test('a created host still running whose host has been offline for more than thi
   const offlineSince = (hostId: string, minutes: number) =>
     database.$client`
       update runtime_hosts set status = 'offline', last_seen_at = now() - make_interval(mins => ${minutes}),
-        offline_at = now() - make_interval(mins => ${minutes}), machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
+        machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
   await waitFor(async () => (await hostRow(hostId)).status === 'offline')
@@ -696,16 +700,24 @@ test('a created host still running whose host has been offline for more than thi
   expect((await periodsOf(hostId)).every(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
 })
 
-test('after a server outage, a created host whose heartbeats stopped with the server gets thirty minutes to come back before its machine is stopped', async () => {
+test('a server that starts again after 30 minutes or more down gives its created hosts 30 minutes to reconnect, whether it stopped cleanly or crashed', async () => {
+  const restartedServerJobs = createRuntimeJobs(gateway.sandboxProvider, {
+    currentImage: testSpyriaAgentImage,
+    createdHosts,
+  })
   const hostId = await runningCreatedHost()
   ;(await pairHost(hostId)).close()
   await waitFor(async () => (await hostRow(hostId)).status === 'offline')
-  await database.$client`
-    update runtime_hosts set status = 'online', last_seen_at = now() - interval '1 hour', offline_at = null,
-      machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
-  await sweep()
+  const unseenForAnHour = (status: 'offline' | 'online') =>
+    database.$client`
+      update runtime_hosts set status = ${status}, last_seen_at = now() - interval '1 hour',
+        machine_state_changed_at = now() - interval '2 hours' where id = ${hostId}`
+  await unseenForAnHour('offline')
+  await sweepWith(restartedServerJobs)
+  expect((await hostRow(hostId)).machine_desired_state).toBe('running')
+  await unseenForAnHour('online')
+  await sweepWith(restartedServerJobs)
   expect(await hostRow(hostId)).toMatchObject({ status: 'offline', machine_desired_state: 'running' })
-  await database.$client`update runtime_hosts set offline_at = now() - interval '31 minutes' where id = ${hostId}`
   await sweep()
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')
 })
@@ -719,7 +731,6 @@ test('a machine powered off from inside, still billed, is started when wanted ru
   fakeCloud.states.set(hostId, 'poweredOff')
   await database.$client`
     update runtime_hosts set status = 'offline', last_seen_at = now() - interval '1 hour',
-        offline_at = now() - interval '1 hour',
       machine_state_changed_at = now() - interval '1 hour' where id = ${hostId}`
   await sweep()
   expect((await hostRow(hostId)).machine_desired_state).toBe('stopped')

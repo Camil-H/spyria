@@ -1,1 +1,0 @@
-ALTER TABLE "runtime_hosts" ADD COLUMN "offline_at" timestamp with time zone;

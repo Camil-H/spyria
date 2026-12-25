@@ -190,7 +190,7 @@ export const isRunningUnpaired = (host: CreatedHost, now: number) =>
 export const createKeyOf = (host: CreatedHost) => `${host.id}-${host.machineStateChangedAt ?? 0}`
 
 const offlineFor = (host: CreatedHost, now: number) =>
-  now - Math.max(host.lastSeenAt ?? 0, host.offlineAt ?? 0, host.machineStateChangedAt ?? 0)
+  now - Math.max(host.lastSeenAt ?? 0, host.machineStateChangedAt ?? 0)
 
 export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
   host.removedAt === null &&
@@ -199,8 +199,10 @@ export const isOfflineWhileRunning = (host: CreatedHost, now: number) =>
   host.status === 'offline' &&
   offlineFor(host, now) > offlineGraceMilliseconds
 
-export const isOfflineLongEnoughToStop = (host: CreatedHost, now: number) =>
-  isOfflineWhileRunning(host, now) && offlineFor(host, now) > offlineStopMilliseconds
+export const isOfflineLongEnoughToStop = (host: CreatedHost, now: number, watchingHostsSince: number) =>
+  isOfflineWhileRunning(host, now) &&
+  now - watchingHostsSince > offlineStopMilliseconds &&
+  offlineFor(host, now) > offlineStopMilliseconds
 
 export type HoursUsedUpReason = 'limit' | 'trial' | 'unpaid'
 export type UsedUpHostSizes = Readonly<{ sizes: readonly MachineSize[]; reason: HoursUsedUpReason }>

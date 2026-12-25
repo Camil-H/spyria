@@ -22,16 +22,16 @@ const takeStaleHostsOffline = async ({ transactor }: Dependencies, workspaceId: 
   for (const staleHost of onlineHosts.filter((host) => isHostStale(host, now)))
     await transactor.run(async (unitOfWork) => {
       const host = await unitOfWork.runtimeHosts.get(workspaceId, staleHost.id)
-      if (isHostStale(host, now)) await takeHostOffline(unitOfWork, host, now)
+      if (isHostStale(host, now)) await takeHostOffline(unitOfWork, host)
     })
 }
 
 export const sweepRuntimes = async (
   { transactor, createdHosts }: Dependencies,
-  { workspaceId, now }: { workspaceId: WorkspaceId; now: number },
+  { workspaceId, now, watchingHostsSince }: { workspaceId: WorkspaceId; now: number; watchingHostsSince: number },
 ) => {
   await takeStaleHostsOffline({ transactor }, workspaceId, now)
-  await settleCreatedHosts({ transactor, createdHosts }, { workspaceId, now })
+  await settleCreatedHosts({ transactor, createdHosts }, { workspaceId, now, watchingHostsSince })
   await transactor.run(async (unitOfWork) => {
     for (const runtime of await unitOfWork.runtimes.lockIdle(workspaceId, idleCutoffsAt(now))) {
       const step = idleStepOf(runtime, now)

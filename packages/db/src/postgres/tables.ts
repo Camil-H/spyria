@@ -1036,7 +1036,6 @@ export const runtimeHosts = table(
     hostVersion: text(),
     protocolVersion: integer().notNull().default(0),
     lastSeenAt: instant(),
-    offlineAt: instant(),
     createdBy: text().notNull(),
     ownerId: text(),
     createdAt: instant().notNull(),
