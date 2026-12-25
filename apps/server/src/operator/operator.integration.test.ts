@@ -826,3 +826,39 @@ test('a plan that is not known, or runtime hours outside Enterprise, are refused
   expect(await planOf(wayne)).toBeUndefined()
   expect(await operatorLogOf(wayne)).toEqual([])
 })
+
+const subscriptionOf = async (workspaceId: string) =>
+  (
+    await database.$client<{ plan: string; subscriptionId: string | null; status: string | null }[]>`
+      select plan, provider_subscription_id as "subscriptionId", subscription_status as status from workspace_plans
+      where workspace_id = ${workspaceId}`
+  )[0]
+
+test('the operator cannot set the plan of a workspace that still pays through a live subscription, so the customer is never billed for a plan they no longer have', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  for (const status of ['trialing', 'active', 'past_due']) {
+    await database.$client`
+      insert into workspace_plans (workspace_id, plan, changed_at, provider_subscription_id, subscription_status)
+      values (${wayne}, 'team', now(), 'sub-live', ${status})
+      on conflict (workspace_id) do update set plan = 'team', provider_subscription_id = 'sub-live',
+        subscription_status = excluded.subscription_status`
+    for (const plan of ['enterprise', 'starter', 'team']) {
+      const refused = await setPlan(wayne, 'Wayne', { plan })
+      expect(refused.status).toBe(409)
+      expect(await refused.json()).toMatchObject({ error: 'subscription_still_live' })
+    }
+    expect(await subscriptionOf(wayne)).toEqual({ plan: 'team', subscriptionId: 'sub-live', status })
+  }
+  expect(await operatorLogOf(wayne)).toEqual([])
+})
+
+test('the operator’s plan on a workspace whose subscription ended is no longer tied to that subscription, so its late events cannot take the plan away', async () => {
+  await addWorkspaceWithAdmin(database, wayne, 'Wayne', alice)
+  await database.$client`
+    insert into workspace_plans (workspace_id, plan, changed_at, provider_subscription_id, subscription_status)
+    values (${wayne}, 'starter', now(), 'sub-ended', 'canceled')`
+
+  expect((await setPlan(wayne, 'Wayne', { plan: 'team' })).status).toBe(200)
+
+  expect(await subscriptionOf(wayne)).toEqual({ plan: 'team', subscriptionId: null, status: null })
+})

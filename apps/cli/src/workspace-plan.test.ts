@@ -98,3 +98,12 @@ test('the plan of a workspace being removed cannot change', async () => {
     await setWorkspacePlan(settings, request, removedMeanwhile.fetcher).catch((error: Error) => error.message),
   ).toBe('Umbrella is being removed, so its plan cannot change')
 })
+
+test('a plan refused because the workspace still pays through a live subscription says so, rather than that it is being removed', async () => {
+  const request = { workspaceId: 'w-umbrella', plan: 'enterprise' as const, includedRuntimeHours: null }
+  const message = 'This workspace pays for Team through a live subscription: cancel it in Stripe first'
+  const refused = fakeServer(umbrella, Response.json({ error: 'subscription_still_live', message }, { status: 409 }))
+  expect(await setWorkspacePlan(settings, request, refused.fetcher).catch((error: Error) => error.message)).toBe(
+    message,
+  )
+})

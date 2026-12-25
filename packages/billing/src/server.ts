@@ -16,6 +16,7 @@ export {
   PricesWithoutUnitAmount,
   RuntimePricesMissing,
   RuntimeReportsRefused,
+  SubscriptionStillLive,
 } from './domain/errors.ts'
 export { billingJobTypes } from './domain/jobs.ts'
 export type { PlanLimits } from './domain/limits.ts'

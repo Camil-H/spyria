@@ -12,7 +12,13 @@ import {
   reachableModelsOf,
   storedActorOf,
 } from '@spyria/kernel'
-import type { IncludedRuntimeHours, MachineSize, WarmRuntimeState, WorkspacePlanName } from './schema.ts'
+import type {
+  IncludedRuntimeHours,
+  MachineSize,
+  SubscriptionStatus,
+  WarmRuntimeState,
+  WorkspacePlanName,
+} from './schema.ts'
 
 const onServer = async <Row = unknown>(tx: Transaction, statement: string, parameters: unknown[]) =>
   (tx.location === 'server' ? [...(await tx.dbTransaction.query(statement, parameters))] : []) as Row[]
@@ -206,6 +212,22 @@ export const saveWorkspacePlan = async (
   await recordWorkspacePlanChange(tx, workspaceId)
 }
 
+export const lockWorkspaceSubscriptionStatus = async (tx: Transaction, workspaceId: string) =>
+  (
+    await firstOnServer<{ status: SubscriptionStatus | null }>(
+      tx,
+      `select subscription_status as status from workspace_plans
+       where workspace_id = $1 and provider_subscription_id is not null for update`,
+      [workspaceId],
+    )
+  )?.status
+
+export const detachWorkspaceSubscription = (tx: Transaction, workspaceId: string) =>
+  onServer(
+    tx,
+    `update workspace_plans set provider_subscription_id = null, subscription_status = null where workspace_id = $1`,
+    [workspaceId],
+  )
 export const hasStarterCreatedBy = async (tx: Transaction, creatorId: string) =>
   (
     await onServer(tx, "select 1 from workspace_plans where self_serve_creator_id = $1 and plan = 'starter' limit 1", [

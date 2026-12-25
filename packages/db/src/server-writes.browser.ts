@@ -18,6 +18,8 @@ export const lockWorkspaceRole = skippedOnClient
 export const lockWorkspace = skippedOnClient
 export const lockWorkspacePlanName = skippedOnClient
 export const saveWorkspacePlan = skippedOnClient
+export const lockWorkspaceSubscriptionStatus = skippedOnClient
+export const detachWorkspaceSubscription = skippedOnClient
 export const hasStarterCreatedBy = async () => false
 export const lockOpenInvitation = skippedOnClient
 export const lockActiveAdminIds = async () => []

@@ -92,3 +92,9 @@ export const RuntimeReportsRefused = errorKind(
     `Stripe refused ${refused} runtime usage report${refused === 1 ? '' : 's'}: they are sent again at the next try`,
   BillingError,
 )
+export const SubscriptionStillLive = errorKind(
+  'subscription_still_live',
+  () =>
+    'This workspace pays for Team through a live subscription: cancel it in Stripe first, then set the plan, so the customer is not billed for a plan they no longer have',
+  BillingError,
+)
