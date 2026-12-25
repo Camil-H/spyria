@@ -214,6 +214,12 @@ Impact first: data kept against a promise, money, then a user stuck or misled, t
 - Fix: one list of one-queued types feeds both (`server/job-worker.ts`).
 - Test: `server/job-worker.integration.test.ts`.
 
+**Issue 7. A plan or history change could deadlock with the history retention run** (operator and admin see an error, confirmed by CI).
+- The operator's plan set and the history setting locked the workspace row `for update`; their change fires the trigger that upserts the queued `history.retention` job (`request_history_run`).
+- Meanwhile the retention run inserts its next job: the new row holds that queued slot, and its foreign-key check needs a key-share lock on the workspace row, which `for update` blocks. Each waits for the other, and Postgres aborts one, so the request fails with a 500.
+- Fix: both lock the row `for no key update`, which still serializes with close, suspend and the other changes but lets foreign-key checks through (`apps/server/src/operator/instance-workspaces.ts`, `lockHistorySetting`). The purge keeps `for update`, since it must block inserts.
+- Test: `server/operator/operator.integration.test.ts`, "the operator’s plan on a workspace that still pays through a live subscription…", which met the deadlock in CI.
+
 ### Open, ranked
 
 Each needs a decision or a vendor fact before a safe fix.

@@ -64,7 +64,7 @@ export const historySettingOf = (tx: Transaction, workspaceId: string) =>
   firstOnServer<HistorySettingRow>(tx, historySettingStatement, [workspaceId])
 
 export const lockHistorySetting = (tx: Transaction, workspaceId: string) =>
-  firstOnServer<HistorySettingRow>(tx, `${historySettingStatement} for update of workspaces`, [workspaceId])
+  firstOnServer<HistorySettingRow>(tx, `${historySettingStatement} for no key update of workspaces`, [workspaceId])
 
 export const setHistoryDays = (tx: Transaction, workspaceId: string, days: number | null) =>
   onServer(tx, 'update workspaces set history_days = $2 where workspace_id = $1', [workspaceId, days])
