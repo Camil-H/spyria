@@ -14,20 +14,27 @@ import {
   useGuardedAction,
   useNotifiedRun,
 } from '@spyria/ui'
-import { Pencil } from 'lucide-react'
+import { Minus, Pencil, Plus } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import type { BillingView, PlanBillingView } from '../domain/billing-view.ts'
 import type { OfferName } from '../domain/offers.ts'
 import type { WorkspacePlanName } from '../domain/plans.ts'
-import { type SeatPlan, seatAdditionOf, seatPlanOf } from '../domain/seats.ts'
+import {
+  fewestSeatChangeOf,
+  isSeatChangeAllowed,
+  mostSeatsBoughtAtOnce,
+  type SeatPlan,
+  seatAdditionOf,
+  seatChangeOf,
+  seatPlanOf,
+  steppedSeatChangeOf,
+} from '../domain/seats.ts'
 import { costLabelOf, dateLabelOf, priceLabelOf, seatsLabelOf, starterStopsText } from './format.ts'
 import { useBillingCommands } from './providers.tsx'
 
 type PlanChoice = 'upgrade' | 'downgrade' | 'enterprise'
-type SeatDirection = 'add' | 'remove'
 
 const starterMembers = planLimitsOn('starter').members ?? 0
-const mostSeatsAddedAtOnce = 1000
 
 const planPurposes: Record<WorkspacePlanName, string> = {
   starter: 'To explore Spyria with a small team.',
@@ -71,7 +78,7 @@ const seatsAddedEffectsOf = (seats: SeatPlan, count: number, renewal: string) =>
   const { seatsKept, seatsToBuy } = seatAdditionOf(seats, count)
   return [
     seatsKept > 0 &&
-      `${seatsLabelOf(seatsKept)} set to end at ${renewal} ${seatsKept === 1 ? 'is' : 'are'} kept, with no charge today.`,
+      `${seatsLabelOf(seatsKept)} that ${seatsKept === 1 ? 'was' : 'were'} ending at ${renewal} ${seatsKept === 1 ? 'is' : 'are'} kept, with no charge today.`,
     seatsToBuy > 0 &&
       `${seatsLabelOf(seatsToBuy)} ${seatsToBuy === 1 ? 'is' : 'are'} bought, charged from today until ${renewal}.`,
   ].filter((effect): effect is string => Boolean(effect))
@@ -98,65 +105,79 @@ const SeatsDialog = ({
   const commands = useBillingCommands()
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)
-  const [direction, setDirection] = useState<SeatDirection>('add')
-  const [countText, setCountText] = useState('1')
-  const most = direction === 'add' ? mostSeatsAddedAtOnce : seats.mostRemovable
-  const count = Number(countText)
-  const isCountValid = Number.isSafeInteger(count) && count >= 1 && count <= most
+  const [changeText, setChangeText] = useState('1')
+  const countId = useId()
+  const typedChange = Number(changeText)
+  const change = Number.isSafeInteger(typedChange) ? typedChange : 0
+  const isChangeAllowed = isSeatChangeAllowed(seats, typedChange)
+  const fewestSeatChange = fewestSeatChangeOf(seats)
+  const { direction, seats: count } = seatChangeOf(change)
+  const isRemoving = direction === 'remove'
   const renewal = renewalLabelOf(plan)
-  const effects = !isCountValid
+  const effects = !isChangeAllowed
     ? []
-    : direction === 'add'
-      ? seatsAddedEffectsOf(seats, count, renewal)
-      : seatsRemovedEffectsOf(seats, count, renewal)
+    : isRemoving
+      ? seatsRemovedEffectsOf(seats, count, renewal)
+      : seatsAddedEffectsOf(seats, count, renewal)
   const addSeats = async () => onChange(await commands.addSeats({ workspaceId, seats: count }))
   const removeSeats = async () =>
     onChange(await commands.setSeatsAtRenewal({ workspaceId, seats: seats.seatsAtRenewal - count }))
-  const submitLabel = `${direction === 'add' ? 'Add' : 'Remove'} ${isCountValid ? seatsLabelOf(count) : 'seats'}`
+  const stepBy = (step: number) => setChangeText(String(steppedSeatChangeOf(seats, change + step)))
   return (
     <Dialog label="Change seats" onClose={onClose}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!isCountValid) return
+          if (!isChangeAllowed) return
           void run(
-            direction === 'add' ? addSeats : removeSeats,
-            direction === 'add' ? `${seatsLabelOf(count)} added` : `${seatsLabelOf(count)} set to end at ${renewal}`,
+            isRemoving ? removeSeats : addSeats,
+            isRemoving ? `${seatsLabelOf(count)} set to end at ${renewal}` : `${seatsLabelOf(count)} added`,
           ).then((isDone) => isDone && onClose())
         }}
       >
-        <p className="text-sm text-muted">
-          {seatsLabelOf(plan.seatsPaid)} paid, {plan.seatsInUse} in use
-          {seats.endingAtRenewal > 0 ? `, ${seats.endingAtRenewal} ending at ${renewal}` : ''}.
-        </p>
-        {seats.mostRemovable > 0 && (
-          <SegmentedChoice
-            label="Add or remove seats"
-            name="seat-direction"
-            options={['add', 'remove'] as const}
-            labels={{ add: 'Add seats', remove: 'Remove seats' }}
-            value={direction}
-            onChange={(next) => {
-              setDirection(next)
-              setCountText('1')
-            }}
-          />
-        )}
-        <label className={labelClass}>
-          {direction === 'add' ? 'Seats to add' : 'Seats to remove'}
-          <input
-            type="number"
-            required
-            min={1}
-            max={most}
-            step={1}
-            data-initial-focus
-            className={fieldClass}
-            value={countText}
-            onChange={(event) => setCountText(event.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-1 text-sm text-muted">
+          <p>
+            {seatsLabelOf(plan.seatsPaid)} paid: {plan.seatsInUse} in use, {seats.available} available
+          </p>
+          {seats.endingAtRenewal > 0 && (
+            <p>
+              {seats.endingAtRenewal} ending at{' '}
+              {plan.currentPeriodEnd ? `the renewal (${dateLabelOf(plan.currentPeriodEnd)})` : 'the next renewal'}
+            </p>
+          )}
+        </div>
+        <div className={labelClass}>
+          <label htmlFor={countId}>{isRemoving ? 'Seats to remove' : 'Seats to add'}</label>
+          <span className="flex items-center gap-2">
+            <TooltipProvider delayDuration={300}>
+              <IconButton
+                label="One seat fewer"
+                icon={Minus}
+                disabled={change <= fewestSeatChange}
+                onClick={() => stepBy(-1)}
+              />
+              <input
+                id={countId}
+                type="number"
+                required
+                min={fewestSeatChange}
+                max={mostSeatsBoughtAtOnce}
+                step={1}
+                data-initial-focus
+                className={`${fieldClass} flex-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                value={changeText}
+                onChange={(event) => setChangeText(event.target.value)}
+              />
+              <IconButton
+                label="One seat more"
+                icon={Plus}
+                disabled={change >= mostSeatsBoughtAtOnce}
+                onClick={() => stepBy(1)}
+              />
+            </TooltipProvider>
+          </span>
+        </div>
         {effects.length > 0 && (
           <div aria-live="polite" className="flex flex-col gap-1 text-sm text-muted">
             {effects.map((effect) => (
@@ -164,8 +185,8 @@ const SeatsDialog = ({
             ))}
           </div>
         )}
-        <button type="submit" className={buttonClass} disabled={isPending || !isCountValid}>
-          {submitLabel}
+        <button type="submit" className={buttonClass} disabled={isPending || !isChangeAllowed}>
+          {isRemoving ? 'Remove' : 'Add'} {isChangeAllowed ? seatsLabelOf(count) : 'seats'}
         </button>
         <ErrorMessage message={errorMessage} />
       </form>

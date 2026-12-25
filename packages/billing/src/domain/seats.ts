@@ -1,7 +1,7 @@
 import { SeatCountNotValid } from './errors.ts'
 
 const dayMilliseconds = 24 * 60 * 60 * 1000
-const mostSeatsBoughtAtOnce = 1000
+export const mostSeatsBoughtAtOnce = 1000
 
 export type SeatCount = Readonly<{ seatsInUse: number; seatsPaid: number }>
 export type SeatTaking = Readonly<{ kind: 'free' }> | Readonly<{ kind: 'purchase'; seats: number; seatsAfter: number }>
@@ -68,3 +68,16 @@ export const seatAdditionOf = (plan: SeatPlan, seats: number): SeatAddition => {
   const seatsKept = Math.min(seats, plan.endingAtRenewal)
   return { seatsKept, seatsToBuy: seats - seatsKept }
 }
+
+export type SeatChange = Readonly<{ direction: 'add' | 'remove'; seats: number }>
+
+export const seatChangeOf = (change: number): SeatChange =>
+  change < 0 ? { direction: 'remove', seats: -change } : { direction: 'add', seats: change }
+
+export const fewestSeatChangeOf = (plan: SeatPlan) => Math.min(-plan.mostRemovable, 0) || 0
+
+export const isSeatChangeAllowed = (plan: SeatPlan, change: number) =>
+  Number.isSafeInteger(change) && change !== 0 && change >= fewestSeatChangeOf(plan) && change <= mostSeatsBoughtAtOnce
+
+export const steppedSeatChangeOf = (plan: SeatPlan, change: number) =>
+  Math.min(Math.max(change, fewestSeatChangeOf(plan)), mostSeatsBoughtAtOnce)

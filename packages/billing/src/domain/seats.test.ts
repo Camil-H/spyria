@@ -2,14 +2,17 @@ import { expect, test } from 'bun:test'
 import {
   addsPaidSeat,
   freeSeatsOf,
+  isSeatChangeAllowed,
   prorationDateOf,
   renewalSeatsOf,
   seatAdditionOf,
+  seatChangeOf,
   seatPlanOf,
   seatsAtRenewalFrom,
   seatsToBuyFrom,
   seatTakingOf,
   startOfUtcDay,
+  steppedSeatChangeOf,
 } from './seats.ts'
 
 test('a seat purchase is dated at 00:00 UTC of the day it is bought', () => {
@@ -71,4 +74,18 @@ test('removing seats ends free seats at renewal, never one in use and never the 
   expect(seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 5)).toMatchObject({ seatsAtRenewal: 5, mostRemovable: 2 })
   expect(seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 4)).toMatchObject({ seatsAtRenewal: 4, mostRemovable: 1 })
   expect(seatPlanOf({ seatsInUse: 0, seatsPaid: 1 }, null)).toMatchObject({ endingAtRenewal: 0, mostRemovable: 0 })
+})
+
+test('a seat change adds seats when positive and removes them when negative, within what can be removed', () => {
+  const plan = seatPlanOf({ seatsInUse: 3, seatsPaid: 5 }, 5)
+  expect(seatChangeOf(2)).toEqual({ direction: 'add', seats: 2 })
+  expect(seatChangeOf(-2)).toEqual({ direction: 'remove', seats: 2 })
+  expect(isSeatChangeAllowed(plan, -2)).toBe(true)
+  for (const change of [0, -3, 1001, 1.5, Number.NaN]) expect(isSeatChangeAllowed(plan, change)).toBe(false)
+  expect(steppedSeatChangeOf(plan, -3)).toBe(-2)
+  expect(steppedSeatChangeOf(plan, 1001)).toBe(1000)
+  const allEnding = seatPlanOf({ seatsInUse: 1, seatsPaid: 3 }, null)
+  expect(allEnding).toEqual({ available: 2, endingAtRenewal: 2, seatsAtRenewal: 1, mostRemovable: 0 })
+  expect(isSeatChangeAllowed(allEnding, -1)).toBe(false)
+  expect(steppedSeatChangeOf(allEnding, -1)).toBe(0)
 })

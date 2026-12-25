@@ -81,8 +81,10 @@ test.describe('Plan and billing', () => {
     await test.step('one seat is set to end at the renewal', async () => {
       await team.getByRole('button', { name: 'Change seats' }).click()
       const dialog = page.getByRole('dialog', { name: 'Change seats' })
-      await dialog.getByRole('radio', { name: 'Remove seats' }).check()
-      await expect(dialog.getByRole('spinbutton', { name: 'Seats to remove' })).toHaveValue('1')
+      await dialog.getByRole('button', { name: 'One seat fewer' }).click()
+      await expect(dialog.getByRole('button', { name: 'Add seats' })).toBeDisabled()
+      await dialog.getByRole('button', { name: 'One seat fewer' }).click()
+      await expect(dialog.getByRole('spinbutton', { name: 'Seats to remove' })).toHaveValue('-1')
       await expect(
         dialog.getByText(/^1 seat ends at the renewal on .+\. It stays usable until then, with no refund\.$/),
       ).toBeVisible()
@@ -90,7 +92,7 @@ test.describe('Plan and billing', () => {
       await dialog.getByRole('button', { name: 'Remove 1 seat' }).click()
       await expect(dialog).toHaveCount(0)
       await team.getByRole('button', { name: 'Change seats' }).click()
-      await expect(page.getByRole('dialog', { name: 'Change seats' })).toContainText('1 ending at the renewal on')
+      await expect(page.getByRole('dialog', { name: 'Change seats' })).toContainText('1 ending at the renewal (')
     })
   })
 
