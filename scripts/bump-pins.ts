@@ -1083,6 +1083,7 @@ const keepBiomeBeforeAnyInstall = () => {
   cpSync(binary, copy)
   chmodSync(copy, 0o755)
   biomeCopy = copy
+  process.on('exit', () => rmSync(dirname(copy), { recursive: true, force: true }))
 }
 
 const biomeBeforeAnyInstall = () => {
