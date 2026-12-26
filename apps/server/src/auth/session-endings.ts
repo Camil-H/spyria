@@ -6,7 +6,8 @@ const sessionsEndedChannel = 'sessions_ended'
 type WatchedSession = { workspaceId: string; sessionId: string; end: () => void }
 
 const listenRetryMilliseconds = 5000
-const shortestAccessEndCheckMilliseconds = 1000
+const shortestLaterCheckMilliseconds = 1000
+const failedCheckRetryMilliseconds = 1000
 const longestTimerMilliseconds = 2 ** 31 - 1
 
 const keyOf = ({ workspaceId, sessionId }: { workspaceId: string; sessionId: string }) => `${workspaceId}/${sessionId}`
@@ -17,18 +18,17 @@ const watchSessionEndingsIn = (database: Database) => {
   let isChecking = false
   let hasLoggedListenFailure = false
   let listening: Promise<{ unlisten: () => Promise<void> } | undefined> | undefined
-  let accessEndCheck: ReturnType<typeof setTimeout> | undefined
-  const checkAtAccessEnd = (accessEndsAt: number[]) => {
-    clearTimeout(accessEndCheck)
-    accessEndCheck = undefined
-    if (accessEndsAt.length === 0 || watched.size === 0) return
-    const delay = Math.min(
-      Math.max(Math.min(...accessEndsAt) - Date.now(), shortestAccessEndCheckMilliseconds),
-      longestTimerMilliseconds,
-    )
-    accessEndCheck = setTimeout(check, delay)
-    accessEndCheck.unref()
+  let hasLoggedCheckFailure = false
+  let laterCheck: ReturnType<typeof setTimeout> | undefined
+  const checkLater = (delay: number | undefined) => {
+    clearTimeout(laterCheck)
+    laterCheck = undefined
+    if (delay === undefined || watched.size === 0) return
+    laterCheck = setTimeout(check, Math.min(Math.max(delay, shortestLaterCheckMilliseconds), longestTimerMilliseconds))
+    laterCheck.unref()
   }
+  const checkAtAccessEnd = (accessEndsAt: number[]) =>
+    checkLater(accessEndsAt.length === 0 ? undefined : Math.min(...accessEndsAt) - Date.now())
   const endEndedSessions = async () => {
     const sessions = [...watched]
     if (sessions.length === 0) return checkAtAccessEnd([])
@@ -53,8 +53,16 @@ const watchSessionEndingsIn = (database: Database) => {
     void (async () => {
       while (isCheckDue) {
         isCheckDue = false
-        await endEndedSessions().catch((error: unknown) =>
-          log.warn({ event: 'session.ending_check_failed', body: 'Ended sessions could not be checked', error }),
+        await endEndedSessions().then(
+          () => {
+            hasLoggedCheckFailure = false
+          },
+          (error: unknown) => {
+            if (!hasLoggedCheckFailure)
+              log.warn({ event: 'session.ending_check_failed', body: 'Ended sessions could not be checked', error })
+            hasLoggedCheckFailure = true
+            checkLater(failedCheckRetryMilliseconds)
+          },
         )
       }
       isChecking = false
