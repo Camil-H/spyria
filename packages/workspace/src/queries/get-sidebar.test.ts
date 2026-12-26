@@ -84,7 +84,7 @@ test("the sidebar follows the viewer's own order, with the chats they never plac
   expect(looseChatNamesOf(bob)).toEqual(['Welcome', 'Setup helper', 'Standup', 'Lounge', 'Backroom', 'Annex'])
 })
 
-test('a direct message shows in the sidebar of its two members under the name of the other one, even once that one left it', () => {
+test('a direct message shows in the sidebar of its two members under the name of the other one, even once that one left it, and under its own name to whoever cannot see that one', () => {
   const withNamedChat = withChat(createMockSnapshot(), {
     name: 'Direct message',
     visibility: 'direct',
@@ -110,5 +110,10 @@ test('a direct message shows in the sidebar of its two members under the name of
   expect(directChatOf(alice)).toBe('Bob')
   expect(directChatOf(bob)).toBe('Alice')
   expect(directChatOf(bob, afterAliceLeft)).toBe('Alice')
+  const withAliceOutOfSight = {
+    ...afterAliceLeft,
+    memberships: afterAliceLeft.memberships.filter(({ memberId }) => memberId !== alice),
+  }
+  expect(directChatOf(bob, withAliceOutOfSight)).toBe('Direct message')
   expect(directChatOf(lee)).toBeUndefined()
 })

@@ -415,13 +415,13 @@ export const chatParticipantsIn = (
 export const participantIn = (snapshot: Snapshot, workspaceId: WorkspaceId, memberId: MemberId) => (chat: ChatRow) =>
   chatParticipantsIn(snapshot, workspaceId, chat.id).find((row) => row.memberId === memberId)
 
-export const chatTitleIn = (snapshot: Snapshot, workspaceId: WorkspaceId, viewerId: MemberId) => {
-  const memberNameOf = memberNamesIn(snapshot, workspaceId)
-  return (chat: ChatRow) => {
-    if (!isDirectChat(chat)) return chat.name
-    const partnerId = directChatPartnerOf(chat.id, viewerId)
-    return partnerId ? memberNameOf(partnerId) : chat.name
-  }
+export const chatTitleIn = (snapshot: Snapshot, workspaceId: WorkspaceId, viewerId: MemberId) => (chat: ChatRow) => {
+  if (!isDirectChat(chat)) return chat.name
+  const partnerId = directChatPartnerOf(chat.id, viewerId)
+  const partner = snapshot.memberships.find(
+    (membership) => membership.workspaceId === workspaceId && membership.memberId === partnerId,
+  )
+  return partner?.displayName ?? chat.name
 }
 
 export const chatPermissionsIn =
