@@ -149,7 +149,7 @@ import {
   ssoStopPath,
   workspaceMutators,
 } from '@spyria/workspace/server'
-import { type Context, Hono } from 'hono'
+import { type Context, Hono, type Next } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
@@ -256,6 +256,21 @@ export const sessionClassifierOf =
   }
 
 const browserDownloadFormBytes = 16 * 1024
+const requestBodyBytes = 1024 * 1024
+const zeroRequestBodyBytes = 16 * 1024 * 1024
+const githubWebhookBodyBytes = 25 * 1024 * 1024
+const attachmentUploadPath = new RegExp(`^${chatAttachmentsPathOf('[^/]+')}$`)
+const bodyLimitOf = (maxSize: number) => bodyLimit({ maxSize, onError: (context) => context.text('Refused', 413) })
+const defaultBodyLimit = bodyLimitOf(requestBodyBytes)
+const bodyLimitByPath = new Map([
+  ['/api/query', bodyLimitOf(zeroRequestBodyBytes)],
+  ['/api/mutate', bodyLimitOf(zeroRequestBodyBytes)],
+  [githubWebhooksPath, bodyLimitOf(githubWebhookBodyBytes)],
+])
+const limitedBody = (context: Context, next: Next) =>
+  attachmentUploadPath.test(context.req.path)
+    ? next()
+    : (bodyLimitByPath.get(context.req.path) ?? defaultBodyLimit)(context, next)
 
 const statusByErrorCode: Record<string, number> = {
   missing_workspace_permission: 403,
@@ -512,6 +527,7 @@ export const createApp = ({
         contextOf(incoming),
       )
     })
+    .use(limitedBody)
     .onError((error, context) => {
       if (error instanceof MissingChatPermission)
         return context.json({ error: error.code, message: error.message }, 403)
@@ -568,7 +584,7 @@ export const createApp = ({
     .post(
       browserDownloadsPath,
       rateLimited('browserDownloads'),
-      bodyLimit({ maxSize: browserDownloadFormBytes, onError: (context) => context.text('Refused', 413) }),
+      bodyLimitOf(browserDownloadFormBytes),
       async (context) => {
         const form = await context.req.parseBody().catch(() => ({}) as Record<string, unknown>)
         const authentication =
@@ -594,7 +610,7 @@ export const createApp = ({
     .post(
       chatFileDownloadsPath,
       rateLimited('workspaceDownloads'),
-      bodyLimit({ maxSize: browserDownloadFormBytes, onError: (context) => context.text('Refused', 413) }),
+      bodyLimitOf(browserDownloadFormBytes),
       async (context) => {
         const form = await context.req.parseBody().catch(() => ({}) as Record<string, unknown>)
         const authentication =

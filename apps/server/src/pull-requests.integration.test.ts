@@ -55,7 +55,11 @@ const signatureOf = (body: string, secret = webhookSecret) =>
 const sendWebhook = async (
   event: string,
   payload: object,
-  { delivery = crypto.randomUUID() as string, secret = webhookSecret } = {},
+  {
+    delivery = crypto.randomUUID() as string,
+    secret = webhookSecret,
+    appIdHeader = { 'x-github-hook-installation-target-id': fakeGitHubAppId },
+  }: { delivery?: string; secret?: string; appIdHeader?: Record<string, string> } = {},
 ) => {
   const body = JSON.stringify(payload)
   const response = await app.request('/api/github/webhooks', {
@@ -64,7 +68,7 @@ const sendWebhook = async (
       'content-type': 'application/json',
       'x-github-event': event,
       'x-github-delivery': delivery,
-      'x-github-hook-installation-target-id': fakeGitHubAppId,
+      ...appIdHeader,
       'x-hub-signature-256': signatureOf(body, secret),
     },
     body,
@@ -358,7 +362,7 @@ test('Always allow on a GitHub tool’s approval runs the call and saves the too
   }
 })
 
-test('a signed webhook updates the card’s checks; a bad signature, a duplicate delivery, an unknown pull request and a ping change nothing', async () => {
+test('a signed webhook updates the card’s checks; a bad signature, a missing app id, a duplicate delivery, an unknown pull request and a ping change nothing', async () => {
   await stack.agentHost('Webhook host', { routesModelCalls: true })
   const { id, branch } = await newDevChat()
   await committedWorkspace(id)
@@ -375,6 +379,10 @@ test('a signed webhook updates the card’s checks; a bad signature, a duplicate
   const stepOf = async () => (await cardOf(id))?.step
 
   expect(await sendWebhook('check_suite', suite('success'), { secret: 'wrong' })).toEqual({
+    status: 401,
+    body: { outcome: 'refused' },
+  })
+  expect(await sendWebhook('check_suite', suite('success'), { appIdHeader: {} })).toEqual({
     status: 401,
     body: { outcome: 'refused' },
   })

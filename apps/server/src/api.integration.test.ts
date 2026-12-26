@@ -462,3 +462,17 @@ test('the routing read tells a member whether a workspace host of their workspac
       delete from runtime_hosts where id in ('host-acme-offline', 'host-bob-machine', 'host-globex-online')`
   }
 })
+
+test('a request body over 1 MB is refused with 413 before any route reads it, except the larger bodies of Zero and GitHub webhooks', async () => {
+  const overOneMegabyte = JSON.stringify({ workspaceId: 'x'.repeat(1024 * 1024) })
+  const post = (path: string, headers: Record<string, string> = {}) =>
+    app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: overOneMegabyte,
+    })
+  expect((await post('/auth/renew', { 'x-spyria-csrf': '1', origin: testAuthSettings.appOrigin })).status).toBe(413)
+  expect((await post(llmCredentialsPath, { authorization: `Bearer ${await tokenOf(acme, alice)}` })).status).toBe(413)
+  expect((await post('/api/github/webhooks')).status).toBe(401)
+  expect((await post('/api/mutate', { authorization: `Bearer ${await tokenOf(acme, alice)}` })).status).not.toBe(413)
+})

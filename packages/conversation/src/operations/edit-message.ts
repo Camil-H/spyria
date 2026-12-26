@@ -1,7 +1,7 @@
 import { type MemberId, type MessageId, memberActor, requireChatPermission } from '@spyria/kernel'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
 import { editedMessage } from '../domain/message.ts'
-import { MessageBody } from '../domain/message-body.ts'
+import { MemberMessageBody } from '../domain/message-body.ts'
 import { requireQueuedIfPrompt } from './queued-prompts.ts'
 
 type Dependencies = { transactor: ConversationTransactor }
@@ -14,7 +14,7 @@ export const editMessage = ({ transactor }: Dependencies, { messageId, editorId,
     const edited = editedMessage(
       message,
       editorId,
-      MessageBody(text, { allowsBlank: message.attachments.length > 0 }),
+      MemberMessageBody(text, { allowsBlank: message.attachments.length > 0 }),
       new Date(),
     )
     await requireQueuedIfPrompt(unitOfWork, message)
