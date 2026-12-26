@@ -208,13 +208,8 @@ export const commitLogOf = async (root: string, base: string, env: Record<string
   }
 }
 
-const gitBytes = async (cwd: string, args: string[], env: Record<string, string>, input = '') => {
-  const child = Bun.spawn(['git', '-C', cwd, ...args], {
-    env,
-    stdin: new TextEncoder().encode(input),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
+const gitBytes = async (cwd: string, args: string[], env: Record<string, string>) => {
+  const child = Bun.spawn(['git', '-C', cwd, ...args], { env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
   const [bytes, errors] = await Promise.all([new Response(child.stdout).bytes(), new Response(child.stderr).text()])
   return { isDone: (await child.exited) === 0, bytes, errors }
 }
@@ -254,19 +249,12 @@ export const bundleOf = async (
   if (!tip) return { failure: `The branch ${branch} has no commit in the runtime` }
   if (tip === prerequisite) return { bundle: '' }
   const leftOut = await commitsLeftOutOf(root, tip, isPrerequisite ? prerequisite : null, env)
-  const revisions = [tip, ...leftOut.map((commit) => `^${commit}`)]
-  const boundary = (await git(root, ['rev-list', '--boundary', ...revisions], env))
-    .split('\n')
-    .flatMap((line) => (line.startsWith('-') ? [line.slice(1)] : []))
-  const packed = await gitBytes(
+  const bundled = await gitBytes(
     root,
-    ['pack-objects', '--stdout', '--revs', '--delta-base-offset', '-q'],
+    ['bundle', 'create', '-', `refs/heads/${branch}`, ...leftOut.map((commit) => `^${commit}`)],
     env,
-    `${revisions.join('\n')}\n`,
   )
-  if (!packed.isDone) return { failure: `The branch could not be bundled: ${packed.errors.trim()}` }
-  const header = `# v2 git bundle\n${boundary.map((commit) => `-${commit}\n`).join('')}${tip} refs/heads/${branch}\n\n`
-  const bundled = { bytes: Buffer.concat([Buffer.from(header), packed.bytes]) }
+  if (!bundled.isDone) return { failure: `The branch could not be bundled: ${bundled.errors.trim()}` }
   if (bundled.bytes.byteLength > maximumBundleBytes)
     return {
       failure: `The new commits weigh more than ${maximumBundleBytes / 1_000_000} MB; push them from your machine`,

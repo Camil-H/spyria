@@ -1,4 +1,3 @@
-import { inflateSync } from 'node:zlib'
 import { containerHardening, type Docker, DockerError, type Mount } from './docker.ts'
 import { harnessEnvironment, harnessesMountOf, harnessNames, installHarness, isHarnessInstalled } from './harnesses.ts'
 
@@ -148,20 +147,7 @@ export const isFileHoldingSecret = (path: string, body: string, secrets: readonl
 const redactionMark = '[redacted]'
 const publicTokenPrefix = /^(?:sk-ant-(?:oat|ort|api)\d*-|sk-(?:proj-)?|rt_)/
 const fragmentLength = minimumSecretLength
-type Fragments = { pieces: Set<string>; hashes: Set<number> }
-const fragmentsBySecrets = new WeakMap<readonly string[], Fragments>()
-
-const hashBase = 65_599
-const leadingCharWeight = Array.from({ length: fragmentLength - 1 }).reduce<number>(
-  (weight) => Math.imul(weight, hashBase),
-  1,
-)
-
-const fragmentHashOf = (text: string) => {
-  let hash = 0
-  for (let index = 0; index < fragmentLength; index++) hash = (Math.imul(hash, hashBase) + text.charCodeAt(index)) | 0
-  return hash
-}
+const fragmentsBySecrets = new WeakMap<readonly string[], Set<string>>()
 
 const signingPartOf = (secret: string) => {
   const segments = secret.split('.')
@@ -171,50 +157,27 @@ const signingPartOf = (secret: string) => {
 const fragmentsOf = (secrets: readonly string[]) => {
   const known = fragmentsBySecrets.get(secrets)
   if (known) return known
-  const pieces = new Set<string>()
+  const fragments = new Set<string>()
   for (const signingPart of secrets.map(signingPartOf))
     for (let start = 0; start + fragmentLength <= signingPart.length; start++)
-      pieces.add(signingPart.slice(start, start + fragmentLength))
-  const fragments = { pieces, hashes: new Set([...pieces].map(fragmentHashOf)) }
+      fragments.add(signingPart.slice(start, start + fragmentLength))
   fragmentsBySecrets.set(secrets, fragments)
   return fragments
 }
 
-const findFragments = (text: string, { pieces, hashes }: Fragments, isDoneAt: (start: number) => boolean) => {
-  if (pieces.size === 0 || text.length < fragmentLength) return
-  let hash = fragmentHashOf(text)
-  for (let start = 0; ; start++) {
-    if (hashes.has(hash) && pieces.has(text.slice(start, start + fragmentLength)) && isDoneAt(start)) return
-    const next = start + fragmentLength
-    if (next >= text.length) return
-    const withoutLeading = (hash - Math.imul(text.charCodeAt(start), leadingCharWeight)) | 0
-    hash = (Math.imul(withoutLeading, hashBase) + text.charCodeAt(next)) | 0
-  }
-}
-
-const fragmentMaskOf = (text: string, fragments: Fragments) => {
+const fragmentMaskOf = (text: string, fragments: Set<string>) => {
   const mask = new Uint8Array(text.length)
-  findFragments(text, fragments, (start) => {
-    mask.fill(1, start, start + fragmentLength)
-    return false
-  })
+  if (fragments.size === 0) return mask
+  for (let start = 0; start + fragmentLength <= text.length; start++)
+    if (fragments.has(text.slice(start, start + fragmentLength))) mask.fill(1, start, start + fragmentLength)
   return mask
-}
-
-const isHoldingFragment = (text: string, fragments: Fragments) => {
-  let isHolding = false
-  findFragments(text, fragments, () => {
-    isHolding = true
-    return true
-  })
-  return isHolding
 }
 
 type StreamTail = { text: string; endsRedacted: boolean }
 const noTail: StreamTail = { text: '', endsRedacted: false }
 const maximumStreamTails = 1024
 
-const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Fragments) => {
+const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Set<string>) => {
   const combined = tail.text + value
   const mask = fragmentMaskOf(combined, fragments)
   const parts: string[] = []
@@ -279,206 +242,6 @@ export const createStreamRedactor = (secrets: () => readonly string[]) => {
     const leaves = mappedLeavesOf(message, channelOf(message), continued)
     return redacted(isChanged ? JSON.stringify(leaves) : data, current)
   }
-}
-
-const bundlePath = /^\/api\/workspace\/bundle$/
-const maximumInflatedBundleBytes = 32 * 1024 * 1024
-const minimumObjectCharge = 256
-const offsetDeltaType = 6
-const referenceDeltaType = 7
-const packHeaderBytes = 12
-const objectTypeNames = ['', 'commit', 'tree', 'blob', 'tag']
-
-export class UncheckableBundle extends Error {
-  constructor() {
-    super('refused: these commits could not be checked for a secret')
-  }
-}
-
-type PackEntry = { type: number; data: Buffer; baseOffset?: number; baseId?: string }
-type PackObject = { type: number; content: Buffer }
-
-const byteAt = (bytes: Buffer, offset: number) => {
-  const byte = bytes[offset]
-  if (byte === undefined) throw new UncheckableBundle()
-  return byte
-}
-
-const endOfVarintFrom = (pack: Buffer, offset: number) => {
-  let end = offset
-  while (byteAt(pack, end) & 0x80) end++
-  return end + 1
-}
-
-const baseDistanceAt = (pack: Buffer, offset: number) => {
-  let at = offset
-  let byte = byteAt(pack, at++)
-  let distance = byte & 0x7f
-  while (byte & 0x80) {
-    byte = byteAt(pack, at++)
-    distance = (distance + 1) * 128 + (byte & 0x7f)
-  }
-  return { distance, end: at }
-}
-
-const packOf = (bundle: Buffer) => {
-  const headerEnd = bundle.indexOf('\n\n')
-  if (headerEnd < 0) throw new UncheckableBundle()
-  const header = bundle.toString('latin1', 0, headerEnd)
-  const pack = bundle.subarray(headerEnd + 2)
-  if (pack.length < packHeaderBytes || pack.toString('latin1', 0, 4) !== 'PACK') throw new UncheckableBundle()
-  const isSha256 = /^-?[0-9a-f]{64}( |$)/m.test(header)
-  return { header, pack, objectIdBytes: isSha256 ? 32 : 20, hashAlgorithm: isSha256 ? 'sha256' : 'sha1' } as const
-}
-
-const inflatedAt = (pack: Buffer, offset: number, maximumBytes: number) => {
-  try {
-    return inflateSync(pack.subarray(offset), { info: true, maxOutputLength: maximumBytes }) as unknown as {
-      buffer: Buffer
-      engine: { bytesWritten: number }
-    }
-  } catch {
-    throw new UncheckableBundle()
-  }
-}
-
-const createBudget = () => {
-  let remaining = maximumInflatedBundleBytes
-  return {
-    remaining: () => remaining,
-    charge: (bytes: number) => {
-      remaining -= Math.max(bytes, minimumObjectCharge)
-      if (remaining < 0) throw new UncheckableBundle()
-    },
-  }
-}
-
-const packEntriesOf = (pack: Buffer, objectIdBytes: number, budget: ReturnType<typeof createBudget>) => {
-  const entries = new Map<number, PackEntry>()
-  let offset = packHeaderBytes
-  for (let remaining = pack.readUInt32BE(8); remaining > 0; remaining--) {
-    const entryOffset = offset
-    const type = (byteAt(pack, offset) >> 4) & 7
-    offset = endOfVarintFrom(pack, offset)
-    const entry: Omit<PackEntry, 'data'> = { type }
-    if (type === offsetDeltaType) {
-      const { distance, end } = baseDistanceAt(pack, offset)
-      entry.baseOffset = entryOffset - distance
-      offset = end
-    }
-    if (type === referenceDeltaType) {
-      entry.baseId = pack.toString('hex', offset, offset + objectIdBytes)
-      offset += objectIdBytes
-    }
-    if (!objectTypeNames[type] && type !== offsetDeltaType && type !== referenceDeltaType) throw new UncheckableBundle()
-    if (offset >= pack.length) throw new UncheckableBundle()
-    const { buffer, engine } = inflatedAt(pack, offset, Math.max(budget.remaining(), 1))
-    budget.charge(buffer.length)
-    offset += engine.bytesWritten
-    entries.set(entryOffset, { ...entry, data: buffer })
-  }
-  return entries
-}
-
-const deltaAppliedTo = (base: Buffer, delta: Buffer, budget: ReturnType<typeof createBudget>) => {
-  let at = 0
-  const sizeAt = () => {
-    let size = 0
-    for (let shift = 0, byte = 0x80; byte & 0x80; shift += 7) {
-      byte = byteAt(delta, at++)
-      size += (byte & 0x7f) * 2 ** shift
-    }
-    return size
-  }
-  if (sizeAt() !== base.length) throw new UncheckableBundle()
-  const resultSize = sizeAt()
-  budget.charge(resultSize)
-  const result = Buffer.alloc(resultSize)
-  let written = 0
-  while (at < delta.length) {
-    const operation = byteAt(delta, at++)
-    if (operation === 0) throw new UncheckableBundle()
-    const isCopy = (operation & 0x80) !== 0
-    let start = at
-    let size = operation
-    if (isCopy) {
-      start = 0
-      size = 0
-      for (let bit = 0; bit < 4; bit++) if (operation & (1 << bit)) start += byteAt(delta, at++) * 2 ** (8 * bit)
-      for (let bit = 0; bit < 3; bit++) if (operation & (0x10 << bit)) size += byteAt(delta, at++) * 2 ** (8 * bit)
-      if (size === 0) size = 0x10000
-    }
-    const source = isCopy ? base : delta
-    if (start + size > source.length || written + size > resultSize) throw new UncheckableBundle()
-    source.copy(result, written, start, start + size)
-    written += size
-    if (!isCopy) at += size
-  }
-  if (written !== resultSize) throw new UncheckableBundle()
-  return result
-}
-
-const objectIdOf = ({ type, content }: PackObject, hashAlgorithm: 'sha1' | 'sha256') =>
-  new Bun.CryptoHasher(hashAlgorithm)
-    .update(`${objectTypeNames[type]} ${content.length}\0`)
-    .update(content)
-    .digest('hex')
-
-const resolvedEntryOf = (
-  entry: PackEntry | undefined,
-  resolved: Map<number, PackObject>,
-  offsetsById: Map<string, number>,
-  budget: ReturnType<typeof createBudget>,
-): PackObject => {
-  if (!entry) throw new UncheckableBundle()
-  if (entry.baseOffset === undefined && entry.baseId === undefined) return { type: entry.type, content: entry.data }
-  const baseOffset = entry.baseOffset ?? offsetsById.get(entry.baseId ?? '')
-  const base = baseOffset === undefined ? undefined : resolved.get(baseOffset)
-  if (!base) throw new UncheckableBundle()
-  return { type: base.type, content: deltaAppliedTo(base.content, entry.data, budget) }
-}
-
-function* bundleContentsOf(bundle: Buffer) {
-  const { header, pack, objectIdBytes, hashAlgorithm } = packOf(bundle)
-  yield header
-  const budget = createBudget()
-  const entries = packEntriesOf(pack, objectIdBytes, budget)
-  const resolved = new Map<number, PackObject>()
-  const waiting = new Map<string, number[]>()
-  const ready: number[] = []
-  for (const [offset, entry] of entries) {
-    const base = entry.baseOffset === undefined ? entry.baseId : `@${entry.baseOffset}`
-    if (base === undefined) ready.push(offset)
-    else waiting.set(base, [...(waiting.get(base) ?? []), offset])
-  }
-  const offsetsById = new Map<string, number>()
-  for (let offset = ready.pop(); offset !== undefined; offset = ready.pop()) {
-    const object = resolvedEntryOf(entries.get(offset), resolved, offsetsById, budget)
-    resolved.set(offset, object)
-    yield object.content.toString('latin1')
-    const id = objectIdOf(object, hashAlgorithm)
-    offsetsById.set(id, offset)
-    for (const key of [`@${offset}`, id]) {
-      ready.push(...(waiting.get(key) ?? []))
-      waiting.delete(key)
-    }
-  }
-  if (resolved.size !== entries.size) throw new UncheckableBundle()
-}
-
-const bundleBytesOf = (body: string) => {
-  const { bundle } = (parsedJsonOf(body) ?? {}) as { bundle?: unknown }
-  return typeof bundle === 'string' ? Buffer.from(bundle, 'base64') : Buffer.alloc(0)
-}
-
-export const isBundleHoldingSecret = (path: string, body: string, secrets: readonly string[]) => {
-  if (!bundlePath.test(path)) return false
-  const bundle = bundleBytesOf(body)
-  if (bundle.length === 0) return false
-  const fragments = fragmentsOf(secrets)
-  for (const content of bundleContentsOf(bundle))
-    if (redacted(content, secrets) !== content || isHoldingFragment(content, fragments)) return true
-  return false
 }
 
 const credentialsMountOf = (prefix: string, tool: CredentialsTool, target = credentialStores[tool].target): Mount => ({

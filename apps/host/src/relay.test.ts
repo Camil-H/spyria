@@ -2,7 +2,7 @@ import { afterAll, expect, test } from 'bun:test'
 import type { BrowserStreamListener } from './browsers.ts'
 import { RuntimeMissing } from './commands.ts'
 import { bodyFramesOf, createRelay, frameTextOf, relayChunkBytes } from './relay.ts'
-import { bundleOfCommits, nextFrameOf, waitFor } from './testing.ts'
+import { nextFrameOf, waitFor } from './testing.ts'
 
 const spyriaAgent = Bun.serve({
   port: 0,
@@ -438,11 +438,9 @@ test("closing a browser's file stream stops reading the file, and an invalid key
 const splitToken = 'sk-ant-oat01-Qx7Lm2Vb9Rt4Kp8Zw1Hd6Jn3Fs5Gc0YeUa'
 const leakingRuntime = Bun.serve({
   port: 0,
-  fetch: async (request, server) => {
+  fetch: (request, server) => {
     if (server.upgrade(request)) return undefined
-    const { branch } = await request.json()
-    const files: Record<string, string> = branch === 'clean' ? { 'a.txt': 'a' } : { 'cred.json': splitToken }
-    return Response.json({ bundle: bundleOfCommits([files]).toString('base64') })
+    return new Response('Not found', { status: 404 })
   },
   websocket: {
     open: (socket) => {
@@ -468,21 +466,4 @@ test('a personal host redacts a token the runtime streams a few characters a mes
   expect(streamed).not.toContain(splitToken.slice(13, 21))
   expect(streamed).not.toContain(splitToken.slice(-8))
   await relay.handle({ type: 'ws_close', sid: 9 })
-})
-
-test('a personal host refuses to relay commits that hold a token, and relays commits that do not', async () => {
-  const { relay, nextOf } = leakingRelay()
-  const bundleRequest = (sid: number, branch: string) =>
-    relay.handle({
-      type: 'http',
-      sid,
-      runtimeId: 'runtime-1',
-      method: 'POST',
-      path: '/api/workspace/bundle',
-      body: JSON.stringify({ branch }),
-    })
-  await bundleRequest(10, 'leaking')
-  expect(await nextOf('http_res')).toEqual({ type: 'http_res', sid: 10, error: 'refused: these commits hold a secret' })
-  await bundleRequest(11, 'clean')
-  expect(JSON.parse(String((await nextOf('http_res'))?.body)).bundle).toBeString()
 })

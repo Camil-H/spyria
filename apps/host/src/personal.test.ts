@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { deflateSync } from 'node:zlib'
 import { type Docker, DockerError } from './docker.ts'
 import { harnessEnvironment } from './harnesses.ts'
 import {
@@ -8,12 +7,9 @@ import {
   credentialsReaderBodyOf,
   credentialsTools,
   isAllowedOnPersonalHost,
-  isBundleHoldingSecret,
   readCredentials,
   redacted,
-  UncheckableBundle,
 } from './personal.ts'
-import { bundleOfCommits } from './testing.ts'
 
 const image = `sha256:${'a'.repeat(64)}`
 const accessToken = 'sk-ant-oat01-FAKEACCESS-dummy-file-000000000000'
@@ -362,39 +358,6 @@ test('a token split across messages that are not JSON is redacted too', () => {
   expect(longestTokenPieceIn(streamed)).toBeLessThan(8)
 })
 
-const bundleBodyOf = (bundle: Buffer) => JSON.stringify({ bundle: bundle.toString('base64') })
-const longFile = Array.from(
-  { length: 800 },
-  (_, line) => `line ${line} of a long file that git stores as a delta`,
-).join('\n')
-
-test('commits that hold a token, whole or as a change to a file the server already has, are refused', () => {
-  const committedCredentials = bundleOfCommits([{ 'credentials.json': JSON.stringify({ accessToken: streamedToken }) }])
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(committedCredentials), streamedSecrets)).toBe(true)
-  const tokenInAChange = bundleOfCommits(
-    [{ 'notes.txt': longFile }, { 'notes.txt': `${longFile}\n${streamedToken}` }],
-    {
-      since: 1,
-    },
-  )
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(tokenInAChange), streamedSecrets)).toBe(true)
-  const tokenInAMessage = bundleOfCommits([{ 'a.txt': 'a' }], { message: `fix ${streamedToken.slice(13, 40)}` })
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(tokenInAMessage), streamedSecrets)).toBe(true)
-})
-
-test('commits without a token are relayed, and a bundle that cannot be read is refused rather than relayed', () => {
-  const clean = bundleOfCommits([{ 'notes.txt': longFile }, { 'notes.txt': `${longFile}\nmore` }], { since: 1 })
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(clean), streamedSecrets)).toBe(false)
-  expect(isBundleHoldingSecret('/api/workspace/bundle', JSON.stringify({ bundle: '' }), streamedSecrets)).toBe(false)
-  expect(isBundleHoldingSecret('/api/workspace/status', bundleBodyOf(Buffer.from('anything')), streamedSecrets)).toBe(
-    false,
-  )
-  const cutShort = clean.subarray(0, clean.length - 40)
-  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(cutShort), streamedSecrets)).toThrow(
-    UncheckableBundle,
-  )
-})
-
 const quadraticTokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/
 const seededPicker = (seed: number) => {
   let state = seed
@@ -417,69 +380,5 @@ test('no token format is left once redacted, in texts made of the pieces that to
 test('redacting a long run that starts like a token takes linear time', () => {
   const started = performance.now()
   expect(redacted(`${'eyJ'.repeat(2_000_000)}.end`, [])).toEndWith('.end')
-  expect(performance.now() - started).toBeLessThan(1000)
-})
-
-test('commits that hold a token the host has not read yet are refused by its format', () => {
-  const refreshedToken = 'sk-ant-oat01-Nw4Pq8Rs2Tu6Vw0Xy3Za7Bc1De5Fg9Hi'
-  const committed = bundleOfCommits([{ 'credentials.json': JSON.stringify({ accessToken: refreshedToken }) }])
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(committed), streamedSecrets)).toBe(true)
-  const committedJwt = bundleOfCommits([{ 'auth.json': JSON.stringify({ id_token: codexTokens.id_token }) }])
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(committedJwt), [])).toBe(true)
-})
-
-test('commits that inflate past what a push needs are refused without being read through', () => {
-  const huge = bundleOfCommits([{ 'dump.log': 'a'.repeat(40 * 1024 * 1024) }])
-  const started = performance.now()
-  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(huge), streamedSecrets)).toThrow(
-    UncheckableBundle,
-  )
-  expect(performance.now() - started).toBeLessThan(1000)
-})
-
-const codeLines = Array.from({ length: 400 }, (_, line) => `const value${line} = ${line} * 2`).join('\n')
-const fileAround = (line: string) => `${codeLines}\n${line}\n${codeLines}`
-const signedJwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXZhbHVl'
-const unsignedHeader = 'eyJhbGciOiJSUzI1NiJ9.placeholder'
-
-test('a token completed by a change to a file is found once the change is applied to its base in the bundle', () => {
-  const completed = bundleOfCommits([
-    { 'auth.ts': fileAround(`const token = '${unsignedHeader}'`) },
-    { 'auth.ts': fileAround(`const token = '${signedJwt}'`) },
-  ])
-  expect(completed.includes(signedJwt)).toBe(false)
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(completed), [])).toBe(true)
-})
-
-test('a token whose start the server already has is found in the commits that change the rest of it', () => {
-  const oldToken = `sk-ant-oat01-${'Aa1Bb2Cc3Dd4Ee5Ff6'.repeat(5)}`
-  const newToken = `sk-ant-oat01-${'Zz9Yy8Xx7Ww6Vv5Uu4'.repeat(5)}`
-  const commits = [
-    { 'sample.ts': fileAround(`const sample = '${oldToken}'`) },
-    { 'sample.ts': fileAround(`const sample = '${newToken}'`) },
-  ]
-  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(bundleOfCommits(commits, { since: 1 })), [])).toBe(
-    true,
-  )
-  const thin = bundleOfCommits(commits, { since: 1, isThin: true })
-  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(thin), [])).toThrow(UncheckableBundle)
-})
-
-test('a bundle of many tiny objects is refused without reading them all', () => {
-  const emptyBlob = Buffer.concat([Buffer.from([0x30]), deflateSync(Buffer.alloc(0))])
-  const objectCount = 500_000
-  const packHeader = Buffer.alloc(12)
-  packHeader.write('PACK')
-  packHeader.writeUInt32BE(2, 4)
-  packHeader.writeUInt32BE(objectCount, 8)
-  const bundle = Buffer.concat([
-    Buffer.from(`# v2 git bundle\n${'0'.repeat(40)} refs/heads/work\n\n`),
-    packHeader,
-    ...Array.from({ length: objectCount }, () => emptyBlob),
-  ])
-  const started = performance.now()
-  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(bundle), streamedSecrets)).toThrow(
-    UncheckableBundle,
-  )
   expect(performance.now() - started).toBeLessThan(1000)
 })
