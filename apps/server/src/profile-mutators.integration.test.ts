@@ -266,7 +266,12 @@ describe('a member’s LLM credentials', () => {
     expect(await boundKeyIdsOf(virtualKeyId)).toEqual([])
     expect((await gateway.request(`/api/providers/mistral/keys/${mistralKey.id}`)).status).toBe(404)
     expect(await virtualKeyIdOf(dana.userId)).toBe(virtualKeyId)
-    expect(await jobStatesOf('profile.gateway-sync', { memberId: dana.userId })).toEqual(['done', 'done'])
+    expect(await jobStatesOf('profile.gateway-sync', { memberId: dana.userId })).toEqual([
+      'done',
+      'done',
+      'done',
+      'done',
+    ])
   })
 })
 

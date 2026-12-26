@@ -17,6 +17,7 @@ import {
   createFakeHosts,
   type FakeHost,
   gatewayLogsOf,
+  jobStatesOf,
   lee,
   llmGatewayAt,
   mcpCall,
@@ -75,6 +76,11 @@ const withLlmKey = async (userId: string, provider: string, secret: string, work
       (await credentialIdsOf(userId)).filter((id) => !credentialsBefore.includes(id)),
     )
     await waitFor(async () => Bun.deepEquals(await providerKeyIdsOf(userId), providerKeysBefore))
+    await waitFor(async () =>
+      (await jobStatesOf('profile.gateway-sync', { memberId: userId, withdrawsServedKey: true })).every(
+        (state) => state === 'done',
+      ),
+    )
   }
 }
 await addLlmKey(bob, 'Mistral', bobSecret)

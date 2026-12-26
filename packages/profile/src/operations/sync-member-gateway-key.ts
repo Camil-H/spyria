@@ -71,9 +71,13 @@ export const toolKeyValueOf = async (dependencies: Dependencies) => {
 
 export const runGatewaySync = async (
   dependencies: Dependencies,
-  { key, isLeaving }: Pick<GatewaySyncJob, 'key' | 'isLeaving'>,
+  { key, isLeaving, withdrawsServedKey }: Pick<GatewaySyncJob, 'key' | 'isLeaving' | 'withdrawsServedKey'>,
 ) => {
   const syncedId = await syncMemberGatewayKey(dependencies, { isLeaving })
+  if (key && withdrawsServedKey) {
+    await dependencies.transactor.run(({ gatewayJobs }) => gatewayJobs.syncLater({ key, isLeaving }))
+    return
+  }
   const { workspaceId, memberId } = dependencies.transactor.member
   if (!isLeaving) await releaseLostSignIns(dependencies, workspaceId, { memberIds: [memberId] })
   if (key) await dependencies.gateway.removeProviderKey(key)
