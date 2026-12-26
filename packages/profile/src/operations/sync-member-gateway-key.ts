@@ -87,11 +87,14 @@ export const virtualKeyValueOf = async ({
   transactor: ProfileTransactor
   gateway: LlmGateway
 }) => {
-  const { virtualKeyId, hasProviderKey } = await transactor.run(async ({ memberGatewayKeys, llmCredentials }) => ({
-    virtualKeyId: await memberGatewayKeys.virtualKey(),
-    hasProviderKey: (await llmCredentials.gatewayKeys()).length > 0,
-  }))
-  return hasProviderKey && virtualKeyId ? gateway.virtualKeyValue(virtualKeyId) : undefined
+  const { virtualKeyId, hasProviderKey, hasKeyRemovalOnTheWay } = await transactor.run(
+    async ({ memberGatewayKeys, llmCredentials, gatewayJobs }) => ({
+      virtualKeyId: await memberGatewayKeys.virtualKey(),
+      hasProviderKey: (await llmCredentials.gatewayKeys()).length > 0,
+      hasKeyRemovalOnTheWay: await gatewayJobs.hasKeyRemovalOnTheWay(),
+    }),
+  )
+  return hasProviderKey && !hasKeyRemovalOnTheWay && virtualKeyId ? gateway.virtualKeyValue(virtualKeyId) : undefined
 }
 
 export const syncMemberGatewayKeyLater = ({ transactor }: Pick<Dependencies, 'transactor'>) =>

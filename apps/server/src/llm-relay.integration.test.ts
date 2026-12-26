@@ -227,6 +227,29 @@ test('a prompter without a gateway key is refused and Spyria’s notice is recor
   }
 })
 
+test('a prompter whose removed key has not yet left the gateway is refused before the gateway until it has', async () => {
+  const host = await fakeHost('Removed key host')
+  const { chatId, token } = await runtimeTurn(host, bob)
+  const removalId = `job-${crypto.randomUUID()}`
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+    values (${acme}, ${removalId}, 'profile.gateway-sync',
+      ${JSON.stringify({ workspaceId: acme, memberId: bob, key: { provider: 'mistral', id: 'removed-key' } })}::jsonb,
+      now() + interval '1 hour', 0, 'queued')`
+  const callsBefore = fakeLlmCalls.length
+  try {
+    const refused = await host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })
+    expect(refused.status).toBe(401)
+    expect(await failureOf(chatId)).toBe('Bob has no LLM key in this workspace')
+    expect(fakeLlmCalls.length).toBe(callsBefore)
+  } finally {
+    await database.$client`delete from jobs where workspace_id = ${acme} and id = ${removalId}`
+  }
+  expect(await host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })).toMatchObject({
+    status: 200,
+  })
+})
+
 test('a prompter whose gateway key serves only tools, with no LLM key, is refused before the gateway', async () => {
   const host = await fakeHost('Tools-only key host')
   await database.$client`delete from llm_credentials where workspace_id = ${acme} and user_id = ${lee}`

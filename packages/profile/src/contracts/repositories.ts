@@ -56,6 +56,7 @@ export type GatewaySyncJob = { workspaceId: WorkspaceId; memberId: MemberId; key
 type ToolServerRemovalJob = { workspaceId: WorkspaceId; gatewayName: string }
 export type GatewayJobs = {
   syncLater(job: Pick<GatewaySyncJob, 'key' | 'isLeaving'>): Promise<void>
+  hasKeyRemovalOnTheWay(): Promise<boolean>
   regrantLater(memberId: MemberId): Promise<void>
   syncToolConnectionsLater(memberId: MemberId): Promise<void>
   removeToolServerLater(job: ToolServerRemovalJob): Promise<void>

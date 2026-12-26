@@ -6,6 +6,7 @@ import {
   enqueueJob,
   gatewayKeyRefOf,
   gatewayKeyRefsOf,
+  hasKeyRemovalOnTheWayOf,
   insertLlmCredential,
   lockMembership,
   reserveVirtualKeyName,
@@ -147,6 +148,8 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Pro
         })),
     },
     gatewayJobs: {
+      hasKeyRemovalOnTheWay: () =>
+        hasKeyRemovalOnTheWayOf(tx, { workspaceId, userId, type: profileJobTypes.gatewaySync }),
       syncLater: async (job) => {
         await enqueueJob(tx, {
           workspaceId,
