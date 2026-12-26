@@ -46,7 +46,9 @@ test('over HTTPS every response asks browsers to keep to HTTPS, and a page witho
   expect(served.headers.get('strict-transport-security')).toBe('max-age=31536000')
   expect(nonceIn(served.headers.get('content-security-policy'))).toBeDefined()
   expect(served.headers.getSetCookie()).toEqual(['spyria=1'])
-  expect(await served.text()).toContain('close()')
+  expect(await served.text()).toBe(
+    `<p>${injected}</p><script nonce="${nonceIn(served.headers.get('content-security-policy'))}">close()</script>`,
+  )
   const appPage = await app.request('/app')
   expect(appPage.headers.get('content-security-policy')).toBe("default-src 'self'")
   expect(appPage.headers.get('strict-transport-security')).toBe('max-age=31536000')
