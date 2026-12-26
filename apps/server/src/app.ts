@@ -200,6 +200,7 @@ import {
   requestAddressOf,
   type TrustedProxy,
 } from './rate-limits.ts'
+import { securedResponses } from './response-security.ts'
 import { createRuntimeHostGateway, type RuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import { securityTxtOf, securityTxtPath } from './security-txt.ts'
 import { contextOf, withSpan } from './telemetry.ts'
@@ -527,6 +528,7 @@ export const createApp = ({
         contextOf(incoming),
       )
     })
+    .use(securedResponses(appOrigin))
     .use(limitedBody)
     .onError((error, context) => {
       if (error instanceof MissingChatPermission)
