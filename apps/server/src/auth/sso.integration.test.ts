@@ -253,11 +253,13 @@ test('sign-in goes to the chosen provider with the address as a hint, and an unk
       const isOrganizationSignIn = provider.startsWith('workspace-')
       expect(refused.status).toBe(isOrganizationSignIn ? 403 : 404)
       expect(refused.headers.get('location')).toBeNull()
-      expect(await refused.text()).toContain(isOrganizationSignIn ? '"status":"not_invited"' : '"status":"failed"')
+      expect(await refused.text()).toContain(isOrganizationSignIn ? '"status":"refused"' : '"status":"failed"')
     }
   const strangerSignIn = await app.request('/auth/login?email=stranger%40example.com&provider=workspace-0')
   expect(strangerSignIn.status).toBe(403)
-  expect(await strangerSignIn.text()).toContain('No workspace has invited stranger@example.com.')
+  expect(await strangerSignIn.text()).toContain(
+    'stranger@example.com is in no workspace that signs in through its organization: choose another way to sign in.',
+  )
   expect(requestCounts()).toEqual(countsBefore)
 })
 

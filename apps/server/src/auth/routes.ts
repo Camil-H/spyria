@@ -133,6 +133,8 @@ export const testCookie = 'spyria_test'
 const loginCookieSeconds = 5 * 60
 const userAgentMaxLength = 512
 const refusedGuestEmailCode = 'This code is not valid or has expired: ask for a new one.'
+const noOrganizationNoticeOf = (email: string) =>
+  `${email} is in no workspace that signs in through its organization: choose another way to sign in.`
 
 const isSecureOrigin = (appOrigin: string) => new URL(appOrigin).hostname !== 'localhost'
 
@@ -458,7 +460,10 @@ export const createAuthRoutes = ({
       const redirected = await workspaceProvider(
         (await workspaceProvidersForEmail(scopedDatabase, email))[index]?.workspaceId,
       )
-      return redirected ?? (email ? popup(context, { status: 'not_invited', email }, 403) : undefined)
+      return (
+        redirected ??
+        (email ? popup(context, { status: 'refused', message: noOrganizationNoticeOf(email) }, 403) : undefined)
+      )
     }
     const accountProvider = accountProviders.find((provider) => provider === providerId)
     return accountProvider && redirectToAccountProvider(context, accountProvider, {}, email)
