@@ -44,15 +44,23 @@ const warningSeenKey = 'spyria.browser-warning-seen'
 const resizeDelayMilliseconds = 200
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-const ReportFrame = ({ title, content }: { title: string; content: string }) => (
-  <iframe
-    title={title}
-    src={reportFramePath}
-    sandbox="allow-scripts"
-    onLoad={(event) => event.currentTarget.contentWindow?.postMessage(content, '*')}
-    className={frameClass}
-  />
-)
+const ReportFrame = ({ title, content }: { title: string; content: string }) => {
+  const isContentSent = useRef(false)
+  const sendContentToReportFrame = (frame: HTMLIFrameElement) => {
+    if (isContentSent.current) return
+    isContentSent.current = true
+    frame.contentWindow?.postMessage(content, '*')
+  }
+  return (
+    <iframe
+      title={title}
+      src={reportFramePath}
+      sandbox="allow-scripts"
+      onLoad={(event) => sendContentToReportFrame(event.currentTarget)}
+      className={frameClass}
+    />
+  )
+}
 
 const WorkspaceFile = ({
   workspaceId,
