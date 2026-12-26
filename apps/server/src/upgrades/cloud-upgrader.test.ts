@@ -21,135 +21,114 @@ const outcome = (promise: Promise<unknown>) =>
     () => 'done',
     (error: Error) => error.message,
   )
+const latestRelease = async () => ({ version: '1.4.0', publishedAt: '2026-12-05T00:00:00Z' })
 
 const awsJob: UpgradeJob = {
   cloud: 'aws',
   region: 'eu-west-1',
   cluster: 'spyria',
   taskDefinition: 'spyria-upgrade',
-  subnets: ['subnet-a'],
-  securityGroups: ['sg-upgrade'],
+  eventBus: 'spyria-upgrade',
 }
 const awsEnvironment = { AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/v2/credentials/abc' }
 const awsCredentials = { AccessKeyId: 'AKID', SecretAccessKey: 'secret', Token: 'token' }
-const targetOf = (call: Call) => call.headers['x-amz-target']?.split('.')[1]
+const targetOf = (call: Call) => call.headers['x-amz-target']
 
-test('on AWS the server signs with its task role, runs the upgrade task with the version and the running one, and reads its state', async () => {
+test('on AWS the server only puts an upgrade request on the upgrade bus, never runs the task itself, and reads its state', async () => {
   let tasks: object[] = []
   const { calls, fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://169.254.170.2/v2/credentials/abc')) return awsCredentials
-    if (targetOf(call) === 'ListTasks') return { taskArns: tasks.length > 0 ? ['arn:task'] : [] }
-    if (targetOf(call) === 'DescribeTasks') return { tasks }
-    return { failures: [] }
+    if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: tasks.length > 0 ? ['arn:task'] : [] }
+    if (targetOf(call)?.endsWith('.DescribeTasks')) return { tasks }
+    return { FailedEntryCount: 0, Entries: [{ EventId: 'event' }] }
   })
-  const upgrader = createCloudUpgrader(awsJob, '1.3.0', { fetchWith, environment: awsEnvironment })
+  const upgrader = createCloudUpgrader(awsJob, '1.3.0', { fetchWith, environment: awsEnvironment, latestRelease })
   expect(await upgrader.status()).toEqual({ isAvailable: true, upgrade: null })
   expect(await outcome(upgrader.start('1.4.0'))).toBe('done')
-  const run = calls.find((call) => targetOf(call) === 'RunTask')
-  expect(run?.url).toBe('https://ecs.eu-west-1.amazonaws.com/')
-  expect(run?.headers.authorization).toStartWith('AWS4-HMAC-SHA256 Credential=AKID/')
-  expect(run?.headers['x-amz-security-token']).toBe('token')
-  expect(run?.body).toMatchObject({
-    cluster: 'spyria',
-    taskDefinition: 'spyria-upgrade',
-    networkConfiguration: { awsvpcConfiguration: { subnets: ['subnet-a'], securityGroups: ['sg-upgrade'] } },
-    overrides: {
-      containerOverrides: [{ name: 'upgrade', command: ['cloud-upgrade', 'aws', '1.4.0', '--from', '1.3.0'] }],
-    },
+  const request = calls.find((call) => targetOf(call) === 'AWSEvents.PutEvents')
+  expect(request?.url).toBe('https://events.eu-west-1.amazonaws.com/')
+  expect(request?.headers.authorization).toStartWith('AWS4-HMAC-SHA256 Credential=AKID/')
+  expect(request?.headers.authorization).toContain('/eu-west-1/events/aws4_request')
+  expect(request?.headers['x-amz-security-token']).toBe('token')
+  expect(request?.body).toEqual({
+    Entries: [
+      { EventBusName: 'spyria-upgrade', Source: 'spyria.server', DetailType: 'Upgrade requested', Detail: '{}' },
+    ],
   })
+  expect(calls.some((call) => targetOf(call)?.endsWith('.RunTask'))).toBe(false)
   tasks = [
-    {
-      createdAt: 1_800_000_000,
-      lastStatus: 'STOPPED',
-      containers: [{ exitCode: 1 }],
-      overrides: { containerOverrides: [{ command: ['cloud-upgrade', 'aws', '1.4.0', '--from', '1.3.0'] }] },
-    },
+    { createdAt: Date.parse('2026-12-07T00:00:00Z') / 1000, lastStatus: 'STOPPED', containers: [{ exitCode: 1 }] },
   ]
   expect((await upgrader.status()).upgrade).toMatchObject({ state: 'failed', from: '1.3.0', to: '1.4.0' })
   tasks = [{ ...tasks[0], lastStatus: 'RUNNING', containers: [{}] }]
   expect(await outcome(upgrader.start('1.4.0'))).toBe('An upgrade of Spyria is already running')
 })
 
-test('on AWS a task ECS refuses to start is reported', async () => {
+test('on AWS an upgrade that ended before the latest release was published is not reported against it', async () => {
   const { fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://169.254.170.2')) return awsCredentials
-    if (targetOf(call) === 'ListTasks') return { taskArns: [] }
-    return { failures: [{ reason: 'RESOURCE:MEMORY' }] }
+    if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: ['arn:task'] }
+    return {
+      tasks: [
+        { createdAt: Date.parse('2026-12-01T00:00:00Z') / 1000, lastStatus: 'STOPPED', containers: [{ exitCode: 1 }] },
+      ],
+    }
   })
-  const upgrader = createCloudUpgrader(awsJob, '1.3.0', { fetchWith, environment: awsEnvironment })
-  expect(await outcome(upgrader.start('1.4.0'))).toBe('ECS did not start the upgrade job: RESOURCE:MEMORY')
+  const upgrader = createCloudUpgrader(awsJob, '1.3.0', { fetchWith, environment: awsEnvironment, latestRelease })
+  expect(await upgrader.status()).toEqual({ isAvailable: true, upgrade: null })
 })
 
-test('on Azure the server starts the job with its managed identity and reads the newest execution', async () => {
+test('on AWS an upgrade request EventBridge refuses is reported', async () => {
+  const { fetchWith } = fakeCloud((call) => {
+    if (call.url.startsWith('http://169.254.170.2')) return awsCredentials
+    if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: [] }
+    return { FailedEntryCount: 1, Entries: [{ ErrorCode: 'InternalFailure', ErrorMessage: 'Try again' }] }
+  })
+  const upgrader = createCloudUpgrader(awsJob, '1.3.0', { fetchWith, environment: awsEnvironment })
+  expect(await outcome(upgrader.start('1.4.0'))).toBe('EventBridge did not take the upgrade request: Try again')
+})
+
+test('on Azure the server only triggers the upgrade workflow, never starts the job itself, and reads the newest execution', async () => {
   const job: UpgradeJob = {
     cloud: 'azure',
     subscription: 'sub',
     resourceGroup: 'spyria',
     job: 'spyria-upgrade',
-    image: 'ghcr.io/camil-h/spyria-updater:1.3.0',
+    workflow: 'spyria-upgrade',
+    trigger: 'upgrade-requested',
     clientId: 'apps-identity',
   }
+  const callbackUrl = 'https://prod-1.westeurope.logic.azure.com/workflows/abc/triggers/upgrade-requested/paths/invoke'
   let executions: object[] = []
   const { calls, fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://identity')) return { access_token: 'arm-token' }
+    if (call.url.includes('/listCallbackUrl')) return { value: callbackUrl }
     if (call.url.includes('/executions')) return { value: executions }
-    if (call.method === 'GET' && call.url.includes('/jobs/spyria-upgrade?'))
-      return {
-        properties: {
-          template: {
-            containers: [
-              {
-                name: 'upgrade',
-                image: job.image,
-                args: ['cloud-upgrade', 'azure'],
-                env: [{ name: 'TF_VAR_spyria_version', value: '1.3.0' }],
-                resources: { cpu: 1, memory: '2Gi' },
-              },
-            ],
-          },
-        },
-      }
     return {}
   })
   const upgrader = createCloudUpgrader(job, '1.3.0', {
     fetchWith,
     environment: { IDENTITY_ENDPOINT: 'http://identity/token', IDENTITY_HEADER: 'header' },
+    latestRelease,
   })
   expect(await outcome(upgrader.start('1.4.0'))).toBe('done')
   const identity = calls.find((call) => call.url.startsWith('http://identity'))
   expect(identity?.url).toContain('client_id=apps-identity')
   expect(identity?.headers['x-identity-header']).toBe('header')
-  const start = calls.find((call) => call.url.includes('/start'))
-  expect(start?.url).toBe(
-    'https://management.azure.com/subscriptions/sub/resourceGroups/spyria/providers/Microsoft.App/jobs/spyria-upgrade/start?api-version=2024-03-01',
+  const listing = calls.find((call) => call.url.includes('/listCallbackUrl'))
+  expect(listing?.url).toBe(
+    'https://management.azure.com/subscriptions/sub/resourceGroups/spyria/providers/Microsoft.Logic/workflows/spyria-upgrade/triggers/upgrade-requested/listCallbackUrl?api-version=2016-06-01',
   )
-  expect(start?.headers.authorization).toBe('Bearer arm-token')
-  expect(start?.body).toEqual({
-    containers: [
-      {
-        name: 'upgrade',
-        image: job.image,
-        args: ['cloud-upgrade', 'azure', '1.4.0', '--from', '1.3.0'],
-        env: [{ name: 'TF_VAR_spyria_version', value: '1.3.0' }],
-        resources: { cpu: 1, memory: '2Gi' },
-      },
-    ],
-  })
+  expect(listing?.method).toBe('POST')
+  expect(listing?.headers.authorization).toBe('Bearer arm-token')
+  const trigger = calls.find((call) => call.url === callbackUrl)
+  expect(trigger?.method).toBe('POST')
+  expect(trigger?.body).toEqual({})
+  expect(trigger?.headers.authorization).toBeUndefined()
+  expect(calls.some((call) => call.url.includes('/Microsoft.App/jobs/spyria-upgrade/start'))).toBe(false)
   executions = [
-    {
-      properties: {
-        status: 'Succeeded',
-        startTime: '2026-12-01T00:00:00Z',
-        template: { containers: [{ args: ['cloud-upgrade', 'azure', '1.3.0', '--from', '1.2.0'] }] },
-      },
-    },
-    {
-      properties: {
-        status: 'Running',
-        startTime: '2026-12-07T00:00:00Z',
-        template: { containers: [{ args: ['cloud-upgrade', 'azure', '1.4.0', '--from', '1.3.0'] }] },
-      },
-    },
+    { properties: { status: 'Succeeded', startTime: '2026-12-06T00:00:00Z' } },
+    { properties: { status: 'Running', startTime: '2026-12-07T00:00:00Z' } },
   ]
   expect((await upgrader.status()).upgrade).toEqual({
     state: 'running',
@@ -159,7 +138,7 @@ test('on Azure the server starts the job with its managed identity and reads the
   })
 })
 
-test('on Google Cloud the server runs the job with its service account and reads the newest execution', async () => {
+test('on Google Cloud the server runs the job as it is defined, without overrides, and reads the newest execution', async () => {
   const job: UpgradeJob = { cloud: 'gcp', project: 'acme', region: 'europe-west1', job: 'spyria-upgrade' }
   let executions: object[] = []
   const { calls, fetchWith } = fakeCloud((call) => {
@@ -167,22 +146,13 @@ test('on Google Cloud the server runs the job with its service account and reads
     if (call.url.includes('/executions')) return { executions }
     return {}
   })
-  const upgrader = createCloudUpgrader(job, '1.3.0', { fetchWith, environment: {} })
+  const upgrader = createCloudUpgrader(job, '1.3.0', { fetchWith, environment: {}, latestRelease })
   expect(await outcome(upgrader.start('1.4.0'))).toBe('done')
   expect(calls.find((call) => call.url.startsWith('http://metadata'))?.headers['metadata-flavor']).toBe('Google')
   const run = calls.find((call) => call.url.endsWith(':run'))
   expect(run?.url).toBe('https://run.googleapis.com/v2/projects/acme/locations/europe-west1/jobs/spyria-upgrade:run')
-  expect(run?.body).toEqual({
-    overrides: { containerOverrides: [{ args: ['cloud-upgrade', 'gcp', '1.4.0', '--from', '1.3.0'] }] },
-  })
-  executions = [
-    {
-      createTime: '2026-12-07T00:00:00Z',
-      completionTime: '2026-12-07T00:10:00Z',
-      succeededCount: 1,
-      template: { containers: [{ args: ['cloud-upgrade', 'gcp', '1.4.0', '--from', '1.3.0'] }] },
-    },
-  ]
+  expect(run?.body).toEqual({})
+  executions = [{ createTime: '2026-12-07T00:00:00Z', completionTime: '2026-12-07T00:10:00Z', succeededCount: 1 }]
   expect((await upgrader.status()).upgrade).toEqual({
     state: 'succeeded',
     from: '1.3.0',

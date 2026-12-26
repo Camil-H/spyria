@@ -6,9 +6,9 @@ locals {
     region         = data.aws_region.current.region
     cluster        = aws_ecs_cluster.main.name
     taskDefinition = local.upgrade_family
-    subnets        = aws_subnet.public[*].id
-    securityGroups = [aws_security_group.upgrade[0].id]
+    eventBus       = local.upgrade_family
   }) : ""
+  upgrade_request = { source = "spyria.server", detail_type = "Upgrade requested" }
   upgrade_secrets = {
     TF_VAR_google_client_secret    = "SPYRIA_GOOGLE_CLIENT_SECRET"
     TF_VAR_microsoft_client_secret = "SPYRIA_MICROSOFT_CLIENT_SECRET"
@@ -78,7 +78,36 @@ resource "aws_iam_role" "server" {
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
 }
 
-data "aws_iam_policy_document" "server_starts_upgrades" {
+resource "aws_cloudwatch_event_bus" "upgrade" {
+  count = local.upgrades ? 1 : 0
+  name  = local.upgrade_family
+}
+
+resource "aws_cloudwatch_event_rule" "upgrade" {
+  count          = local.upgrades ? 1 : 0
+  name           = local.upgrade_family
+  event_bus_name = aws_cloudwatch_event_bus.upgrade[0].name
+  event_pattern  = jsonencode({ source = [local.upgrade_request.source], detail-type = [local.upgrade_request.detail_type] })
+}
+
+data "aws_iam_policy_document" "events_assume" {
+  count = local.upgrades ? 1 : 0
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["events.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "upgrade_starter" {
+  count              = local.upgrades ? 1 : 0
+  name               = "${var.name}-upgrade-starter"
+  assume_role_policy = data.aws_iam_policy_document.events_assume[0].json
+}
+
+data "aws_iam_policy_document" "upgrade_starter_runs_the_job" {
   count = local.upgrades ? 1 : 0
   statement {
     actions   = ["ecs:RunTask"]
@@ -90,6 +119,48 @@ data "aws_iam_policy_document" "server_starts_upgrades" {
     }
   }
   statement {
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.execution.arn, aws_iam_role.upgrade[0].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "upgrade_starter_runs_the_job" {
+  count  = local.upgrades ? 1 : 0
+  name   = "run-the-upgrade-job"
+  role   = aws_iam_role.upgrade_starter[0].id
+  policy = data.aws_iam_policy_document.upgrade_starter_runs_the_job[0].json
+}
+
+resource "aws_cloudwatch_event_target" "upgrade" {
+  count          = local.upgrades ? 1 : 0
+  rule           = aws_cloudwatch_event_rule.upgrade[0].name
+  event_bus_name = aws_cloudwatch_event_bus.upgrade[0].name
+  arn            = aws_ecs_cluster.main.arn
+  role_arn       = aws_iam_role.upgrade_starter[0].arn
+  input          = jsonencode({})
+  ecs_target {
+    task_definition_arn = aws_ecs_task_definition.upgrade[0].arn
+    task_count          = 1
+    launch_type         = "FARGATE"
+    network_configuration {
+      subnets          = aws_subnet.public[*].id
+      security_groups  = [aws_security_group.upgrade[0].id]
+      assign_public_ip = true
+    }
+  }
+  retry_policy {
+    maximum_event_age_in_seconds = 60
+    maximum_retry_attempts       = 0
+  }
+}
+
+data "aws_iam_policy_document" "server_starts_upgrades" {
+  count = local.upgrades ? 1 : 0
+  statement {
+    actions   = ["events:PutEvents"]
+    resources = [aws_cloudwatch_event_bus.upgrade[0].arn]
+  }
+  statement {
     actions   = ["ecs:ListTasks", "ecs:DescribeTasks"]
     resources = ["*"]
     condition {
@@ -97,10 +168,6 @@ data "aws_iam_policy_document" "server_starts_upgrades" {
       variable = "ecs:cluster"
       values   = [aws_ecs_cluster.main.arn]
     }
-  }
-  statement {
-    actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.execution.arn, aws_iam_role.upgrade[0].arn]
   }
 }
 

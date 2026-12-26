@@ -34,7 +34,7 @@ export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrade
   const upgrades = upgrader && (await upgrader.status().catch(() => undefined))
   return {
     version,
-    latest,
+    latest: latest && { version: latest.version, notesUrl: latest.notesUrl },
     isUpgradeAvailable: latest !== null && isNewerVersion(latest.version, version),
     upgrader: upgrades?.isAvailable ? (upgrader?.kind ?? null) : null,
     upgrade: upgrades?.upgrade ?? null,

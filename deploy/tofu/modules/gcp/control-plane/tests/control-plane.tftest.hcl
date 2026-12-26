@@ -336,6 +336,10 @@ run "with_a_state_backend_the_upgrade_job_runs_the_mirrored_updater_image_and_th
     condition     = google_cloud_run_v2_job_iam_member.server_starts_upgrades[0].member == "serviceAccount:spyria-services@project.iam.gserviceaccount.com"
     error_message = "The services account may start the upgrade job"
   }
+  assert {
+    condition     = google_cloud_run_v2_job_iam_member.server_starts_upgrades[0].role == google_project_iam_custom_role.starts_upgrades[0].id && toset(google_project_iam_custom_role.starts_upgrades[0].permissions) == toset(["run.jobs.get", "run.jobs.run", "run.executions.get", "run.executions.list"])
+    error_message = "The services account runs the upgrade job only as it is defined: without run.jobs.runWithOverrides it cannot change the job's image, arguments or environment"
+  }
 }
 
 run "the_server_serves_the_organizations_the_setup_answered" {

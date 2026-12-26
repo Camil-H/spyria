@@ -79,7 +79,10 @@ const releaseCheck = process.env.SPYRIA_RELEASE_CHECK === 'off' ? undefined : cr
 const upgraderOf = (
   { SPYRIA_UPGRADE_JOB: job, SPYRIA_UPDATER_URL: url, SPYRIA_UPDATER_TOKEN: token } = process.env,
 ) => {
-  if (job) return createCloudUpgrader(JSON.parse(job) as UpgradeJob, version ?? 'dev')
+  if (job)
+    return createCloudUpgrader(JSON.parse(job) as UpgradeJob, version ?? 'dev', {
+      latestRelease: async () => (await releaseCheck?.()) ?? null,
+    })
   return url && token ? createComposeUpgrader({ url, token }) : undefined
 }
 const upgrader = upgraderOf()

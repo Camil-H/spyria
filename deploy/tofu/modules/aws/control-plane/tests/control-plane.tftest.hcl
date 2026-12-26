@@ -470,6 +470,18 @@ run "with_a_state_backend_the_server_may_start_the_upgrade_job_which_applies_the
     condition     = aws_ecs_task_definition.server.task_role_arn == aws_iam_role.server[0].arn && can(regex("SPYRIA_UPGRADE_JOB", aws_ecs_task_definition.server.container_definitions))
     error_message = "The server gets a role of its own and is told how to start the job"
   }
+  assert {
+    condition     = aws_cloudwatch_event_rule.upgrade[0].event_bus_name == aws_cloudwatch_event_bus.upgrade[0].name && aws_cloudwatch_event_target.upgrade[0].ecs_target[0].task_definition_arn == aws_ecs_task_definition.upgrade[0].arn && aws_cloudwatch_event_target.upgrade[0].input == "{}" && aws_cloudwatch_event_target.upgrade[0].role_arn == aws_iam_role.upgrade_starter[0].arn && aws_cloudwatch_event_target.upgrade[0].retry_policy[0].maximum_retry_attempts == 0
+    error_message = "An upgrade request on the upgrade bus runs the upgrade task once, as it is defined, with no overrides"
+  }
+  assert {
+    condition     = toset(flatten([for statement in data.aws_iam_policy_document.server_starts_upgrades[0].statement : tolist(statement.actions)])) == toset(["events:PutEvents", "ecs:ListTasks", "ecs:DescribeTasks"]) && one([for statement in data.aws_iam_policy_document.server_starts_upgrades[0].statement : statement.resources if contains(statement.actions, "events:PutEvents")]) == toset([aws_cloudwatch_event_bus.upgrade[0].arn])
+    error_message = "The server only puts requests on the upgrade bus and reads the job's tasks: it neither runs the task nor passes its role, so it cannot change what the job runs"
+  }
+  assert {
+    condition     = toset(flatten([for statement in data.aws_iam_policy_document.upgrade_starter_runs_the_job[0].statement : tolist(statement.actions)])) == toset(["ecs:RunTask", "iam:PassRole"]) && one(data.aws_iam_policy_document.events_assume[0].statement[0].principals).identifiers == toset(["events.amazonaws.com"])
+    error_message = "Only EventBridge runs the upgrade task"
+  }
 }
 
 run "the_server_serves_the_organizations_the_setup_answered" {

@@ -87,11 +87,20 @@ resource "google_cloud_run_v2_job" "upgrade" {
   depends_on = [google_secret_manager_secret_iam_member.upgrade_reads, google_project_iam_member.upgrade_applies]
 }
 
+resource "google_project_iam_custom_role" "starts_upgrades" {
+  count       = local.upgrades ? 1 : 0
+  project     = var.project
+  role_id     = "${replace(var.name, "-", "_")}_starts_upgrades"
+  title       = "Spyria ${var.name}: starts upgrades"
+  description = "Runs the upgrade job as it is defined, without overrides, and reads its executions"
+  permissions = ["run.jobs.get", "run.jobs.run", "run.executions.get", "run.executions.list"]
+}
+
 resource "google_cloud_run_v2_job_iam_member" "server_starts_upgrades" {
   count    = local.upgrades ? 1 : 0
   project  = var.project
   location = var.region
   name     = google_cloud_run_v2_job.upgrade[0].name
-  role     = "roles/run.developer"
+  role     = google_project_iam_custom_role.starts_upgrades[0].id
   member   = "serviceAccount:${google_service_account.services.email}"
 }

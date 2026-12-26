@@ -4,7 +4,7 @@ export const spyriaRepository = 'Camil-H/spyria'
 const checkEveryMilliseconds = 6 * 60 * 60_000
 const retryAfterFailureMilliseconds = 15 * 60_000
 
-export type LatestRelease = { version: string; notesUrl: string }
+export type LatestRelease = { version: string; notesUrl: string; publishedAt: string }
 
 export const releaseNotesUrlOf = (version: string) => `https://github.com/${spyriaRepository}/releases/tag/v${version}`
 
@@ -22,9 +22,14 @@ export const createReleaseCheck = ({
       signal: AbortSignal.timeout(10_000),
     })
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for the latest release`)
-    const { tag_name: tag } = (await response.json()) as { tag_name?: string }
+    const { tag_name: tag, published_at: publishedAt } = (await response.json()) as {
+      tag_name?: string
+      published_at?: string
+    }
     const version = String(tag ?? '').replace(/^v/, '')
-    return isStableVersion(version) ? { version, notesUrl: releaseNotesUrlOf(version) } : null
+    return isStableVersion(version)
+      ? { version, notesUrl: releaseNotesUrlOf(version), publishedAt: String(publishedAt ?? '') }
+      : null
   }
   return async () => {
     if (known && now() < known.nextCheckAt) return known.release

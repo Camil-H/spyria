@@ -46,7 +46,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0040](0040-the-browser-is-the-agents-browser.md) | The streamed browser is the agent's browser, not a browser to watch videos in |
 | [0041](0041-cnsa-2-for-tls-and-hashes.md) | TLS and hashes follow CNSA 2.0 wherever Spyria chooses them |
 | [0042](0042-generic-oidc-trusts-an-unstated-confirmation.md) | A generic OIDC provider is trusted unless it says the address is not confirmed |
-| [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks (amended by 0051) |
+| [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks (amended by 0051 and 0060) |
 | [0044](0044-projects-per-person.md) | Projects belong to one person, and each participant files a chat in their own |
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
 | [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
@@ -54,7 +54,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049, 0050, 0052 and 0053) |
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
 | [0050](0050-operator-view-and-offboarding.md) | The operator sees workspace metadata and offboards a workspace (amended by 0051 and 0052) |
-| [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks (amended by 0053) |
+| [0051](0051-hosts-created-by-the-instance.md) | A cloud install creates a runtime host for any workspace that asks (amended by 0053 and 0060) |
 | [0052](0052-workspace-suspension-and-operator-log.md) | The operator suspends a workspace, and keeps a log that outlives it (amended by 0057) |
 | [0053](0053-plans-and-billing.md) | A hosted instance sells plans per workspace, billed by the day through Stripe (amended by 0057) |
 | [0054](0054-history-retention.md) | A workspace keeps its history for a period: hidden when it ends, deleted 7 days later |
@@ -63,3 +63,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0057](0057-self-serve-sign-up.md) | Self-serve sign-up starts from a link, accepts the operator's terms, and is limited per address and per instance (amends 0052 and 0053) |
 | [0058](0058-several-pull-requests-per-dev-chat.md) | A dev chat works through several pull requests, one branch at a time (amends 0025, amended by 0059) |
 | [0059](0059-wake-on-review.md) | A review that requests changes wakes the dev chat (amends 0025 and 0058) |
+| [0060](0060-upgrade-job-started-unchanged.md) | The server rings for a cloud upgrade; the job runs as it is defined (amends 0043 and 0051) |

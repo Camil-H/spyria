@@ -341,7 +341,7 @@ run "without_a_state_backend_there_is_no_upgrade_job" {
   command = apply
 
   assert {
-    condition     = length(azurerm_container_app_job.upgrade) == 0 && length(azurerm_role_assignment.server_starts_upgrades) == 0
+    condition     = length(azurerm_container_app_job.upgrade) == 0 && length(azurerm_role_assignment.server_requests_upgrades) == 0 && length(azurerm_logic_app_workflow.upgrade) == 0
     error_message = "No upgrade job without a state backend"
   }
   assert {
@@ -374,8 +374,20 @@ run "with_a_state_backend_the_upgrade_job_applies_the_same_variables_and_the_ser
     error_message = "The upgrade job applies the root variables again"
   }
   assert {
-    condition     = azurerm_role_assignment.server_starts_upgrades[0].scope == azurerm_container_app_job.upgrade[0].id
-    error_message = "The server may start the upgrade job only"
+    condition     = azurerm_role_assignment.server_requests_upgrades[0].scope == azurerm_logic_app_workflow.upgrade[0].id && azurerm_role_assignment.server_requests_upgrades[0].principal_id == azurerm_user_assigned_identity.apps.principal_id && azurerm_role_definition.upgrade_request[0].permissions[0].actions == tolist(["Microsoft.Logic/workflows/triggers/listCallbackUrl/action"])
+    error_message = "The server may only call the trigger of the upgrade workflow, which it cannot change"
+  }
+  assert {
+    condition     = azurerm_role_assignment.server_reads_upgrades[0].scope == azurerm_container_app_job.upgrade[0].id && azurerm_role_assignment.server_reads_upgrades[0].role_definition_name == "Reader"
+    error_message = "The server only reads the upgrade job, so it cannot start it with a template of its own"
+  }
+  assert {
+    condition     = azurerm_role_assignment.workflow_starts_upgrades[0].scope == azurerm_container_app_job.upgrade[0].id && azurerm_role_assignment.workflow_starts_upgrades[0].principal_id == azurerm_logic_app_workflow.upgrade[0].identity[0].principal_id && azurerm_role_definition.upgrade_start[0].permissions[0].actions == tolist(["Microsoft.App/jobs/start/action"])
+    error_message = "Only the upgrade workflow starts the upgrade job"
+  }
+  assert {
+    condition     = jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs.uri == "https://management.azure.com${azurerm_container_app_job.upgrade[0].id}/start?api-version=2024-03-01" && !contains(keys(jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs), "body")
+    error_message = "The workflow starts the job as it is defined, with no template of its own"
   }
 }
 
