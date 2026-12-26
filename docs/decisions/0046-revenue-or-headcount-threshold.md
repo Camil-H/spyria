@@ -1,5 +1,7 @@
 # 0046. Free production use below USD 1 million in revenue or 5 employees
 
+Superseded by [decision 0062](0062-closed-source.md): Spyria is closed source.
+
 Amends [decision 0019](0019-business-source-license.md) (the Additional Use Grant).
 
 ## Context

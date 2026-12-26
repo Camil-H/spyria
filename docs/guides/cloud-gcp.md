@@ -7,8 +7,10 @@
 
 ## Run the installer
 
+Run the `install.sh` of the release you received with your Enterprise agreement:
+
 ```sh
-curl -fsSL https://spyria.dev/install | sh -s -- --cloud gcp
+sh install.sh --cloud gcp
 ```
 
 This installs the `spyria` tool, then runs its setup, which asks for:

@@ -1,12 +1,24 @@
 # Spyria
 
-An organization-agnostic, model-agnostic AI workspace. Members and agents work together in chats and channels; agents run in sandboxed runtimes on the organization's own machines, using each member's own model keys, or on a member's own machine with their Claude or ChatGPT subscription. Dev chats work on GitHub repositories and end in pull requests. Admins manage members, roles, single sign-on, shared tools, budgets and the audit log.
+A workspace where a team and its AI agents work in the same chats and channels. Each AI chat's agent runs in its own sandboxed runtime, on the prompting member's model keys, or on a member's own machine with their Claude or ChatGPT subscription. Dev chats work on GitHub repositories and end in pull requests. Admins manage members, roles, single sign-on, shared tools, budgets and the audit log.
 
-Spyria is self-hosted with one Docker Compose file.
+## Use Spyria
 
-## Quickstart
+Spyria is hosted at [app.spyria.dev](https://app.spyria.dev). [Start a workspace](https://app.spyria.dev/start), invite your team, and there is nothing to install:
 
-Development (Bun 1.5.0, Node 24 and Docker):
+- **Starter** is free for up to 5 members. Agents run on members' own machines through Claude Code or Codex.
+- **Team** is priced per seat, starts with a trial, and adds runtimes for agents, external guests and custom roles.
+- **Enterprise** is priced with each organization, and can include a dedicated install, a choice of region or self-hosting.
+
+What each plan includes is on [spyria.dev/pricing](https://spyria.dev/pricing), and how to use Spyria on [spyria.dev/docs](https://spyria.dev/docs/chats-and-sharing).
+
+## Self-host Spyria
+
+An organization can also run Spyria itself, under an [Enterprise](https://spyria.dev/pricing) agreement; there is no public installer. The guides: [your own machine](docs/guides/install.md), [AWS](docs/guides/cloud-aws.md), [Azure](docs/guides/cloud-azure.md) or [Google Cloud](docs/guides/cloud-gcp.md), then [operations](docs/guides/operations.md) and [troubleshooting](docs/guides/troubleshooting.md).
+
+## Develop Spyria
+
+With Bun 1.5.0, Node 24 and Docker:
 
 ```sh
 bun install
@@ -15,26 +27,4 @@ bun run db:seed
 bun run dev           # the app on http://localhost:5173; sign in as alice@example.com, password "password"
 ```
 
-Self-hosting on one machine with a domain on Cloudflare (Docker, an OIDC provider or any Google account; mail optional):
-
-```sh
-curl -fsSL https://spyria.dev/install | sh
-```
-
-or, the same script straight from the latest release: `curl -fsSL https://github.com/Camil-H/spyria/releases/latest/download/install.sh | sh`.
-
-Then open the setup link it prints and create the first workspace. The steps are in [install on your own machine](docs/guides/install.md); managed clouds in install on [AWS](docs/guides/cloud-aws.md), [Azure](docs/guides/cloud-azure.md) or [Google Cloud](docs/guides/cloud-gcp.md).
-
-## Documentation
-
-- [Documentation index](docs/README.md)
-- [Architecture overview](docs/architecture/overview.md), [contexts](docs/architecture/contexts.md), [security](docs/architecture/security.md)
-- [Decision records](docs/decisions/)
-- Guides: [development](docs/guides/development.md), [testing](docs/guides/testing.md), [install on your own machine](docs/guides/install.md), [AWS](docs/guides/cloud-aws.md), [Azure](docs/guides/cloud-azure.md), [Google Cloud](docs/guides/cloud-gcp.md), [operations](docs/guides/operations.md), [troubleshooting](docs/guides/troubleshooting.md)
-- Features: [chats and sharing](docs/features/chats-and-sharing.md), [agents](docs/features/agents.md), [machines](docs/features/machines.md) and [dev mode](docs/features/dev-mode.md)
-- Contributing: [AGENTS.md](AGENTS.md) (project rules, for people and coding agents) and [CONTRIBUTING.md](CONTRIBUTING.md)
-- Reporting a vulnerability: [SECURITY.md](SECURITY.md)
-
-## License
-
-Spyria is licensed under the [Business Source License 1.1](LICENSE). Production use is free for an organization with less than USD 1 million in yearly revenue or fewer than 5 employees, as long as Spyria is not offered as a competing hosted service; each version converts to the Apache License 2.0 two years after its release. Contributions require the [Contributor License Agreement](CLA.md). See decisions [0019](docs/decisions/0019-business-source-license.md) and [0046](docs/decisions/0046-revenue-or-headcount-threshold.md).
+Read [AGENTS.md](AGENTS.md), the project rules for people and coding agents, before your first change. Pull requests target `develop`. The [documentation index](docs/README.md) leads to the [architecture](docs/architecture/overview.md), the [decision records](docs/decisions/README.md), and the [development](docs/guides/development.md) and [testing](docs/guides/testing.md) guides.

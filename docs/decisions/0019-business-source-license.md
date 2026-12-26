@@ -1,5 +1,7 @@
 # 0019. Business Source License with a member threshold
 
+Superseded by [decision 0062](0062-closed-source.md): Spyria is closed source.
+
 Amended by [decision 0046](0046-revenue-or-headcount-threshold.md): free production use depends on the organization's revenue or headcount, not on its number of members.
 
 ## Context
@@ -8,10 +10,10 @@ Spyria is meant to be read, run and improved by anyone, and small teams should b
 
 ## Decision
 
-- Spyria is licensed under the Business Source License 1.1 (see [`LICENSE`](../../LICENSE)).
+- Spyria is licensed under the Business Source License 1.1 (the `LICENSE` file).
 - Additional Use Grant: production use is allowed for an organization with no more than 10 members across its workspaces, provided Spyria is not offered to third parties as a hosted or managed service that competes with the licensor's paid offerings.
 - Each version converts to the Apache License 2.0 on the second anniversary of its first public release.
-- Contributions are accepted after the author agrees to the [Contributor License Agreement](../../CLA.md).
+- Contributions are accepted after the author agrees to the Contributor License Agreement (`CLA.md`).
 
 ## Consequences
 

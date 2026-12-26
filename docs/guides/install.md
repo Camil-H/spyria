@@ -16,8 +16,10 @@ Install Spyria on a server you run, at home or at a provider, or on your own com
 
 ## Run the installer
 
+Run the `install.sh` of the release you received with your Enterprise agreement:
+
 ```sh
-curl -fsSL https://spyria.dev/install | sh
+sh install.sh
 ```
 
 This installs the `spyria` tool, then runs its setup, which asks for:
