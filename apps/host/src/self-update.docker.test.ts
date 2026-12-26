@@ -37,6 +37,9 @@ const inspect = (name: string) =>
   docker<InspectedContainer & { State: { Running: boolean } }>('GET', `/containers/${name}/json`)
 const isPresent = (name: string) => dockerCli(['container', 'inspect', name]).exitCode === 0
 
+const oldVersion = '0.1.0'
+const newVersion = '0.2.0'
+const brokenVersion = '0.3.0'
 const buildImage = (tag: string, lines: string[]) =>
   dockerRun(['build', '-q', '-t', `${repository}:${tag}`, '-'], [`FROM ${localBaseImage}`, ...lines].join('\n'))
 const startHost = (name: string) => {
@@ -56,7 +59,7 @@ const startHost = (name: string) => {
     '--read-only',
     '-v',
     `${volume}:/state`,
-    `${repository}:a`,
+    `${repository}:${oldVersion}`,
     'infinity',
   ])
   dockerRun(['network', 'connect', '--alias', 'spyria-gateway-relay', network, name])
@@ -68,16 +71,16 @@ const update = async (name: string, version: string) =>
     containerName: name,
     images,
     version,
-    runningVersion: 'a',
+    runningVersion: oldVersion,
     ownHostname: (await inspect(name)).Config.Hostname ?? '',
     pull: async () => {},
   })
 
 beforeAll(() => {
   dockerRun(['tag', baseImage, localBaseImage])
-  buildImage('a', ['ENV SPYRIA_VERSION=a', 'ENTRYPOINT ["sleep"]'])
-  buildImage('b', ['ENV SPYRIA_VERSION=b', 'ENTRYPOINT ["sleep"]'])
-  buildImage('broken', ['ENV SPYRIA_VERSION=broken', 'ENTRYPOINT ["/missing-host"]'])
+  buildImage(oldVersion, [`ENV SPYRIA_VERSION=${oldVersion}`, 'ENTRYPOINT ["sleep"]'])
+  buildImage(newVersion, [`ENV SPYRIA_VERSION=${newVersion}`, 'ENTRYPOINT ["sleep"]'])
+  buildImage(brokenVersion, [`ENV SPYRIA_VERSION=${brokenVersion}`, 'ENTRYPOINT ["/missing-host"]'])
   dockerRun(['network', 'create', network])
 })
 afterAll(() => {
@@ -87,7 +90,13 @@ afterAll(() => {
   if (containers.length > 0) dockerCli(['rm', '-f', ...containers])
   dockerCli(['network', 'rm', network])
   dockerCli(['volume', 'rm', volume])
-  dockerCli(['rmi', `${repository}:a`, `${repository}:b`, `${repository}:broken`, localBaseImage])
+  dockerCli([
+    'rmi',
+    `${repository}:${oldVersion}`,
+    `${repository}:${newVersion}`,
+    `${repository}:${brokenVersion}`,
+    localBaseImage,
+  ])
 })
 
 const settingsOf = (container: InspectedContainer) => ({
@@ -104,14 +113,14 @@ test('a host on image A takes its own name on image B with the same mounts, sett
   const name = `${testPrefix}-host`
   const old = await startHost(name)
 
-  await update(name, 'b')
+  await update(name, newVersion)
 
   const updated = await inspect(name)
   expect(updated.Id).not.toBe(old.Id)
   expect(updated.State.Running).toBe(true)
-  expect(updated.Config.Image).toBe(`${repository}:b`)
-  expect(updated.Config.Env).toContain('SPYRIA_VERSION=b')
-  expect(updated.Config.Env).not.toContain('SPYRIA_VERSION=a')
+  expect(updated.Config.Image).toBe(`${repository}:${newVersion}`)
+  expect(updated.Config.Env).toContain(`SPYRIA_VERSION=${newVersion}`)
+  expect(updated.Config.Env).not.toContain(`SPYRIA_VERSION=${oldVersion}`)
   expect(updated.Config.Env).toContain('SPYRIA_DEPLOYMENT=selfupdate')
   expect(settingsOf(updated)).toEqual({ ...settingsOf(old), relayAliases: true })
   const replaced = await inspect(replacedContainerOf(name))
@@ -126,7 +135,7 @@ test('a host whose updated container never connects takes its name and restart p
   const name = `${testPrefix}-unanswered`
   const old = await startHost(name)
 
-  const handOver = await update(name, 'b')
+  const handOver = await update(name, newVersion)
   await handOver?.rollBack()
 
   const restored = await inspect(name)
@@ -134,14 +143,16 @@ test('a host whose updated container never connects takes its name and restart p
   expect(restored.State.Running).toBe(true)
   expect(restored.HostConfig.RestartPolicy?.Name).toBe('unless-stopped')
   expect(isPresent(replacedContainerOf(name))).toBe(false)
-  expect(dockerRun(['ps', '-aq', '--filter', `name=${name}`, '--filter', `ancestor=${repository}:b`])).toBe('')
+  expect(dockerRun(['ps', '-aq', '--filter', `name=${name}`, '--filter', `ancestor=${repository}:${newVersion}`])).toBe(
+    '',
+  )
 })
 
 test('an updated container that cannot start leaves the old host running under its name with its restart policy', async () => {
   const name = `${testPrefix}-broken`
   const old = await startHost(name)
 
-  const failure = await update(name, 'broken').then(
+  const failure = await update(name, brokenVersion).then(
     () => undefined,
     (error: unknown) => error,
   )
@@ -152,5 +163,7 @@ test('an updated container that cannot start leaves the old host running under i
   expect(restored.State.Running).toBe(true)
   expect(restored.HostConfig.RestartPolicy?.Name).toBe('unless-stopped')
   expect(isPresent(replacedContainerOf(name))).toBe(false)
-  expect(dockerRun(['ps', '-aq', '--filter', `name=${name}`, '--filter', `ancestor=${repository}:broken`])).toBe('')
+  expect(
+    dockerRun(['ps', '-aq', '--filter', `name=${name}`, '--filter', `ancestor=${repository}:${brokenVersion}`]),
+  ).toBe('')
 })
