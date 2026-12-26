@@ -8,7 +8,7 @@ type Input = { chatId: ChatId; projectId: ProjectId | null; actorId: MemberId }
 
 export const moveChat = ({ transactor }: Dependencies, { chatId, projectId, actorId }: Input) =>
   transactor.run(async (unitOfWork) => {
-    requireFileableIn(await unitOfWork.chats.find(chatId), projectId)
     const project = projectId && ownedProject(await unitOfWork.projects.get(projectId), actorId)
     await unitOfWork.chats.file({ chatId, memberId: actorId, projectId: project ? project.id : null })
+    requireFileableIn(await unitOfWork.chats.find(chatId), projectId)
   })

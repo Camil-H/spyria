@@ -1,4 +1,4 @@
-import type { MemberId, WorkspaceId } from '@spyria/kernel'
+import { isExternalGuestRole, type MemberId, MemberNotFound, type WorkspaceId } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { directChat, requireDirectChatOf } from '../domain/direct-chat.ts'
 import { requireActiveMember } from '../domain/member.ts'
@@ -8,7 +8,9 @@ type Input = { workspaceId: WorkspaceId; memberId: MemberId; actorId: MemberId }
 
 export const openDirectChat = ({ transactor }: Dependencies, { workspaceId, memberId, actorId }: Input) =>
   transactor.run(async ({ memberships, chats }) => {
-    requireActiveMember(await memberships.get(actorId), actorId)
+    const actor = requireActiveMember(await memberships.get(actorId), actorId)
+    if (isExternalGuestRole(actor.role) && !(await chats.sharesAChat([actorId, memberId])))
+      throw new MemberNotFound(memberId)
     requireActiveMember(await memberships.get(memberId), memberId)
     const chat = directChat({ workspaceId, ownerId: actorId, memberId })
     const existing = await chats.find(chat.id)

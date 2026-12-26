@@ -427,6 +427,15 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           payload: { memberId: member },
         })
       },
+      sharesAChat: async ([memberId, otherMemberId]) =>
+        (await tx.run(
+          participantsInContext
+            .where('userId', memberId)
+            .whereExists('chat', (chat) =>
+              chat.whereExists('participants', (participant) => participant.where('userId', otherMemberId)),
+            )
+            .one(),
+        )) !== undefined,
       includeParticipant: async ({ chatId: id, memberId: member, actorId }) => {
         if (await tx.run(participantsInContext.where('chatId', id).where('userId', member).one())) return
         await tx.mutate.chatParticipants.insert({

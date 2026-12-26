@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { externalGuestRoleId } from '@spyria/kernel'
 import {
   acme,
   alice,
@@ -203,12 +204,23 @@ test("openDirectChat refuses a chat under the pair's id that is not their direct
   await database.$client`delete from chats where id = ${takenId}`
 })
 
-test('a direct message is never archived nor filed in a project: both are refused', async () => {
+test('a direct message is never archived nor filed in a project: both are refused, and an outsider is answered as if it did not exist', async () => {
   const chatId = directChatIdOf(alice, bob)
+  const missingChatId = directChatIdOf(alice, `member-${crypto.randomUUID()}`)
   expect(await openDirectChat(aliceInAcme, bob)).toEqual(succeeded)
   expect(await resultOf(aliceInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId })).toEqual(
     failedWith('A direct message cannot be archived'),
   )
+  expect(await resultOf(leeInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId })).toEqual(
+    await resultOf(leeInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId: missingChatId }),
+  )
+  const leesProjectId = `project-${crypto.randomUUID()}`
+  expect(
+    await resultOf(leeInAcme, 'workspace.createProject', { workspaceId: acme, id: leesProjectId, name: 'Mine' }),
+  ).toEqual(succeeded)
+  expect(
+    await resultOf(leeInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId: leesProjectId }),
+  ).toEqual(failedWith(`Chat ${chatId} was not found`))
   const projectId = `project-${crypto.randomUUID()}`
   expect(
     await resultOf(aliceInAcme, 'workspace.createProject', { workspaceId: acme, id: projectId, name: 'Talks' }),
@@ -233,6 +245,21 @@ test('an admin cannot transfer a direct message to someone else', async () => {
   )
   expect(await chatRow(chatId)).toMatchObject({ ownerUserId: alice })
   expect((await participantsOf(chatId)).map(({ userId }) => userId)).not.toContain(lee)
+})
+
+test('an external guest opens a direct message only with someone they share a chat with; to them anyone else is not a member', async () => {
+  const [leesMembership] =
+    await database.$client`select role from memberships where workspace_id = ${acme} and user_id = ${lee}`
+  await database.$client`delete from chat_participants where workspace_id = ${acme} and chat_id = 'chat-invoice-bug' and user_id = ${lee}`
+  await database.$client`update memberships set role = ${externalGuestRoleId} where workspace_id = ${acme} and user_id = ${lee}`
+  expect(await openDirectChat(leeInAcme, bob)).toEqual(failedWith(`${bob} is not a member of this workspace`))
+  expect(await chatRow(directChatIdOf(bob, lee))).toBeUndefined()
+  await database.$client`insert into chat_participants (workspace_id, chat_id, user_id, role_id) values (${acme}, 'chat-invoice-bug', ${lee}, 'reader')`
+  expect(await openDirectChat(leeInAcme, bob)).toEqual(succeeded)
+  expect((await participantsOf(directChatIdOf(bob, lee))).map(({ userId }) => userId).toSorted()).toEqual(
+    [bob, lee].toSorted(),
+  )
+  await database.$client`update memberships set role = ${leesMembership?.role} where workspace_id = ${acme} and user_id = ${lee}`
 })
 
 test('a member removed from the workspace leaves each of their direct messages, with its history, to the other member, whichever of the two opened it', async () => {

@@ -48,6 +48,7 @@ export const ChatRow = ({
   const runNotified = useNotifiedRun(chatAction.run)
   const isPublic = chat.visibility === 'public'
   const isDirect = isDirectChat(chat)
+  const hasActions = !isDirect || chat.canLeave
   const [openDialog, setOpenDialog] = useState<'rename' | 'archive' | null>(null)
   const closeDialog = () => setOpenDialog(null)
   const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(chat.type, chat.visibility)
@@ -90,80 +91,84 @@ export const ChatRow = ({
           {chatAdornment?.(chat.id)}
         </span>
       </NavLink>
-      <Root>
-        <Trigger aria-label={`Chat actions for ${chat.name}`} className={menuTriggerClass}>
-          <Ellipsis aria-hidden className="size-4" />
-        </Trigger>
-        <Content align="start" className={menuContentClass}>
-          {chat.canAdmin && !isDirect && (
-            <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
-              Rename chat
-            </Item>
-          )}
-          {!isDirect && (
-            <Sub>
-              <SubTrigger className={menuItemClass}>Move to</SubTrigger>
-              <SubContent sideOffset={4} className={menuContentClass}>
-                {[...projects, { id: null, name: 'No project' }].map((project) => (
+      {hasActions && (
+        <Root>
+          <Trigger aria-label={`Chat actions for ${chat.name}`} className={menuTriggerClass}>
+            <Ellipsis aria-hidden className="size-4" />
+          </Trigger>
+          <Content align="start" className={menuContentClass}>
+            {chat.canAdmin && !isDirect && (
+              <Item className={menuItemClass} onSelect={() => setOpenDialog('rename')}>
+                Rename chat
+              </Item>
+            )}
+            {!isDirect && (
+              <Sub>
+                <SubTrigger className={menuItemClass}>Move to</SubTrigger>
+                <SubContent sideOffset={4} className={menuContentClass}>
+                  {[...projects, { id: null, name: 'No project' }].map((project) => (
+                    <Item
+                      className={menuItemClass}
+                      key={project.id ?? ''}
+                      onSelect={() =>
+                        runNotified(
+                          () => commands.moveChat({ workspaceId, chatId: chat.id, projectId: project.id }),
+                          project.id
+                            ? `${chat.name} moved to ${project.name}`
+                            : `${chat.name} is no longer in a project`,
+                        )
+                      }
+                    >
+                      {project.name}
+                    </Item>
+                  ))}
+                </SubContent>
+              </Sub>
+            )}
+            {chat.canAdmin && (
+              <>
+                {!isDirect && (
                   <Item
                     className={menuItemClass}
-                    key={project.id ?? ''}
+                    disabled={chatAction.isPending}
                     onSelect={() =>
                       runNotified(
-                        () => commands.moveChat({ workspaceId, chatId: chat.id, projectId: project.id }),
-                        project.id ? `${chat.name} moved to ${project.name}` : `${chat.name} is no longer in a project`,
+                        () =>
+                          commands.changeVisibility({
+                            workspaceId,
+                            chatId: chat.id,
+                            visibility: isPublic ? 'private' : 'public',
+                          }),
+                        isPublic
+                          ? `${chat.name} is now private: only its members can see it`
+                          : `${chat.name} is now public: anyone in the workspace can find and join it`,
                       )
                     }
                   >
-                    {project.name}
+                    {isPublic ? 'Make private' : 'Make public'}
                   </Item>
-                ))}
-              </SubContent>
-            </Sub>
-          )}
-          {chat.canAdmin && (
-            <>
-              {!isDirect && (
-                <Item
-                  className={menuItemClass}
-                  disabled={chatAction.isPending}
-                  onSelect={() =>
-                    runNotified(
-                      () =>
-                        commands.changeVisibility({
-                          workspaceId,
-                          chatId: chat.id,
-                          visibility: isPublic ? 'private' : 'public',
-                        }),
-                      isPublic
-                        ? `${chat.name} is now private: only its members can see it`
-                        : `${chat.name} is now public: anyone in the workspace can find and join it`,
-                    )
-                  }
-                >
-                  {isPublic ? 'Make private' : 'Make public'}
-                </Item>
-              )}
-              {!isDirect && (
-                <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
-                  Archive chat
-                </Item>
-              )}
-            </>
-          )}
-          {chat.canLeave && (
-            <Item
-              className={menuItemClass}
-              disabled={chatAction.isPending}
-              onSelect={() =>
-                runNotified(() => commands.leaveChat({ workspaceId, chatId: chat.id }), `You left ${chat.name}`)
-              }
-            >
-              {isDirect ? 'Leave direct message' : chat.type === 'channel' ? 'Leave channel' : 'Leave chat'}
-            </Item>
-          )}
-        </Content>
-      </Root>
+                )}
+                {!isDirect && (
+                  <Item className={menuItemClass} onSelect={() => setOpenDialog('archive')}>
+                    Archive chat
+                  </Item>
+                )}
+              </>
+            )}
+            {chat.canLeave && (
+              <Item
+                className={menuItemClass}
+                disabled={chatAction.isPending}
+                onSelect={() =>
+                  runNotified(() => commands.leaveChat({ workspaceId, chatId: chat.id }), `You left ${chat.name}`)
+                }
+              >
+                {isDirect ? 'Leave direct message' : chat.type === 'channel' ? 'Leave channel' : 'Leave chat'}
+              </Item>
+            )}
+          </Content>
+        </Root>
+      )}
       {openDialog === 'rename' && (
         <NameDialog
           label="Rename chat"

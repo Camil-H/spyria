@@ -37,6 +37,7 @@ export type ChatRepository = {
   participatedBy(memberId: MemberId): Promise<Chat[]>
   removeParticipant(change: { chatId: ChatId; memberId: MemberId; actorId: MemberId }): Promise<void>
   includeParticipant(change: { chatId: ChatId; memberId: MemberId; actorId: MemberId }): Promise<void>
+  sharesAChat(memberIds: readonly [MemberId, MemberId]): Promise<boolean>
   transfer(change: { chat: Chat; ownerId: MemberId; actorId: MemberId }): Promise<void>
   placeInSidebar(placement: { memberId: MemberId; chatIds: readonly ChatId[] }): Promise<void>
   file(filing: { chatId: ChatId; memberId: MemberId; projectId: ProjectId | null }): Promise<void>
