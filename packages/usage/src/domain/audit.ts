@@ -55,6 +55,17 @@ const auditKindsByGroup = {
     'pull_request.merged',
     'pull_request.closed',
   ],
+  Runtimes: [
+    'local_sessions.changed',
+    'runtime_host.added',
+    'runtime_host.created',
+    'runtime_host.code_renewed',
+    'runtime_host.update_requested',
+    'runtime_host.edited',
+    'runtime_host.started',
+    'runtime_host.restarted',
+    'runtime_host.removed',
+  ],
   Budgets: ['budget.changed', 'budget.threshold_reached'],
   Roles: [
     'role.created',
@@ -127,6 +138,15 @@ const actionByKind: Record<string, string> = {
   'browser.visited': 'Visited a page in a browser',
   'history.period_changed': 'Changed how long chat history is kept',
   'history.expired': 'Deleted history older than the history period',
+  'local_sessions.changed': 'Changed whether members can run sessions on their own machine',
+  'runtime_host.added': 'Added a runtime host',
+  'runtime_host.created': 'Created a runtime host in the cloud',
+  'runtime_host.code_renewed': 'Made a new pairing command for a runtime host',
+  'runtime_host.update_requested': 'Asked a runtime host to update',
+  'runtime_host.edited': 'Changed a runtime host',
+  'runtime_host.started': 'Started a runtime host',
+  'runtime_host.restarted': 'Restarted a runtime host',
+  'runtime_host.removed': 'Removed a runtime host',
 }
 
 export type AuditRecord = {

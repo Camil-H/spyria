@@ -49,7 +49,12 @@ export const runtimeMutators = defineMutators({
         if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
         await editCreatedHost(
           { transactor: createZeroTransactor(tx) },
-          { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx) },
+          {
+            ...args,
+            workspaceId: ctx.workspaceId,
+            memberId: ctx.userId,
+            permissions: await contextPermissionsOf(tx, ctx),
+          },
         )
       },
     ),
@@ -57,21 +62,38 @@ export const runtimeMutators = defineMutators({
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await startCreatedHost(
         { transactor: createZeroTransactor(tx, ctx.billing) },
-        { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
+        {
+          ...args,
+          workspaceId: ctx.workspaceId,
+          memberId: ctx.userId,
+          permissions: await contextPermissionsOf(tx, ctx),
+          now: Date.now(),
+        },
       )
     }),
     restartCreatedHost: defineMutator(hostArguments, async ({ tx, ctx, args }) => {
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await restartCreatedHost(
         { transactor: createZeroTransactor(tx, ctx.billing) },
-        { ...args, workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), now: Date.now() },
+        {
+          ...args,
+          workspaceId: ctx.workspaceId,
+          memberId: ctx.userId,
+          permissions: await contextPermissionsOf(tx, ctx),
+          now: Date.now(),
+        },
       )
     }),
     setLocalSessions: defineMutator(z.extend(workspaceArguments, { isOn: z.boolean() }), async ({ tx, ctx, args }) => {
       if (args.workspaceId !== ctx.workspaceId) throw new NotCurrentWorkspace()
       await setLocalSessions(
         { transactor: createZeroTransactor(tx) },
-        { workspaceId: ctx.workspaceId, permissions: await contextPermissionsOf(tx, ctx), isOn: args.isOn },
+        {
+          workspaceId: ctx.workspaceId,
+          memberId: ctx.userId,
+          permissions: await contextPermissionsOf(tx, ctx),
+          isOn: args.isOn,
+        },
       )
     }),
   },

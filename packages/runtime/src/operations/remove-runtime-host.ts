@@ -2,6 +2,7 @@ import type { MemberId, RuntimeHostId, WorkspaceId, WorkspacePermission } from '
 import type { RuntimeTransactor, UnitOfWork } from '../contracts/transactor.ts'
 import { isCreatedHost, wanting, withMachineState } from '../domain/created-host.ts'
 import { transitioned } from '../domain/runtime.ts'
+import { hostAuditEventOf, isWorkspaceHost } from '../domain/runtime-audit.ts'
 import { assertCanManage, assertNotRemoved, type RuntimeHost } from '../domain/runtime-host.ts'
 import { reconcileLater } from './reconcile-later.ts'
 
@@ -48,4 +49,6 @@ export const removeRuntimeHost = (
       permissions,
     )
     await retireHost(unitOfWork, { ...host, deleteRuntimesOnRemoval: deleteRuntimes }, now)
+    if (isWorkspaceHost(host))
+      await unitOfWork.auditEvents.record(hostAuditEventOf('runtime_host.removed', host, memberId, { deleteRuntimes }))
   })

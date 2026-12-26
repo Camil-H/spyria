@@ -1,6 +1,7 @@
 import type { ChatId, HarnessId, MemberId, RuntimeHostId, RuntimeId, WarmPool, WorkspaceId } from '@spyria/kernel'
 import type { MachineSize, UsedUpHostSizes } from '../domain/created-host.ts'
 import type { HostLoad, IdleCutoffs, Runtime } from '../domain/runtime.ts'
+import type { RuntimeAuditEvent } from '../domain/runtime-audit.ts'
 import type { RuntimeHost, RuntimeHostLimits } from '../domain/runtime-host.ts'
 import type { ClaimScope, SetupSnapshotScope, WarmRuntime } from '../domain/warm-runtime.ts'
 import type { PackageCacheScope } from './sandbox-provider.ts'
@@ -84,6 +85,10 @@ export type RepositoryAccess = {
 export type RuntimeSecrets = {
   keepLlmTokenHash(runtime: Runtime, hash: string): Promise<void>
   discard(runtime: Runtime): Promise<void>
+}
+
+export type RuntimeAuditLog = {
+  record(event: RuntimeAuditEvent): Promise<void>
 }
 
 export type JobQueue = {

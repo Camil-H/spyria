@@ -26,6 +26,7 @@ import {
   testSecretsKeyring,
   waitFor,
   waitingOnLock,
+  workspaceEventsOf,
 } from '../testing/testing.ts'
 import { createRuntimeHostGateway, maximumFrameBytes, serverWebSocket } from './gateway.ts'
 
@@ -849,4 +850,46 @@ test('an update is refused to a member, the admin of another workspace and an ad
 
   await Bun.sleep(100)
   for (const refusedHost of [host, oldHost.host, machine.host]) expect(updateCommandsOf(refusedHost)).toEqual([])
+})
+
+test('adding, renewing, updating and removing a workspace host and turning machine sessions off and on each write an audit event by the admin; a member’s own machine writes none', async () => {
+  const eventsOfHost = async (hostId: string) =>
+    (await workspaceEventsOf(database)).filter((event) => event.payload.hostId === hostId)
+  const added = await addedHost('Audited box')
+  expect((await renewCode(aliceInAcme, added.id)).status).toBe(200)
+  expect(await removeHost(aliceInAcme, acme, added.id)).toEqual(succeeded)
+  expect(await eventsOfHost(added.id)).toEqual([
+    { type: 'runtime_host.added', actorId: alice, payload: { hostId: added.id, name: 'Audited box' } },
+    { type: 'runtime_host.code_renewed', actorId: alice, payload: { hostId: added.id, name: 'Audited box' } },
+    {
+      type: 'runtime_host.removed',
+      actorId: alice,
+      payload: { hostId: added.id, name: 'Audited box', deleteRuntimes: false },
+    },
+  ])
+
+  const updating = await selfUpdatingHost('Audited updating box')
+  const updated = updateHost(aliceInAcme, updating.id)
+  await answerUpdate(updating.host, { data: null })
+  expect((await updated).status).toBe(200)
+  expect((await eventsOfHost(updating.id)).map(({ type, actorId }) => [type, actorId])).toEqual([
+    ['runtime_host.added', alice],
+    ['runtime_host.update_requested', alice],
+  ])
+
+  const setLocalSessions = (isOn: boolean) =>
+    requestMutation(app, database, aliceInAcme, 'runtime.setLocalSessions', { workspaceId: acme, isOn })
+  expect(await setLocalSessions(false)).toEqual(succeeded)
+  expect(await setLocalSessions(true)).toEqual(succeeded)
+  expect(
+    (await workspaceEventsOf(database)).filter((event) => event.type === 'local_sessions.changed').slice(-2),
+  ).toEqual([
+    { type: 'local_sessions.changed', actorId: alice, payload: { allowed: false } },
+    { type: 'local_sessions.changed', actorId: alice, payload: { allowed: true } },
+  ])
+
+  await database.$client`update runtime_hosts set removed_at = now() where owner_id is not null`
+  const machine = await addedMachine(bobInAcme)
+  expect(await removeHost(bobInAcme, acme, machine.id)).toEqual(succeeded)
+  expect(await eventsOfHost(machine.id)).toEqual([])
 })

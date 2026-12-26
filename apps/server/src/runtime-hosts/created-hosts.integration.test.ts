@@ -41,6 +41,7 @@ import {
   testSpyriaAgentImage,
   waitFor,
   waitingOnLock,
+  workspaceEventsOf,
 } from '../testing/testing.ts'
 import { createRuntimeHostGateway, serverWebSocket } from './gateway.ts'
 
@@ -598,6 +599,43 @@ test('restart stops the machine and starts it at a new size while no chat runs, 
   expect(await mutate(aliceInAcme, 'runtime.restartCreatedHost', { workspaceId: acme, hostId })).toEqual(
     failedWith('Restart a host only while it runs and no chat runs on it'),
   )
+})
+
+test('creating, editing, starting, restarting and removing a created host each write an audit event by the admin, and a refused change writes none', async () => {
+  const hostId = await stoppedCreatedHost()
+  expect(await mutate(bobInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toMatchObject({
+    error: 'app',
+  })
+  expect(
+    await mutate(aliceInAcme, 'runtime.editCreatedHost', {
+      workspaceId: acme,
+      hostId,
+      size: 'medium',
+      idleStopMinutes: null,
+    }),
+  ).toEqual(succeeded)
+  expect(await mutate(aliceInAcme, 'runtime.startCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
+  await reconcile(hostId)
+  expect(await mutate(aliceInAcme, 'runtime.restartCreatedHost', { workspaceId: acme, hostId })).toEqual(succeeded)
+  expect(await mutate(aliceInAcme, 'runtime.removeHost', { workspaceId: acme, hostId, deleteRuntimes: true })).toEqual(
+    succeeded,
+  )
+  const hostEvents = (await workspaceEventsOf(database)).filter((event) => event.payload.hostId === hostId)
+  expect(hostEvents).toEqual([
+    {
+      type: 'runtime_host.created',
+      actorId: alice,
+      payload: { hostId, name: 'Team host', size: 'small', idleStopMinutes: 60 },
+    },
+    {
+      type: 'runtime_host.edited',
+      actorId: alice,
+      payload: { hostId, name: 'Team host', size: 'medium', idleStopMinutes: null },
+    },
+    { type: 'runtime_host.started', actorId: alice, payload: { hostId, name: 'Team host' } },
+    { type: 'runtime_host.restarted', actorId: alice, payload: { hostId, name: 'Team host' } },
+    { type: 'runtime_host.removed', actorId: alice, payload: { hostId, name: 'Team host', deleteRuntimes: true } },
+  ])
 })
 
 test('a member and the admin of another workspace cannot edit, start, restart or remove a created host', async () => {
