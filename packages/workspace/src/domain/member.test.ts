@@ -3,6 +3,7 @@ import { externalGuestRoleId, MemberNotFound, memberId, workspaceId } from '@spy
 import {
   AccessEndForExternalGuestsOnly,
   AdminOnly,
+  ChatOwnerExternalGuest,
   ExternalGuestRoleChange,
   LastAdmin,
   OwnMembership,
@@ -15,6 +16,7 @@ import {
   requireAnotherAdmin,
   requireAnotherMember,
   requireExternalGuest,
+  requireInsider,
   requireSameSideOfTheWorkspace,
 } from './member.ts'
 
@@ -66,4 +68,10 @@ test('only an external guest has an end to their access', () => {
   const guest: Member = { ...bob, role: externalGuestRoleId }
   expect(requireExternalGuest(guest)).toBe(guest)
   expect(() => requireExternalGuest(bob)).toThrow(AccessEndForExternalGuestsOnly)
+})
+
+test('a chat is transferred to a member or an Admin, never to an external guest', () => {
+  expect(requireInsider(bob)).toBe(bob)
+  expect(requireInsider(alice)).toBe(alice)
+  expect(() => requireInsider({ ...bob, role: externalGuestRoleId })).toThrow(ChatOwnerExternalGuest)
 })
