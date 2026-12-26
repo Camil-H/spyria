@@ -30,7 +30,7 @@ export const isPrivateAddress = (address: string) =>
 const requestOfProtocol = { 'http:': httpRequest, 'https:': httpsRequest } as const
 const nullBodyStatuses = new Set([204, 205, 304])
 
-const notPublic = () => new Error('A tool server address must be public')
+const notPublic = () => new Error('The address must be public')
 
 type AddressResolver = (hostname: string, family: LookupOptions['family']) => Promise<LookupAddress[]>
 type AddressPolicy = { resolveAddresses: AddressResolver; isPrivate: (address: string) => boolean }
@@ -100,7 +100,7 @@ export const fetchFromPublicAddresses = (policy: AddressPolicy) => {
       )
       outgoing.on('upgrade', (_answer, socket) => {
         socket.destroy()
-        reject(new Error('The tool server switched to another protocol'))
+        reject(new Error('The server switched to another protocol'))
       })
       outgoing.on('error', (error) => reject(error.message === notPublic().message ? notPublic() : error))
       outgoing.end(body)

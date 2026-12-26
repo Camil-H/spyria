@@ -162,7 +162,7 @@ import {
   releaseDomainClaim,
   verifyDomainClaim,
 } from './auth/domain-claims.ts'
-import { createOidc, type OidcSettings } from './auth/oidc.ts'
+import { createOidc, type OidcSettings, type ProviderFetch } from './auth/oidc.ts'
 import { type AuthMode, createAuthRoutes, sessionIdInCookieOf } from './auth/routes.ts'
 import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, type SecretsKeyring, secretsKeyringOf } from './auth/secret-box.ts'
@@ -372,6 +372,7 @@ export const createApp = ({
   resolveTxt = dnsResolveTxt,
   trustedProxy,
   zeroUrl,
+  issuerFetch,
 }: {
   database: Database
   tokenSecret: string
@@ -408,6 +409,7 @@ export const createApp = ({
   billingProvider?: BillingProvider
   billingEvents?: BillingEventVerifier
   createdHosts?: CreatedHostSettings
+  issuerFetch?: ProviderFetch
 }) => {
   const rateLimited = rateLimitedBy(limit, trustedProxy)
   const mutatorNamed = (name: string) =>
@@ -440,6 +442,7 @@ export const createApp = ({
     enterpriseUrl,
     legalLinks,
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
+    issuerFetch,
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }
   const billingSettings = {

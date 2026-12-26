@@ -30,9 +30,7 @@ test("a tool server's metadata is never read from a private address", async () =
     'file:///etc/hostname',
     'data:text/plain,secret',
   ])
-    expect(await publicOnlyFetch(address, {}).catch((error: Error) => error.message)).toBe(
-      'A tool server address must be public',
-    )
+    expect(await publicOnlyFetch(address, {}).catch((error: Error) => error.message)).toBe('The address must be public')
 })
 
 const serverAnswering = (reply: string) => {
@@ -82,7 +80,7 @@ test('a tool server whose name resolves to any private address is refused before
   const policy = loopbackPolicy([['127.0.0.1', '127.0.0.2']])
   expect(
     await policy.fetch(`http://rebinding.test:${server.port}/mcp`, {}).catch((error: Error) => error.message),
-  ).toBe('A tool server address must be public')
+  ).toBe('The address must be public')
   expect(server.connections).toEqual([])
 })
 
