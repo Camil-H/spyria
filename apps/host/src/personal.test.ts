@@ -345,6 +345,45 @@ test('a token split between two tool calls streaming at once is redacted in each
   expect(outputs['call-b']).toBe('ls -la\n'.repeat(piecesOf(streamedToken, 4).length))
 })
 
+const toolCallOf = (toolCallId: string, rawInput: unknown) =>
+  JSON.stringify({ update: { sessionUpdate: 'tool_call', toolCallId, status: 'pending', rawInput } })
+
+test('a token split across chunks stays redacted when messages with many fields or many tool calls stream in between', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const wideInput = { paths: Array.from({ length: 1100 }, (_, index) => `file-${index}.ts`) }
+  let text = ''
+  let call = 0
+  for (const piece of piecesOf(streamedToken, 4)) {
+    text += JSON.parse(redactStream(messageChunkOf(piece))).update.content.text
+    redactStream(toolCallOf(`wide-${call}`, wideInput))
+    for (let other = 0; other < 1100; other++) redactStream(toolCallOf(`call-${call}-${other}`, { path: 'a.ts' }))
+    call++
+  }
+  expect(longestTokenPieceIn(text)).toBeLessThan(8)
+})
+
+test('a piece of a token is redacted in a field that is not joined across messages, such as the end of a command output', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const update = {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'call-a',
+    rawOutput: { formatted_output: `…${streamedToken.slice(20)}` },
+  }
+  const forwarded = JSON.parse(redactStream(JSON.stringify({ update })))
+  expect(longestTokenPieceIn(forwarded.update.rawOutput.formatted_output)).toBeLessThan(8)
+})
+
+test('a tool call that finished starts its output afresh when its id comes back', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const signingPart = streamedToken.slice('sk-ant-oat01-'.length)
+  redactStream(terminalChunkOf('call-a', signingPart.slice(0, 4)))
+  redactStream(
+    JSON.stringify({ update: { sessionUpdate: 'tool_call_update', toolCallId: 'call-a', status: 'completed' } }),
+  )
+  const next = JSON.parse(redactStream(terminalChunkOf('call-a', signingPart.slice(4, 8))))
+  expect(next.update._meta.terminal_output_delta.data).toBe(signingPart.slice(4, 8))
+})
+
 test('a stream holding no token, or a host with no sign-in, passes each message through as it came', () => {
   const message = messageChunkOf('plain text that names no sign-in token')
   expect(createStreamRedactor(() => streamedSecrets)(message)).toBe(message)

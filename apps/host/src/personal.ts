@@ -175,7 +175,7 @@ const fragmentMaskOf = (text: string, fragments: Set<string>) => {
 
 type StreamTail = { text: string; endsRedacted: boolean }
 const noTail: StreamTail = { text: '', endsRedacted: false }
-const maximumStreamTails = 1024
+const finishedToolStatuses = ['completed', 'failed']
 
 const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Set<string>) => {
   const combined = tail.text + value
@@ -205,9 +205,15 @@ const parsedJsonOf = (text: string): unknown => {
   }
 }
 
-const channelOf = (message: unknown) => {
-  const update = (message as { update?: { sessionUpdate?: unknown; toolCallId?: unknown } } | null)?.update
-  return `${String(update?.sessionUpdate ?? '')}/${String(update?.toolCallId ?? '')}`
+type StreamedUpdate = { sessionUpdate?: unknown; toolCallId?: unknown; status?: unknown }
+const updateOf = (message: unknown) => ((message as { update?: StreamedUpdate } | null)?.update ?? {}) as StreamedUpdate
+const terminalChannelOf = (toolCallId: unknown) => `terminal/${String(toolCallId)}`
+
+const joinedChannelOf = (update: StreamedUpdate, path: string) => {
+  if (String(update.sessionUpdate).endsWith('_chunk') && path === '/update/content/text')
+    return `text/${String(update.sessionUpdate)}`
+  if (path === '/update/_meta/terminal_output_delta/data') return terminalChannelOf(update.toolCallId)
+  return undefined
 }
 
 const mappedLeavesOf = (value: unknown, path: string, mapLeaf: (path: string, text: string) => string): unknown => {
@@ -219,27 +225,29 @@ const mappedLeavesOf = (value: unknown, path: string, mapLeaf: (path: string, te
   )
 }
 
+const forgetFinishedChannels = (tails: Map<string, StreamTail>, update: StreamedUpdate) => {
+  if (update.sessionUpdate === 'turn_end')
+    for (const channel of tails.keys()) if (channel.startsWith('terminal/')) tails.delete(channel)
+  if (finishedToolStatuses.includes(String(update.status))) tails.delete(terminalChannelOf(update.toolCallId))
+}
+
 export const createStreamRedactor = (secrets: () => readonly string[]) => {
   const tails = new Map<string, StreamTail>()
-  const remember = (channel: string, tail: StreamTail) => {
-    tails.delete(channel)
-    tails.set(channel, tail)
-    const oldest = tails.keys().next().value
-    if (tails.size > maximumStreamTails && oldest !== undefined) tails.delete(oldest)
-  }
   return (data: string) => {
     const current = secrets()
     const fragments = fragmentsOf(current)
     let isChanged = false
-    const continued = (channel: string, value: string) => {
-      const redaction = continuedRedactionOf(tails.get(channel) ?? noTail, value, fragments)
-      remember(channel, redaction.tail)
+    const continued = (channel: string | undefined, value: string) => {
+      const redaction = continuedRedactionOf((channel && tails.get(channel)) || noTail, value, fragments)
+      if (channel) tails.set(channel, redaction.tail)
       if (redaction.text !== value) isChanged = true
       return redaction.text
     }
     const message = parsedJsonOf(data)
-    if (message === undefined) return redacted(continued('', data), current)
-    const leaves = mappedLeavesOf(message, channelOf(message), continued)
+    if (message === undefined) return redacted(continued('raw', data), current)
+    const update = updateOf(message)
+    const leaves = mappedLeavesOf(message, '', (path, value) => continued(joinedChannelOf(update, path), value))
+    forgetFinishedChannels(tails, update)
     return redacted(isChanged ? JSON.stringify(leaves) : data, current)
   }
 }

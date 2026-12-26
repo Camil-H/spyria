@@ -104,7 +104,7 @@ Claude Code and Codex subscriptions may not be used by a third-party service, so
 
 - it forwards only the requests Spyria needs (start a conversation, prompt, interrupt, answer a question, read the working copy) and refuses anything else;
 - it replaces token formats and the current token values with `[redacted]` in every frame it sends to the server;
-- it follows each text of the events stream from one message to the next, so a token the agent streams a few characters at a time is redacted too (no more than its first 7 characters get through).
+- it follows the agent's streamed answer, reasoning and command output from one message to the next, so a token the agent streams a few characters at a time is redacted too (no more than its first 7 characters get through), and it redacts any 8 characters of a current token in every other field.
 
 This stops a token printed as it is, not one the agent rewrites first (reversed, encoded, or cut by other text): an instruction hidden in a file the agent reads can ask for that, so redaction narrows the risk without closing it ([decision 0007](../decisions/0007-subscriptions-on-the-members-machine.md)).
 

@@ -82,7 +82,7 @@ test.describe('Host updates from Spyria', () => {
     const host = hosts.fake(
       await addHost(page, 'Updating box'),
       {},
-      { hostVersion: outOfDateVersion, protocolVersion: 7 },
+      { hostVersion: outOfDateVersion, protocolVersion: 8 },
     )
     const dialog = await openUpdateDialog(page, 'Updating box')
     await expect(dialog).toContainText(`This host runs ${outOfDateVersion} and Spyria is ${e2eSpyriaVersion}`)
@@ -109,7 +109,7 @@ test.describe('Host updates from Spyria', () => {
       {},
       {
         hostVersion: outOfDateVersion,
-        protocolVersion: 7,
+        protocolVersion: 8,
         updateRefusal: reason,
       },
     )
