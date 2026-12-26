@@ -5,6 +5,8 @@ import {
   can,
   canGrant,
   DirectChatStaysBetweenTwo,
+  directChatIdOfPair,
+  directChatPartnerOf,
   isDirectChat,
   isRoleAllowedIn,
   MissingChatPermission,
@@ -97,4 +99,17 @@ test('a direct message gives nothing to a member outside it and keeps every memb
   expect(isDirectChat({ visibility: 'private' })).toBe(false)
   expect(() => requireNotDirectChat({ visibility: 'direct' })).toThrow(DirectChatStaysBetweenTwo)
   expect(() => requireNotDirectChat({ visibility: 'private' })).not.toThrow()
+})
+
+test('a direct message id names the same pair from either side, and gives each member the other one', () => {
+  const alice = memberId('alice')
+  const bob = memberId('bob')
+  const hyphenated = memberId('alice-2')
+  expect(directChatIdOfPair(alice, bob)).toBe(directChatIdOfPair(bob, alice))
+  expect(directChatPartnerOf(directChatIdOfPair(alice, bob), alice)).toBe(bob)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, bob), bob)).toBe(alice)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, hyphenated), alice)).toBe(hyphenated)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, hyphenated), hyphenated)).toBe(alice)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, bob), memberId('lee'))).toBeUndefined()
+  expect(directChatPartnerOf(chatId('chat-alice-bob'), alice)).toBeUndefined()
 })

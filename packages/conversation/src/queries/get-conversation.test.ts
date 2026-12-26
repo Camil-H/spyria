@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
 import { acme, alice, bob, createMockSnapshot, lee, type Snapshot } from '@spyria/db'
-import { chatId, defaultDevLoopRules, messageId, minimumHostProtocol, runtimeHostId, runtimeId } from '@spyria/kernel'
+import {
+  chatId,
+  defaultDevLoopRules,
+  directChatIdOfPair,
+  messageId,
+  minimumHostProtocol,
+  runtimeHostId,
+  runtimeId,
+} from '@spyria/kernel'
 import { cancelledTaskOf, stillRunningOf, taskProgressOf } from '../domain/delegation.ts'
 import { type DevLoopStep, newDevLoop, restarted, stopped } from '../domain/dev-loop.ts'
 import type { RunsOn } from '../domain/session-routing.ts'
@@ -1111,30 +1119,36 @@ test('a message an agent posted in a channel for its prompter reads as Agent fro
   expect(shown?.canReply).toBe(true)
 })
 
-test("a direct message is titled with the other member's name, and member messages name their author for the profile", () => {
+test("a direct message is titled with the other member's name, even once they left it, and member messages name their author for the profile", () => {
   const snapshot = snapshotWith({ turn: false, waiting: false })
-  const direct = withResearch(
-    {
-      ...snapshot,
-      messages: [...snapshot.messages, replyRow(2, 'agent')],
-      chatMembers: [
-        ...snapshot.chatMembers,
-        {
-          workspaceId: acme,
-          chatId: research,
-          memberId: bob,
-          roleId: 'prompter',
-          sidebarPosition: null,
-          projectId: null,
-        },
-      ],
-    },
-    { type: 'channel', visibility: 'direct' },
-  )
-  expect(viewOf(direct)).toMatchObject({ title: 'Bob', isDirect: true })
-  expect(viewOf(direct, { viewer: bob })).toMatchObject({ title: 'Alice', isDirect: true })
+  const directChatId = directChatIdOfPair(alice, bob)
+  const toDirectChat = <Row extends { chatId: string }>(row: Row) =>
+    row.chatId === research ? { ...row, chatId: directChatId } : row
+  const researchAsDirectChat = withResearch(snapshot, { type: 'channel', visibility: 'direct' })
+  const direct = {
+    ...researchAsDirectChat,
+    chats: researchAsDirectChat.chats.map((chat) => (chat.id === research ? { ...chat, id: directChatId } : chat)),
+    messages: [...snapshot.messages, replyRow(2, 'agent')].map(toDirectChat),
+    chatMembers: [
+      ...snapshot.chatMembers,
+      {
+        workspaceId: acme,
+        chatId: research,
+        memberId: bob,
+        roleId: 'prompter',
+        sidebarPosition: null,
+        projectId: null,
+      },
+    ].map(toDirectChat),
+  }
+  const afterBobLeft = { ...direct, chatMembers: direct.chatMembers.filter(({ memberId }) => memberId !== bob) }
+  expect(viewOf(direct, { chat: directChatId })).toMatchObject({ title: 'Bob', isDirect: true })
+  expect(viewOf(direct, { chat: directChatId, viewer: bob })).toMatchObject({ title: 'Alice', isDirect: true })
+  expect(viewOf(afterBobLeft, { chat: directChatId })).toMatchObject({ title: 'Bob', isDirect: true })
   expect(viewOf(snapshot)).toMatchObject({ title: 'Research', isDirect: false })
-  expect(viewOf(direct)?.messages.map(({ kind, authorMemberId }) => [kind, authorMemberId])).toEqual([
+  expect(
+    viewOf(direct, { chat: directChatId })?.messages.map(({ kind, authorMemberId }) => [kind, authorMemberId]),
+  ).toEqual([
     ['member', alice],
     ['agent', null],
   ])

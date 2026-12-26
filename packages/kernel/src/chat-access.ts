@@ -1,5 +1,5 @@
 import { DomainError, errorKind } from './errors.ts'
-import type { ChatId, MemberId } from './ids.ts'
+import { type ChatId, chatId, type MemberId, memberId } from './ids.ts'
 import { isExternalGuestRole } from './workspace-access.ts'
 
 export const chatPermissions = [
@@ -36,6 +36,19 @@ export const permissionsOf = (
   (chat.visibility === 'public' && !isExternalGuestRole(workspaceRoleId) ? publicChatPermissions : [])
 
 export const isDirectChat = (chat: { visibility: ChatVisibility }) => chat.visibility === 'direct'
+
+export const directChatIdPrefix = 'dm-'
+
+export const directChatIdOfPair = (firstMemberId: MemberId, secondMemberId: MemberId): ChatId =>
+  chatId(`${directChatIdPrefix}${[firstMemberId, secondMemberId].toSorted().join('-')}`)
+
+export const directChatPartnerOf = (directChatId: ChatId, viewerId: MemberId): MemberId | undefined => {
+  if (!directChatId.startsWith(directChatIdPrefix)) return undefined
+  const pair = directChatId.slice(directChatIdPrefix.length)
+  if (pair.startsWith(`${viewerId}-`)) return memberId(pair.slice(viewerId.length + 1))
+  if (pair.endsWith(`-${viewerId}`)) return memberId(pair.slice(0, -(viewerId.length + 1)))
+  return undefined
+}
 
 export const DirectChatStaysBetweenTwo = errorKind(
   'direct_chat_stays_between_two',

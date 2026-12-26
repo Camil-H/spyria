@@ -7,6 +7,7 @@ import {
   type ConnectionTool,
   type CredentialId,
   type DevLoopSettings,
+  directChatPartnerOf,
   grantedToolsOf,
   type HarnessId,
   isDirectChat,
@@ -418,11 +419,8 @@ export const chatTitleIn = (snapshot: Snapshot, workspaceId: WorkspaceId, viewer
   const memberNameOf = memberNamesIn(snapshot, workspaceId)
   return (chat: ChatRow) => {
     if (!isDirectChat(chat)) return chat.name
-    const otherParticipant = chatParticipantsIn(snapshot, workspaceId, chat.id).find(
-      ({ memberId }) => memberId !== viewerId,
-    )
-    const otherId = otherParticipant?.memberId ?? (chat.ownerId === viewerId ? undefined : chat.ownerId)
-    return otherId ? memberNameOf(otherId) : chat.name
+    const partnerId = directChatPartnerOf(chat.id, viewerId)
+    return partnerId ? memberNameOf(partnerId) : chat.name
   }
 }
 
