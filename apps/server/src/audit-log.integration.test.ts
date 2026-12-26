@@ -417,3 +417,23 @@ test('a change of who may use GitHub reads in the audit log with GitHub as its t
     await setMemberGitHubLevel(null)
   }
 })
+
+test('runtime host changes and machine sessions read under Runtimes with the host as target and without its id', async () => {
+  await insertWorkspaceEvent('sso', 'sso.configured', alice, { issuer: 'https://login.example.com' }, minutesAgo(3))
+  await insertWorkspaceEvent(
+    'removed-host',
+    'runtime_host.removed',
+    alice,
+    { hostId: 'host-1', name: 'Build box', deleteRuntimes: true },
+    minutesAgo(2),
+  )
+  await insertWorkspaceEvent('machine-sessions', 'local_sessions.changed', alice, { allowed: false }, minutesAgo(1))
+
+  const { entries } = await auditPageOf({ group: 'Runtimes' })
+  expect(entries.map(summaryOf)).toEqual([
+    'Alice | Changed whether members can run sessions on their own machine | ',
+    'Alice | Removed a runtime host | Build box',
+  ])
+  expect(detailsOf(entries[0])).toEqual({ Allowed: 'No' })
+  expect(detailsOf(entries[1])).toEqual({ Name: 'Build box', 'Delete runtimes': 'Yes' })
+})

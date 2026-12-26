@@ -9,6 +9,7 @@ import type { RuntimeTransactor } from '../contracts/transactor.ts'
 import { claimLifetimeMilliseconds, hashSecret, newClaimCode } from '../domain/claim.ts'
 import { LocalSessionsOff, MachineAlreadyAdded } from '../domain/errors.ts'
 import { HostName } from '../domain/host-name.ts'
+import { hostAuditEventOf, isWorkspaceHost } from '../domain/runtime-audit.ts'
 import { requireRuntimeHostsOnPlan, waitingHostOf } from '../domain/runtime-host.ts'
 
 type Dependencies = { transactor: RuntimeTransactor }
@@ -40,7 +41,7 @@ export const addRuntimeHost = async (
   })
   const code = newClaimCode()
   const claimCodeHash = await hashSecret(code)
-  await transactor.run(async ({ runtimeHosts, workspaces, planLimits }) => {
+  await transactor.run(async ({ runtimeHosts, workspaces, planLimits, auditEvents }) => {
     if (!personal) requireRuntimeHostsOnPlan(await planLimits.lock(input.workspaceId))
     if (personal && !(await workspaces.localSessionsOf(input.workspaceId))) throw new LocalSessionsOff()
     if (personal) await workspaces.lockMember(input.workspaceId, memberId)
@@ -51,6 +52,7 @@ export const addRuntimeHost = async (
       throw new MachineAlreadyAdded()
     await runtimeHosts.add(host)
     await runtimeHosts.setSecretHash(host, 'claimCode', claimCodeHash)
+    if (isWorkspaceHost(host)) await auditEvents.record(hostAuditEventOf('runtime_host.added', host, memberId))
   })
   return { id: host.id, code }
 }

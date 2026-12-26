@@ -1,6 +1,7 @@
 import type { Transaction } from '@rocicorp/zero'
 import { lockPlanLimitsIn, usedUpHostSizesIn } from '@spyria/billing/published'
 import {
+  appendWorkspaceEvent,
   closeCreatedHostPeriod,
   deleteWarmRuntime,
   enqueueJob,
@@ -39,6 +40,7 @@ import {
 import {
   chatId,
   harnessOf,
+  memberActor,
   memberId,
   runtimeHostId,
   runtimeId,
@@ -293,6 +295,11 @@ export const createZeroTransactor = (tx: Transaction, billing: ZeroContext['bill
     planLimits: {
       lock: (workspaceId) => lockPlanLimitsIn(tx, workspaceId, billing),
       usedUpHostSizes: (workspaceId, now) => usedUpHostSizesIn(tx, workspaceId, billing, new Date(now)),
+    },
+    auditEvents: {
+      record: async ({ actorId, ...event }) => {
+        await appendWorkspaceEvent(tx, { ...event, actor: memberActor(actorId) })
+      },
     },
   }
   return transactorOver(tx, unitOfWork)

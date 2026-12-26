@@ -24,14 +24,15 @@ const workspaceEventRecords = `
     event.actor_kind, event.actor_id, event.on_behalf_of,
     case
       when event.type like 'connection.%' then coalesce(event.payload->>'name', connection.name)
-      when event.type like 'role.%' or event.type like 'workspace_role.%' then event.payload->>'name'
+      when event.type like 'role.%' or event.type like 'workspace_role.%' or event.type like 'runtime\\_host.%'
+        then event.payload->>'name'
       when event.type = 'chat.transferred' then chat.name
       when event.type = 'budget.changed' then workspace_role.name
       when event.type like 'pull\\_request.%' then event.payload->>'target'
       when event.payload ? 'memberId' then member.display_name
       else coalesce(event.payload->>'email', event.payload->>'domain', event.payload->>'issuer', event.payload->>'appId')
     end as target,
-    jsonb_strip_nulls((event.payload - 'memberId' - 'chatId' - 'target' - 'connectionId' - 'invitationId' - 'fromId' - 'toId' - 'roleId')
+    jsonb_strip_nulls((event.payload - 'memberId' - 'chatId' - 'target' - 'connectionId' - 'invitationId' - 'fromId' - 'toId' - 'roleId' - 'hostId')
       || jsonb_build_object('member', member.display_name, 'chat', chat.name, 'from', from_member.display_name,
         'to', to_member.display_name, 'role', coalesce(workspace_role.name, event.payload->>'role')))::json as details
   from workspace_events event
