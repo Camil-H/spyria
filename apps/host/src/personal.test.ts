@@ -393,3 +393,45 @@ test('commits without a token are relayed, and a bundle that cannot be read is r
     UncheckableBundle,
   )
 })
+
+const quadraticTokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/
+const seededPicker = (seed: number) => {
+  let state = seed
+  return (count: number) => {
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+    return state % count
+  }
+}
+
+test('no token format is left once redacted, in texts made of the pieces that tokens are built from', () => {
+  const pick = seededPicker(7)
+  const pieces = ['eyJ', 'a', 'B9', '-', '_', '.', ' ', 'xxxxxxxxxx', 'é', 'sk-ant-oat', 'sk-ant-ort', '..']
+  for (let sample = 0; sample < 20_000; sample++) {
+    const text = Array.from({ length: 1 + pick(30) }, () => pieces[pick(pieces.length)]).join('')
+    expect(redacted(text, [])).not.toMatch(quadraticTokenFormat)
+  }
+  expect(redacted('see eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl ok', [])).toBe('see [redacted] ok')
+})
+
+test('redacting a long run that starts like a token takes linear time', () => {
+  const started = performance.now()
+  expect(redacted(`${'eyJ'.repeat(2_000_000)}.end`, [])).toEndWith('.end')
+  expect(performance.now() - started).toBeLessThan(1000)
+})
+
+test('commits that hold a token the host has not read yet are refused by its format', () => {
+  const refreshedToken = 'sk-ant-oat01-Nw4Pq8Rs2Tu6Vw0Xy3Za7Bc1De5Fg9Hi'
+  const committed = bundleOfCommits([{ 'credentials.json': JSON.stringify({ accessToken: refreshedToken }) }])
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(committed), streamedSecrets)).toBe(true)
+  const committedJwt = bundleOfCommits([{ 'auth.json': JSON.stringify({ id_token: codexTokens.id_token }) }])
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(committedJwt), [])).toBe(true)
+})
+
+test('commits that inflate past what a push needs are refused without being read through', () => {
+  const huge = bundleOfCommits([{ 'dump.log': 'a'.repeat(40 * 1024 * 1024) }])
+  const started = performance.now()
+  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(huge), streamedSecrets)).toThrow(
+    UncheckableBundle,
+  )
+  expect(performance.now() - started).toBeLessThan(1000)
+})

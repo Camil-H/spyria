@@ -19,7 +19,9 @@ const downloadChunkBytes = 4 * 1024 * 1024
 const secretOverlapBytes = 4096
 const downloadChunkPath = /^\/api\/workspace\/chunk(\?|$)/
 const wholeNumber = /^\d+$/
-const tokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g
+const subscriptionTokenFormat = /sk-ant-(?:oat|ort)[\w-]*/g
+const jwtStart = 'eyJ'
+const minimumJwtSegmentLength = 10
 const claudeTokenValue = /"(?:accessToken|refreshToken)"\s*:\s*"([^"]{8,})"/g
 const minimumSecretLength = 8
 const readerTarget = '/workspace/project'
@@ -70,8 +72,61 @@ export const isAllowedOnPersonalHost = (method: string, path: string) =>
   allowedRequests.some((pattern) => pattern.test(`${method} ${path}`)) &&
   (!downloadChunkPath.test(path) || isOverlappingChunk(path))
 
+type WordRun = { start: number; end: number }
+
+const isWordCode = (code: number) =>
+  (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 45
+
+const endOfWordRun = (text: string, start: number) => {
+  let end = start
+  while (end < text.length && isWordCode(text.charCodeAt(end))) end++
+  return end
+}
+
+const jwtSpansOf = (text: string) => {
+  const spans: WordRun[] = []
+  let searchedJwtStart: number | undefined
+  for (let headerStart = 0; headerStart < text.length; ) {
+    const headerEnd = endOfWordRun(text, headerStart)
+    if (headerEnd === headerStart) {
+      headerStart++
+      continue
+    }
+    const payloadEnd = text[headerEnd] === '.' ? endOfWordRun(text, headerEnd + 1) : headerEnd
+    const signatureEnd = text[payloadEnd] === '.' ? endOfWordRun(text, payloadEnd + 1) : payloadEnd
+    const isJwtShape = payloadEnd - headerEnd - 1 >= minimumJwtSegmentLength && signatureEnd > payloadEnd + 1
+    if (isJwtShape && (searchedJwtStart === undefined || (searchedJwtStart >= 0 && searchedJwtStart < headerStart)))
+      searchedJwtStart = text.indexOf(jwtStart, headerStart)
+    if (
+      isJwtShape &&
+      searchedJwtStart !== undefined &&
+      searchedJwtStart >= 0 &&
+      searchedJwtStart + jwtStart.length + minimumJwtSegmentLength <= headerEnd
+    )
+      spans.push({ start: searchedJwtStart, end: signatureEnd })
+    headerStart = headerEnd
+  }
+  return spans
+}
+
+const withoutJwts = (text: string) => {
+  const spans = jwtSpansOf(text)
+  if (spans.length === 0) return text
+  const parts: string[] = []
+  let kept = 0
+  for (const span of spans) {
+    if (span.start >= kept) parts.push(text.slice(kept, span.start), '[redacted]')
+    kept = Math.max(kept, span.end)
+  }
+  parts.push(text.slice(kept))
+  return parts.join('')
+}
+
 export const redacted = (text: string, secrets: readonly string[]) =>
-  secrets.reduce((result, secret) => result.replaceAll(secret, '[redacted]'), text).replace(tokenFormat, '[redacted]')
+  withoutJwts(secrets.reduce((result, secret) => result.replaceAll(secret, '[redacted]'), text)).replace(
+    subscriptionTokenFormat,
+    '[redacted]',
+  )
 
 const fileContentPath = /^\/api\/workspace\/(media|chunk)(\?|$)/
 
@@ -93,7 +148,20 @@ export const isFileHoldingSecret = (path: string, body: string, secrets: readonl
 const redactionMark = '[redacted]'
 const publicTokenPrefix = /^(?:sk-ant-(?:oat|ort|api)\d*-|sk-(?:proj-)?|rt_)/
 const fragmentLength = minimumSecretLength
-const fragmentsBySecrets = new WeakMap<readonly string[], Set<string>>()
+type Fragments = { pieces: Set<string>; hashes: Set<number> }
+const fragmentsBySecrets = new WeakMap<readonly string[], Fragments>()
+
+const hashBase = 65_599
+const leadingCharWeight = Array.from({ length: fragmentLength - 1 }).reduce<number>(
+  (weight) => Math.imul(weight, hashBase),
+  1,
+)
+
+const fragmentHashOf = (text: string) => {
+  let hash = 0
+  for (let index = 0; index < fragmentLength; index++) hash = (Math.imul(hash, hashBase) + text.charCodeAt(index)) | 0
+  return hash
+}
 
 const signingPartOf = (secret: string) => {
   const segments = secret.split('.')
@@ -103,27 +171,50 @@ const signingPartOf = (secret: string) => {
 const fragmentsOf = (secrets: readonly string[]) => {
   const known = fragmentsBySecrets.get(secrets)
   if (known) return known
-  const fragments = new Set<string>()
+  const pieces = new Set<string>()
   for (const signingPart of secrets.map(signingPartOf))
     for (let start = 0; start + fragmentLength <= signingPart.length; start++)
-      fragments.add(signingPart.slice(start, start + fragmentLength))
+      pieces.add(signingPart.slice(start, start + fragmentLength))
+  const fragments = { pieces, hashes: new Set([...pieces].map(fragmentHashOf)) }
   fragmentsBySecrets.set(secrets, fragments)
   return fragments
 }
 
-const fragmentMaskOf = (text: string, fragments: Set<string>) => {
+const findFragments = (text: string, { pieces, hashes }: Fragments, isDoneAt: (start: number) => boolean) => {
+  if (pieces.size === 0 || text.length < fragmentLength) return
+  let hash = fragmentHashOf(text)
+  for (let start = 0; ; start++) {
+    if (hashes.has(hash) && pieces.has(text.slice(start, start + fragmentLength)) && isDoneAt(start)) return
+    const next = start + fragmentLength
+    if (next >= text.length) return
+    const withoutLeading = (hash - Math.imul(text.charCodeAt(start), leadingCharWeight)) | 0
+    hash = (Math.imul(withoutLeading, hashBase) + text.charCodeAt(next)) | 0
+  }
+}
+
+const fragmentMaskOf = (text: string, fragments: Fragments) => {
   const mask = new Uint8Array(text.length)
-  if (fragments.size === 0) return mask
-  for (let start = 0; start + fragmentLength <= text.length; start++)
-    if (fragments.has(text.slice(start, start + fragmentLength))) mask.fill(1, start, start + fragmentLength)
+  findFragments(text, fragments, (start) => {
+    mask.fill(1, start, start + fragmentLength)
+    return false
+  })
   return mask
+}
+
+const isHoldingFragment = (text: string, fragments: Fragments) => {
+  let isHolding = false
+  findFragments(text, fragments, () => {
+    isHolding = true
+    return true
+  })
+  return isHolding
 }
 
 type StreamTail = { text: string; endsRedacted: boolean }
 const noTail: StreamTail = { text: '', endsRedacted: false }
 const maximumStreamTails = 1024
 
-const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Set<string>) => {
+const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Fragments) => {
   const combined = tail.text + value
   const mask = fragmentMaskOf(combined, fragments)
   const parts: string[] = []
@@ -191,7 +282,7 @@ export const createStreamRedactor = (secrets: () => readonly string[]) => {
 }
 
 const bundlePath = /^\/api\/workspace\/bundle$/
-const maximumInflatedBundleBytes = 512 * 1024 * 1024
+const maximumInflatedBundleBytes = 32 * 1024 * 1024
 const offsetDeltaType = 6
 const referenceDeltaType = 7
 const packHeaderBytes = 12
@@ -257,8 +348,7 @@ export const isBundleHoldingSecret = (path: string, body: string, secrets: reado
   if (bundle.length === 0) return false
   const fragments = fragmentsOf(secrets)
   for (const content of bundleContentsOf(bundle))
-    if (secrets.some((secret) => content.includes(secret)) || fragmentMaskOf(content, fragments).includes(1))
-      return true
+    if (redacted(content, secrets) !== content || isHoldingFragment(content, fragments)) return true
   return false
 }
 
