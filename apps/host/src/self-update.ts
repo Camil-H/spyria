@@ -35,6 +35,13 @@ const isSameValue = (left: unknown, right: unknown) => JSON.stringify(left) === 
 const ignoringMissing = (error: unknown) => {
   if (!(error instanceof DockerError && error.status === 404)) throw error
 }
+const isNewerVersion = (candidate: string, current: string) => {
+  try {
+    return Bun.semver.order(candidate, current) > 0
+  } catch {
+    return false
+  }
+}
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const primaryNetworkOf = (networkMode = 'default') => (networkMode === 'default' ? 'bridge' : networkMode)
@@ -178,6 +185,8 @@ export const replaceContainer = async ({
   const container = await docker<InspectedContainer>('GET', `/containers/${containerName}/json`)
   assertCanReplace(container, ownHostname)
   if (version === runningVersion) return undefined
+  if (!isNewerVersion(version, runningVersion))
+    throw new HostUpdateRefused(`This host runs ${runningVersion}, which is not older than ${version}`)
   const repository = hostImageRepositoryOf(images)
   await pull(repository, version)
   const oldImage = await docker<InspectedImage>('GET', `/images/${container.Image}/json`)

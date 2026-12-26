@@ -59,7 +59,7 @@ const awsBackendOf = (settings: Record<string, unknown>, { read, run, check }: C
     'aws sts get-caller-identity',
   )
   const bucket = `spyria-state-${account}-${region}`
-  if (!check(['aws', 's3api', 'head-bucket', '--bucket', bucket])) {
+  if (!check(['aws', 's3api', 'head-bucket', '--bucket', bucket, '--expected-bucket-owner', account])) {
     mustRun(
       run,
       [
@@ -178,10 +178,14 @@ const azureBackendOf = (settings: Record<string, unknown>, { read, run, check, w
   }
 }
 
-const gcpBackendOf = (settings: Record<string, unknown>, { run, check }: CommandLine): StateBackend => {
+const gcpBackendOf = (settings: Record<string, unknown>, { read, run }: CommandLine): StateBackend => {
   const project = String(settings.project)
   const bucket = `${project}-spyria-state`
-  if (!check(['gcloud', 'storage', 'buckets', 'describe', `gs://${bucket}`, '--project', project])) {
+  const projectBuckets = read([
+    ...['gcloud', 'storage', 'buckets', 'list', '--project', project],
+    ...['--filter', `name=${bucket}`, '--format', 'value(name)'],
+  ])
+  if (!projectBuckets?.split('\n').includes(bucket)) {
     mustRun(
       run,
       [

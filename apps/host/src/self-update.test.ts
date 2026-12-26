@@ -135,6 +135,16 @@ test('a host whose container is another one refuses, and a host already on the v
   expect(calls).toEqual(['GET /containers/spyria-host/json'])
 })
 
+test('a host refuses to go back to an older or unreadable version, before pulling anything', async () => {
+  for (const version of ['0.0.9', '0.1.0-rc.1', 'latest']) {
+    const { docker, calls } = dockerAnswering(inspectedHost())
+    const refusal = update(docker, 'ghcr.io/camil-h', version)
+    await expect(refusal).rejects.toBeInstanceOf(HostUpdateRefused)
+    await expect(refusal).rejects.toThrow(new Error(`This host runs 0.1.0, which is not older than ${version}`))
+    expect(calls).toEqual(['GET /containers/spyria-host/json'])
+  }
+})
+
 test('a pull fails with the reason Docker reports inside its progress stream', async () => {
   expect(pullFailureOf('{"status":"Pulling"}\n{"status":"Downloaded newer image"}\n')).toBeUndefined()
   expect(

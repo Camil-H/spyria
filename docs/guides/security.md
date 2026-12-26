@@ -46,6 +46,8 @@ The `updater` service of a Compose install upgrades Spyria when a workspace admi
 
 On a cloud install, the upgrade job applies the release's OpenTofu bundle (`spyria-tofu.json`) only once cosign verifies that the Publish workflow signed the release checksums and the bundle matches its checksum. `spyria setup --cloud` takes the modules from the same bundle; it checks the signature when cosign is installed, otherwise only the checksum. A release published before the bundle existed (0.1.0-rc.10 and earlier) takes them from GitHub at its tag, unverified, with a warning. The job runs with admin rights over the account, subscription or project, but the server only asks the cloud to start it as OpenTofu defined it: the server can neither change its command, environment or image nor choose its version, which is the latest stable release ([decision 0061](../decisions/0061-upgrade-job-started-unchanged.md)). A server that is taken over can therefore start an official upgrade sooner than planned, as on Compose.
 
+The Publish workflow runs on any `v*` tag, signs as that tag, and refuses a tag whose commit is not on `main`. That check lives in the workflow of the tagged commit, so it stops a mistaken tag, not a member with write access who edits the workflow in the commit they tag: keep a tag ruleset on the repository that lets only release managers create `v*` tags.
+
 ## Rotation intervals
 
 Rotate a secret at once when it may have leaked or someone who held it leaves. Write each new value in `.env`, and also in its file when a service [reads it from a file](#secrets-in-files).
