@@ -11,6 +11,9 @@ import {
 } from './fixtures'
 
 const report = '<!doctype html><title>Totals</title><h1>Invoice totals</h1><p>120.00</p>'
+const pageListeningForTheReport =
+  '<!doctype html><p>Waiting</p><script>let isReceived = false; addEventListener("message", () => { isReceived = true; document.body.textContent = "Report received" }); setTimeout(() => { if (!isReceived) document.body.textContent = "Nothing received" }, 1000)</script>'
+const reportLeavingItsFrame = `<!doctype html><script>location.href = ${JSON.stringify(`data:text/html,${encodeURIComponent(pageListeningForTheReport)}`)}</script>`
 
 test.describe('Browser', () => {
   test.beforeEach(async ({ page }) => {
@@ -56,6 +59,28 @@ test.describe('Browser', () => {
     await panelTabOf(page, 'Browser').click()
     await expect(tabPanelOf(page).getByRole('application', { name: 'Your browser' })).toBeVisible()
     await expect(tabPanelOf(page).getByText('what it reads can end up in the chat')).toHaveCount(0)
+  })
+
+  test('As a prompter, I open a report that leaves for another page, and that page never receives the report', {
+    tag: ['@spec-10', '@spec-25'],
+  }, async ({ page, agentScript }) => {
+    const chatId = await newRuntimeChat(page, 'Leaving report')
+    await agentScript(chatId, {
+      steps: [
+        { edit: { path: 'reports/leave.html', create: reportLeavingItsFrame } },
+        { tool: 'mcp__spyria__open_page', arguments: { address: 'reports/leave.html', title: 'Leaving report' } },
+      ],
+      text: 'The report is open.',
+    })
+    await sendMessage(page, 'Build the leaving report')
+    await expect(messageContaining(page, 'The report is open.')).toHaveCount(1)
+    await expect(workingIndicatorOf(page)).toHaveCount(0)
+
+    await panelTabOf(page, 'Browser').click()
+    await tabPanelOf(page).getByRole('button', { name: 'Files the agent opened' }).click()
+    await tabPanelOf(page).getByRole('list', { name: 'Files the agent opened' }).getByRole('button').click()
+    const reportFrame = tabPanelOf(page).frameLocator('iframe[title="reports/leave.html"]')
+    await expect(reportFrame.getByText('Nothing received')).toBeVisible()
   })
 
   test('As a prompter, I am told when a file my browser downloaded can no longer be saved', {
