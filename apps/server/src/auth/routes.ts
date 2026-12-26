@@ -66,6 +66,7 @@ import {
   type FirstWorkspace,
   freeWorkspaceCreatedBy,
   hasNoWorkspace,
+  hasWorkspaceSso,
   isSameSignInApp,
   isSelfServeOpen,
   type PendingSso,
@@ -124,6 +125,7 @@ const accountProviderCookie = 'spyria_account_provider'
 const accountProviderCookieSeconds = 365 * 24 * 60 * 60
 const popupSelfCloseMilliseconds = 10_000
 const workspaceProviderPrefix = 'workspace-'
+const organizationSignIn: SignInProvider = { id: `${workspaceProviderPrefix}0`, kind: 'oidc', isWorkspaceSso: true }
 const setupLinkNeededNotice = new InstanceBeingSetUp().message
 const oneOrganizationNotice = new OneOrganizationOnly().message
 const untrustedEmailNotice = 'Your provider gave no email address that Spyria can trust for this sign-in'
@@ -341,20 +343,20 @@ export const createAuthRoutes = ({
     return popup(context, { status: 'no_workspace' })
   }
   const signInProvidersFor = async (scopedDatabase: Database, email: string) => {
-    const workspaceProviders = await workspaceProvidersForEmail(scopedDatabase, email)
-    const isClaimed = workspaceProviders.some(({ isClaiming }) => isClaiming)
-    const providers: SignInProvider[] = [
-      ...(isClaimed ? [] : accountProviders).map((provider) => ({
-        id: provider,
-        kind: provider,
-        isWorkspaceSso: false,
-      })),
-      ...workspaceProviders.flatMap((provider, index) =>
-        workspaceProviders.findIndex((earlier) => isSameSignInApp(earlier, provider)) === index
-          ? [{ id: `${workspaceProviderPrefix}${index}`, kind: provider.preset, isWorkspaceSso: true }]
-          : [],
-      ),
-    ]
+    const claimingProviders = (await workspaceProvidersForEmail(scopedDatabase, email)).filter(
+      ({ isClaiming }) => isClaiming,
+    )
+    const isClaimed = claimingProviders.length > 0
+    const providers: SignInProvider[] = isClaimed
+      ? claimingProviders.flatMap((provider, index) =>
+          claimingProviders.findIndex((earlier) => isSameSignInApp(earlier, provider)) === index
+            ? [{ id: `${workspaceProviderPrefix}${index}`, kind: provider.preset, isWorkspaceSso: true }]
+            : [],
+        )
+      : [
+          ...accountProviders.map((provider) => ({ id: provider, kind: provider, isWorkspaceSso: false })),
+          ...((await hasWorkspaceSso(scopedDatabase)) ? [organizationSignIn] : []),
+        ]
     return { providers, isClaimed }
   }
   const workspaceSignInOf = (provider: Pick<SsoProvider, 'workspaceId' | 'issuer' | 'preset'>) => ({
@@ -453,7 +455,10 @@ export const createAuthRoutes = ({
     }
     if (providerId.startsWith(workspaceProviderPrefix)) {
       const index = Number(providerId.slice(workspaceProviderPrefix.length))
-      return workspaceProvider((await workspaceProvidersForEmail(scopedDatabase, email))[index]?.workspaceId)
+      const redirected = await workspaceProvider(
+        (await workspaceProvidersForEmail(scopedDatabase, email))[index]?.workspaceId,
+      )
+      return redirected ?? (email ? popup(context, { status: 'not_invited', email }, 403) : undefined)
     }
     const accountProvider = accountProviders.find((provider) => provider === providerId)
     return accountProvider && redirectToAccountProvider(context, accountProvider, {}, email)

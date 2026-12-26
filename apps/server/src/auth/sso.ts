@@ -108,6 +108,13 @@ export const isSameSignInApp = (
   first.clientId === second.clientId &&
   first.usesInstanceApp === second.usesInstanceApp
 
+export const hasWorkspaceSso = async (database: Database) =>
+  (
+    await database.$client<{ hasWorkspaceSso: boolean }[]>`
+      select exists(select 1 from workspace_sso join workspaces using (workspace_id)
+        where workspaces.deleted_at is null) as "hasWorkspaceSso"`
+  )[0]?.hasWorkspaceSso === true
+
 export const workspaceProvidersForEmail = (database: Database, email: string) =>
   database.$client<WorkspaceProviderOfEmail[]>`
     select workspace_id as "workspaceId", preset, issuer, client_id as "clientId",
