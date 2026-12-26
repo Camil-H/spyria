@@ -1,11 +1,15 @@
 import {
   type ChatId,
+  ChatNotFound,
+  type ChatPermission,
+  can,
   chatId,
   directChatIdOfPair,
   directChatIdPrefix,
   isDirectChat,
   type MemberId,
   type ProjectId,
+  requireNotDirectChat,
   type WorkspaceId,
 } from '@spyria/kernel'
 import type { Chat } from './chat.ts'
@@ -29,6 +33,11 @@ export const requireDirectChatOf = (chat: Chat, memberIds: readonly MemberId[]) 
 
 export const requireFileableIn = (chat: Chat | undefined, projectId: ProjectId | null) => {
   if (projectId !== null && chat && isDirectChat(chat)) throw new DirectChatOutsideProjects()
+}
+
+export const requireNotDirectChatFor = (chat: Chat, actorPermissions: readonly ChatPermission[]) => {
+  if (isDirectChat(chat) && !can(actorPermissions, 'chat.read')) throw new ChatNotFound(chat.id)
+  requireNotDirectChat(chat)
 }
 
 export const directChat = ({

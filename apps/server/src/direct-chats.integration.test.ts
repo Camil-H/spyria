@@ -225,16 +225,16 @@ test('a direct message is never archived nor filed in a project: both are refuse
   expect(
     await resultOf(aliceInAcme, 'workspace.createProject', { workspaceId: acme, id: projectId, name: 'Talks' }),
   ).toEqual(succeeded)
+  const alicesProjectOf = () =>
+    database.$client`select project_id as "projectId" from chat_participants where chat_id = ${chatId} and user_id = ${alice}`
   expect(await resultOf(aliceInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId })).toEqual(
     failedWith('A direct message stays under DM, outside any project'),
   )
+  expect(await alicesProjectOf()).toEqual([{ projectId: null }] as never)
   expect(await resultOf(aliceInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId: null })).toEqual(
     succeeded,
   )
   expect(await chatRow(chatId)).toMatchObject({ archived: false })
-  expect(
-    await database.$client`select project_id as "projectId" from chat_participants where chat_id = ${chatId} and user_id = ${alice}`,
-  ).toEqual([{ projectId: null }] as never)
 })
 
 test('an admin cannot transfer a direct message to someone else', async () => {
@@ -250,16 +250,34 @@ test('an admin cannot transfer a direct message to someone else', async () => {
 test('an external guest opens a direct message only with someone they share a chat with; to them anyone else is not a member', async () => {
   const [leesMembership] =
     await database.$client`select role from memberships where workspace_id = ${acme} and user_id = ${lee}`
-  await database.$client`delete from chat_participants where workspace_id = ${acme} and chat_id = 'chat-invoice-bug' and user_id = ${lee}`
+  const invoiceBug = 'chat-invoice-bug'
+  await database.$client`delete from chat_participants where workspace_id = ${acme} and chat_id = ${invoiceBug} and user_id = ${lee}`
   await database.$client`update memberships set role = ${externalGuestRoleId} where workspace_id = ${acme} and user_id = ${lee}`
-  expect(await openDirectChat(leeInAcme, bob)).toEqual(failedWith(`${bob} is not a member of this workspace`))
-  expect(await chatRow(directChatIdOf(bob, lee))).toBeUndefined()
-  await database.$client`insert into chat_participants (workspace_id, chat_id, user_id, role_id) values (${acme}, 'chat-invoice-bug', ${lee}, 'reader')`
+  try {
+    expect(await openDirectChat(leeInAcme, bob)).toEqual(failedWith(`${bob} is not a member of this workspace`))
+    expect(await chatRow(directChatIdOf(bob, lee))).toBeUndefined()
+  } finally {
+    await database.$client`insert into chat_participants (workspace_id, chat_id, user_id, role_id) values (${acme}, ${invoiceBug}, ${lee}, 'reader') on conflict do nothing`
+  }
+  try {
+    expect(await openDirectChat(leeInAcme, bob)).toEqual(succeeded)
+    expect((await participantsOf(directChatIdOf(bob, lee))).map(({ userId }) => userId).toSorted()).toEqual(
+      [bob, lee].toSorted(),
+    )
+  } finally {
+    await database.$client`update memberships set role = ${leesMembership?.role} where workspace_id = ${acme} and user_id = ${lee}`
+  }
+})
+
+test('an admin outside a direct message who tries to transfer it is answered as if it did not exist', async () => {
+  const chatId = directChatIdOf(bob, lee)
+  const missingChatId = directChatIdOf(bob, `member-${crypto.randomUUID()}`)
   expect(await openDirectChat(leeInAcme, bob)).toEqual(succeeded)
-  expect((await participantsOf(directChatIdOf(bob, lee))).map(({ userId }) => userId).toSorted()).toEqual(
-    [bob, lee].toSorted(),
-  )
-  await database.$client`update memberships set role = ${leesMembership?.role} where workspace_id = ${acme} and user_id = ${lee}`
+  const transferAsAlice = (id: string) =>
+    resultOf(aliceInAcme, 'workspace.transferChat', { workspaceId: acme, chatId: id, ownerId: alice })
+  expect(await transferAsAlice(chatId)).toEqual(failedWith(`Chat ${chatId} was not found`))
+  expect(await transferAsAlice(missingChatId)).toEqual(failedWith(`Chat ${missingChatId} was not found`))
+  expect(await chatRow(chatId)).toMatchObject({ ownerUserId: lee })
 })
 
 test('a member removed from the workspace leaves each of their direct messages, with its history, to the other member, whichever of the two opened it', async () => {
