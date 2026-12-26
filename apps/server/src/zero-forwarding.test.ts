@@ -98,10 +98,15 @@ afterAll(() => {
   upstream.stop(true)
 })
 
-test('forwards an HTTP request under /zero to zero-cache without the prefix, with its query, method, body and headers, and returns its answer', async () => {
+test('forwards an HTTP request under /zero to zero-cache without the prefix, with its query, method, body and headers but never its cookies, and returns its answer', async () => {
   const response = await fetch(`${serverUrl}/zero/keepalive?from=test`, {
     method: 'POST',
-    headers: { 'x-client': 'browser', 'content-type': 'text/plain', 'proxy-authorization': 'Basic abc' },
+    headers: {
+      'x-client': 'browser',
+      'content-type': 'text/plain',
+      'proxy-authorization': 'Basic abc',
+      cookie: '__Host-spyria_s_acme=session-secret',
+    },
     body: 'ping',
   })
   expect(response.status).toBe(200)
@@ -112,6 +117,7 @@ test('forwards an HTTP request under /zero to zero-cache without the prefix, wit
   expect(forwarded).toMatchObject({ method: 'POST', path: '/keepalive?from=test', body: 'ping' })
   expect(forwarded?.headers['x-client']).toBe('browser')
   expect(forwarded?.headers['proxy-authorization']).toBeUndefined()
+  expect(forwarded?.headers.cookie).toBeUndefined()
 })
 
 test('streams the upstream response as it arrives and keeps its status', async () => {

@@ -328,13 +328,14 @@ test('a token naming another workspace than its session is refused', async () =>
   expect((await queryWith(app, aliceForged.token)).status).toBe(401)
 })
 
-test('session cookies are HttpOnly, SameSite=Lax and sent only to /auth, and no other origin may read an answer of /auth', async () => {
+test('session cookies are HttpOnly, SameSite=Lax and host-only on the whole origin, and no other origin may read an answer of /auth', async () => {
   const { cookie, setCookies } = await signInAs('alice@example.com')
   const sessionCookies = setCookies.filter((setCookie) => setCookie.startsWith('spyria_s_'))
   expect(sessionCookies).toHaveLength(2)
   for (const sessionCookie of sessionCookies) {
     const attributes = sessionCookie.split(';').map((attribute) => attribute.trim())
-    expect(attributes).toEqual(expect.arrayContaining(['HttpOnly', 'SameSite=Lax', 'Path=/auth']))
+    expect(attributes).toEqual(expect.arrayContaining(['HttpOnly', 'SameSite=Lax', 'Path=/']))
+    expect(attributes.some((attribute) => attribute.startsWith('Domain='))).toBe(false)
   }
 
   const preflight = await app.request('/auth/renew', {

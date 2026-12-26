@@ -116,6 +116,7 @@ type LoginContext = {
 type SignInProvider = { id: string; kind: SsoPreset; isWorkspaceSso: boolean }
 type SameAppSignIn = { opened: readonly SessionClaims[]; joinRefusal?: Error }
 
+const hostOnlyCookiePrefix = '__Host-'
 const sessionCookiePrefix = 'spyria_s_'
 const loginCookie = 'spyria_login'
 const maximumCachedClients = 200
@@ -131,20 +132,38 @@ const loginCookieSeconds = 5 * 60
 const userAgentMaxLength = 512
 const refusedGuestEmailCode = 'This code is not valid or has expired: ask for a new one.'
 
+const isSecureOrigin = (appOrigin: string) => new URL(appOrigin).hostname !== 'localhost'
+
 export const sessionCookieOptions = (appOrigin: string) =>
   ({
     httpOnly: true,
     sameSite: 'Lax',
-    path: '/auth',
-    secure: new URL(appOrigin).hostname !== 'localhost',
+    path: '/',
+    secure: isSecureOrigin(appOrigin),
     maxAge: 7 * 24 * 60 * 60,
   }) as const
 
-export const sessionIdInCookieOf = (context: Context, workspaceId: string) =>
-  getCookie(context, `${sessionCookiePrefix}${workspaceId}`)
+export const authCookieNameOf = (appOrigin: string, name: string) =>
+  isSecureOrigin(appOrigin) ? `${hostOnlyCookiePrefix}${name}` : name
+
+const sessionCookieNamePrefixOf = (appOrigin: string) => authCookieNameOf(appOrigin, sessionCookiePrefix)
+
+const sessionCookieNameOf = (appOrigin: string, workspaceId: string) =>
+  `${sessionCookieNamePrefixOf(appOrigin)}${workspaceId}`
+
+export const sessionIdInCookieOf = (context: Context, appOrigin: string, workspaceId: string) =>
+  getCookie(context, sessionCookieNameOf(appOrigin, workspaceId))
 
 export const setSessionCookie = (context: Context, appOrigin: string, session: SessionClaims) =>
-  setCookie(context, `${sessionCookiePrefix}${session.workspaceId}`, session.sessionId, sessionCookieOptions(appOrigin))
+  setCookie(
+    context,
+    sessionCookieNameOf(appOrigin, session.workspaceId),
+    session.sessionId,
+    sessionCookieOptions(appOrigin),
+  )
+
+const deleteAuthCookie = (context: Context, appOrigin: string, name: string) =>
+  deleteCookie(context, name, sessionCookieOptions(appOrigin))
 
 const domainErrorOnly = (error: unknown) => {
   if (error instanceof DomainError) return error
@@ -192,6 +211,9 @@ export const createAuthRoutes = ({
   mailer,
 }: AuthRouteSettings) => {
   const { organizations = 'several', billing = 'off', enterpriseUrl, legalLinks } = sso
+  const sessionCookieNamePrefix = sessionCookieNamePrefixOf(appOrigin)
+  const loginCookieName = authCookieNameOf(appOrigin, loginCookie)
+  const accountProviderCookieName = authCookieNameOf(appOrigin, accountProviderCookie)
   const offersFreeWorkspaces = isSelfServeOpen({ billing, organizations })
   const isSetupToken = (given: unknown) => isSameSecret(setupToken, given)
   const workspaceLinkKey = workspaceLinkKeyOf(tokenSecret)
@@ -254,9 +276,8 @@ export const createAuthRoutes = ({
   }
   const redirectToProvider = async (context: Context, client: Oidc, loginContext: LoginContext, loginHint?: string) => {
     const { url, login } = await client.authorizationUrl(loginHint || undefined)
-    setSignedCookie(context, loginCookie, JSON.stringify({ ...login, ...loginContext }), tokenSecret, {
+    setSignedCookie(context, loginCookieName, JSON.stringify({ ...login, ...loginContext }), tokenSecret, {
       ...sessionCookieOptions(appOrigin),
-      path: '/auth/callback',
       maxAge: loginCookieSeconds,
     })
     return context.redirect(url)
@@ -374,8 +395,8 @@ export const createAuthRoutes = ({
   }
   const sessionIdByWorkspaceOf = (context: Context) =>
     Object.entries(getCookie(context)).flatMap(([name, sessionId]) =>
-      name.startsWith(sessionCookiePrefix)
-        ? [[name.slice(sessionCookiePrefix.length), sessionId] as [string, string]]
+      name.startsWith(sessionCookieNamePrefix)
+        ? [[name.slice(sessionCookieNamePrefix.length), sessionId] as [string, string]]
         : [],
     )
   const signedInEmailOf = async (context: Context, scopedDatabase: Database) => {
@@ -383,16 +404,16 @@ export const createAuthRoutes = ({
     return session ? await emailOfUser(scopedDatabase, session.userId) : ''
   }
   const lastAccountProviderOf = (context: Context) =>
-    accountProviders.find((provider) => provider === getCookie(context, accountProviderCookie)) ?? accountProviders[0]
+    accountProviders.find((provider) => provider === getCookie(context, accountProviderCookieName)) ??
+    accountProviders[0]
   const redirectToAccountProvider = (
     context: Context,
     provider: AccountProvider,
     loginContext: LoginContext,
     loginHint?: string,
   ) => {
-    setCookie(context, accountProviderCookie, provider, {
+    setCookie(context, accountProviderCookieName, provider, {
       ...sessionCookieOptions(appOrigin),
-      path: '/auth/login',
       maxAge: accountProviderCookieSeconds,
     })
     return redirectToProvider(
@@ -457,7 +478,7 @@ export const createAuthRoutes = ({
   const setupLinkLimited: MiddlewareHandler = (context, next) =>
     context.req.query('setup') === undefined ? next() : setupTokenLimited(context, next)
   const sessionIdOf = (context: Context, workspaceId: string) =>
-    getCookie(context, `${sessionCookiePrefix}${workspaceId}`) ?? ''
+    sessionIdInCookieOf(context, appOrigin, workspaceId) ?? ''
   const isSameOrigin = (context: Context) => context.req.header('origin') === appOrigin
   const isStartedHere = (context: Context) =>
     ['same-origin', 'none', undefined].includes(context.req.header('sec-fetch-site'))
@@ -630,8 +651,8 @@ export const createAuthRoutes = ({
       return redirected ?? popup(context, { status: 'failed' }, 404)
     })
     .get('/callback', rateLimited('signInCallback'), async (context) => {
-      const signedLogin = getSignedCookie(context, tokenSecret, loginCookie)
-      deleteCookie(context, loginCookie, { path: '/auth/callback' })
+      const signedLogin = getSignedCookie(context, tokenSecret, loginCookieName)
+      deleteAuthCookie(context, appOrigin, loginCookieName)
       const { workspaceId, providerWorkspaceId, accountProvider, firstWorkspace, pendingSso, ...login } = signedLogin
         ? (JSON.parse(signedLogin) as LoginContext & { state: string; nonce: string; codeVerifier: string })
         : ({} as LoginContext & { state: string; nonce: string; codeVerifier: string })
@@ -760,7 +781,7 @@ export const createAuthRoutes = ({
       const { database } = scopeOf(context)
       const sessionId = sessionIdOf(context, workspaceId)
       await deleteSession(database, workspaceId, sessionId)
-      deleteCookie(context, `${sessionCookiePrefix}${workspaceId}`, { path: '/auth' })
+      deleteAuthCookie(context, appOrigin, sessionCookieNameOf(appOrigin, workspaceId))
       return context.body(null, 204)
     })
     .get('/active-sessions', (context) =>
@@ -778,7 +799,7 @@ export const createAuthRoutes = ({
     .post('/sign-out-everywhere', (context) =>
       asMember(context, async ({ context: { workspaceId, userId }, scope }) => {
         await signOutMemberEverywhere(scope.database, workspaceId, userId)
-        deleteCookie(context, `${sessionCookiePrefix}${workspaceId}`, { path: '/auth' })
+        deleteAuthCookie(context, appOrigin, sessionCookieNameOf(appOrigin, workspaceId))
         return context.body(null, 204)
       }),
     )

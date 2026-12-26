@@ -662,7 +662,7 @@ export const createApp = ({
         code,
         state,
         isSignedInHereAs: async (database, { workspaceId, userId }) => {
-          const sessionId = sessionIdInCookieOf(context, workspaceId)
+          const sessionId = sessionIdInCookieOf(context, appOrigin, workspaceId)
           if (!sessionId) return false
           const sessions = await findLiveSessions(database, [[workspaceId, sessionId]])
           return sessions.some((session) => session.userId === userId)
