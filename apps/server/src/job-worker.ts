@@ -22,6 +22,8 @@ import type { AgentBridge } from './agent-bridge/bridge.ts'
 import { recurringJobTypes, sessionJobs } from './auth/sessions.ts'
 import { contextOf, withSpan } from './telemetry.ts'
 import { toolListChangesOf } from './tool-list-changes.ts'
+import { createUpgradeJobs } from './upgrades/upgrade-jobs.ts'
+import type { Upgrader } from './upgrades/upgrader.ts'
 
 type TransactionalJobHandler = (tx: ServerTransaction, workspaceId: WorkspaceId, payload: unknown) => Promise<unknown>
 type JobHandler = (job: Job) => Promise<unknown>
@@ -96,6 +98,7 @@ export const startJobWorker = (
     createdHosts,
     billingProvider,
     billing = 'off',
+    upgrader,
   }: {
     pollIntervalMilliseconds?: number
     retryDelayMilliseconds?: number
@@ -116,6 +119,7 @@ export const startJobWorker = (
     createdHosts?: CreatedHostSettings
     billingProvider?: BillingProvider
     billing?: Billing
+    upgrader?: Upgrader
   } = {},
 ) => {
   const retryDelays = { retryDelayMilliseconds, cleanupRetryDelayMilliseconds, maximumCleanupRetryDelayMilliseconds }
@@ -134,6 +138,7 @@ export const startJobWorker = (
     ...(usageLogs && createUsageJobs(usageLogs)),
     ...auditJobs,
     ...historyJobs,
+    ...(upgrader && createUpgradeJobs(database, upgrader)),
     ...createWorkspaceJobs({ cleanupPollMilliseconds, failedCleanupRetryMilliseconds }),
     ...createBillingJobs({
       provider: billingProvider,

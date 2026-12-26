@@ -4,7 +4,7 @@ This page describes who can do what in Spyria and where each credential lives. I
 
 ## Principles
 
-- **Everything is scoped to a workspace.** Every table except a person's own identity (`users`, `account_identities`), the operator's workspace links (`workspace_links`) and the operator log (`operator_log`) carries `workspace_id`, and every query and mutation filters on the caller's workspace. The app syncs a workspace only through its own session: of the person's other workspaces it learns only the id and name, for the switcher, and only through a session opened with an account or a claiming provider, so a workspace enforcing SSO or suspended shares no settings with a session elsewhere.
+- **Everything is scoped to a workspace.** Every table except a person's own identity (`users`, `account_identities`), the operator's workspace links (`workspace_links`), the operator log (`operator_log`) and the instance's upgrade requests (`spyria_upgrade_requests`, [decision 0061](../decisions/0061-upgrade-job-started-unchanged.md)) carries `workspace_id`, and every query and mutation filters on the caller's workspace. The app syncs a workspace only through its own session: of the person's other workspaces it learns only the id and name, for the switcher, and only through a session opened with an account or a claiming provider, so a workspace enforcing SSO or suspended shares no settings with a session elsewhere.
 - **A credential stays with its owner.** A member's provider keys live in the gateway, their subscription sign-ins on their own machine, their GitHub token on the server. None of them reaches a runtime.
 - **Secrets never appear in logs, errors or URLs.**
 

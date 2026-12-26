@@ -27,8 +27,7 @@ import { createRateLimiter, rateBudgets, trustedProxyOf } from './rate-limits.ts
 import { createRuntimeHostGateway, serverWebSocket } from './runtime-hosts/gateway.ts'
 import { readSpyriaAgentImage } from './spyria-agent-image.ts'
 import { startTelemetry } from './telemetry.ts'
-import { createCloudUpgrader, type UpgradeJob } from './upgrades/cloud-upgrader.ts'
-import { createComposeUpgrader } from './upgrades/compose-upgrader.ts'
+import { instanceUpgraderOf } from './upgrades/instance-upgrader.ts'
 import { createReleaseCheck } from './upgrades/release-check.ts'
 
 const productionProblems = productionProblemsOf(process.env)
@@ -76,13 +75,6 @@ const version = process.env.SPYRIA_VERSION || undefined
 const images = process.env.SPYRIA_IMAGES || undefined
 const hostImage = version && images ? `${images}/spyria-host:${version}` : undefined
 const releaseCheck = process.env.SPYRIA_RELEASE_CHECK === 'off' ? undefined : createReleaseCheck()
-const upgraderOf = (
-  { SPYRIA_UPGRADE_JOB: job, SPYRIA_UPDATER_URL: url, SPYRIA_UPDATER_TOKEN: token } = process.env,
-) => {
-  if (job) return createCloudUpgrader(JSON.parse(job) as UpgradeJob, version ?? 'dev')
-  return url && token ? createComposeUpgrader({ url, token }) : undefined
-}
-const upgrader = upgraderOf()
 const installHostToken = process.env.SPYRIA_INSTALL_HOST_TOKEN || undefined
 const createdHosts = createdHostSettingsOf(process.env, { deployment, hostImage, origin: appOrigin, tokenSecret })
 const rateLimiter = createRateLimiter(rateBudgets)
@@ -127,6 +119,8 @@ const instanceSignInApps = {
 await assertInstanceAppsConfigured(database, instanceSignInApps)
 const organizations = organizationsOf(process.env.SPYRIA_ORGANIZATIONS)
 await assertOrganizationsServed(database, organizations)
+const offersUpgrades = organizations === 'one'
+const upgrader = instanceUpgraderOf(process.env, { servesOneOrganization: offersUpgrades })
 const billingRefusal = billingRefusalOf(billing, organizations === 'several')
 if (billingRefusal) throw new Error(billingRefusal)
 const { billingProvider, billingEvents } = await billingAdaptersOf(billing, process.env)
@@ -158,6 +152,7 @@ const app = createApp({
   hostImage,
   releaseCheck,
   upgrader,
+  offersUpgrades,
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
   organizations,
@@ -181,6 +176,7 @@ const jobWorker = startJobWorker(database, {
   createdHosts,
   billingProvider,
   billing,
+  upgrader,
 })
 const enqueueMissingSweeps = () =>
   enqueueSweeps(database).catch((error) =>

@@ -2,7 +2,7 @@
 
 Amends [decision 0005](0005-runtime-hosts-dial-out.md) (a runtime host is a machine an organization already has, paired by an admin with a copied command), [decision 0043](0043-upgrades-from-the-app.md) (the server asks for cloud work and holds no cloud rights of its own) and [decision 0050](0050-operator-view-and-offboarding.md) (a removed workspace leaves nothing in the cloud account).
 
-Amended by [decision 0053](0053-plans-and-billing.md): with billing on, Starter uses no runtime host and Team pays for hours beyond the fixed allowance of each host size.
+Amended by [decision 0053](0053-plans-and-billing.md): with billing on, Starter uses no runtime host and Team pays for hours beyond the fixed allowance of each host size. Amended by [decision 0061](0061-upgrade-job-started-unchanged.md): the server no longer starts the upgrade job itself, so the argument below that a separate provisioner would add no protection no longer holds.
 
 ## Context
 

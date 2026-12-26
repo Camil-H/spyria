@@ -114,6 +114,7 @@ const azureResourceProviders = [
   'Microsoft.Compute',
   'Microsoft.DBforPostgreSQL',
   'Microsoft.KeyVault',
+  'Microsoft.Logic',
   'Microsoft.ManagedIdentity',
   'Microsoft.Network',
   'Microsoft.OperationalInsights',

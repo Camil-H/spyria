@@ -35,7 +35,13 @@ test.describe('Spyria version', () => {
     await dialog.getByRole('button', { name: 'Upgrade', exact: true }).click()
     await expect(version.getByRole('status')).toContainText(`Upgrading to ${newer}`)
     await setFakeUpgrader({
-      status: { state: 'failed', from: running, to: newer, message: 'Pulling the images failed', at: '' },
+      status: {
+        state: 'failed',
+        from: running,
+        to: newer,
+        message: 'Pulling the images failed',
+        at: new Date().toISOString(),
+      },
     })
     await expect(version.getByRole('button', { name: `Upgrade to ${newer}` })).toBeVisible({ timeout: 15_000 })
     await expect((await openUpgradeDialog(page)).getByRole('alert')).toContainText(
@@ -43,18 +49,17 @@ test.describe('Spyria version', () => {
     )
   })
 
-  test('As an Admin, I see why the updater refused my upgrade, and nothing starts', {
+  test('As an Admin, I see why the updater refused my upgrade, and can ask again', {
     tag: ['@spec-61'],
   }, async ({ page }) => {
     await setFakeUpgrader({ refusal: `The image is not signed by the Publish workflow of Spyria ${newer}` })
     await page.goto('/w/workspace-acme')
-    const dialog = await openUpgradeDialog(page)
-    await dialog.getByRole('button', { name: 'Upgrade', exact: true }).click()
-    await expect(dialog.getByRole('alert')).toContainText(
-      `The image is not signed by the Publish workflow of Spyria ${newer}`,
+    const version = versionOf(page)
+    await (await openUpgradeDialog(page)).getByRole('button', { name: 'Upgrade', exact: true }).click()
+    await expect(version.getByRole('button', { name: `Upgrade to ${newer}` })).toBeVisible({ timeout: 15_000 })
+    await expect((await openUpgradeDialog(page)).getByRole('alert')).toContainText(
+      `The upgrade to ${newer} did not finish, so Spyria ${running} runs. The image is not signed by the Publish workflow of Spyria ${newer}`,
     )
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
-    await expect(versionOf(page).getByRole('status')).toHaveCount(0)
   })
 
   test.describe('as a member', () => {

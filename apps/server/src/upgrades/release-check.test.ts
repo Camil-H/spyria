@@ -38,3 +38,15 @@ test('a latest release that is not a stable version is not offered', async () =>
   answers = [Response.json({ tag_name: 'v2.0.0-rc.1' })]
   expect(await latest()).toBeNull()
 })
+
+test('a fresh check asks GitHub even within 6 hours, and offers nothing when GitHub does not answer', async () => {
+  const latest = createReleaseCheck({ githubApi: github.url.origin, now: () => 0 })
+  answers = [Response.json({ tag_name: 'v1.4.0' })]
+  expect(await latest()).toMatchObject({ version: '1.4.0' })
+  answers = [Response.json({ tag_name: 'v1.5.0' })]
+  expect(await latest({ fresh: true })).toMatchObject({ version: '1.5.0' })
+  expect(await latest()).toMatchObject({ version: '1.5.0' })
+  answers = []
+  expect(await latest({ fresh: true })).toBeNull()
+  expect(await latest()).toMatchObject({ version: '1.5.0' })
+})

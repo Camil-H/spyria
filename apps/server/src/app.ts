@@ -308,6 +308,8 @@ const statusByErrorCode: Record<string, number> = {
   upgrade_refused: 409,
   upgrades_unavailable: 409,
   upgrader_unreachable: 502,
+  cloud_unanswered: 504,
+  cloud_unavailable: 502,
   attachment_not_allowed: 415,
   attachment_too_large: 413,
   too_many_pending_uploads: 413,
@@ -360,6 +362,7 @@ export const createApp = ({
   hostImage,
   releaseCheck,
   upgrader,
+  offersUpgrades = false,
   version = 'dev',
   setupToken,
   installHostToken,
@@ -414,6 +417,7 @@ export const createApp = ({
   hostImage?: string
   releaseCheck?: ReleaseCheck
   upgrader?: Upgrader
+  offersUpgrades?: boolean
   version?: string
   setupToken?: string
   installHostToken?: string
@@ -1123,7 +1127,7 @@ export const createApp = ({
     .get(spyriaVersionPath, (context) =>
       endpointResponse('Reading the version of Spyria', 200, () =>
         spyriaVersionOf(
-          { database: context.get('database'), version, releaseCheck, upgrader },
+          { database: context.get('database'), version, releaseCheck, upgrader, offersUpgrades },
           context.get('zeroContext'),
         ),
       ),
@@ -1131,7 +1135,11 @@ export const createApp = ({
     .post(spyriaUpgradePath, async (context) => {
       const body = await context.req.json().catch(() => null)
       return endpointResponse('Starting an upgrade of Spyria', 202, () =>
-        upgradeSpyria({ database: context.get('database'), version, upgrader }, context.get('zeroContext'), body),
+        upgradeSpyria(
+          { database: context.get('database'), version, releaseCheck, upgrader, offersUpgrades },
+          context.get('zeroContext'),
+          body,
+        ),
       )
     })
     .get(githubSettingsPath, (context) =>

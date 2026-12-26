@@ -14,10 +14,12 @@ locals {
     subscription  = data.azurerm_client_config.current.subscription_id
     resourceGroup = azurerm_resource_group.main.name
     job           = local.upgrade_job_name
-    image         = module.settings.updater_image
+    workflow      = local.upgrade_job_name
+    trigger       = local.upgrade_trigger_name
     clientId      = azurerm_user_assigned_identity.apps.client_id
   }) : ""
-  state_account_id = local.upgrades ? "/subscriptions/${var.upgrade.backend.subscription_id}/resourceGroups/${var.upgrade.backend.resource_group_name}/providers/Microsoft.Storage/storageAccounts/${var.upgrade.backend.storage_account_name}" : ""
+  upgrade_trigger_name = "upgrade-requested"
+  state_account_id     = local.upgrades ? "/subscriptions/${var.upgrade.backend.subscription_id}/resourceGroups/${var.upgrade.backend.resource_group_name}/providers/Microsoft.Storage/storageAccounts/${var.upgrade.backend.storage_account_name}" : ""
 }
 
 resource "azurerm_user_assigned_identity" "upgrade" {
@@ -123,10 +125,82 @@ resource "azurerm_container_app_job" "upgrade" {
   depends_on = [time_sleep.upgrade_roles_propagate]
 }
 
-resource "azurerm_role_assignment" "server_starts_upgrades" {
+resource "azurerm_logic_app_workflow" "upgrade" {
+  count               = local.upgrades ? 1 : 0
+  name                = local.upgrade_job_name
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  identity {
+    type = "SystemAssigned"
+  }
+}
+
+resource "azurerm_logic_app_trigger_http_request" "upgrade" {
+  count        = local.upgrades ? 1 : 0
+  name         = local.upgrade_trigger_name
+  logic_app_id = azurerm_logic_app_workflow.upgrade[0].id
+  method       = "POST"
+  schema       = jsonencode({})
+}
+
+resource "azurerm_logic_app_action_custom" "upgrade" {
+  count        = local.upgrades ? 1 : 0
+  name         = "start-the-upgrade-job"
+  logic_app_id = azurerm_logic_app_workflow.upgrade[0].id
+  body = jsonencode({
+    type     = "Http"
+    runAfter = {}
+    inputs = {
+      method         = "POST"
+      uri            = "https://management.azure.com${azurerm_container_app_job.upgrade[0].id}/start?api-version=2024-03-01"
+      authentication = { type = "ManagedServiceIdentity", audience = "https://management.azure.com/" }
+      retryPolicy    = { type = "none" }
+    }
+  })
+}
+
+resource "azurerm_role_definition" "upgrade_start" {
+  count             = local.upgrades ? 1 : 0
+  name              = "${var.name}-upgrade-start"
+  scope             = azurerm_resource_group.main.id
+  description       = "Starts the upgrade job as it is defined"
+  assignable_scopes = [azurerm_resource_group.main.id]
+  permissions {
+    actions = ["Microsoft.App/jobs/start/action"]
+  }
+}
+
+resource "azurerm_role_assignment" "workflow_starts_upgrades" {
+  count              = local.upgrades ? 1 : 0
+  scope              = azurerm_container_app_job.upgrade[0].id
+  role_definition_id = azurerm_role_definition.upgrade_start[0].role_definition_resource_id
+  principal_id       = azurerm_logic_app_workflow.upgrade[0].identity[0].principal_id
+  principal_type     = "ServicePrincipal"
+}
+
+resource "azurerm_role_definition" "upgrade_request" {
+  count             = local.upgrades ? 1 : 0
+  name              = "${var.name}-upgrade-request"
+  scope             = azurerm_resource_group.main.id
+  description       = "Asks for an upgrade through the trigger of the upgrade workflow, which starts the job unchanged"
+  assignable_scopes = [azurerm_resource_group.main.id]
+  permissions {
+    actions = ["Microsoft.Logic/workflows/triggers/listCallbackUrl/action"]
+  }
+}
+
+resource "azurerm_role_assignment" "server_requests_upgrades" {
+  count              = local.upgrades ? 1 : 0
+  scope              = azurerm_logic_app_workflow.upgrade[0].id
+  role_definition_id = azurerm_role_definition.upgrade_request[0].role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.apps.principal_id
+  principal_type     = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "server_reads_upgrades" {
   count                = local.upgrades ? 1 : 0
   scope                = azurerm_container_app_job.upgrade[0].id
-  role_definition_name = "Contributor"
+  role_definition_name = "Reader"
   principal_id         = azurerm_user_assigned_identity.apps.principal_id
   principal_type       = "ServicePrincipal"
 }
