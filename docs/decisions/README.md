@@ -63,3 +63,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0057](0057-self-serve-sign-up.md) | Self-serve sign-up starts from a link, accepts the operator's terms, and is limited per address and per instance (amends 0052 and 0053) |
 | [0058](0058-several-pull-requests-per-dev-chat.md) | A dev chat works through several pull requests, one branch at a time (amends 0025, amended by 0059) |
 | [0059](0059-wake-on-review.md) | A review that requests changes wakes the dev chat (amends 0025 and 0058) |
+| [0060](0060-direct-messages.md) | Direct messages are channels with a third visibility, out of every agent's reach |

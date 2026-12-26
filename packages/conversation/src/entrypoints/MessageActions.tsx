@@ -12,10 +12,10 @@ import {
   SquareTerminal,
   Trash2,
 } from 'lucide-react'
-import { type FocusEvent, type KeyboardEvent, useEffect, useState } from 'react'
+import { type FocusEvent, type KeyboardEvent, use, useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router'
 import { messageLinkOf } from './message-link.ts'
-import { useConversationCommands } from './providers.tsx'
+import { DirectChatContext, useConversationCommands } from './providers.tsx'
 
 const copyFeedbackMilliseconds = 2000
 
@@ -72,6 +72,7 @@ export const MessageActions = ({
   const copyLabel = `Copy ${isThread ? 'thread' : 'message'} as context`
   const isPinned = isPending || errorMessage !== null || feedback !== null || link.feedback !== null
   const [focusedIndex, setFocusedIndex] = useState(0)
+  const isDirect = use(DirectChatContext)
   const startRuntime = () =>
     run(async () => {
       const newChatId = await commands.startRuntimeFromMessage({ workspaceId, messageId })
@@ -96,13 +97,17 @@ export const MessageActions = ({
       ? [{ id: 'reply', label: 'Reply in thread', icon: MessageSquareReply, onClick: onReplyInThread }]
       : []),
     ...quoteActions,
-    {
-      id: 'runtime',
-      label: isPending ? 'Starting AI chat…' : 'Start AI chat from this message',
-      icon: SquareTerminal,
-      disabled: isPending,
-      onClick: startRuntime,
-    },
+    ...(isDirect
+      ? []
+      : [
+          {
+            id: 'runtime',
+            label: isPending ? 'Starting AI chat…' : 'Start AI chat from this message',
+            icon: SquareTerminal,
+            disabled: isPending,
+            onClick: startRuntime,
+          },
+        ]),
     {
       id: 'copy',
       label: feedback === 'copied' ? 'Copied' : feedback === 'failed' ? 'Copy failed' : copyLabel,

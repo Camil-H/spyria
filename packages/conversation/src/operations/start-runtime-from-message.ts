@@ -1,7 +1,7 @@
-import { type ChatId, can, type MemberId, type MessageId, requireChatPermission } from '@spyria/kernel'
+import { type ChatId, can, isDirectChat, type MemberId, type MessageId, requireChatPermission } from '@spyria/kernel'
 import type { RuntimeChatStarter } from '../contracts/runtime-chat-starter.ts'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
-import { MessageDeleted, MessageNotFound, RuntimeOnlyFromChannel } from '../domain/errors.ts'
+import { AgentsNeverInDirectChats, MessageDeleted, MessageNotFound, RuntimeOnlyFromChannel } from '../domain/errors.ts'
 import { chatNameFrom } from '../domain/message-body.ts'
 import { channelThreadHeaderOf } from '../domain/seed-message.ts'
 import { seedRuntimeChat } from './seed-runtime-chat.ts'
@@ -21,6 +21,7 @@ export const startRuntimeFromMessage = (
     if (source.status === 'deleted') throw new MessageDeleted()
     const sourceChat = await chats.get(source.chatId)
     if (sourceChat.type !== 'channel') throw new RuntimeOnlyFromChannel()
+    if (isDirectChat(sourceChat)) throw new AgentsNeverInDirectChats()
     const rootId = source.threadRootId ?? source.id
     const thread = await messages.thread(source.chatId, rootId)
     await seedRuntimeChat(unitOfWork, runtimeChatStarter, {

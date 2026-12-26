@@ -4,10 +4,15 @@ import {
   type ChatPermission,
   can,
   canGrant,
+  DirectChatStaysBetweenTwo,
+  directChatIdOfPair,
+  directChatPartnerOf,
+  isDirectChat,
   isRoleAllowedIn,
   MissingChatPermission,
   permissionsOf,
   requireChatPermission,
+  requireNotDirectChat,
   visibilityOf,
 } from './chat-access.ts'
 import { chatId, memberId } from './ids.ts'
@@ -86,4 +91,25 @@ test('a public chat allows only roles that keep its read and post access, a priv
     builtInChatRoles.filter((role) => isRoleAllowedIn({ visibility }, role)).map((role) => role.id)
   expect(allowedIn('public')).toEqual(['owner', 'editor', 'prompter'])
   expect(allowedIn('private')).toEqual(['owner', 'editor', 'prompter', 'reader'])
+})
+
+test('a direct message gives nothing to a member outside it and keeps every member change out', () => {
+  expect(permissionsOf({ visibility: 'direct' }, undefined, memberRoleId)).toEqual([])
+  expect(isDirectChat({ visibility: 'direct' })).toBe(true)
+  expect(isDirectChat({ visibility: 'private' })).toBe(false)
+  expect(() => requireNotDirectChat({ visibility: 'direct' })).toThrow(DirectChatStaysBetweenTwo)
+  expect(() => requireNotDirectChat({ visibility: 'private' })).not.toThrow()
+})
+
+test('a direct message id names the same pair from either side, and gives each member the other one', () => {
+  const alice = memberId('alice')
+  const bob = memberId('bob')
+  const hyphenated = memberId('alice-2')
+  expect(directChatIdOfPair(alice, bob)).toBe(directChatIdOfPair(bob, alice))
+  expect(directChatPartnerOf(directChatIdOfPair(alice, bob), alice)).toBe(bob)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, bob), bob)).toBe(alice)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, hyphenated), alice)).toBe(hyphenated)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, hyphenated), hyphenated)).toBe(alice)
+  expect(directChatPartnerOf(directChatIdOfPair(alice, bob), memberId('lee'))).toBeUndefined()
+  expect(directChatPartnerOf(chatId('chat-alice-bob'), alice)).toBeUndefined()
 })

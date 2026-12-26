@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { acme, alice, bob, createMockSnapshot, lee } from '@spyria/db'
-import { chatId, type MemberId } from '@spyria/kernel'
+import { acme, alice, bob, createMockSnapshot, lee, type Snapshot } from '@spyria/db'
+import { chatId, directChatIdOfPair, type MemberId, projectId } from '@spyria/kernel'
 import { withChat } from '../domain/testing.ts'
 import { getSidebar } from './get-sidebar.ts'
 
@@ -82,4 +82,58 @@ test("the sidebar follows the viewer's own order, with the chats they never plac
     getSidebar(acme, viewerId)(placedByLee).looseChats.map(({ name }) => name)
   expect(looseChatNamesOf(lee)).toEqual(['Annex', 'Invoice bug', 'Lounge', 'Backroom'])
   expect(looseChatNamesOf(bob)).toEqual(['Welcome', 'Setup helper', 'Standup', 'Lounge', 'Backroom', 'Annex'])
+})
+
+const directChatId = directChatIdOfPair(alice, bob)
+const withDirectChat = (snapshot: Snapshot) => {
+  const namedChatId = chatId('chat-direct message')
+  const withNamedChat = withChat(snapshot, { name: 'Direct message', visibility: 'direct', participantIds: [alice] })
+  return {
+    ...withNamedChat,
+    chats: withNamedChat.chats.map((chat) => (chat.id === namedChatId ? { ...chat, id: directChatId } : chat)),
+    chatMembers: withNamedChat.chatMembers.map((row) =>
+      row.chatId === namedChatId ? { ...row, chatId: directChatId } : row,
+    ),
+  }
+}
+
+test('a direct message shows in the sidebar of its two members under the name of the other one, even once that one left it, and under its own name to whoever cannot see that one', () => {
+  const opened = withDirectChat(createMockSnapshot())
+  const afterAliceLeft = {
+    ...opened,
+    chatMembers: opened.chatMembers.filter(({ chatId, memberId }) => chatId !== directChatId || memberId !== alice),
+  }
+  const directChatOf = (viewerId: MemberId, snapshot: Snapshot = opened) =>
+    getSidebar(acme, viewerId)(snapshot).directChats[0]?.name
+  expect(directChatOf(alice)).toBe('Bob')
+  expect(directChatOf(bob)).toBe('Alice')
+  expect(directChatOf(bob, afterAliceLeft)).toBe('Alice')
+  const withAliceOutOfSight = {
+    ...afterAliceLeft,
+    memberships: afterAliceLeft.memberships.filter(({ memberId }) => memberId !== alice),
+  }
+  expect(directChatOf(bob, withAliceOutOfSight)).toBe('Direct message')
+  expect(directChatOf(lee)).toBeUndefined()
+})
+
+test('direct messages gather under DM, out of every project and of the loose chats, and DM is empty without one', () => {
+  const opened = withDirectChat(createMockSnapshot())
+  const filedByAlice = {
+    ...opened,
+    chatMembers: opened.chatMembers.map((row) =>
+      row.chatId === directChatId && row.memberId === alice
+        ? { ...row, projectId: projectId('project-onboarding') }
+        : row,
+    ),
+  }
+  const sidebarOf = (viewerId: MemberId) => getSidebar(acme, viewerId)(filedByAlice)
+  const chatIdsOutsideDm = (viewerId: MemberId) =>
+    [...sidebarOf(viewerId).projects.flatMap((project) => project.chats), ...sidebarOf(viewerId).looseChats].map(
+      ({ id }) => id,
+    )
+  expect(sidebarOf(alice).directChats.map(({ name }) => name)).toEqual(['Bob'])
+  expect(sidebarOf(bob).directChats.map(({ name }) => name)).toEqual(['Alice'])
+  expect(chatIdsOutsideDm(alice)).not.toContain(directChatId)
+  expect(chatIdsOutsideDm(bob)).not.toContain(directChatId)
+  expect(getSidebar(acme, alice)(createMockSnapshot()).directChats).toEqual([])
 })

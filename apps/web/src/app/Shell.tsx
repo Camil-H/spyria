@@ -18,7 +18,13 @@ import { MachineOfflineNotice, RuntimeProvider, RuntimeStatus } from '@spyria/ru
 import { SessionProvider, useSession } from '@spyria/session'
 import { KeyboardShortcuts, ToastProvider } from '@spyria/ui'
 import { BudgetNotice, UsageProvider } from '@spyria/usage'
-import { NoChatSelected, TransferChatForm, WorkspaceLayout, WorkspaceProvider } from '@spyria/workspace'
+import {
+  NoChatSelected,
+  TransferChatForm,
+  useOpenDirectChat,
+  WorkspaceLayout,
+  WorkspaceProvider,
+} from '@spyria/workspace'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useOutletContext, useParams } from 'react-router'
 import { BillingNotices } from './BillingNotices.tsx'
@@ -33,6 +39,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
   const chatId = toChatId(useParams().chatId ?? '')
   const { memberId } = useSession()
   const sendNewVersion = useNewVersionSender()
+  const openDirectChat = useOpenDirectChat(workspaceId)
   const panelProps = {
     workspaceId,
     chatId,
@@ -52,7 +59,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
   return (
     <div className="flex h-full">
       <ChatView
-        headerActions={<PanelToggle />}
+        headerActions={<PanelToggle workspaceId={workspaceId} chatId={chatId} />}
         belowHeader={<ChatScreens {...panelProps} usageTab={usageTab} />}
         runtimeStatus={({ canRetry, canManage, isAgentWorking }) => (
           <RuntimeStatus
@@ -74,6 +81,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
         blockedNotice={blockedNotice}
         budgetNotice={<BudgetNotice workspaceId={workspaceId} memberId={memberId} />}
         frozenActions={<TransferChatForm workspaceId={workspaceId} chatId={chatId} />}
+        onDirectMessage={openDirectChat}
       />
       <SidePanel {...panelProps} usageTab={usageTab} />
     </div>

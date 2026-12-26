@@ -65,6 +65,7 @@ const liveMessageOf = (
   attachments: [],
   authorName: 'Agent',
   authorAvatar: null,
+  authorMemberId: null,
   createdAt: messages.find((message) => message.id === promptId)?.createdAt ?? new Date(0),
   replyToId: messageId(promptId),
   isOriginalHidden: false,

@@ -6,6 +6,7 @@ export const conversationMessageOf = (fields: Partial<ConversationMessage> = {})
   kind: 'member',
   authorName: 'Alice',
   authorAvatar: null,
+  authorMemberId: null,
   createdAt: new Date('2026-10-01T09:00:00.000Z'),
   body: '',
   attachments: [],

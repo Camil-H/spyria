@@ -349,6 +349,10 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
         if (!row) throw new ChatNotFound(id)
         return toChat(row)
       },
+      find: async (id) => {
+        const row = await tx.run(chatsInContext.where('id', id).one())
+        return row && toChat(row)
+      },
       record: async ({ type, chat, actorId }) => {
         const changedAt = new Date()
         if (type === 'chat.created') {
@@ -421,6 +425,30 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Wor
           type: 'member.removed',
           actor: memberActor(actorId),
           payload: { memberId: member },
+        })
+      },
+      sharesAChat: async ([memberId, otherMemberId]) =>
+        (await tx.run(
+          participantsInContext
+            .where('userId', memberId)
+            .whereExists('chat', (chat) =>
+              chat.whereExists('participants', (participant) => participant.where('userId', otherMemberId)),
+            )
+            .one(),
+        )) !== undefined,
+      includeParticipant: async ({ chatId: id, memberId: member, actorId }) => {
+        if (await tx.run(participantsInContext.where('chatId', id).where('userId', member).one())) return
+        await tx.mutate.chatParticipants.insert({
+          workspaceId: context.workspaceId,
+          chatId: id,
+          userId: member,
+          roleId: 'prompter',
+        })
+        await recordChatEvent({
+          chatId: id,
+          type: 'member.invited',
+          actor: memberActor(actorId),
+          payload: { memberId: member, roleId: 'prompter' },
         })
       },
       transfer: async ({ chat, ownerId, actorId }) => {

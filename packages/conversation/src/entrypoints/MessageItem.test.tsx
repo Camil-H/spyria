@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { messageId } from '@spyria/kernel'
+import { memberId, messageId } from '@spyria/kernel'
 import { prerender } from 'react-dom/static'
 import { MemoryRouter } from 'react-router'
 import type { ConversationMessage } from '../queries/get-conversation.ts'
@@ -55,4 +55,10 @@ test('a reply links to the message it quotes, with its author and text, a delete
   expect(shown).toMatch(/In reply to <\/span>.*Bob<\/span> <span[^>]*>Welcome to the team!<\/span>/)
   expect(await reply({ authorName: 'Bob', body: '', isDeleted: true })).toContain('This message was deleted')
   expect(await reply(null)).toContain('an earlier message')
+})
+
+test("a member's avatar and name open their profile, an agent's do not", async () => {
+  const fromBob = { ...answer, kind: 'member' as const, authorName: 'Bob', authorMemberId: memberId('bob') }
+  expect(await htmlOf(fromBob)).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*>.*Bob<\/span><\/button>/)
+  expect(await htmlOf(answer)).not.toContain('aria-haspopup')
 })

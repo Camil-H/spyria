@@ -1,6 +1,6 @@
 import { Provider } from '@radix-ui/react-tooltip'
 import { useChatMessages, useIsWorkspaceLoaded, useQuery, useScoped } from '@spyria/db/react'
-import { type ChatId, type MessageId, chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, type MemberId, type MessageId, chatId as toChatId, type WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import {
   buttonClass,
@@ -39,9 +39,11 @@ import {
   ChatNameContext,
   type ComposerQuote,
   ContinueOnItsOwnContext,
+  DirectChatContext,
   HistoryPeriodContext,
   LinkedMessageContext,
   LoadedRemoteImagesContext,
+  MemberProfileContext,
   MentionNamesContext,
   QuestionAnswererContext,
   QuoteContext,
@@ -90,6 +92,7 @@ export const ChatView = ({
   blockedNotice,
   budgetNotice,
   frozenActions,
+  onDirectMessage,
 }: {
   headerActions: ReactNode
   belowHeader: ReactNode
@@ -98,6 +101,7 @@ export const ChatView = ({
   blockedNotice: ReactNode
   budgetNotice: ReactNode
   frozenActions: ReactNode
+  onDirectMessage?: (memberId: MemberId) => Promise<unknown>
 }) => {
   const workspaceId = useOutletContext<WorkspaceId>()
   const { memberId } = useSession()
@@ -246,7 +250,10 @@ export const ChatView = ({
     isAgentWorking: conversation.isAgentWorking,
   })
   const branch = live.workspace?.branch ?? conversation.gitBranch
-  const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(conversation.type)
+  const { Icon: ChatTypeIcon, label: chatTypeLabel } = chatTypeIconOf(
+    conversation.type,
+    conversation.isDirect ? 'direct' : undefined,
+  )
   return (
     <div
       key={chatId}
@@ -329,28 +336,32 @@ export const ChatView = ({
                       <ChatNameContext value={conversation.title}>
                         <div ref={setMessagesElement} className="flex min-h-0 flex-1 flex-col">
                           <HistoryPeriodContext value={historyPeriodDays}>
-                            <MessageList
-                              conversation={conversation}
-                              items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
-                              isComplete={chatMessages.isComplete}
-                              onLoadEarlier={
-                                chatMessages.isComplete && chatMessages.hasEarlier
-                                  ? chatMessages.loadEarlier
-                                  : undefined
-                              }
-                              onStop={
-                                conversation.canConfigure
-                                  ? () => commands.stopAgent({ workspaceId, chatId })
-                                  : undefined
-                              }
-                              forkAction={conversation.isOwner ? undefined : forkAction}
-                              findTargetId={findTargetId}
-                              historyNotice={chatHistoryNoticeOf({
-                                periodDays: historyPeriodDays,
-                                hasHiddenHistory: conversation.hasHiddenHistory,
-                                hasExpiredHistory: conversation.hasExpiredHistory,
-                              })}
-                            />
+                            <MemberProfileContext value={{ viewerId: memberId, openDirectChat: onDirectMessage }}>
+                              <DirectChatContext value={conversation.isDirect}>
+                                <MessageList
+                                  conversation={conversation}
+                                  items={chatMessages.hasWindow ? withLiveMessages(conversation.items, live) : []}
+                                  isComplete={chatMessages.isComplete}
+                                  onLoadEarlier={
+                                    chatMessages.isComplete && chatMessages.hasEarlier
+                                      ? chatMessages.loadEarlier
+                                      : undefined
+                                  }
+                                  onStop={
+                                    conversation.canConfigure
+                                      ? () => commands.stopAgent({ workspaceId, chatId })
+                                      : undefined
+                                  }
+                                  forkAction={conversation.isOwner ? undefined : forkAction}
+                                  findTargetId={findTargetId}
+                                  historyNotice={chatHistoryNoticeOf({
+                                    periodDays: historyPeriodDays,
+                                    hasHiddenHistory: conversation.hasHiddenHistory,
+                                    hasExpiredHistory: conversation.hasExpiredHistory,
+                                  })}
+                                />
+                              </DirectChatContext>
+                            </MemberProfileContext>
                           </HistoryPeriodContext>
                         </div>
                       </ChatNameContext>

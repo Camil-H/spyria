@@ -2,6 +2,10 @@
 
 There are two types of chats: channels and AI chats. A channel is where members talk with each other. An AI chat is where members work with an agent, which runs in the chat owner's runtime ([Agents](./agents.md)).
 
+## Direct messages
+
+Click a member's avatar or name on a message to open their profile, then **DM** to talk with them alone. A DM is a private channel between the two of you, named after the other person, and opening it again from either side returns to the same one. Your DMs gather under **DM** in the sidebar, which shows once you have one: it cannot be renamed or removed, has no **New chat**, and a DM cannot be moved into a project. An external guest can open a DM with any member they share a chat with, so with anyone whose message they can see. When either of you is removed from the workspace, the other keeps the DM and its history. It has no side panel: no members list, and no roles to show or change. Nobody else can be added, it cannot be made public, and agents can never reach it: they cannot read it, search it or post in it, and no AI chat starts from its messages ([decision 0060](../decisions/0060-direct-messages.md)).
+
 ## External guests
 
 An Admin invites someone outside the organization with the **External guest** role. They reach only the chats someone adds them to, and see only the people in those chats: public chats and channels stay closed to them, and they can be removed from a public chat like from a private one. Like everyone, they file chats in their own projects. They use only the GitHub repositories granted to the External guest role in **GitHub**. Their agent has the same tools as a member's, and reaches only what they reach. To make an external guest a member, or a member an external guest, remove them and invite them again.
