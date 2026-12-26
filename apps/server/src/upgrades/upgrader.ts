@@ -8,10 +8,18 @@ export type UpgradeStatus = {
   at: string
 }
 
+export type UpgradeRun = { state: UpgradeStatus['state']; at: string; message?: string }
+
+export type UpgradeObservation = {
+  isAvailable: boolean
+  isRunning: boolean
+  runSinceRequest: UpgradeRun | null
+  lastUpgrade: UpgradeStatus | null
+  unseenRunMessage: string
+}
+
 export type Upgrader = {
   kind: 'compose' | 'cloud'
-  status: (
-    latestRequest: UpgradeRequest | undefined,
-  ) => Promise<{ isAvailable: boolean; upgrade: UpgradeStatus | null }>
-  start: (version: string, request: UpgradeRequest, options: { isLate: boolean }) => Promise<'sent' | 'not sent'>
+  observe: (request: UpgradeRequest | undefined) => Promise<UpgradeObservation>
+  start: (version: string) => Promise<void>
 }

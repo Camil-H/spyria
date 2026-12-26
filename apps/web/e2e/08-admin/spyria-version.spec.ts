@@ -35,7 +35,13 @@ test.describe('Spyria version', () => {
     await dialog.getByRole('button', { name: 'Upgrade', exact: true }).click()
     await expect(version.getByRole('status')).toContainText(`Upgrading to ${newer}`)
     await setFakeUpgrader({
-      status: { state: 'failed', from: running, to: newer, message: 'Pulling the images failed', at: '' },
+      status: {
+        state: 'failed',
+        from: running,
+        to: newer,
+        message: 'Pulling the images failed',
+        at: new Date().toISOString(),
+      },
     })
     await expect(version.getByRole('button', { name: `Upgrade to ${newer}` })).toBeVisible({ timeout: 15_000 })
     await expect((await openUpgradeDialog(page)).getByRole('alert')).toContainText(

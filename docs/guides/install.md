@@ -135,7 +135,7 @@ Setup then takes the five lookup keys, the hours of each size a Team workspace i
 
 ## Upgrades
 
-Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. Or, on the machine:
+Every member sees the version running at the bottom of the sidebar, under **Profile**. When a newer release is out, a workspace admin of an instance serving one organization (`SPYRIA_ORGANIZATIONS=one`) also sees **Upgrade to …** next to it, which opens what changed and runs the upgrade on this machine, through the `updater` service. An instance serving several organizations upgrades only on the machine, since an upgrade concerns every workspace. On the machine:
 
 ```sh
 spyria upgrade            # the latest release, or: spyria upgrade 1.3.0

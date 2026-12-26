@@ -13,7 +13,8 @@ import { createCloudUpgrader } from './cloud-upgrader.ts'
 import { createComposeUpgrader } from './compose-upgrader.ts'
 import { createReleaseCheck } from './release-check.ts'
 import { createUpgradeJobs } from './upgrade-jobs.ts'
-import { notTakenMessage, upgradeJobType } from './upgrade-requests.ts'
+import { upgradeJobType } from './upgrade-requests.ts'
+import { notHandedOverMessage } from './upgrade-status.ts'
 import type { Upgrader } from './upgrader.ts'
 
 const { database } = await openSharedTestApp()
@@ -22,6 +23,14 @@ let latestTag = 'v1.4.0'
 let updaterRefusal: { status: number; body: object } | undefined
 let upgradeRequests: unknown[] = []
 let isAvailable = true
+const lastComposeUpgrade = {
+  state: 'failed',
+  from: '1.3.0',
+  to: '1.3.5',
+  message: 'Pulling failed',
+  at: '2026-12-01T00:00:00Z',
+}
+let updaterUpgrade: object = lastComposeUpgrade
 const github = Bun.serve({
   port: 0,
   fetch: (request) =>
@@ -38,7 +47,7 @@ const updater = Bun.serve({
       return Response.json({
         version: '1.3.0',
         isAvailable,
-        upgrade: { state: 'failed', from: '1.3.0', to: '1.3.5', message: 'Pulling failed', at: '2026-12-01T00:00:00Z' },
+        upgrade: updaterUpgrade,
       })
     upgradeRequests.push(await request.json())
     return updaterRefusal
@@ -68,6 +77,7 @@ beforeEach(async () => {
   updaterRefusal = undefined
   upgradeRequests = []
   isAvailable = true
+  updaterUpgrade = lastComposeUpgrade
 })
 
 type Member = { workspaceId: string; userId: string }
@@ -283,7 +293,7 @@ const gcpCloud = ({ runAnswer = () => Response.json({}) }: { runAnswer?: () => R
     runs.push(url)
     return runAnswer()
   }
-  const upgrader = createCloudUpgrader(gcpJob, { runningVersion: '1.3.0', fetchWith, environment: {} })
+  const upgrader = createCloudUpgrader(gcpJob, { fetchWith, environment: {} })
   return { upgrader, runs, setExecutions: (next: object[]) => (executions = next) }
 }
 const upgradeRequestsRecorded = () =>
@@ -356,7 +366,7 @@ test('a cloud that is down is asked again by the job, and after the last attempt
     'Cloud Run answered 503: unavailable',
   )
   expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
-    upgrade: { state: 'failed', message: notTakenMessage },
+    upgrade: { state: 'failed', message: notHandedOverMessage },
   })
 })
 
@@ -392,12 +402,12 @@ test('a request whose job never ran, such as one queued by a workspace suspended
   await database.$client`delete from jobs where type = ${upgradeJobType}`
   await database.$client`update spyria_upgrade_requests set requested_at = now() - interval '11 minutes'`
   expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
-    upgrade: { state: 'failed', from: '1.3.0', to: '1.4.0', message: notTakenMessage },
+    upgrade: { state: 'failed', from: '1.3.0', to: '1.4.0', message: notHandedOverMessage },
   })
   await runUpgradeJob(cloud.upgrader, lostJob ?? {})
   expect(cloud.runs).toHaveLength(0)
   expect([...(await upgradeRequestsRecorded())]).toEqual([
-    { version: '1.4.0', from_version: '1.3.0', outcome: 'refused', refusal: notTakenMessage },
+    { version: '1.4.0', from_version: '1.3.0', outcome: 'refused', refusal: notHandedOverMessage },
   ])
   expect((await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)).status).toBe(
     202,
@@ -424,4 +434,44 @@ test('a late attempt whose start reached the cloud before the server stopped rec
   expect([...(await upgradeRequestsRecorded())]).toEqual([
     { version: '1.4.0', from_version: '1.3.0', outcome: 'sent', refusal: null },
   ])
+})
+
+test('on Compose, a late attempt whose start the updater took before the server stopped records the request as sent, without asking again', async () => {
+  await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' })
+  const [lateJob] = (await queuedUpgradeJobs()).map(({ payload }) => payload)
+  await database.$client`update spyria_upgrade_requests set requested_at = now() - interval '11 minutes'`
+  updaterUpgrade = {
+    state: 'running',
+    from: '1.3.0',
+    to: '1.4.0',
+    at: new Date(Date.now() - 10 * 60_000).toISOString(),
+  }
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version')).body).toMatchObject({
+    upgrade: { state: 'running', from: '1.3.0', to: '1.4.0' },
+  })
+  await runUpgradeJob(composeUpgrader, lateJob ?? {})
+  expect(upgradeRequests).toEqual([])
+  expect([...(await upgradeRequestsRecorded())]).toMatchObject([{ outcome: 'sent', refusal: null }])
+  updaterUpgrade = { ...updaterUpgrade, state: 'failed', message: 'Pulling the images failed' }
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version')).body).toMatchObject({
+    upgrade: { state: 'failed', to: '1.4.0', message: 'Pulling the images failed' },
+  })
+})
+
+test('a failed run of a request whose hand-over was never recorded shows its own failure, not a hand-over that did not happen', async () => {
+  const cloud = gcpCloud()
+  const onCloud = appWith({ upgrader: cloud.upgrader })
+  await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)
+  await database.$client`update spyria_upgrade_requests set requested_at = now() - interval '11 minutes'`
+  cloud.setExecutions([
+    { createTime: new Date(Date.now() - 10 * 60_000).toISOString(), completionTime: new Date().toISOString() },
+  ])
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
+    upgrade: {
+      state: 'failed',
+      from: '1.3.0',
+      to: '1.4.0',
+      message: 'The upgrade job failed: its log is in Cloud Logging, under the upgrade job',
+    },
+  })
 })

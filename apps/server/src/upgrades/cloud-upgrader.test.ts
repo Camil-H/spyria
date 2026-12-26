@@ -22,19 +22,14 @@ const outcome = (promise: Promise<unknown>) =>
     () => 'done',
     (error: Error) => error.message,
   )
-const minute = 60_000
-const requestedAt = '2026-12-07T00:00:00.000Z'
 const request = {
   id: 'request-1',
   version: '1.4.0',
   fromVersion: '1.3.0',
-  requestedAt,
-  outcome: 'sent' as const,
+  requestedAt: '2026-12-07T00:00:00.000Z',
+  outcome: 'queued' as const,
   refusal: null,
 }
-const queued = { ...request, outcome: 'queued' as const }
-const onTime = { isLate: false }
-const minutesAfterRequest = (minutes: number) => () => Date.parse(requestedAt) + minutes * minute
 const secondsOf = (instant: string) => Date.parse(instant) / 1000
 
 const awsJob: UpgradeJob = {
@@ -55,11 +50,13 @@ const awsCloud = (tasks: () => object[], putEvents: object = { FailedEntryCount:
     if (targetOf(call)?.endsWith('.DescribeTasks')) return { tasks: tasks() }
     return putEvents
   })
+const awsFailedMessage = 'The upgrade job failed: its log is in CloudWatch, under the stream prefix upgrade'
 
 test('on AWS the server only puts an upgrade request on the upgrade bus and never runs the task itself', async () => {
   const { calls, fetchWith } = awsCloud(() => [])
-  const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe('done')
+  expect(await outcome(createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment }).start('1.4.0'))).toBe(
+    'done',
+  )
   const put = calls.find((call) => targetOf(call) === 'AWSEvents.PutEvents')
   expect(put?.url).toBe('https://events.eu-west-1.amazonaws.com/')
   expect(put?.headers.authorization).toStartWith('AWS4-HMAC-SHA256 Credential=AKID/')
@@ -73,107 +70,62 @@ test('on AWS the server only puts an upgrade request on the upgrade bus and neve
   expect(calls.some((call) => targetOf(call)?.endsWith('.RunTask'))).toBe(false)
 })
 
-test('on AWS an upgrade request EventBridge refuses is reported', async () => {
-  const { fetchWith } = awsCloud(() => [], {
-    FailedEntryCount: 1,
-    Entries: [{ ErrorCode: 'InternalFailure', ErrorMessage: 'Try again' }],
+test('on AWS an upgrade request EventBridge refuses is reported, and one it is too busy to take is tried again', async () => {
+  const startAnswered = (ErrorCode: string) => {
+    const { fetchWith } = awsCloud(() => [], {
+      FailedEntryCount: 1,
+      Entries: [{ ErrorCode, ErrorMessage: 'No' }],
+    })
+    return createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
+      .start('1.4.0')
+      .catch((error: { code: string; message: string }) => ({ code: error.code, message: error.message }))
+  }
+  expect(await startAnswered('AccessDeniedException')).toEqual({
+    code: 'upgrade_refused',
+    message: 'EventBridge did not take the upgrade request: No',
   })
-  const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe(
-    'EventBridge did not take the upgrade request: Try again',
-  )
+  for (const retried of ['ThrottlingException', 'InternalFailure'])
+    expect(await startAnswered(retried)).toEqual({
+      code: 'cloud_unavailable',
+      message: 'EventBridge did not take the upgrade request: No',
+    })
 })
 
-test('the status follows the request once it is sent: waiting for the job, then its run, and old runs never count', async () => {
-  let tasks: object[] = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'STOPPED', containers: [{}] }]
+test('the cloud reports the run started since the request, a running or succeeded one before a failed one, and never an older run', async () => {
+  let tasks: object[] = []
   const { fetchWith } = awsCloud(() => tasks)
-  const upgraderAt = (now: () => number) =>
-    createCloudUpgrader(awsJob, { runningVersion: '1.3.0', fetchWith, environment: awsEnvironment, now })
-  expect(await upgraderAt(minutesAfterRequest(1)).status(undefined)).toEqual({ isAvailable: true, upgrade: null })
-  expect((await upgraderAt(minutesAfterRequest(1)).status(queued)).upgrade).toBeNull()
-  expect((await upgraderAt(minutesAfterRequest(1)).status(request)).upgrade).toEqual({
-    state: 'running',
-    from: '1.3.0',
-    to: '1.4.0',
-    at: requestedAt,
-  })
-  expect((await upgraderAt(minutesAfterRequest(6)).status(request)).upgrade).toEqual({
-    state: 'failed',
-    from: '1.3.0',
-    to: '1.4.0',
-    at: requestedAt,
-    message:
+  const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
+  expect(await upgrader.observe(request)).toEqual({
+    isAvailable: true,
+    isRunning: false,
+    runSinceRequest: null,
+    lastUpgrade: null,
+    unseenRunMessage:
       "The upgrade job did not start or did not finish: the failed invocations of the EventBridge rule spyria-upgrade-rule, and the job's log under the stream prefix upgrade, are in CloudWatch",
   })
-  tasks = [{ createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'STOPPED', containers: [{ exitCode: 1 }] }]
-  expect((await upgraderAt(minutesAfterRequest(20)).status(request)).upgrade).toEqual({
+  tasks = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'RUNNING', containers: [{}] }]
+  expect(await upgrader.observe(request)).toMatchObject({ isRunning: true, runSinceRequest: null })
+  tasks = [
+    { createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'STOPPED', containers: [{ exitCode: 1 }] },
+    { createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'STOPPED', containers: [{ exitCode: 0 }] },
+  ]
+  expect((await upgrader.observe(request)).runSinceRequest).toEqual({
     state: 'failed',
-    from: '1.3.0',
-    to: '1.4.0',
     at: '2026-12-07T00:00:05.000Z',
-    message: 'The upgrade job failed: its log is in CloudWatch, under the stream prefix upgrade',
+    message: awsFailedMessage,
   })
-})
-
-test('a second run of the same request, stopped by the state lock, does not hide the run that upgrades', async () => {
-  const { fetchWith } = awsCloud(() => [
+  tasks = [
     { createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'RUNNING', containers: [{}] },
     { createdAt: secondsOf('2026-12-07T00:00:20Z'), lastStatus: 'STOPPED', containers: [{ exitCode: 1 }] },
-  ])
-  const upgrader = createCloudUpgrader(awsJob, {
-    runningVersion: '1.3.0',
-    fetchWith,
-    environment: awsEnvironment,
-    now: minutesAfterRequest(2),
+  ]
+  expect((await upgrader.observe(request)).runSinceRequest).toEqual({
+    state: 'running',
+    at: '2026-12-07T00:00:05.000Z',
   })
-  expect((await upgrader.status(request)).upgrade).toMatchObject({ state: 'running', at: '2026-12-07T00:00:05.000Z' })
+  expect((await upgrader.observe(undefined)).runSinceRequest).toBeNull()
 })
 
-test('starting a request again sends nothing once one of its runs started, and nothing while an older run is going', async () => {
-  let tasks: object[] = [{ createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'STOPPED', containers: [{}] }]
-  const { calls, fetchWith } = awsCloud(() => tasks)
-  const requests = () => calls.filter((call) => targetOf(call) === 'AWSEvents.PutEvents').length
-  const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe('done')
-  tasks = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'RUNNING', containers: [{}] }]
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe('An upgrade of Spyria is already running')
-  expect(requests()).toBe(0)
-  tasks = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'STOPPED', containers: [{}] }]
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe('done')
-  expect(requests()).toBe(1)
-})
-
-test('a late hand-over sends nothing: it reports the request sent when one of its runs started, and not sent otherwise', async () => {
-  let tasks: object[] = []
-  const { calls, fetchWith } = awsCloud(() => tasks)
-  const requests = () => calls.filter((call) => targetOf(call) === 'AWSEvents.PutEvents').length
-  const upgrader = createCloudUpgrader(awsJob, {
-    runningVersion: '1.3.0',
-    fetchWith,
-    environment: awsEnvironment,
-    now: minutesAfterRequest(15),
-  })
-  expect(await upgrader.start('1.4.0', queued, { isLate: true })).toBe('not sent')
-  tasks = [{ createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'RUNNING', containers: [{}] }]
-  expect((await upgrader.status(queued)).upgrade).toMatchObject({ state: 'running', to: '1.4.0' })
-  expect(await upgrader.start('1.4.0', queued, { isLate: true })).toBe('sent')
-  expect(requests()).toBe(0)
-})
-
-test('once the server runs the version it was asked for, the upgrade is over even when the cloud no longer lists its run', async () => {
-  const { fetchWith } = awsCloud(() => [])
-  const upgraderRunning = (runningVersion: string) =>
-    createCloudUpgrader(awsJob, {
-      runningVersion,
-      fetchWith,
-      environment: awsEnvironment,
-      now: minutesAfterRequest(120),
-    })
-  expect((await upgraderRunning('1.4.0').status(request)).upgrade).toBeNull()
-  expect((await upgraderRunning('1.3.0').status(request)).upgrade?.state).toBe('failed')
-})
-
-test('on Azure the server only triggers the upgrade workflow and never starts the job itself', async () => {
+test('on Azure the server only triggers the upgrade workflow, never starts the job itself, and reads the job executions', async () => {
   const job: UpgradeJob = {
     cloud: 'azure',
     subscription: 'sub',
@@ -192,8 +144,8 @@ test('on Azure the server only triggers the upgrade workflow and never starts th
     return {}
   })
   const environment = { IDENTITY_ENDPOINT: 'http://identity/token', IDENTITY_HEADER: 'header' }
-  const upgrader = createCloudUpgrader(job, { fetchWith, environment, now: minutesAfterRequest(6) })
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe('done')
+  const upgrader = createCloudUpgrader(job, { fetchWith, environment })
+  expect(await outcome(upgrader.start('1.4.0'))).toBe('done')
   const identity = calls.find((call) => call.url.startsWith('http://identity'))
   expect(identity?.url).toContain('client_id=apps-identity')
   expect(identity?.headers['x-identity-header']).toBe('header')
@@ -208,22 +160,20 @@ test('on Azure the server only triggers the upgrade workflow and never starts th
   expect(trigger?.body).toEqual({})
   expect(trigger?.headers.authorization).toBeUndefined()
   expect(calls.some((call) => call.url.includes('/Microsoft.App/jobs/spyria-upgrade/start'))).toBe(false)
-  expect((await upgrader.status(request)).upgrade?.message).toBe(
+  expect((await upgrader.observe(request)).unseenRunMessage).toBe(
     'The upgrade job did not start or did not finish: the run history of the Logic App spyria-upgrade and the Log Analytics workspace of Spyria say why',
   )
   executions = [
     { properties: { status: 'Succeeded', startTime: '2026-12-01T00:00:00Z' } },
     { properties: { status: 'Running', startTime: '2026-12-07T00:00:03Z' } },
   ]
-  expect((await upgrader.status(request)).upgrade).toEqual({
-    state: 'running',
-    from: '1.3.0',
-    to: '1.4.0',
-    at: '2026-12-07T00:00:03Z',
+  expect(await upgrader.observe(request)).toMatchObject({
+    isRunning: true,
+    runSinceRequest: { state: 'running', at: '2026-12-07T00:00:03Z' },
   })
 })
 
-test('on Google Cloud the server runs the job as it is defined, without overrides', async () => {
+test('on Google Cloud the server runs the job as it is defined, without overrides, and reads its executions', async () => {
   const job: UpgradeJob = { cloud: 'gcp', project: 'acme', region: 'europe-west1', job: 'spyria-upgrade' }
   let executions: object[] = []
   const { calls, fetchWith } = fakeCloud((call) => {
@@ -231,46 +181,35 @@ test('on Google Cloud the server runs the job as it is defined, without override
     if (call.url.includes('/executions')) return { executions }
     return {}
   })
-  const upgrader = createCloudUpgrader(job, { fetchWith, environment: {}, now: minutesAfterRequest(6) })
-  expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe('done')
+  const upgrader = createCloudUpgrader(job, { fetchWith, environment: {} })
+  expect(await outcome(upgrader.start('1.4.0'))).toBe('done')
   expect(calls.find((call) => call.url.startsWith('http://metadata'))?.headers['metadata-flavor']).toBe('Google')
   const run = calls.find((call) => call.url.endsWith(':run'))
   expect(run?.url).toBe('https://run.googleapis.com/v2/projects/acme/locations/europe-west1/jobs/spyria-upgrade:run')
   expect(run?.body).toEqual({})
-  expect((await upgrader.status(request)).upgrade?.message).toBe(
+  expect((await upgrader.observe(request)).unseenRunMessage).toBe(
     'The upgrade job did not start or did not finish: the executions of the Cloud Run job spyria-upgrade and Cloud Logging say why',
   )
   executions = [{ createTime: '2026-12-07T00:00:02Z', completionTime: '2026-12-07T00:10:00Z', succeededCount: 1 }]
-  expect((await upgrader.status(request)).upgrade).toEqual({
-    state: 'succeeded',
-    from: '1.3.0',
-    to: '1.4.0',
-    at: '2026-12-07T00:00:02Z',
-  })
+  expect((await upgrader.observe(request)).runSinceRequest).toEqual({ state: 'succeeded', at: '2026-12-07T00:00:02Z' })
 })
 
 test('a cloud refusing the request reaches the admin with its answer, and one that is down answers so it is tried again', async () => {
   const { fetchWith } = fakeCloud(() => undefined)
   const answering = (status: number) => async (url: string, init?: RequestInit) =>
     url.endsWith(':run') ? new Response('denied', { status }) : fetchWith(url, init)
-  const startWith = (status: number) =>
-    outcome(
-      createCloudUpgrader(
-        { cloud: 'gcp', project: 'p', region: 'r', job: 'j' },
-        { fetchWith: answering(status), environment: {} },
-      ).start('1.4.0', queued, onTime),
+  const startAnswered = (status: number) =>
+    createCloudUpgrader(
+      { cloud: 'gcp', project: 'p', region: 'r', job: 'j' },
+      { fetchWith: answering(status), environment: {} },
     )
-  expect(await startWith(403)).toBe('Cloud Run answered 403: denied')
-  const unavailable = await createCloudUpgrader(
-    { cloud: 'gcp', project: 'p', region: 'r', job: 'j' },
-    { fetchWith: answering(503), environment: {} },
-  )
-    .start('1.4.0', queued, onTime)
-    .catch((error: Error) => error)
-  expect(unavailable).toMatchObject({ code: 'cloud_unavailable', message: 'Cloud Run answered 503: denied' })
+      .start('1.4.0')
+      .catch((error: { code: string; message: string }) => ({ code: error.code, message: error.message }))
+  expect(await startAnswered(403)).toEqual({ code: 'upgrade_refused', message: 'Cloud Run answered 403: denied' })
+  expect(await startAnswered(503)).toEqual({ code: 'cloud_unavailable', message: 'Cloud Run answered 503: denied' })
 })
 
-test('a cloud that does not answer, or stalls in its answer, is reported within the deadline of the status or of the start', async () => {
+test('a cloud that does not answer, or stalls in its answer, is reported within the deadline of the observation or of the start', async () => {
   const silent = (_url: string, init?: RequestInit) =>
     new Promise<Response>((_resolve, reject) =>
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
@@ -293,10 +232,8 @@ test('a cloud that does not answer, or stalls in its answer, is reported within 
       deadlinesMilliseconds: { status: 50, start: 100 },
     })
     const startedAt = Date.now()
-    expect(await outcome(upgrader.status(request))).toBe('The cloud did not answer within 0.05 seconds: try again')
-    expect(await outcome(upgrader.start('1.4.0', queued, onTime))).toBe(
-      'The cloud did not answer within 0.1 seconds: try again',
-    )
+    expect(await outcome(upgrader.observe(request))).toBe('The cloud did not answer within 0.05 seconds: try again')
+    expect(await outcome(upgrader.start('1.4.0'))).toBe('The cloud did not answer within 0.1 seconds: try again')
     expect(Date.now() - startedAt).toBeLessThan(1_000)
   }
 })

@@ -13,11 +13,6 @@ export type UpgradeRequest = {
 }
 
 export const upgradeJobType = 'spyria.upgrade'
-export const notTakenMessage = 'Spyria could not hand the upgrade over: try again'
-const handOverWindowMilliseconds = 10 * 60_000
-
-export const isHandOverOver = (request: UpgradeRequest, now: number) =>
-  now - Date.parse(request.requestedAt) >= handOverWindowMilliseconds
 
 export const tryLockUpgradeRequests = async (sql: Sql) => {
   const [row] = await sql<{ locked: boolean }[]>`
@@ -38,18 +33,17 @@ export const latestUpgradeRequestOf = (sql: Sql): Promise<UpgradeRequest | undef
 export const upgradeRequestOf = (sql: Sql, id: string): Promise<UpgradeRequest | undefined> =>
   upgradeRequestsWhere(sql, id)
 
-export const queueUpgradeRequest = async (
+export const queueUpgradeRequest = (
   sql: Sql,
   { workspaceId, version, fromVersion }: { workspaceId: string; version: string; fromVersion: string },
-) => {
-  const [request] = await sql<{ id: string }[]>`
-    insert into spyria_upgrade_requests (version, from_version) values (${version}, ${fromVersion}) returning id`
-  if (!request) throw new Error('The upgrade request was not recorded')
-  await sql`
+) =>
+  sql`
+    with request as (
+      insert into spyria_upgrade_requests (version, from_version) values (${version}, ${fromVersion}) returning id)
     insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
-    values (${workspaceId}, gen_random_uuid()::text, ${upgradeJobType}, ${JSON.stringify({ requestId: request.id })}::jsonb,
-      now(), 0, 'queued')`
-}
+    select ${workspaceId}, gen_random_uuid()::text, ${upgradeJobType}, jsonb_build_object('requestId', request.id),
+      now(), 0, 'queued'
+    from request`
 
 export const markUpgradeRequestSent = (sql: Sql, id: string) =>
   sql`update spyria_upgrade_requests set outcome = 'sent' where id = ${id} and outcome = 'queued'`

@@ -1,6 +1,6 @@
 # 0043. Upgrades start from the app, and the server only asks
 
-Amended by [decision 0060](0060-upgrade-job-started-unchanged.md): the server only asks the cloud to start the upgrade job, which runs as OpenTofu defined it and applies the latest release; the consequence below on what a server that is taken over can do no longer holds. Amended by [decision 0051](0051-hosts-created-by-the-instance.md): on a cloud install with the upgrade job, the server also calls the cloud itself to create, start, stop, resize and delete the runtime host VMs of workspaces, with rights bounded on each cloud.
+Amended by [decision 0060](0060-upgrade-job-started-unchanged.md): only an instance serving one organization upgrades from the app; the server records the request and a job hands it over, asking the cloud to start the upgrade job, which runs as OpenTofu defined it and applies the latest release; the consequence below on what a server that is taken over can do no longer holds. Amended by [decision 0051](0051-hosts-created-by-the-instance.md): on a cloud install with the upgrade job, the server also calls the cloud itself to create, start, stop, resize and delete the runtime host VMs of workspaces, with rights bounded on each cloud.
 
 ## Context
 
