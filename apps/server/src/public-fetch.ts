@@ -27,6 +27,6 @@ export const isPrivateAddress = (address: string) =>
 export const publicOnlyFetch = async (address: string, init: RequestInit) => {
   const hostname = new URL(address).hostname.replace(/^\[|\]$/g, '')
   const resolved = isIP(hostname) ? [{ address: hostname }] : await lookup(hostname, { all: true })
-  if (resolved.some((entry) => isPrivateAddress(entry.address))) throw new Error('A tool server address must be public')
+  if (resolved.some((entry) => isPrivateAddress(entry.address))) throw new Error('The address must be public')
   return fetch(address, { ...init, redirect: 'manual' })
 }
