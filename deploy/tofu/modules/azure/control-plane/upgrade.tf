@@ -154,6 +154,7 @@ resource "azurerm_logic_app_action_custom" "upgrade" {
       method         = "POST"
       uri            = "https://management.azure.com${azurerm_container_app_job.upgrade[0].id}/start?api-version=2024-03-01"
       authentication = { type = "ManagedServiceIdentity", audience = "https://management.azure.com/" }
+      retryPolicy    = { type = "none" }
     }
   })
 }

@@ -1,7 +1,7 @@
 import type { Database } from '@spyria/db/postgres'
 import { holdsEveryWorkspacePermission, memberActor, memberId, NotWorkspaceAdmin } from '@spyria/kernel'
 import { recordWorkspaceEvent } from '../auth/sso.ts'
-import { UpgradeRefused, UpgradesUnavailable } from './errors.ts'
+import { UpgradeNotStarted, UpgradeRefused, UpgradesUnavailable } from './errors.ts'
 import type { ReleaseCheck } from './release-check.ts'
 import type { Upgrader } from './upgrader.ts'
 import { isNewerVersion, isStableVersion } from './versions.ts'
@@ -58,11 +58,18 @@ export const upgradeSpyria = async (
         ? `Spyria upgrades only to its latest release, ${latest.version}`
         : 'Spyria could not check its latest release: try again later',
     )
-  await upgrader.start(target)
+  const notStartedYet = await upgrader.start(target).then(
+    () => undefined,
+    (error: unknown) => {
+      if (error instanceof UpgradeNotStarted) return error
+      throw error
+    },
+  )
   await database.$client.begin((sql) =>
     recordWorkspaceEvent(sql, member.workspaceId, 'spyria.upgrade_started', memberActor(memberId(member.userId)), {
       from: version,
       to: target,
     }),
   )
+  if (notStartedYet) throw notStartedYet
 }

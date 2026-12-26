@@ -291,6 +291,7 @@ const statusByErrorCode: Record<string, number> = {
   host_not_found: 404,
   not_workspace_admin: 403,
   upgrade_refused: 409,
+  upgrade_not_started: 409,
   upgrades_unavailable: 409,
   upgrader_unreachable: 502,
   attachment_not_allowed: 415,
@@ -309,6 +310,9 @@ const statusByErrorCode: Record<string, number> = {
   web_page_not_public: 403,
   web_page_too_large: 413,
 }
+
+type BunServerOfRequest = { timeout?: (request: Request, seconds: number) => void }
+const upgradeRequestSeconds = 120
 
 const endpointResponse = async (request: string, successStatus: number, endpoint: () => Promise<unknown>) => {
   try {
@@ -1110,6 +1114,7 @@ export const createApp = ({
       ),
     )
     .post(spyriaUpgradePath, async (context) => {
+      ;(context.env as BunServerOfRequest | undefined)?.timeout?.(context.req.raw, upgradeRequestSeconds)
       const body = await context.req.json().catch(() => null)
       return endpointResponse('Starting an upgrade of Spyria', 202, () =>
         upgradeSpyria(

@@ -386,8 +386,8 @@ run "with_a_state_backend_the_upgrade_job_applies_the_same_variables_and_the_ser
     error_message = "Only the upgrade workflow starts the upgrade job"
   }
   assert {
-    condition     = jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs.uri == "https://management.azure.com${azurerm_container_app_job.upgrade[0].id}/start?api-version=2024-03-01" && !contains(keys(jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs), "body")
-    error_message = "The workflow starts the job as it is defined, with no template of its own"
+    condition     = jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs.uri == "https://management.azure.com${azurerm_container_app_job.upgrade[0].id}/start?api-version=2024-03-01" && !contains(keys(jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs), "body") && jsondecode(azurerm_logic_app_action_custom.upgrade[0].body).inputs.retryPolicy == { type = "none" }
+    error_message = "The workflow starts the job once, as it is defined, with no template of its own"
   }
 }
 

@@ -79,30 +79,102 @@ test('on AWS an upgrade that ended before the latest release was published is no
   expect(await upgrader.status()).toEqual({ isAvailable: true, upgrade: null })
 })
 
-test('an upgrade request the cloud takes but that starts no job is refused with where to look, and an older run does not count', async () => {
-  const { fetchWith } = fakeCloud((call) => {
+const quickWait = { timeoutMilliseconds: 50, pollMilliseconds: 10 }
+
+test('an upgrade request the cloud takes but that starts no job is refused with where to look, and no second request is sent until the job starts', async () => {
+  const olderRun = {
+    createdAt: Date.parse('2026-12-07T00:00:00Z') / 1000,
+    lastStatus: 'STOPPED',
+    containers: [{ exitCode: 1 }],
+  }
+  let tasks: object[] = [olderRun]
+  const { calls, fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://169.254.170.2')) return awsCredentials
     if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: ['arn:task'] }
-    if (targetOf(call)?.endsWith('.DescribeTasks'))
-      return {
-        tasks: [
-          {
-            createdAt: Date.parse('2026-12-07T00:00:00Z') / 1000,
-            lastStatus: 'STOPPED',
-            containers: [{ exitCode: 1 }],
-          },
-        ],
-      }
+    if (targetOf(call)?.endsWith('.DescribeTasks')) return { tasks }
     return { FailedEntryCount: 0, Entries: [{ EventId: 'event' }] }
   })
   const upgrader = createCloudUpgrader(awsJob, '1.3.0', {
     fetchWith,
     environment: awsEnvironment,
     latestRelease,
-    startWait: { timeoutMilliseconds: 50, pollMilliseconds: 10 },
+    startWait: quickWait,
   })
+  const requests = () => calls.filter((call) => targetOf(call) === 'AWSEvents.PutEvents').length
   expect(await outcome(upgrader.start('1.4.0'))).toBe(
-    'EventBridge did not start the upgrade job: the failed invocations of the rule spyria-upgrade are in CloudWatch',
+    'The cloud took the upgrade request but has not started the job yet: the failed invocations of the EventBridge rule spyria-upgrade are in CloudWatch. Spyria takes no other request for 10 minutes, so the job does not run twice.',
+  )
+  expect(await outcome(upgrader.start('1.4.0'))).toBe(
+    'The last upgrade request is still waiting for the cloud to start the job: the failed invocations of the EventBridge rule spyria-upgrade are in CloudWatch',
+  )
+  expect(requests()).toBe(1)
+  tasks = [{ createdAt: Date.now() / 1000, lastStatus: 'RUNNING', containers: [{}] }]
+  expect(await outcome(upgrader.start('1.4.0'))).toBe('An upgrade of Spyria is already running')
+  expect(requests()).toBe(1)
+})
+
+test('a cloud that fails to answer while the server waits for the job does not end the wait', async () => {
+  let tasks: object[] = []
+  let failures = 0
+  const { fetchWith } = fakeCloud((call) => {
+    if (call.url.startsWith('http://169.254.170.2')) return awsCredentials
+    if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: tasks.length > 0 ? ['arn:task'] : [] }
+    if (targetOf(call)?.endsWith('.DescribeTasks')) return { tasks }
+    tasks = [{ createdAt: Date.now() / 1000, lastStatus: 'PROVISIONING', containers: [{}] }]
+    return { FailedEntryCount: 0, Entries: [{ EventId: 'event' }] }
+  })
+  const throttledOnce = async (url: string, init?: RequestInit) =>
+    tasks.length > 0 && failures++ === 0 ? new Response('Rate exceeded', { status: 429 }) : fetchWith(url, init)
+  const upgrader = createCloudUpgrader(awsJob, '1.3.0', {
+    fetchWith: throttledOnce,
+    environment: awsEnvironment,
+    startWait: { timeoutMilliseconds: 1000, pollMilliseconds: 10 },
+  })
+  expect(await outcome(upgrader.start('1.4.0'))).toBe('done')
+  expect(failures).toBeGreaterThan(1)
+})
+
+test('on Azure and Google Cloud a request that starts no job says where to look', async () => {
+  const azure = createCloudUpgrader(
+    {
+      cloud: 'azure',
+      subscription: 'sub',
+      resourceGroup: 'spyria',
+      job: 'spyria-upgrade',
+      workflow: 'spyria-upgrade',
+      trigger: 'upgrade-requested',
+      clientId: 'apps-identity',
+    },
+    '1.3.0',
+    {
+      fetchWith: fakeCloud((call) => {
+        if (call.url.startsWith('http://identity')) return { access_token: 'arm-token' }
+        if (call.url.includes('/listCallbackUrl')) return { value: 'https://logic.example/invoke' }
+        if (call.url.includes('/executions')) return { value: [] }
+        return {}
+      }).fetchWith,
+      environment: { IDENTITY_ENDPOINT: 'http://identity/token', IDENTITY_HEADER: 'header' },
+      startWait: quickWait,
+    },
+  )
+  expect(await outcome(azure.start('1.4.0'))).toBe(
+    'The cloud took the upgrade request but has not started the job yet: the run history of the Logic App spyria-upgrade says why. Spyria takes no other request for 10 minutes, so the job does not run twice.',
+  )
+  const gcp = createCloudUpgrader(
+    { cloud: 'gcp', project: 'acme', region: 'europe-west1', job: 'spyria-upgrade' },
+    '1.3.0',
+    {
+      fetchWith: fakeCloud((call) => {
+        if (call.url.startsWith('http://metadata.google.internal')) return { access_token: 'gcp-token' }
+        if (call.url.includes('/executions')) return { executions: [] }
+        return {}
+      }).fetchWith,
+      environment: {},
+      startWait: quickWait,
+    },
+  )
+  expect(await outcome(gcp.start('1.4.0'))).toBe(
+    'The cloud took the upgrade request but has not started the job yet: the executions of the Cloud Run job spyria-upgrade say why. Spyria takes no other request for 10 minutes, so the job does not run twice.',
   )
 })
 

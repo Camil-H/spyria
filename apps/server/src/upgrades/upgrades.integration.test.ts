@@ -10,6 +10,7 @@ import {
   testAuthSettings,
 } from '../testing/testing.ts'
 import { createComposeUpgrader } from './compose-upgrader.ts'
+import { UpgradeNotStarted } from './errors.ts'
 import { createReleaseCheck } from './release-check.ts'
 
 const { database } = await openSharedTestApp()
@@ -229,4 +230,29 @@ test('an updater that cannot upgrade this install, like a manual install, or tha
     upgrader: null,
     upgrade: null,
   })
+})
+
+test('As an admin, I am told when the cloud took my upgrade request but has not started the job, and the audit log still records it', async () => {
+  const before = (await upgradeEvents()).length
+  const notStarting = appWith({
+    upgrader: {
+      kind: 'cloud',
+      status: async () => ({ isAvailable: true, upgrade: null }),
+      start: async () => {
+        throw new UpgradeNotStarted('The cloud took the upgrade request but has not started the job yet')
+      },
+    },
+  })
+  expect(
+    await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, notStarting),
+  ).toMatchObject({
+    status: 409,
+    body: {
+      error: 'upgrade_not_started',
+      message: 'The cloud took the upgrade request but has not started the job yet',
+    },
+  })
+  const events = await upgradeEvents()
+  expect(events).toHaveLength(before + 1)
+  expect(events.at(-1)).toEqual({ actor_id: alice, payload: { from: '1.3.0', to: '1.4.0' } })
 })
