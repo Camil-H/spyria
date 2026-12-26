@@ -93,39 +93,104 @@ const unbounded = 0
 export const openingSinceOf = (now: number) =>
   Math.floor((now - openingHistoryMilliseconds) / hourMilliseconds) * hourMilliseconds
 
+export type ChatPage = Readonly<{ beforeSeq?: number; limit: number }>
+const newestPage: ChatPage = { limit: chatPageSize }
+
 export const grownLimitOf = (limit: number) => Math.min(limit + chatPageSize, chatMessagesMaximumLimit)
 
+export const pagesLoadingEarlier = (
+  pages: readonly ChatPage[],
+  lastPageRowCount: number,
+  lastPageOldestSeq: number | undefined,
+): readonly ChatPage[] => {
+  const lastPage = pages.at(-1) ?? newestPage
+  if (pages.length === 1 && lastPageRowCount < chatMessagesMaximumLimit)
+    return [{ limit: grownLimitOf(lastPageRowCount) }]
+  if (lastPage.limit < chatMessagesMaximumLimit)
+    return [...pages.slice(0, -1), { ...lastPage, limit: grownLimitOf(lastPage.limit) }]
+  return lastPageOldestSeq === undefined ? pages : [...pages, { beforeSeq: lastPageOldestSeq, limit: chatPageSize }]
+}
+
+export const pagesBridgingNewest = (pages: readonly ChatPage[], newestOldestSeq: number): readonly ChatPage[] => {
+  const [newest = newestPage, bridge, ...older] = pages
+  return bridge && bridge.limit < chatMessagesMaximumLimit
+    ? [newest, { beforeSeq: newestOldestSeq, limit: grownLimitOf(bridge.limit) }, ...older]
+    : [newest, { beforeSeq: newestOldestSeq, limit: chatPageSize }, ...(bridge ? [bridge] : []), ...older]
+}
 const oldestSeqOf = (roots: readonly object[]) => Math.min(...roots.map((root) => (root as { seq: number }).seq))
 
 export const hasChatWindowOf = (roots: ScopedStatus | undefined, hasShownWindow: boolean) =>
   roots?.isComplete === true || roots?.isLastComplete === true || hasShownWindow
 
+const useWatchedScoped = (
+  workspaceId: WorkspaceId,
+  name: ScopedQueryName,
+  argsList: readonly Record<string, string | number>[],
+) => {
+  const store = useStore()
+  const key = JSON.stringify(argsList)
+  useEffect(() => {
+    const stops = (JSON.parse(key) as Record<string, string | number>[]).map((args) =>
+      store.watch(workspaceId, name, args),
+    )
+    return () => {
+      for (const stop of stops) stop()
+    }
+  }, [store, workspaceId, name, key])
+}
+
 export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const [shown, setShown] = useState(() => ({
     chatId,
-    limit: chatPageSize,
+    pages: [newestPage] as readonly ChatPage[],
     since: openingSinceOf(Date.now()),
     oldestSeq: Number.POSITIVE_INFINITY,
   }))
   const isShownChat = shown.chatId === chatId
-  const limit = isShownChat ? shown.limit : chatPageSize
+  const pages = isShownChat ? shown.pages : [newestPage]
   const since = isShownChat ? shown.since : openingSinceOf(Date.now())
-  const roots = useScoped(workspaceId, 'chatMessages', { chatId, limit, since })
+  const argsOf = (page: ChatPage) => ({
+    chatId,
+    limit: page.limit,
+    since,
+    ...(page.beforeSeq !== undefined && { beforeSeq: page.beforeSeq }),
+  })
+  const [newest = newestPage] = pages
+  const lastPage = pages.at(-1) ?? newestPage
+  const hasOlderPages = pages.length > 1
+  const roots = useScoped(workspaceId, 'chatMessages', argsOf(newest))
+  const lastPageRoots = useScoped(workspaceId, 'chatMessages', hasOlderPages ? argsOf(lastPage) : null)
+  useWatchedScoped(workspaceId, 'chatMessages', pages.slice(1, -1).map(argsOf))
   const earlierRoot = useScoped(workspaceId, 'chatEarlierRoot', since === unbounded ? null : { chatId, before: since })
   useScoped(workspaceId, 'chatPinnedSteps', { chatId })
   const rowCount = roots?.rows.length ?? 0
-  const canGrow = limit < chatMessagesMaximumLimit
-  const hasEarlier = (rowCount === limit && canGrow) || (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)
-  const isComplete = roots?.isComplete === true && (since === unbounded || earlierRoot?.isComplete === true)
+  const lastStatus = hasOlderPages ? lastPageRoots : roots
+  const lastPageRowCount = lastStatus?.rows.length ?? 0
+  const hasEarlier = lastPageRowCount === lastPage.limit || (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)
+  const isComplete =
+    roots?.isComplete === true &&
+    (!hasOlderPages || lastPageRoots?.isComplete === true) &&
+    (since === unbounded || earlierRoot?.isComplete === true)
   const oldestSeq = roots?.isComplete && rowCount > 0 ? oldestSeqOf(roots.rows) : undefined
+  const lastPageOldestSeq = lastStatus?.isComplete && lastPageRowCount > 0 ? oldestSeqOf(lastStatus.rows) : undefined
   const hasWindow = hasChatWindowOf(roots, isShownChat && shown.oldestSeq !== Number.POSITIVE_INFINITY)
-  const loadEarlier = () => setShown({ ...shown, chatId, since: unbounded, limit: grownLimitOf(rowCount) })
-  if (!isShownChat) setShown({ chatId, limit, since, oldestSeq: Number.POSITIVE_INFINITY })
+  const loadEarlier = () =>
+    setShown({
+      ...shown,
+      chatId,
+      since: unbounded,
+      pages: pagesLoadingEarlier(pages, lastPageRowCount, lastPageOldestSeq),
+    })
+  const shownAfterNewestMoved = (newestOldestSeq: number) =>
+    newest.limit < chatMessagesMaximumLimit
+      ? { ...shown, pages: [{ ...newest, limit: grownLimitOf(newest.limit) }, ...pages.slice(1)] }
+      : { ...shown, oldestSeq: newestOldestSeq, pages: pagesBridgingNewest(pages, newestOldestSeq) }
+  if (!isShownChat) setShown({ chatId, pages, since, oldestSeq: Number.POSITIVE_INFINITY })
   else if (isComplete && rowCount === 0 && hasEarlier) loadEarlier()
   else if (oldestSeq !== undefined && oldestSeq !== shown.oldestSeq)
     setShown(
-      rowCount === limit && oldestSeq > shown.oldestSeq && canGrow
-        ? { ...shown, limit: grownLimitOf(limit) }
+      rowCount === newest.limit && oldestSeq > shown.oldestSeq
+        ? shownAfterNewestMoved(oldestSeq)
         : { ...shown, oldestSeq },
     )
   return {

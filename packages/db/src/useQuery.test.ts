@@ -2,7 +2,14 @@ import { expect, test } from 'bun:test'
 import { chatId, workspaceId } from '@spyria/kernel'
 import { alice, createMockSnapshot } from './mock-data.ts'
 import type { DraftRow, Snapshot } from './schema.ts'
-import { createQueryCache, grownLimitOf, hasChatWindowOf, openingSinceOf } from './useQuery.tsx'
+import {
+  createQueryCache,
+  grownLimitOf,
+  hasChatWindowOf,
+  openingSinceOf,
+  pagesBridgingNewest,
+  pagesLoadingEarlier,
+} from './useQuery.tsx'
 import { chatMessagesMaximumLimit } from './zero-queries.ts'
 
 const runs: string[] = []
@@ -57,6 +64,42 @@ test('a chat shows its window once zero-cache answers, while its last answered w
   expect(hasChatWindowOf({ isComplete: true, rows: [] }, false)).toBe(true)
   expect(hasChatWindowOf({ isComplete: false, isLastComplete: true, rows: [] }, false)).toBe(true)
   expect(hasChatWindowOf({ isComplete: false, rows: [] }, true)).toBe(true)
+})
+
+test('loading earlier messages grows the newest window by a page up to the most the server serves, then pages on before the oldest message shown, so a long chat is read back to its start', () => {
+  expect(pagesLoadingEarlier([{ limit: 50 }], 50, 400)).toEqual([{ limit: 100 }])
+  expect(pagesLoadingEarlier([{ limit: 50 }], 12, 400)).toEqual([{ limit: 62 }])
+  const fullNewest = { limit: chatMessagesMaximumLimit }
+  expect(pagesLoadingEarlier([fullNewest], chatMessagesMaximumLimit, 4000)).toEqual([
+    fullNewest,
+    { beforeSeq: 4000, limit: 50 },
+  ])
+  expect(pagesLoadingEarlier([fullNewest, { beforeSeq: 4000, limit: 50 }], 50, 3500)).toEqual([
+    fullNewest,
+    { beforeSeq: 4000, limit: 100 },
+  ])
+  const fullOlder = { beforeSeq: 4000, limit: chatMessagesMaximumLimit }
+  expect(pagesLoadingEarlier([fullNewest, fullOlder], chatMessagesMaximumLimit, 2000)).toEqual([
+    fullNewest,
+    fullOlder,
+    { beforeSeq: 2000, limit: 50 },
+  ])
+  expect(pagesLoadingEarlier([fullNewest, fullOlder], chatMessagesMaximumLimit, undefined)).toEqual([
+    fullNewest,
+    fullOlder,
+  ])
+})
+
+test('when new messages push the oldest out of a full newest window, a page anchored at its new oldest message keeps the history shown without a gap', () => {
+  const fullNewest = { limit: chatMessagesMaximumLimit }
+  const older = { beforeSeq: 4000, limit: chatMessagesMaximumLimit }
+  expect(pagesBridgingNewest([fullNewest], 4010)).toEqual([fullNewest, { beforeSeq: 4010, limit: 50 }])
+  expect(pagesBridgingNewest([fullNewest, { beforeSeq: 4010, limit: 50 }, older], 4020)).toEqual([
+    fullNewest,
+    { beforeSeq: 4020, limit: 100 },
+    older,
+  ])
+  expect(pagesBridgingNewest([fullNewest, older], 4030)).toEqual([fullNewest, { beforeSeq: 4030, limit: 50 }, older])
 })
 
 test('loading earlier messages grows the window by a page, up to the most messages the server serves', () => {

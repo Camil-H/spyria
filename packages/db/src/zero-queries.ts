@@ -102,6 +102,7 @@ export const searchTextMinimumLength = 2
 export const searchResultLimit = 30
 export const chatMessagesMaximumLimit = 1000
 const chatMessagesLimit = z.int().check(z.positive(), z.maximum(chatMessagesMaximumLimit))
+const chatMessagesCursor = z.int().check(z.positive())
 export const searchTextMaximumLength = 200
 const searchText = z.string().check(z.minLength(searchTextMinimumLength), z.maxLength(searchTextMaximumLength))
 export const likeEscaped = (text: string) => text.replace(/[\\%_]/g, '\\$&')
@@ -128,6 +129,8 @@ const rootMessagesOf = (ctx: ZeroContext, chatId: string) =>
     ),
   )
 const time = z.int().check(z.nonnegative())
+const rootsBefore = (roots: Query<'messages', Schema>, beforeSeq: number | undefined) =>
+  beforeSeq === undefined ? roots : roots.where('seq', '<', beforeSeq)
 const repliesBy = (authorId: MemberId) => (reply: Query<'messages', Schema>) => reply.where('authorId', authorId)
 const repliesOfOthers = (userId: MemberId) => (reply: Query<'messages', Schema>) =>
   reply.where('deletedAt', 'IS', null).where('authorId', '!=', userId)
@@ -253,13 +256,14 @@ export const queries = defineQueries({
           .limit(1),
     ),
   ),
-  chatMessages: defineQuery(z.object({ chatId: id, limit: chatMessagesLimit, since: time }), ({ ctx, args }) =>
-    rootMessagesOf(ctx, args.chatId)
-      .where('createdAt', '>=', args.since)
-      .orderBy('seq', 'desc')
-      .limit(args.limit)
-      .related('replies', kept)
-      .related('threadReplies', kept),
+  chatMessages: defineQuery(
+    z.object({ chatId: id, limit: chatMessagesLimit, since: time, beforeSeq: z.optional(chatMessagesCursor) }),
+    ({ ctx, args }) =>
+      rootsBefore(rootMessagesOf(ctx, args.chatId).where('createdAt', '>=', args.since), args.beforeSeq)
+        .orderBy('seq', 'desc')
+        .limit(args.limit)
+        .related('replies', kept)
+        .related('threadReplies', kept),
   ),
   chatEarlierRoot: defineQuery(z.object({ chatId: id, before: time }), ({ ctx, args }) =>
     rootMessagesOf(ctx, args.chatId).where('createdAt', '<', args.before).orderBy('seq', 'desc').limit(1),

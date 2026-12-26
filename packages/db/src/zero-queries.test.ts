@@ -152,10 +152,19 @@ test('the browser and the server sync the plans of the workspace with billing on
     })
 })
 
-test('a chat window asks for at least one and at most the maximum number of messages', () => {
-  const windowOf = (limit: number) => () =>
-    queries.chatMessages.fn({ ctx: probeContext, args: { chatId: 'chat-probe', limit, since: 0 } } as never)
+test('a chat window asks for at least one and at most the maximum number of messages, from the newest or before a message', () => {
+  const windowOf = (limit: number, beforeSeq?: number) => () =>
+    queries.chatMessages.fn({
+      ctx: probeContext,
+      args: { chatId: 'chat-probe', limit, since: 0, ...(beforeSeq !== undefined && { beforeSeq }) },
+    } as never)
   expect(windowOf(chatMessagesMaximumLimit)).not.toThrow()
+  expect(windowOf(chatMessagesMaximumLimit, 4000)).not.toThrow()
   for (const limit of [chatMessagesMaximumLimit + 1, 0, -1, 1.5, Number.POSITIVE_INFINITY])
     expect(windowOf(limit)).toThrow('Validation failed for query chatMessages')
+  for (const beforeSeq of [0, -1, 1.5, Number.POSITIVE_INFINITY])
+    expect(windowOf(50, beforeSeq)).toThrow('Validation failed for query chatMessages')
+  const before = JSON.stringify((windowOf(50, 4000)() as unknown as { ast: unknown }).ast)
+  expect(before).toContain('"op":"<"')
+  expect(before).toContain('"value":4000')
 })
