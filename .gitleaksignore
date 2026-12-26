@@ -10,3 +10,5 @@ a95adf4802436c8b4633801ac92579d323b52d88:deploy/tofu/modules/aws/control-plane/t
 a95adf4802436c8b4633801ac92579d323b52d88:deploy/tofu/modules/aws/control-plane/load-balancer.tf:generic-api-key:26
 7f4cfce065aac7af09927c4a1b8f225bdf149098:deploy/tofu/modules/aws/control-plane/tests/control-plane.tftest.hcl:generic-api-key:167
 8f5f1be4f985740caefd92ed3d46e8035e674276:packages/billing/src/integrations/stripe-billing-provider.test.ts:generic-api-key:199
+b25801e99da79a04358b99d8cbba16d46405c52b:apps/host/src/personal.test.ts:jwt:442
+abaf0e2a058ce0d71b1197b4787ee0087b182ee7:apps/host/src/personal.test.ts:jwt:413
