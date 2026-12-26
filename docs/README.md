@@ -2,7 +2,7 @@
 
 Start with the architecture overview, then the page for what you are doing. The project rules are in [AGENTS.md](../AGENTS.md).
 
-The public site, spyria.dev, lives in its own repository, [spyria-landing](https://github.com/Camil-H/spyria-landing). It keeps its own, shorter pages on using Spyria and a copy of `deploy/install.sh`, served at `https://spyria.dev/install`; update both by hand when a release changes them. The install guides are not published there: self-hosting is part of the Enterprise plan.
+The public site, spyria.dev, lives in its own repository, [spyria-landing](https://github.com/Camil-H/spyria-landing). It keeps its own, shorter pages on using Spyria; update them by hand when a release changes what they say. It publishes no install script or install guide: people start from the self-serve sign-up of the hosted app, and self-hosting is part of the Enterprise plan.
 
 ## Architecture
 

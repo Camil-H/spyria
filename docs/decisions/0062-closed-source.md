@@ -10,6 +10,7 @@ Spyria was published under the Business Source License so that anyone could read
 
 - The code is proprietary. The repository holds no license, contributor agreement or contributing guide, and takes no outside contributions.
 - An organization runs its own Spyria under an Enterprise agreement, which is what grants it the use of the images and the `spyria` tool.
+- There is no public installer or install guide: the public way in is the self-serve sign-up of the hosted app ([decision 0057](0057-self-serve-sign-up.md)). An Enterprise customer receives `install.sh` with its agreement.
 - Every Spyria still serves `/.well-known/security.txt` with the address to report a vulnerability to, without a policy page.
 
 ## Consequences

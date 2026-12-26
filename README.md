@@ -14,13 +14,7 @@ What each plan includes is on [spyria.dev/pricing](https://spyria.dev/pricing), 
 
 ## Self-host Spyria
 
-An organization can also run Spyria itself, under an Enterprise agreement. On a machine with Docker and a hostname:
-
-```sh
-curl -fsSL https://spyria.dev/install | sh
-```
-
-Then open the setup link it prints and create the first workspace. The guides: [your own machine](docs/guides/install.md), [AWS](docs/guides/cloud-aws.md), [Azure](docs/guides/cloud-azure.md) or [Google Cloud](docs/guides/cloud-gcp.md), then [operations](docs/guides/operations.md) and [troubleshooting](docs/guides/troubleshooting.md).
+An organization can also run Spyria itself, under an [Enterprise](https://spyria.dev/pricing) agreement; there is no public installer. The guides: [your own machine](docs/guides/install.md), [AWS](docs/guides/cloud-aws.md), [Azure](docs/guides/cloud-azure.md) or [Google Cloud](docs/guides/cloud-gcp.md), then [operations](docs/guides/operations.md) and [troubleshooting](docs/guides/troubleshooting.md).
 
 ## Develop Spyria
 
