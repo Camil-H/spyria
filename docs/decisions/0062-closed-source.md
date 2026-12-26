@@ -16,5 +16,5 @@ Spyria was published under the Business Source License so that anyone could read
 ## Consequences
 
 - Versions released before this change keep the license they were released under, including their conversion to the Apache License 2.0.
-- The installer, the `spyria` tool and the upgrade check download releases from this repository without signing in, so the repository can be private only once releases are served from a public place.
+- Releases stay in this repository. Once it is private, the `spyria` tool downloads them with the operator's GitHub login, and **Upgrade to …** in the app no longer finds a newer release: the operator upgrades with the tool.
 - GitHub's standard runners are free for public repositories only ([decision 0021](0021-ci-on-github-actions-through-develop.md)): once the repository is private, CI uses the account's minutes.
