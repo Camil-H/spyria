@@ -212,7 +212,10 @@ test('a direct message is never archived nor filed in a project: both are refuse
     failedWith('A direct message cannot be archived'),
   )
   expect(await resultOf(leeInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId })).toEqual(
-    await resultOf(leeInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId: missingChatId }),
+    failedWith(`Chat ${chatId} was not found`),
+  )
+  expect(await resultOf(leeInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId: missingChatId })).toEqual(
+    failedWith(`Chat ${missingChatId} was not found`),
   )
   const leesProjectId = `project-${crypto.randomUUID()}`
   expect(

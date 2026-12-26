@@ -9,7 +9,6 @@ import {
   isDirectChat,
   type MemberId,
   type ProjectId,
-  requireNotDirectChat,
   type WorkspaceId,
 } from '@spyria/kernel'
 import type { Chat } from './chat.ts'
@@ -35,9 +34,9 @@ export const requireFileableIn = (chat: Chat | undefined, projectId: ProjectId |
   if (projectId !== null && chat && isDirectChat(chat)) throw new DirectChatOutsideProjects()
 }
 
-export const requireNotDirectChatFor = (chat: Chat, actorPermissions: readonly ChatPermission[]) => {
+export const requireReachableBy = (chat: Chat, actorPermissions: readonly ChatPermission[]) => {
   if (isDirectChat(chat) && !can(actorPermissions, 'chat.read')) throw new ChatNotFound(chat.id)
-  requireNotDirectChat(chat)
+  return chat
 }
 
 export const directChat = ({

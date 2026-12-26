@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test'
-import { ChatNotFound, chatId, DirectChatStaysBetweenTwo, memberId } from '@spyria/kernel'
+import { ChatNotFound, chatId, memberId } from '@spyria/kernel'
 import { archivedChat } from './chat.ts'
 import {
   directChat,
   directChatIdOf,
   requireDirectChatOf,
   requireFileableIn,
-  requireNotDirectChatFor,
   requireOrdinaryChatId,
+  requireReachableBy,
 } from './direct-chat.ts'
 import {
   DirectChatNotArchivable,
@@ -70,9 +70,9 @@ test('a direct message stays outside every project, while any other chat can be 
   expect(() => requireFileableIn(undefined, projectInAcme.id)).not.toThrow()
 })
 
-test('a direct message refuses a change as one between its two members to them, and is not found by anyone else', () => {
+test('a direct message is reached only by its two members and is not found by anyone else, while any other chat is reached as before', () => {
   const opened = directChat({ workspaceId: acme, ownerId: bob, memberId: alice })
-  expect(() => requireNotDirectChatFor(opened, ['chat.read', 'chat.post'])).toThrow(DirectChatStaysBetweenTwo)
-  expect(() => requireNotDirectChatFor(opened, [])).toThrow(ChatNotFound)
-  expect(() => requireNotDirectChatFor(chatInAcme, [])).not.toThrow()
+  expect(requireReachableBy(opened, ['chat.read', 'chat.post'])).toBe(opened)
+  expect(() => requireReachableBy(opened, [])).toThrow(ChatNotFound)
+  expect(requireReachableBy(chatInAcme, [])).toBe(chatInAcme)
 })
