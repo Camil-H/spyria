@@ -175,6 +175,28 @@ test('an upgrade to the same, an older or a non-release version is refused befor
   expect(await upgradeEvents()).toHaveLength(before)
 })
 
+test('an upgrade to a newer version that is not the latest release, or while the latest release is unknown, is refused before the updater is asked, and nothing is audited', async () => {
+  const before = (await upgradeEvents()).length
+  expect(await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '99.0.0' })).toMatchObject({
+    status: 409,
+    body: { error: 'upgrade_refused', message: 'Spyria upgrades only to its latest release, 1.4.0' },
+  })
+  expect(
+    await asked(
+      aliceInAcme,
+      'POST',
+      '/api/spyria-version/upgrade',
+      { version: '1.4.0' },
+      appWith({ releaseCheck: undefined }),
+    ),
+  ).toMatchObject({
+    status: 409,
+    body: { error: 'upgrade_refused', message: 'Spyria could not check its latest release: try again later' },
+  })
+  expect(upgradeRequests).toEqual([])
+  expect(await upgradeEvents()).toHaveLength(before)
+})
+
 test('the refusal of the updater, a missing updater and an updater that does not answer reach the admin, and nothing is audited', async () => {
   const before = (await upgradeEvents()).length
   updaterRefusal = { status: 409, body: { error: 'signature_not_verified', message: 'The image is not signed' } }

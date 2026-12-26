@@ -41,12 +41,23 @@ export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrade
   }
 }
 
-export const upgradeSpyria = async ({ database, version, upgrader }: Upgrades, member: Member, body: unknown) => {
+export const upgradeSpyria = async (
+  { database, version, releaseCheck, upgrader }: Upgrades,
+  member: Member,
+  body: unknown,
+) => {
   await requireWorkspaceAdmin(database, member)
   if (!upgrader) throw new UpgradesUnavailable()
   const target = String((body as { version?: unknown } | null)?.version ?? '')
   if (!isStableVersion(target) || !isNewerVersion(target, version))
     throw new UpgradeRefused(`Spyria runs ${version}: it upgrades only to a newer release`)
+  const latest = (await releaseCheck?.()) ?? null
+  if (latest?.version !== target)
+    throw new UpgradeRefused(
+      latest
+        ? `Spyria upgrades only to its latest release, ${latest.version}`
+        : 'Spyria could not check its latest release: try again later',
+    )
   await upgrader.start(target)
   await database.$client.begin((sql) =>
     recordWorkspaceEvent(sql, member.workspaceId, 'spyria.upgrade_started', memberActor(memberId(member.userId)), {

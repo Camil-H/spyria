@@ -1112,7 +1112,11 @@ export const createApp = ({
     .post(spyriaUpgradePath, async (context) => {
       const body = await context.req.json().catch(() => null)
       return endpointResponse('Starting an upgrade of Spyria', 202, () =>
-        upgradeSpyria({ database: context.get('database'), version, upgrader }, context.get('zeroContext'), body),
+        upgradeSpyria(
+          { database: context.get('database'), version, releaseCheck, upgrader },
+          context.get('zeroContext'),
+          body,
+        ),
       )
     })
     .get(githubSettingsPath, (context) =>

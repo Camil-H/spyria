@@ -13,6 +13,8 @@ The cloud upgrade job runs with admin rights over the account, subscription or p
   - **Google Cloud:** the services account gets a custom role on the job with `run.jobs.run` and read access to its executions, and not `run.jobs.runWithOverrides`. The server runs the job with an empty request.
   - **Azure:** a Logic App workflow, with a single HTTP action, starts the job with no template, under its own identity, which may only start that job. The server may only fetch the URL of the workflow's trigger (`listCallbackUrl`) and read the job. It cannot change the workflow or the job.
 - **The job applies the latest stable release, signed by the Publish workflow.** It takes no version from the server, which cannot pass one. **Upgrade to …** already offers only that release, and the job still refuses anything not newer than what runs.
+- **The server asks only for the latest release.** It refuses any other version, and refuses to start while it does not know the latest release, so the audit log records the version the job applies.
+- **Asking waits for the job to start.** The server answers once the cloud shows a new execution of the job, and refuses after a minute if none appears, saying where to look: the rule's failed invocations on AWS, the workflow's run history on Azure. An admin is never left with an upgrade that silently never began.
 - **The status comes from the job's executions and the release check.** An upgrade that ran or failed before the latest release was published is not reported against it, since it applied an older one.
 
 ## Consequences

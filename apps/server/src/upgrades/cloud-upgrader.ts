@@ -196,6 +196,15 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
   }
 }
 
+const clockSlackMilliseconds = 10_000
+
+const notStartedMessageOf = (job: UpgradeJob) =>
+  job.cloud === 'aws'
+    ? `EventBridge did not start the upgrade job: the failed invocations of the rule ${job.taskDefinition} are in CloudWatch`
+    : job.cloud === 'azure'
+      ? `The upgrade workflow did not start the upgrade job: its run history is on the Logic App ${job.workflow}`
+      : `Cloud Run did not start the upgrade job ${job.job}`
+
 const isBefore = (execution: Execution, release: Release | null) =>
   release !== null && Date.parse(execution.startedAt) < Date.parse(release.publishedAt)
 
@@ -206,7 +215,13 @@ export const createCloudUpgrader = (
     fetchWith = fetch,
     environment = process.env,
     latestRelease = async () => null,
-  }: { fetchWith?: Fetch; environment?: Environment; latestRelease?: () => Promise<Release | null> } = {},
+    startWait = { timeoutMilliseconds: 60_000, pollMilliseconds: 2000 },
+  }: {
+    fetchWith?: Fetch
+    environment?: Environment
+    latestRelease?: () => Promise<Release | null>
+    startWait?: { timeoutMilliseconds: number; pollMilliseconds: number }
+  } = {},
 ): Upgrader => {
   const cloudJob =
     job.cloud === 'aws'
@@ -236,7 +251,15 @@ export const createCloudUpgrader = (
     start: async () => {
       const latest = await cloudJob.latest()
       if (latest?.state === 'running') throw new UpgradeRefused('An upgrade of Spyria is already running')
+      const requestedAt = Date.now() - clockSlackMilliseconds
       await cloudJob.start()
+      const deadline = Date.now() + startWait.timeoutMilliseconds
+      while (Date.now() < deadline) {
+        const started = await cloudJob.latest()
+        if (started && Date.parse(started.startedAt) >= requestedAt) return
+        await Bun.sleep(startWait.pollMilliseconds)
+      }
+      throw new UpgradeRefused(notStartedMessageOf(job))
     },
   }
 }

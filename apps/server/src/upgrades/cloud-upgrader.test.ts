@@ -40,6 +40,7 @@ test('on AWS the server only puts an upgrade request on the upgrade bus, never r
     if (call.url.startsWith('http://169.254.170.2/v2/credentials/abc')) return awsCredentials
     if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: tasks.length > 0 ? ['arn:task'] : [] }
     if (targetOf(call)?.endsWith('.DescribeTasks')) return { tasks }
+    tasks = [{ createdAt: Date.now() / 1000, lastStatus: 'PROVISIONING', containers: [{}] }]
     return { FailedEntryCount: 0, Entries: [{ EventId: 'event' }] }
   })
   const upgrader = createCloudUpgrader(awsJob, '1.3.0', { fetchWith, environment: awsEnvironment, latestRelease })
@@ -78,6 +79,33 @@ test('on AWS an upgrade that ended before the latest release was published is no
   expect(await upgrader.status()).toEqual({ isAvailable: true, upgrade: null })
 })
 
+test('an upgrade request the cloud takes but that starts no job is refused with where to look, and an older run does not count', async () => {
+  const { fetchWith } = fakeCloud((call) => {
+    if (call.url.startsWith('http://169.254.170.2')) return awsCredentials
+    if (targetOf(call)?.endsWith('.ListTasks')) return { taskArns: ['arn:task'] }
+    if (targetOf(call)?.endsWith('.DescribeTasks'))
+      return {
+        tasks: [
+          {
+            createdAt: Date.parse('2026-12-07T00:00:00Z') / 1000,
+            lastStatus: 'STOPPED',
+            containers: [{ exitCode: 1 }],
+          },
+        ],
+      }
+    return { FailedEntryCount: 0, Entries: [{ EventId: 'event' }] }
+  })
+  const upgrader = createCloudUpgrader(awsJob, '1.3.0', {
+    fetchWith,
+    environment: awsEnvironment,
+    latestRelease,
+    startWait: { timeoutMilliseconds: 50, pollMilliseconds: 10 },
+  })
+  expect(await outcome(upgrader.start('1.4.0'))).toBe(
+    'EventBridge did not start the upgrade job: the failed invocations of the rule spyria-upgrade are in CloudWatch',
+  )
+})
+
 test('on AWS an upgrade request EventBridge refuses is reported', async () => {
   const { fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://169.254.170.2')) return awsCredentials
@@ -103,6 +131,8 @@ test('on Azure the server only triggers the upgrade workflow, never starts the j
   const { calls, fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://identity')) return { access_token: 'arm-token' }
     if (call.url.includes('/listCallbackUrl')) return { value: callbackUrl }
+    if (call.url === callbackUrl)
+      executions = [{ properties: { status: 'Running', startTime: new Date().toISOString() } }]
     if (call.url.includes('/executions')) return { value: executions }
     return {}
   })
@@ -144,6 +174,7 @@ test('on Google Cloud the server runs the job as it is defined, without override
   const { calls, fetchWith } = fakeCloud((call) => {
     if (call.url.startsWith('http://metadata.google.internal')) return { access_token: 'gcp-token' }
     if (call.url.includes('/executions')) return { executions }
+    if (call.url.endsWith(':run')) executions = [{ createTime: new Date().toISOString() }]
     return {}
   })
   const upgrader = createCloudUpgrader(job, '1.3.0', { fetchWith, environment: {}, latestRelease })
