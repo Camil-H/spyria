@@ -889,7 +889,7 @@ test('adding, renewing, updating and removing a workspace host and turning machi
   ])
 
   await database.$client`update runtime_hosts set removed_at = now() where owner_id is not null`
-  const machine = await addedMachine(bobInAcme)
-  expect(await removeHost(bobInAcme, acme, machine.id)).toEqual(succeeded)
+  const machine = await addedMachine(leeInAcme)
+  expect(await removeHost(leeInAcme, acme, machine.id)).toEqual(succeeded)
   expect(await eventsOfHost(machine.id)).toEqual([])
 })
