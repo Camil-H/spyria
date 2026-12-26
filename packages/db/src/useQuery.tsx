@@ -93,7 +93,7 @@ const unbounded = 0
 export const openingSinceOf = (now: number) =>
   Math.floor((now - openingHistoryMilliseconds) / hourMilliseconds) * hourMilliseconds
 
-export type ChatPage = Readonly<{ beforeSeq?: number; limit: number }>
+export type ChatPage = Readonly<{ fromSeq?: number; beforeSeq?: number; limit: number }>
 const newestPage: ChatPage = { limit: chatPageSize }
 
 export const grownLimitOf = (limit: number) => Math.min(limit + chatPageSize, chatMessagesMaximumLimit)
@@ -104,6 +104,7 @@ export const pagesLoadingEarlier = (
   lastPageOldestSeq: number | undefined,
 ): readonly ChatPage[] => {
   const lastPage = pages.at(-1) ?? newestPage
+  if (lastPage.fromSeq !== undefined) return [...pages, { beforeSeq: lastPage.fromSeq, limit: chatPageSize }]
   if (pages.length === 1 && lastPageRowCount < chatMessagesMaximumLimit)
     return [{ limit: grownLimitOf(lastPageRowCount) }]
   if (lastPage.limit < chatMessagesMaximumLimit)
@@ -111,23 +112,36 @@ export const pagesLoadingEarlier = (
   return lastPageOldestSeq === undefined ? pages : [...pages, { beforeSeq: lastPageOldestSeq, limit: chatPageSize }]
 }
 
-const pagesCoveringSeqs = (fromSeq: number, beforeSeq: number): readonly ChatPage[] =>
-  Array.from({ length: Math.max(0, Math.ceil((beforeSeq - fromSeq) / chatMessagesMaximumLimit)) }, (_, index) => {
-    const pageBeforeSeq = beforeSeq - index * chatMessagesMaximumLimit
-    return { beforeSeq: pageBeforeSeq, limit: Math.min(chatMessagesMaximumLimit, pageBeforeSeq - fromSeq) }
-  })
-
 export const pagesBridgingNewest = (
   pages: readonly ChatPage[],
   previousOldestSeq: number,
   newestOldestSeq: number,
+  bridgeRowCount: number | undefined,
 ): readonly ChatPage[] => {
   const [newest = newestPage, next, ...older] = pages
-  const reachedSeq = next?.beforeSeq ?? previousOldestSeq
-  const nextLimit = next ? next.limit + Math.max(0, newestOldestSeq - reachedSeq) : Number.POSITIVE_INFINITY
-  return next && nextLimit <= chatMessagesMaximumLimit
-    ? [newest, { beforeSeq: newestOldestSeq, limit: nextLimit }, ...older]
-    : [newest, ...pagesCoveringSeqs(reachedSeq, newestOldestSeq), ...(next ? [next] : []), ...older]
+  if (next?.fromSeq !== undefined && bridgeRowCount !== chatMessagesMaximumLimit)
+    return [newest, { fromSeq: next.fromSeq, beforeSeq: newestOldestSeq, limit: chatMessagesMaximumLimit }, ...older]
+  const fromSeq = Math.min(previousOldestSeq, next?.beforeSeq ?? previousOldestSeq)
+  return [newest, { fromSeq, beforeSeq: newestOldestSeq, limit: chatMessagesMaximumLimit }, ...pages.slice(1)]
+}
+
+export const pagesSplittingFullBridge = (
+  pages: readonly ChatPage[],
+  bridgeRowCount: number | undefined,
+  bridgeOldestSeq: number | undefined,
+): readonly ChatPage[] => {
+  const [newest = newestPage, bridge, ...older] = pages
+  return bridge?.fromSeq !== undefined &&
+    bridgeRowCount === bridge.limit &&
+    bridgeOldestSeq !== undefined &&
+    bridgeOldestSeq > bridge.fromSeq
+    ? [
+        newest,
+        { ...bridge, fromSeq: bridgeOldestSeq },
+        { fromSeq: bridge.fromSeq, beforeSeq: bridgeOldestSeq, limit: chatMessagesMaximumLimit },
+        ...older,
+      ]
+    : pages
 }
 const oldestSeqOf = (roots: readonly object[]) => Math.min(...roots.map((root) => (root as { seq: number }).seq))
 
@@ -165,20 +179,31 @@ export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
     chatId,
     limit: page.limit,
     since,
+    ...(page.fromSeq !== undefined && { fromSeq: page.fromSeq }),
     ...(page.beforeSeq !== undefined && { beforeSeq: page.beforeSeq }),
   })
   const [newest = newestPage] = pages
   const lastPage = pages.at(-1) ?? newestPage
   const hasOlderPages = pages.length > 1
   const roots = useScoped(workspaceId, 'chatMessages', argsOf(newest))
+  const bridge = pages[1]?.fromSeq !== undefined ? pages[1] : undefined
+  const isBridgeLast = bridge !== undefined && pages.length === 2
   const lastPageRoots = useScoped(workspaceId, 'chatMessages', hasOlderPages ? argsOf(lastPage) : null)
-  useWatchedScoped(workspaceId, 'chatMessages', pages.slice(1, -1).map(argsOf))
+  const middleBridgeRoots = useScoped(workspaceId, 'chatMessages', bridge && !isBridgeLast ? argsOf(bridge) : null)
+  useWatchedScoped(workspaceId, 'chatMessages', pages.slice(bridge && !isBridgeLast ? 2 : 1, -1).map(argsOf))
   const earlierRoot = useScoped(workspaceId, 'chatEarlierRoot', since === unbounded ? null : { chatId, before: since })
   useScoped(workspaceId, 'chatPinnedSteps', { chatId })
   const rowCount = roots?.rows.length ?? 0
   const lastStatus = hasOlderPages ? lastPageRoots : roots
   const lastPageRowCount = lastStatus?.rows.length ?? 0
-  const hasEarlier = lastPageRowCount === lastPage.limit || (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)
+  const bridgeStatus = isBridgeLast ? lastPageRoots : middleBridgeRoots
+  const bridgeRowCount = bridgeStatus?.isComplete ? bridgeStatus.rows.length : undefined
+  const bridgeOldestSeq = bridgeStatus && bridgeRowCount ? oldestSeqOf(bridgeStatus.rows) : undefined
+  const pagesAfterSplit = pagesSplittingFullBridge(pages, bridgeRowCount, bridgeOldestSeq)
+  const hasEarlier =
+    lastPage.fromSeq !== undefined ||
+    lastPageRowCount === lastPage.limit ||
+    (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)
   const isComplete =
     roots?.isComplete === true &&
     (!hasOlderPages || lastPageRoots?.isComplete === true) &&
@@ -196,8 +221,13 @@ export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const shownAfterNewestMoved = (newestOldestSeq: number) =>
     newest.limit < chatMessagesMaximumLimit
       ? { ...shown, pages: [{ ...newest, limit: grownLimitOf(newest.limit) }, ...pages.slice(1)] }
-      : { ...shown, oldestSeq: newestOldestSeq, pages: pagesBridgingNewest(pages, shown.oldestSeq, newestOldestSeq) }
+      : {
+          ...shown,
+          oldestSeq: newestOldestSeq,
+          pages: pagesBridgingNewest(pages, shown.oldestSeq, newestOldestSeq, bridgeRowCount),
+        }
   if (!isShownChat) setShown({ chatId, pages, since, oldestSeq: Number.POSITIVE_INFINITY })
+  else if (pagesAfterSplit !== pages) setShown({ ...shown, pages: pagesAfterSplit })
   else if (isComplete && rowCount === 0 && hasEarlier) loadEarlier()
   else if (oldestSeq !== undefined && oldestSeq !== shown.oldestSeq)
     setShown(

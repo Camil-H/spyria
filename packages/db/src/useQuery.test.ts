@@ -9,6 +9,7 @@ import {
   openingSinceOf,
   pagesBridgingNewest,
   pagesLoadingEarlier,
+  pagesSplittingFullBridge,
 } from './useQuery.tsx'
 import { chatMessagesMaximumLimit } from './zero-queries.ts'
 
@@ -90,29 +91,60 @@ test('loading earlier messages grows the newest window by a page up to the most 
   ])
 })
 
-test('when new messages push the oldest out of a full newest window, pages anchored at its new oldest message cover every message it no longer holds', () => {
+test('when new messages push the oldest out of a full newest window, a bridge holds exactly the messages between its old and new oldest, however far apart their seqs are', () => {
   const fullNewest = { limit: chatMessagesMaximumLimit }
   const older = { beforeSeq: 3001, limit: chatMessagesMaximumLimit }
-  expect(pagesBridgingNewest([fullNewest], 4000, 4010)).toEqual([fullNewest, { beforeSeq: 4010, limit: 10 }])
-  expect(pagesBridgingNewest([fullNewest, { beforeSeq: 4010, limit: 50 }, older], 4010, 4020)).toEqual([
+  const bridgeOf = (fromSeq: number, beforeSeq: number) => ({ fromSeq, beforeSeq, limit: chatMessagesMaximumLimit })
+  expect(pagesBridgingNewest([fullNewest], 4000, 7600, undefined)).toEqual([fullNewest, bridgeOf(4000, 7600)])
+  expect(pagesBridgingNewest([fullNewest, older], 3001, 3121, undefined)).toEqual([
     fullNewest,
-    { beforeSeq: 4020, limit: 60 },
+    bridgeOf(3001, 3121),
     older,
   ])
-  expect(pagesBridgingNewest([fullNewest, older], 3001, 3121)).toEqual([
+  expect(pagesBridgingNewest([fullNewest, bridgeOf(3001, 3121), older], 3121, 9000, 120)).toEqual([
     fullNewest,
-    { beforeSeq: 3121, limit: 120 },
+    bridgeOf(3001, 9000),
     older,
   ])
-  expect(pagesBridgingNewest([fullNewest], 1000, 3500)).toEqual([
+  expect(pagesBridgingNewest([fullNewest, bridgeOf(3001, 9000), older], 9000, 9100, undefined)).toEqual([
     fullNewest,
-    { beforeSeq: 3500, limit: chatMessagesMaximumLimit },
-    { beforeSeq: 2500, limit: chatMessagesMaximumLimit },
-    { beforeSeq: 1500, limit: 500 },
+    bridgeOf(3001, 9100),
+    older,
   ])
-  expect(pagesBridgingNewest([fullNewest, { beforeSeq: 4010, limit: 50 }], 4000, 4005)).toEqual([
+  expect(pagesBridgingNewest([fullNewest, bridgeOf(3001, 9000), older], 9000, 9100, chatMessagesMaximumLimit)).toEqual([
     fullNewest,
-    { beforeSeq: 4005, limit: 50 },
+    bridgeOf(9000, 9100),
+    bridgeOf(3001, 9000),
+    older,
+  ])
+})
+
+test('a bridge that one burst filled past the most the server serves hands the messages it dropped to a page of their own', () => {
+  const fullNewest = { limit: chatMessagesMaximumLimit }
+  const bridgeOf = (fromSeq: number, beforeSeq: number) => ({ fromSeq, beforeSeq, limit: chatMessagesMaximumLimit })
+  const older = { beforeSeq: 3001, limit: chatMessagesMaximumLimit }
+  const filled = [fullNewest, bridgeOf(3001, 9000), older]
+  expect(pagesSplittingFullBridge(filled, chatMessagesMaximumLimit, 5200)).toEqual([
+    fullNewest,
+    bridgeOf(5200, 9000),
+    bridgeOf(3001, 5200),
+    older,
+  ])
+  expect(pagesSplittingFullBridge(filled, 999, 3001)).toBe(filled)
+  expect(pagesSplittingFullBridge(filled, undefined, undefined)).toBe(filled)
+  const trimmed = [fullNewest, bridgeOf(5200, 9000), bridgeOf(3001, 5200), older]
+  expect(pagesSplittingFullBridge(trimmed, chatMessagesMaximumLimit, 5200)).toBe(trimmed)
+  const loaded = [fullNewest, older]
+  expect(pagesSplittingFullBridge(loaded, chatMessagesMaximumLimit, 2001)).toBe(loaded)
+})
+
+test('loading earlier past a bridge pages on before the first seq it holds', () => {
+  const fullNewest = { limit: chatMessagesMaximumLimit }
+  const bridge = { fromSeq: 4000, beforeSeq: 7600, limit: chatMessagesMaximumLimit }
+  expect(pagesLoadingEarlier([fullNewest, bridge], 120, 4010)).toEqual([
+    fullNewest,
+    bridge,
+    { beforeSeq: 4000, limit: 50 },
   ])
 })
 

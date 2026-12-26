@@ -129,8 +129,10 @@ const rootMessagesOf = (ctx: ZeroContext, chatId: string) =>
     ),
   )
 const time = z.int().check(z.nonnegative())
-const rootsBefore = (roots: Query<'messages', Schema>, beforeSeq: number | undefined) =>
-  beforeSeq === undefined ? roots : roots.where('seq', '<', beforeSeq)
+const rootsBetween = (roots: Query<'messages', Schema>, fromSeq: number | undefined, beforeSeq: number | undefined) => {
+  const rootsFrom = fromSeq === undefined ? roots : roots.where('seq', '>=', fromSeq)
+  return beforeSeq === undefined ? rootsFrom : rootsFrom.where('seq', '<', beforeSeq)
+}
 const repliesBy = (authorId: MemberId) => (reply: Query<'messages', Schema>) => reply.where('authorId', authorId)
 const repliesOfOthers = (userId: MemberId) => (reply: Query<'messages', Schema>) =>
   reply.where('deletedAt', 'IS', null).where('authorId', '!=', userId)
@@ -257,9 +259,15 @@ export const queries = defineQueries({
     ),
   ),
   chatMessages: defineQuery(
-    z.object({ chatId: id, limit: chatMessagesLimit, since: time, beforeSeq: z.optional(chatMessagesCursor) }),
+    z.object({
+      chatId: id,
+      limit: chatMessagesLimit,
+      since: time,
+      fromSeq: z.optional(chatMessagesCursor),
+      beforeSeq: z.optional(chatMessagesCursor),
+    }),
     ({ ctx, args }) =>
-      rootsBefore(rootMessagesOf(ctx, args.chatId).where('createdAt', '>=', args.since), args.beforeSeq)
+      rootsBetween(rootMessagesOf(ctx, args.chatId).where('createdAt', '>=', args.since), args.fromSeq, args.beforeSeq)
         .orderBy('seq', 'desc')
         .limit(args.limit)
         .related('replies', kept)

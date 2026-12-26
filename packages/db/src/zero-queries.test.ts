@@ -152,11 +152,17 @@ test('the browser and the server sync the plans of the workspace with billing on
     })
 })
 
-test('a chat window asks for at least one and at most the maximum number of messages, from the newest or before a message', () => {
-  const windowOf = (limit: number, beforeSeq?: number) => () =>
+test('a chat window asks for at least one and at most the maximum number of messages, from the newest, before a message or between two', () => {
+  const windowOf = (limit: number, beforeSeq?: number, fromSeq?: number) => () =>
     queries.chatMessages.fn({
       ctx: probeContext,
-      args: { chatId: 'chat-probe', limit, since: 0, ...(beforeSeq !== undefined && { beforeSeq }) },
+      args: {
+        chatId: 'chat-probe',
+        limit,
+        since: 0,
+        ...(beforeSeq !== undefined && { beforeSeq }),
+        ...(fromSeq !== undefined && { fromSeq }),
+      },
     } as never)
   expect(windowOf(chatMessagesMaximumLimit)).not.toThrow()
   expect(windowOf(chatMessagesMaximumLimit, 4000)).not.toThrow()
@@ -167,4 +173,10 @@ test('a chat window asks for at least one and at most the maximum number of mess
   const before = JSON.stringify((windowOf(50, 4000)() as unknown as { ast: unknown }).ast)
   expect(before).toContain('"op":"<"')
   expect(before).toContain('"value":4000')
+  for (const fromSeq of [0, -1, 1.5, Number.POSITIVE_INFINITY])
+    expect(windowOf(50, 4000, fromSeq)).toThrow('Validation failed for query chatMessages')
+  const between = JSON.stringify((windowOf(chatMessagesMaximumLimit, 4000, 3880)() as unknown as { ast: unknown }).ast)
+  expect(between).toContain('"op":">="')
+  expect(between).toContain('"value":3880')
+  expect(between).toContain('"value":4000')
 })
