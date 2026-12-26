@@ -7,6 +7,7 @@ import {
   gatewayKeyRefOf,
   gatewayKeyRefsOf,
   insertLlmCredential,
+  isWithdrawingServedKeyOf,
   lockMembership,
   reserveVirtualKeyName,
   setVirtualKeyId,
@@ -147,6 +148,8 @@ export const createZeroTransactor = (tx: Transaction, context: ZeroContext): Pro
         })),
     },
     gatewayJobs: {
+      isWithdrawingServedKey: () =>
+        isWithdrawingServedKeyOf(tx, { workspaceId, userId, type: profileJobTypes.gatewaySync }),
       syncLater: async (job) => {
         await enqueueJob(tx, {
           workspaceId,

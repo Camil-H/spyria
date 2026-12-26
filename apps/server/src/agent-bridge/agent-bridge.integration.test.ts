@@ -968,7 +968,7 @@ test('an archived chat takes no new message nor retry, and a prompt or session s
     expect(await mutate(aliceInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId: archived })).toEqual(
       succeeded,
     )
-  const chatArchived = failedWith('This chat is archived: it takes no new messages')
+  const chatArchived = failedWith('This chat is archived: its messages can no longer be sent, edited or deleted')
   expect(
     await mutate(aliceInAcme, 'conversation.sendMessage', {
       workspaceId: acme,

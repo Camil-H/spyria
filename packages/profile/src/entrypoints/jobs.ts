@@ -13,6 +13,7 @@ const gatewaySyncPayload = z.object({
   memberId: z.pipe(id, z.transform(memberId)),
   key: z.optional(z.object({ provider: id, id })),
   isLeaving: z.optional(z.boolean()),
+  withdrawsServedKey: z.optional(z.boolean()),
 })
 const toolServerRemovalPayload = z.object({ gatewayName: id })
 const toolConnectionsSyncPayload = z.object({ memberId: z.pipe(id, z.transform(memberId)) })

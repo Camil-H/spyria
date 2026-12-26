@@ -1,6 +1,6 @@
 import { type MemberId, type MessageId, memberActor, requireChatPermission } from '@spyria/kernel'
 import type { ConversationTransactor } from '../contracts/transactor.ts'
-import { editedMessage } from '../domain/message.ts'
+import { editedMessage, requireUnarchivedChat } from '../domain/message.ts'
 import { MemberMessageBody } from '../domain/message-body.ts'
 import { requireQueuedIfPrompt } from './queued-prompts.ts'
 
@@ -11,6 +11,7 @@ export const editMessage = ({ transactor }: Dependencies, { messageId, editorId,
   transactor.run(async (unitOfWork) => {
     const message = await unitOfWork.messages.lockKept(messageId)
     await requireChatPermission(unitOfWork.chats, message.chatId, editorId, 'chat.post')
+    requireUnarchivedChat(await unitOfWork.chats.get(message.chatId))
     const edited = editedMessage(
       message,
       editorId,

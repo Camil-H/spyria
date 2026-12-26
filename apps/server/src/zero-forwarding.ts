@@ -14,7 +14,7 @@ const hopByHopHeaders = [
   'transfer-encoding',
   'upgrade',
 ]
-const requestOnlyHeaders = ['host', 'content-length', 'accept-encoding']
+const requestOnlyHeaders = ['host', 'content-length', 'accept-encoding', 'cookie']
 const bodylessMethods = ['GET', 'HEAD']
 const maximumCloseReasonBytes = 123
 const unreachableStatus = 502

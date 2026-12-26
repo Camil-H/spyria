@@ -2,6 +2,7 @@ import { adminRoleId, isExternalGuestRole, type MemberId, MemberNotFound, type W
 import {
   AccessEndForExternalGuestsOnly,
   AdminOnly,
+  ChatOwnerExternalGuest,
   ExternalGuestRoleChange,
   LastAdmin,
   OwnMembership,
@@ -43,6 +44,11 @@ export const requireSameSideOfTheWorkspace = (member: Member, role: string) => {
 
 export const requireExternalGuest = (member: Member) => {
   if (!isExternalGuestRole(member.role)) throw new AccessEndForExternalGuestsOnly()
+  return member
+}
+
+export const requireInsider = (member: Member) => {
+  if (isExternalGuestRole(member.role)) throw new ChatOwnerExternalGuest()
   return member
 }
 

@@ -84,6 +84,11 @@ export const LastAdmin = errorKind(
   () => 'The last admin of a workspace can be neither demoted nor removed',
   WorkspaceError,
 )
+export const ChatOwnerExternalGuest = errorKind(
+  'chat_owner_external_guest',
+  () => 'A chat can be transferred only to a member of the workspace, not to an external guest',
+  WorkspaceError,
+)
 export const ChatOwnerActive = errorKind(
   'chat_owner_active',
   () => 'Only a chat whose owner left the workspace can be transferred',

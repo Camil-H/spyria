@@ -2,7 +2,7 @@ import { type ChatId, type MemberId, requireNotDirectChat, requireWorkspacePermi
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { requireReachableBy } from '../domain/direct-chat.ts'
 import { ChatOwnerActive } from '../domain/errors.ts'
-import { isActive, requireActiveMember } from '../domain/member.ts'
+import { isActive, requireActiveMember, requireInsider } from '../domain/member.ts'
 
 type Dependencies = { transactor: WorkspaceTransactor }
 type Input = { chatId: ChatId; ownerId: MemberId; actorId: MemberId }
@@ -13,7 +13,7 @@ export const transferChat = ({ transactor }: Dependencies, { chatId, ownerId, ac
     const chat = requireReachableBy(await chats.get(chatId), await chats.permissions(chatId, actorId))
     requireNotDirectChat(chat)
     if (isActive(await memberships.get(chat.ownerId))) throw new ChatOwnerActive()
-    requireActiveMember(await memberships.get(ownerId), ownerId)
+    requireInsider(requireActiveMember(await memberships.get(ownerId), ownerId))
     await chats.transfer({ chat, ownerId, actorId })
     await workspaceEvents.record({
       type: 'chat.transferred',

@@ -75,6 +75,7 @@ test.describe('Guest email codes', () => {
       await continueWith(page, gus)
       await expect(page.getByRole('button', { name: /^(Sign in with|Continue with) / })).toHaveText([
         'Continue with single sign-on',
+        'Sign in with your organization',
       ])
       await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible()
     })

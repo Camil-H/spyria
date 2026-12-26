@@ -135,16 +135,26 @@ const logHit = (name: RateLimitName, per: Budget['per'], { workspaceId = '', use
     },
   })
 
+type BucketsOfLimit = { buckets: Map<string, Bucket>; sweptAt: number }
+
 export const createRateLimiter = (budgets: RateBudgets, now = Date.now) => {
-  const buckets = new Map<string, Bucket>()
-  let sweptAt = Number.NEGATIVE_INFINITY
-  const forgetRefilled = (at: number) => {
-    sweptAt = at
-    for (const [bucketKey, bucket] of buckets)
-      if (at - bucket.refilledAt >= bucket.perMilliseconds) buckets.delete(bucketKey)
+  const bucketsByLimit = new Map<RateLimitName, BucketsOfLimit>()
+  const bucketsOfLimit = (name: RateLimitName) => {
+    const limitBuckets = bucketsByLimit.get(name) ?? { buckets: new Map(), sweptAt: Number.NEGATIVE_INFINITY }
+    bucketsByLimit.set(name, limitBuckets)
+    return limitBuckets
+  }
+  const forgetRefilled = (limitBuckets: BucketsOfLimit, at: number) => {
+    limitBuckets.sweptAt = at
+    for (const [bucketKey, bucket] of limitBuckets.buckets)
+      if (at - bucket.refilledAt >= bucket.perMilliseconds) limitBuckets.buckets.delete(bucketKey)
   }
   const refilledBucket = (name: RateLimitName, requester: Requester, at: number) => {
     const { count, perMilliseconds, per } = budgets[name]
+    const limitBuckets = bucketsOfLimit(name)
+    const { buckets } = limitBuckets
+    if (buckets.size >= maximumBuckets && at - limitBuckets.sweptAt >= sweepIntervalMilliseconds)
+      forgetRefilled(limitBuckets, at)
     const bucketKey = bucketKeyOf(name, per, requester)
     const bucket = buckets.get(bucketKey) ?? { tokens: count, refilledAt: at, perMilliseconds }
     bucket.tokens = Math.min(count, bucket.tokens + ((at - bucket.refilledAt) * count) / perMilliseconds)
@@ -156,7 +166,6 @@ export const createRateLimiter = (budgets: RateBudgets, now = Date.now) => {
   }
   const limit = (name: RateLimitName, requester: Requester) => {
     const at = now()
-    if (buckets.size >= maximumBuckets && at - sweptAt >= sweepIntervalMilliseconds) forgetRefilled(at)
     const bucket = refilledBucket(name, requester, at)
     if (bucket.tokens < 1) {
       logHit(name, budgets[name].per, requester)
@@ -172,7 +181,7 @@ export const createRateLimiter = (budgets: RateBudgets, now = Date.now) => {
     bucket.tokens -= 1
     if (workspaceBucket) workspaceBucket.tokens -= 1
   }
-  return Object.assign(limit, { bucketCount: () => buckets.size })
+  return Object.assign(limit, { bucketCount: (name: RateLimitName) => bucketsByLimit.get(name)?.buckets.size ?? 0 })
 }
 export type RateLimiter = (name: RateLimitName, requester: Requester) => void
 
@@ -190,11 +199,37 @@ export const clientAddressOf = (request: Request, socketAddress: string | undefi
   socketAddress ||
   ''
 
+const ipv4MappedPattern = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i
+const hextetPattern = /^[0-9a-f]{1,4}$/i
+const ipv6NetworkHextets = 4
+
+const hextetsOf = (part: string) => (part === '' ? [] : part.split(':'))
+
+const ipv6NetworkOf = (address: string) => {
+  const [head = '', tail, ...rest] = address.toLowerCase().split('::')
+  if (rest.length > 0) return undefined
+  const headHextets = hextetsOf(head)
+  const tailHextets = hextetsOf(tail ?? '')
+  const missing = 8 - headHextets.length - tailHextets.length
+  if (tail === undefined ? missing !== 0 : missing < 1) return undefined
+  const hextets = [...headHextets, ...Array<string>(missing).fill('0'), ...tailHextets].slice(0, ipv6NetworkHextets)
+  if (!hextets.every((hextet) => hextetPattern.test(hextet))) return undefined
+  return `${hextets.map((hextet) => Number.parseInt(hextet, 16).toString(16)).join(':')}::/64`
+}
+
+export const addressGroupOf = (address: string) => {
+  const unbracketed = address.replace(/^\[(.*)\]$/, '$1').replace(/%.*$/, '')
+  if (!unbracketed.includes(':')) return address
+  return unbracketed.match(ipv4MappedPattern)?.[1] ?? ipv6NetworkOf(unbracketed) ?? address
+}
+
 export const requestAddressOf = (context: Context, trustedProxy: TrustedProxy) =>
-  clientAddressOf(
-    context.req.raw,
-    (context.env as RequestIp | undefined)?.requestIP?.(context.req.raw)?.address,
-    trustedProxy,
+  addressGroupOf(
+    clientAddressOf(
+      context.req.raw,
+      (context.env as RequestIp | undefined)?.requestIP?.(context.req.raw)?.address,
+      trustedProxy,
+    ),
   )
 
 const rethrownAs = (error: unknown, Refusal: new (retryAfterSeconds: number) => RateLimited) =>

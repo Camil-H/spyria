@@ -11,5 +11,5 @@ export const isCallbackOf = (expectedState: string | null, message: unknown) =>
 const scriptValueOf = (value: unknown) =>
   JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')
 
-export const signInCallbackScriptOf = (channelName: string, callback: SignInCallback) =>
-  `<script>new BroadcastChannel(${scriptValueOf(channelName)}).postMessage(${scriptValueOf(callback)});close()</script>`
+export const signInCallbackScriptOf = (channelName: string, callback: SignInCallback, nonce: string) =>
+  `<script nonce="${nonce}">new BroadcastChannel(${scriptValueOf(channelName)}).postMessage(${scriptValueOf(callback)});close()</script>`

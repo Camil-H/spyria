@@ -52,10 +52,17 @@ export type MemberGatewayKeyRepository = {
   virtualKeysIn(workspaceId: WorkspaceId): Promise<{ memberId: MemberId; virtualKeyId: string }[]>
 }
 
-export type GatewaySyncJob = { workspaceId: WorkspaceId; memberId: MemberId; key?: GatewayKey; isLeaving?: boolean }
+export type GatewaySyncJob = {
+  workspaceId: WorkspaceId
+  memberId: MemberId
+  key?: GatewayKey
+  isLeaving?: boolean
+  withdrawsServedKey?: boolean
+}
 type ToolServerRemovalJob = { workspaceId: WorkspaceId; gatewayName: string }
 export type GatewayJobs = {
-  syncLater(job: Pick<GatewaySyncJob, 'key' | 'isLeaving'>): Promise<void>
+  syncLater(job: Pick<GatewaySyncJob, 'key' | 'isLeaving' | 'withdrawsServedKey'>): Promise<void>
+  isWithdrawingServedKey(): Promise<boolean>
   regrantLater(memberId: MemberId): Promise<void>
   syncToolConnectionsLater(memberId: MemberId): Promise<void>
   removeToolServerLater(job: ToolServerRemovalJob): Promise<void>

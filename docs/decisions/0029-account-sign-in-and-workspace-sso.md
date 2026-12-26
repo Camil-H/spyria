@@ -1,5 +1,7 @@
 # 0029. Sign in with an account; a workspace may enforce its own SSO
 
+Amended below ([one organization entry for every address](#amendment-one-organization-entry-for-every-address)): an address outside a claimed domain is offered the same entries whoever it is, so typing it no longer tells where it is invited or a member.
+
 Amended by [decision 0039](0039-known-identities-and-one-entry-per-sign-in-app.md): workspaces enforcing the same sign-in app share one entry, which signs in to each of them that admits the person, and a known identity needs no confirmed address (that part replaced by [decision 0042](0042-generic-oidc-trusts-an-unstated-confirmation.md)).
 
 Amended by [decision 0035](0035-domain-claims.md): a workspace may claim email domains proven by DNS; its provider is then trusted for those addresses in every workspace they belong to, and addresses at a claimed domain can neither create nor join other workspaces.
@@ -35,3 +37,11 @@ Supersedes [decision 0027](0027-join-by-invited-address.md) and amends [decision
 - Typing an address shows whether it is invited to, or a member of, a workspace that enforces SSO, by the extra provider entry, and following that entry reaches that workspace's provider, whose issuer, client id and Microsoft tenant can name the organization. Who joins what is decided only once the provider confirms the address.
 - An instance without account providers works only with workspaces enforcing their own provider, and nobody creates more workspaces there.
 - The operator's Microsoft app must accept personal accounts as well as any tenant.
+
+## Amendment: one organization entry for every address
+
+The entry per enforcing workspace told anyone who typed an address whether it was invited to, or a member of, a workspace enforcing SSO, and by the kind of provider, which kind.
+
+- **An address outside a claimed domain gets the same entries, whoever it is**: the instance's account providers and, when any workspace enforces SSO, one **Sign in with your organization** entry. The server picks the address's first workspace enforcing SSO only once the entry is followed, and otherwise answers that the address is in no workspace that signs in through its organization, which also holds for an external guest, who signs in another way. A person in workspaces with different sign-in apps opens the others from their links.
+- **An address at a claimed domain gets only the claiming workspace's provider**, as before; the other workspaces it belongs to are opened from their links. A claimed domain is public through DNS, so this entry tells nothing about one address.
+- Following the entry still reaches a workspace's provider, whose issuer can name the organization: the start of a sign-in through a workspace's own provider cannot hide where it goes. Both steps are rate limited per client address.

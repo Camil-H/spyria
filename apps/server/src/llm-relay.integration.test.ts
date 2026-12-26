@@ -1,5 +1,8 @@
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { defaultHarness } from '@spyria/kernel'
+import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { schema } from '@spyria/db/zero'
+import { defaultHarness, gatewayKeyOf } from '@spyria/kernel'
+import { createProfileJobs } from '@spyria/profile/server'
 import { websocket } from 'hono/bun'
 import { createAgentBridge } from './agent-bridge/bridge.ts'
 import { createApp } from './app.ts'
@@ -17,6 +20,7 @@ import {
   createFakeHosts,
   type FakeHost,
   gatewayLogsOf,
+  jobStatesOf,
   lee,
   llmGatewayAt,
   mcpCall,
@@ -75,6 +79,11 @@ const withLlmKey = async (userId: string, provider: string, secret: string, work
       (await credentialIdsOf(userId)).filter((id) => !credentialsBefore.includes(id)),
     )
     await waitFor(async () => Bun.deepEquals(await providerKeyIdsOf(userId), providerKeysBefore))
+    await waitFor(async () =>
+      (await jobStatesOf('profile.gateway-sync', { memberId: userId, withdrawsServedKey: true })).every(
+        (state) => state === 'done',
+      ),
+    )
   }
 }
 await addLlmKey(bob, 'Mistral', bobSecret)
@@ -231,6 +240,90 @@ test('a prompter without a gateway key is refused and Spyria’s notice is recor
       await database.$client`
         insert into member_gateway_keys (workspace_id, user_id, virtual_key_id, virtual_key_name)
         values (${key.workspace_id}, ${key.user_id}, ${key.virtual_key_id}, ${key.virtual_key_name})`
+  }
+})
+
+test('a prompter whose removed key has not yet left the gateway is refused before the gateway until it has, while a replaced key, already out of their gateway key, refuses nothing', async () => {
+  const host = await fakeHost('Removed key host')
+  const { chatId, token } = await runtimeTurn(host, bob)
+  const call = () => host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })
+  const queueGatewaySync = async (payload: object) => {
+    const jobId = `job-${crypto.randomUUID()}`
+    await database.$client`
+      insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+      values (${acme}, ${jobId}, 'profile.gateway-sync',
+        ${JSON.stringify({ workspaceId: acme, memberId: bob, ...payload })}::jsonb, now() + interval '1 hour', 0, 'queued')`
+    return jobId
+  }
+  const removedKey = { provider: 'mistral', id: 'removed-key' }
+  const jobIds = [await queueGatewaySync({ key: { provider: 'mistral', id: 'replaced-key' } })]
+  try {
+    expect(await call()).toMatchObject({ status: 200 })
+    jobIds.push(await queueGatewaySync({ key: removedKey, withdrawsServedKey: true }))
+    const callsBefore = fakeLlmCalls.length
+    const refused = await call()
+    expect(refused.status).toBe(401)
+    expect(await failureOf(chatId)).toBe('Bob has no LLM key in this workspace')
+    expect(fakeLlmCalls.length).toBe(callsBefore)
+  } finally {
+    for (const jobId of jobIds) await database.$client`delete from jobs where workspace_id = ${acme} and id = ${jobId}`
+  }
+  expect(await call()).toMatchObject({ status: 200 })
+})
+
+test('a key removal withholds model calls only until the gateway key is saved without it: while the gateway refuses to delete the key, the removal ends, calls go through and a follow-up job retries the deletion', async () => {
+  const host = await fakeHost('Removal cleanup host')
+  const { token } = await runtimeTurn(host, bob)
+  const call = () => host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })
+  await addLlmKey(bob, 'OpenAI')
+  const [added] = await database.$client<{ id: string; secret_ref: string }[]>`
+    select id, secret_ref from llm_credentials where workspace_id = ${acme} and user_id = ${bob} and provider = 'OpenAI'`
+  const removedKey = gatewayKeyOf(String(added?.secret_ref))
+  if (!removedKey) throw new Error('The added key has no gateway key')
+  await database.$client`delete from llm_credentials where workspace_id = ${acme} and id = ${String(added?.id)}`
+  const removalId = `job-${crypto.randomUUID()}`
+  const removal = { workspaceId: acme, memberId: bob, key: removedKey, withdrawsServedKey: true }
+  await database.$client`
+    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+    values (${acme}, ${removalId}, 'profile.gateway-sync', ${JSON.stringify(removal)}::jsonb, now() + interval '1 hour', 0, 'queued')`
+  const deletionRefusingGateway = Bun.serve({
+    port: 0,
+    fetch: async (request) => {
+      const url = new URL(request.url)
+      if (request.method === 'DELETE' && url.pathname.startsWith('/api/providers/'))
+        return new Response('down', { status: 503 })
+      return fetch(`${gateway.url}${url.pathname}${url.search}`, {
+        method: request.method,
+        headers: request.headers,
+        body: request.method === 'GET' ? undefined : await request.text(),
+      })
+    },
+  })
+  const syncThroughRefusingGateway = (payload: object) =>
+    createProfileJobs(llmGatewayAt(deletionRefusingGateway.url.origin))['profile.gateway-sync']({
+      workspaceId: acme,
+      payload,
+      isLastAttempt: false,
+      transact: (work) => zeroDrizzle(schema, database).transaction(work),
+    })
+  try {
+    expect((await call()).status).toBe(401)
+    await syncThroughRefusingGateway(removal)
+    expect(await providerKeyIdsOf(bob)).not.toContain(removedKey.id)
+    await database.$client`update jobs set state = 'done', finished_at = now() where workspace_id = ${acme} and id = ${removalId}`
+    expect(await call()).toMatchObject({ status: 200 })
+    const followUps = await database.$client<{ payload: object }[]>`
+      select payload from jobs where workspace_id = ${acme} and type = 'profile.gateway-sync' and id <> ${removalId}
+        and payload @> ${JSON.stringify({ memberId: bob, key: removedKey })}::jsonb`
+    expect(followUps.map(({ payload }) => payload)).toEqual([expect.not.objectContaining({ withdrawsServedKey: true })])
+    await expect(syncThroughRefusingGateway({ memberId: bob, key: removedKey })).rejects.toThrow(
+      'The gateway answered DELETE',
+    )
+    expect(await call()).toMatchObject({ status: 200 })
+  } finally {
+    void deletionRefusingGateway.stop(true)
+    await database.$client`delete from jobs where workspace_id = ${acme} and id = ${removalId}`
+    await waitFor(async () => (await gateway.request(`/api/providers/openai/keys/${removedKey.id}`)).status === 404)
   }
 })
 

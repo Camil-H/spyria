@@ -71,9 +71,13 @@ export const toolKeyValueOf = async (dependencies: Dependencies) => {
 
 export const runGatewaySync = async (
   dependencies: Dependencies,
-  { key, isLeaving }: Pick<GatewaySyncJob, 'key' | 'isLeaving'>,
+  { key, isLeaving, withdrawsServedKey }: Pick<GatewaySyncJob, 'key' | 'isLeaving' | 'withdrawsServedKey'>,
 ) => {
   const syncedId = await syncMemberGatewayKey(dependencies, { isLeaving })
+  if (key && withdrawsServedKey) {
+    await dependencies.transactor.run(({ gatewayJobs }) => gatewayJobs.syncLater({ key, isLeaving }))
+    return
+  }
   const { workspaceId, memberId } = dependencies.transactor.member
   if (!isLeaving) await releaseLostSignIns(dependencies, workspaceId, { memberIds: [memberId] })
   if (key) await dependencies.gateway.removeProviderKey(key)
@@ -87,11 +91,14 @@ export const virtualKeyValueOf = async ({
   transactor: ProfileTransactor
   gateway: LlmGateway
 }) => {
-  const { virtualKeyId, hasProviderKey } = await transactor.run(async ({ memberGatewayKeys, llmCredentials }) => ({
-    virtualKeyId: await memberGatewayKeys.virtualKey(),
-    hasProviderKey: (await llmCredentials.gatewayKeys()).length > 0,
-  }))
-  return hasProviderKey && virtualKeyId ? gateway.virtualKeyValue(virtualKeyId) : undefined
+  const { virtualKeyId, hasProviderKey, isWithdrawingServedKey } = await transactor.run(
+    async ({ memberGatewayKeys, llmCredentials, gatewayJobs }) => ({
+      virtualKeyId: await memberGatewayKeys.virtualKey(),
+      hasProviderKey: (await llmCredentials.gatewayKeys()).length > 0,
+      isWithdrawingServedKey: await gatewayJobs.isWithdrawingServedKey(),
+    }),
+  )
+  return hasProviderKey && !isWithdrawingServedKey && virtualKeyId ? gateway.virtualKeyValue(virtualKeyId) : undefined
 }
 
 export const syncMemberGatewayKeyLater = ({ transactor }: Pick<Dependencies, 'transactor'>) =>

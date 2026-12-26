@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test'
 import type { Transaction } from '@rocicorp/zero'
 import { DomainError } from '@spyria/kernel'
-import { caseVariantsOf, likeEscaped, queries, transactorOver, type ZeroContext } from './zero-queries.ts'
+import {
+  caseVariantsOf,
+  chatMessagesMaximumLimit,
+  likeEscaped,
+  queries,
+  transactorOver,
+  type ZeroContext,
+} from './zero-queries.ts'
 
 const transactionOf = (location: string, reason: string) => ({ location, reason }) as Transaction
 const runOn = (tx: Transaction, work: () => Promise<unknown>) => transactorOver(tx, {}).run(work)
@@ -143,4 +150,33 @@ test('the browser and the server sync the plans of the workspace with billing on
         { type: 'simple', left: { type: 'column', name: 'plan' }, right: { type: 'literal', value: null }, op: 'IS' },
       ],
     })
+})
+
+test('a chat window asks for at least one and at most the maximum number of messages, from the newest, before a message or between two', () => {
+  const windowOf = (limit: number, beforeSeq?: number, fromSeq?: number) => () =>
+    queries.chatMessages.fn({
+      ctx: probeContext,
+      args: {
+        chatId: 'chat-probe',
+        limit,
+        since: 0,
+        ...(beforeSeq !== undefined && { beforeSeq }),
+        ...(fromSeq !== undefined && { fromSeq }),
+      },
+    } as never)
+  expect(windowOf(chatMessagesMaximumLimit)).not.toThrow()
+  expect(windowOf(chatMessagesMaximumLimit, 4000)).not.toThrow()
+  for (const limit of [chatMessagesMaximumLimit + 1, 0, -1, 1.5, Number.POSITIVE_INFINITY])
+    expect(windowOf(limit)).toThrow('Validation failed for query chatMessages')
+  for (const beforeSeq of [0, -1, 1.5, Number.POSITIVE_INFINITY])
+    expect(windowOf(50, beforeSeq)).toThrow('Validation failed for query chatMessages')
+  const before = JSON.stringify((windowOf(50, 4000)() as unknown as { ast: unknown }).ast)
+  expect(before).toContain('"op":"<"')
+  expect(before).toContain('"value":4000')
+  for (const fromSeq of [0, -1, 1.5, Number.POSITIVE_INFINITY])
+    expect(windowOf(50, 4000, fromSeq)).toThrow('Validation failed for query chatMessages')
+  const between = JSON.stringify((windowOf(chatMessagesMaximumLimit, 4000, 3880)() as unknown as { ast: unknown }).ast)
+  expect(between).toContain('"op":">="')
+  expect(between).toContain('"value":3880')
+  expect(between).toContain('"value":4000')
 })

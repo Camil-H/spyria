@@ -169,9 +169,10 @@ export const toolConsentPageFromRequest = async (
   gateway: ToolGateway,
   callbackQuery: string,
   isFromConsentBrowser: boolean,
+  scriptNonce: string,
 ) => {
   const connected = isFromConsentBrowser && (await gateway.finishToolConsent(callbackQuery).catch(() => false))
   return `<!doctype html><meta charset="utf-8"><title>Spyria</title>
 <p>${connected ? 'Connected' : 'The connection failed'}. You can close this window.</p>
-${signInCallbackScriptOf(toolConsentChannel, { state: new URLSearchParams(callbackQuery).get('state'), connected })}`
+${signInCallbackScriptOf(toolConsentChannel, { state: new URLSearchParams(callbackQuery).get('state'), connected }, scriptNonce)}`
 }

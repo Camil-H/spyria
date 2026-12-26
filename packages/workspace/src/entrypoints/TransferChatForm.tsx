@@ -1,5 +1,5 @@
 import { useQuery } from '@spyria/db/react'
-import { type ChatId, memberId as toMemberId, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, isExternalGuestRole, memberId as toMemberId, type WorkspaceId } from '@spyria/kernel'
 import { useSession } from '@spyria/session'
 import { buttonClass, ErrorMessage, fieldClass, useGuardedAction, useNotifiedRun } from '@spyria/ui'
 import { type SubmitEvent, useState } from 'react'
@@ -11,7 +11,7 @@ export const TransferChatForm = ({ workspaceId, chatId }: { workspaceId: Workspa
   const commands = useWorkspaceCommands()
   const { memberId } = useSession()
   const canTransfer = useWorkspacePermissions(workspaceId).includes('members.manage')
-  const members = useQuery(listMembers, workspaceId)
+  const members = useQuery(listMembers, workspaceId).filter((member) => !isExternalGuestRole(member.role))
   const [ownerId, setOwnerId] = useState<string>(memberId)
   const { errorMessage, isPending, run: runGuarded } = useGuardedAction()
   const run = useNotifiedRun(runGuarded)

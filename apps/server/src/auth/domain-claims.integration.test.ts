@@ -103,6 +103,7 @@ const providersOf = async (email: string) =>
   ((await (await app.request(`/auth/providers?email=${encodeURIComponent(email)}`)).json()) as { providers: unknown[] })
     .providers
 const accountProvider = { id: 'oidc', kind: 'oidc', isWorkspaceSso: false }
+const organizationSignIn = { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }
 const inviteAs = async (workspaceId: string, userId: string, email: string) =>
   requestMutationWith(app, await tokenThrough(workspaceId, userId, 'umbrella'), 'workspace.inviteMember', {
     workspaceId,
@@ -189,17 +190,11 @@ test('of two workspaces waiting for the same domain, only the first whose record
   ])
 })
 
-test('an address at a claimed domain is offered only the providers of its workspaces, the claiming one first, and its own account is refused', async () => {
+test('an address at a claimed domain is offered only the provider of the claiming workspace, never those of the other workspaces it is in, and its own account is refused', async () => {
   await claimUmbrella()
-  expect(await providersOf('ben@umbrella.com')).toEqual([
-    { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true },
-    { id: 'workspace-1', kind: 'oidc', isWorkspaceSso: true },
-  ])
+  expect(await providersOf('ben@umbrella.com')).toEqual([{ id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }])
   expect(await providersOf('new@umbrella.com')).toEqual([{ id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }])
-  expect(await providersOf('carl@gmail.com')).toEqual([
-    accountProvider,
-    { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true },
-  ])
+  expect(await providersOf('carl@gmail.com')).toEqual([accountProvider, organizationSignIn])
   const throughAccount = await signInThrough(accountIdp, 'provider=oidc&email=ben@umbrella.com', {
     sub: 'ben-account',
     email: 'ben@umbrella.com',
@@ -418,7 +413,7 @@ test('a workspace enforcing SSO admits an external guest through their own accou
   )
   expect((await claimUmbrella()).status).toBe(200)
   expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
-  expect(await providersOf('gus@gmail.com')).toEqual([accountProvider])
+  expect(await providersOf('gus@gmail.com')).toEqual([accountProvider, organizationSignIn])
 
   expect((await signInGusWithAccount()).workspaceIds).toEqual(['umbrella'])
   const gus = await userIdOf('gus@gmail.com')
@@ -461,7 +456,7 @@ test("a Spyria without account sign-in refuses to invite an external guest into 
 
   expect(await inviteExternalGuestAs('umbrella', ana, 'gus@gmail.com')).toEqual({})
   expect(await (await withoutAccountSignIn.request('/auth/providers?email=gus%40gmail.com')).json()).toEqual({
-    providers: [],
+    providers: [organizationSignIn],
     hasAccountSignIn: false,
     emailCode: false,
   })

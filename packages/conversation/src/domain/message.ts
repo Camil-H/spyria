@@ -72,8 +72,12 @@ export const isFrozen = (chat: Pick<ConversationChat, 'type' | 'isOwnerRemoved'>
 
 export const showsConversation = (chat: Readonly<{ archived: boolean }>) => !chat.archived
 
-export const requireOpenChat = (chat: Pick<ConversationChat, 'type' | 'isOwnerRemoved' | 'archived'>) => {
+export const requireUnarchivedChat = (chat: Pick<ConversationChat, 'archived'>) => {
   if (chat.archived) throw new ChatArchived()
+}
+
+export const requireOpenChat = (chat: Pick<ConversationChat, 'type' | 'isOwnerRemoved' | 'archived'>) => {
+  requireUnarchivedChat(chat)
   if (isFrozen(chat)) throw new ChatFrozen()
 }
 

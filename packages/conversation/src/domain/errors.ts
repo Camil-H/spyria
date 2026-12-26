@@ -85,7 +85,7 @@ export const OwnerStays = errorKind(
 )
 export const ChatArchived = errorKind(
   'chat_archived',
-  () => 'This chat is archived: it takes no new messages',
+  () => 'This chat is archived: its messages can no longer be sent, edited or deleted',
   ConversationError,
 )
 

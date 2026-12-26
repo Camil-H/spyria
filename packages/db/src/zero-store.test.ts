@@ -58,6 +58,20 @@ test('an empty draft removes the stored one', () => {
   expect(storeOn(items).readDrafts()).toEqual([])
 })
 
+test('signing out of a workspace forgets its drafts, in this tab and in storage, and keeps those of the other workspaces', async () => {
+  const items = new Map<string, string>()
+  const store = storeOn(items)
+  store.replaceDraft(draftIn('workspace-acme', 'In Acme'))
+  store.replaceDraft(draftIn('workspace-globex', 'In Globex'))
+  let draftNotifications = 0
+  store.subscribeDrafts(() => draftNotifications++)
+  await store.signOut(workspaceId('workspace-acme'))
+  expect(draftNotifications).toBe(1)
+  expect([...items.keys()]).toEqual(['spyria.draft:member-alice:workspace-globex:chat-shared-id'])
+  expect(store.readDrafts()).toEqual([draftIn('workspace-globex', 'In Globex')])
+  expect(storeOn(items).readDrafts()).toEqual([draftIn('workspace-globex', 'In Globex')])
+})
+
 test('a draft change notifies the draft listeners and keeps the shared snapshot and its listeners still', async () => {
   const store = storeOn(new Map())
   const snapshotBefore = store.read()

@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { externalGuestRoleId } from '@spyria/kernel'
 import { openSessions } from './auth/sessions.ts'
 import { startJobWorker } from './job-worker.ts'
 import {
@@ -328,6 +329,10 @@ test("an admin transfers a removed member's chat to an active member, which unfr
   )
   expect(await removeFromAcme(app, database, lee)).toEqual(succeeded)
   expect(await transfer(aliceInAcme, leesChat, bob)).toEqual(failedWith(`${bob} is not a member of this workspace`))
+  await database.$client`update memberships set removed_at = null, role = ${externalGuestRoleId} where workspace_id = ${acme} and user_id = ${bob}`
+  expect(await transfer(aliceInAcme, leesChat, bob)).toEqual(
+    failedWith('A chat can be transferred only to a member of the workspace, not to an external guest'),
+  )
   expect(await sendTo(aliceInAcme, leesChat, `message-${crypto.randomUUID()}`, 'Anyone?')).toEqual(frozen)
   expect(await transfer(aliceInAcme, leesChat, alice)).toEqual(succeeded)
   expect([...(await database.$client`select owner_user_id from chats where id = ${leesChat}`)]).toEqual([

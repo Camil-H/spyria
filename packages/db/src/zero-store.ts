@@ -679,8 +679,17 @@ export const createZeroStore = ({
     signedInWorkspaceIds = new Set([...signedInWorkspaceIds, workspaceId])
     publish()
   }
+  const forgetDraftsOf = (workspaceId: WorkspaceId) => {
+    const workspaceDraftKeyPrefix = `${draftKeyPrefix}${workspaceId}:`
+    const storedKeys = Array.from({ length: draftStorage?.length ?? 0 }, (_, index) => draftStorage?.key(index))
+    for (const key of storedKeys) if (key?.startsWith(workspaceDraftKeyPrefix)) draftStorage?.removeItem(key)
+    if (!drafts.some((draft) => draft.workspaceId === workspaceId)) return
+    drafts = drafts.filter((draft) => draft.workspaceId !== workspaceId)
+    for (const listener of draftListeners) listener()
+  }
   const signOut = async (workspaceId: WorkspaceId) => {
     syncedTablesStorage?.removeItem(syncedTablesKeyOf(workspaceId))
+    forgetDraftsOf(workspaceId)
     await close(workspaceId)?.delete()
   }
   for (const session of sessions) connect(session)

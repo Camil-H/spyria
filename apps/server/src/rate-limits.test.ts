@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { type LogEvent, setLogOutput } from '@spyria/kernel'
 import {
+  addressGroupOf,
   clientAddressOf,
   createFreeWorkspaceLimit,
   createRateLimiter,
@@ -138,14 +139,14 @@ test('invites, agent retries and runtime or fork creation are limited by name; a
   expect(limitOfMutation('conversation.markChatRead', {})).toBeUndefined()
 })
 
-test('a spray of addresses keeps at most 10,000 buckets, sweeps at most every 10 seconds, and a member call stays cheap', () => {
+test('a spray of addresses keeps at most 10,000 buckets of that limit, sweeps at most every 10 seconds, and a member call stays cheap', () => {
   const time = clock()
   const limit = createRateLimiter(rateBudgets, time.now)
   for (let request = 0; request < 50_000; request++) {
     limit('workspaceCreation', { address: `2001:db8::${request.toString(16)}` })
     time.advance(1)
   }
-  expect(limit.bucketCount()).toBe(10_000)
+  expect(limit.bucketCount('workspaceCreation')).toBe(10_000)
   const durations: number[] = []
   for (let request = 0; request < 1_000; request++) {
     const startedAt = Bun.nanoseconds()
@@ -155,19 +156,59 @@ test('a spray of addresses keeps at most 10,000 buckets, sweeps at most every 10
   }
   const medianMicroseconds = (durations.toSorted((first, second) => first - second)[500] ?? 0) / 1000
   expect(medianMicroseconds).toBeLessThan(20)
-  expect(limit.bucketCount()).toBe(10_000)
+  expect(limit.bucketCount('workspaceCreation')).toBe(10_000)
+  expect(limit.bucketCount('messages')).toBe(50)
 })
 
-test('the least recently used bucket is evicted first, so a member in use keeps its budget during a spray', () => {
+test('the least recently used bucket of a limit is evicted first, so an email in use keeps its budget during a spray of others', () => {
   const time = clock()
-  const limit = createRateLimiter({ ...rateBudgets, prompts: { ...rateBudgets.prompts, count: 2 } }, time.now)
-  limit('prompts', { workspaceId: 'acme', userId: 'alice' })
+  const limit = createRateLimiter(
+    { ...rateBudgets, emailCodeChecksPerEmail: { ...rateBudgets.emailCodeChecksPerEmail, count: 2 } },
+    time.now,
+  )
+  limit('emailCodeChecksPerEmail', { address: 'victim@example.com' })
   for (let request = 0; request < 18_000; request++) {
-    limit('workspaceCreation', { address: `198.51.${request >> 8}.${request & 255}` })
-    if (request === 9_000) limit('prompts', { workspaceId: 'acme', userId: 'alice' })
+    limit('emailCodeChecksPerEmail', { address: `sprayed-${request}@example.com` })
+    if (request === 9_000) limit('emailCodeChecksPerEmail', { address: 'victim@example.com' })
   }
-  expect(limit.bucketCount()).toBe(10_000)
-  expect(refusalOf(() => limit('prompts', { workspaceId: 'acme', userId: 'alice' }))).toBeInstanceOf(RateLimited)
+  expect(limit.bucketCount('emailCodeChecksPerEmail')).toBe(10_000)
+  expect(refusalOf(() => limit('emailCodeChecksPerEmail', { address: 'victim@example.com' }))).toBeInstanceOf(
+    RateLimited,
+  )
+})
+
+test('a spray on one limit never evicts the buckets of another, so the per-email budgets survive a spray of addresses', () => {
+  const time = clock()
+  const limit = createRateLimiter(
+    { ...rateBudgets, emailCodeChecksPerEmail: { ...rateBudgets.emailCodeChecksPerEmail, count: 1 } },
+    time.now,
+  )
+  limit('emailCodeChecksPerEmail', { address: 'victim@example.com' })
+  for (let request = 0; request < 30_000; request++)
+    limit('workspaceCreation', { address: `198.51.${request >> 8}.${request & 255}` })
+  expect(limit.bucketCount('emailCodeChecksPerEmail')).toBe(1)
+  expect(refusalOf(() => limit('emailCodeChecksPerEmail', { address: 'victim@example.com' }))).toBeInstanceOf(
+    RateLimited,
+  )
+})
+
+test('an IPv6 client is limited by its /64 network, as one address, and an IPv4 one by its address', () => {
+  expect(addressGroupOf('2001:db8:85a3:12:1:2:3:4')).toBe('2001:db8:85a3:12::/64')
+  expect(addressGroupOf('2001:DB8:85A3:0012:ffff::1')).toBe('2001:db8:85a3:12::/64')
+  expect(addressGroupOf('2001:db8::1')).toBe('2001:db8:0:0::/64')
+  expect(addressGroupOf('[2001:db8::1]')).toBe('2001:db8:0:0::/64')
+  expect(addressGroupOf('fe80::1%eth0')).toBe('fe80:0:0:0::/64')
+  expect(addressGroupOf('::1')).toBe('0:0:0:0::/64')
+  expect(addressGroupOf('::ffff:203.0.113.7')).toBe('203.0.113.7')
+  expect(addressGroupOf('203.0.113.7')).toBe('203.0.113.7')
+  expect(addressGroupOf('')).toBe('')
+  expect(addressGroupOf('not:an::address::')).toBe('not:an::address::')
+  const limit = createRateLimiter({ ...rateBudgets, workspaceCreation: { ...rateBudgets.workspaceCreation, count: 1 } })
+  limit('workspaceCreation', { address: addressGroupOf('2001:db8:1:2::a') })
+  expect(
+    refusalOf(() => limit('workspaceCreation', { address: addressGroupOf('2001:db8:1:2:ffff:ffff:ffff:ffff') })),
+  ).toBeInstanceOf(RateLimited)
+  expect(refusalOf(() => limit('workspaceCreation', { address: addressGroupOf('2001:db8:1:3::a') }))).toBeUndefined()
 })
 
 test('free workspaces are limited to 3 a day from one address and 500 a day on the instance, each refused with its own plain reason, and the instance cap is logged once each time it is reached', () => {

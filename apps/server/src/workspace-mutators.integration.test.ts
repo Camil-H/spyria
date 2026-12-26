@@ -88,6 +88,19 @@ test.each([
   ).toEqual(permissions as never)
 })
 
+test('the permissions read gives a removed member no permissions, even in a chat they still take part in', async () => {
+  await database.$client`update memberships set removed_at = now() where workspace_id = ${acme} and user_id = ${bob}`
+  try {
+    expect(
+      await zeroDrizzle(schema, database).transaction((tx) =>
+        chatPermissionsOf(tx, acme).permissions(chatId('chat-invoice-bug'), memberId(bob)),
+      ),
+    ).toEqual([])
+  } finally {
+    await database.$client`update memberships set removed_at = null where workspace_id = ${acme} and user_id = ${bob}`
+  }
+})
+
 test('renameProject renames the project', async () => {
   const projectId = `project-${crypto.randomUUID()}`
   expect(

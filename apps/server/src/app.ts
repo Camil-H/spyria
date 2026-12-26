@@ -200,6 +200,7 @@ import {
   requestAddressOf,
   type TrustedProxy,
 } from './rate-limits.ts'
+import { pageNonceOf, securedResponses } from './response-security.ts'
 import { createRuntimeHostGateway, type RuntimeHostGateway } from './runtime-hosts/gateway.ts'
 import { securityTxtOf, securityTxtPath } from './security-txt.ts'
 import { contextOf, withSpan } from './telemetry.ts'
@@ -471,8 +472,8 @@ export const createApp = ({
     returnUrlOf: (workspace: string) => `${appOrigin}/w/${encodeURIComponent(workspace)}/settings/billing`,
   }
   const githubCallbackUrl = `${appOrigin}${githubCallbackPath}`
-  const githubConnectionPage = (isConnected: boolean, state: string) =>
-    `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p>${signInCallbackScriptOf(githubConnectionChannel, { state, connected: isConnected })}`
+  const githubConnectionPage = (isConnected: boolean, state: string, scriptNonce: string) =>
+    `<!doctype html><meta charset="utf-8"><title>GitHub</title><p>${isConnected ? 'GitHub is connected. You can close this window.' : 'GitHub could not be connected. Close this window and try again.'}</p>${signInCallbackScriptOf(githubConnectionChannel, { state, connected: isConnected }, scriptNonce)}`
   const hasAccountSignIn = authMode === 'dex' || accountProvidersOf(instanceSignInApps ?? {}).length > 0
   const externalGuestsCanSignIn = hasAccountSignIn || mailer !== undefined
   const gatewayOf = () => {
@@ -531,6 +532,7 @@ export const createApp = ({
         contextOf(incoming),
       )
     })
+    .use(securedResponses(appOrigin))
     .use(limitedBody)
     .onError((error, context) => {
       if (error instanceof MissingChatPermission)
@@ -657,6 +659,7 @@ export const createApp = ({
           gatewayOf(),
           new URL(context.req.url).search,
           takeConsentOfThisBrowser(context),
+          pageNonceOf(context),
         ),
       ),
     )
@@ -666,13 +669,13 @@ export const createApp = ({
         code,
         state,
         isSignedInHereAs: async (database, { workspaceId, userId }) => {
-          const sessionId = sessionIdInCookieOf(context, workspaceId)
+          const sessionId = sessionIdInCookieOf(context, appOrigin, workspaceId)
           if (!sessionId) return false
           const sessions = await findLiveSessions(database, [[workspaceId, sessionId]])
           return sessions.some((session) => session.userId === userId)
         },
       }).catch(() => false)
-      return context.html(githubConnectionPage(isConnected, state), isConnected ? 200 : 400)
+      return context.html(githubConnectionPage(isConnected, state, pageNonceOf(context)), isConnected ? 200 : 400)
     })
     .get(githubAppCreatedPath, async (context) => {
       const { code = '', state = '' } = context.req.query()

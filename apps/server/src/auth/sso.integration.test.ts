@@ -196,42 +196,26 @@ test('on an empty Spyria, signing in is refused until the first workspace is cre
   )
 })
 
-test('the providers of an address are the account providers, then the providers of the workspaces with their own SSO that invited it or count it as a member, without their names or ids', async () => {
+test('every address outside a claimed domain is offered the same providers, the account providers then one sign-in with its organization, so the answer never tells which workspaces with their own SSO invited it or count it as a member', async () => {
   const providersOf = async (email: string, server = app) => {
     const response = await server.request(`/auth/providers?email=${encodeURIComponent(email)}`)
     return { status: response.status, body: await response.text() }
   }
-  expect(JSON.parse((await providersOf('stranger@example.com')).body)).toEqual({
-    providers: accountProviders,
-    hasAccountSignIn: true,
-    emailCode: false,
-  })
-  const ofAlice = await providersOf('alice@example.com')
-  expect(JSON.parse(ofAlice.body)).toEqual({
-    providers: [
-      ...accountProviders,
-      { id: 'workspace-0', kind: 'microsoft', isWorkspaceSso: true },
-      { id: 'workspace-1', kind: 'oidc', isWorkspaceSso: true },
-    ],
-    hasAccountSignIn: true,
-    emailCode: false,
-  })
-  for (const hidden of ['initech', 'hooli', microsoftIdp.origin, hooliIdp.origin])
-    expect(ofAlice.body).not.toContain(hidden)
-  await invite('hooli', 'pat@example.com')
-  await invite('hooli', 'old@example.com', { expiresIn: '-1 second' })
-  const ofPat = {
+  const offered = {
     providers: [...accountProviders, { id: 'workspace-0', kind: 'oidc', isWorkspaceSso: true }],
     hasAccountSignIn: true,
     emailCode: false,
   }
-  expect(JSON.parse((await providersOf('pat@example.com')).body)).toEqual(ofPat)
-  expect(JSON.parse((await providersOf(' Pat@Example.com ')).body)).toEqual(ofPat)
-  expect(JSON.parse((await providersOf('old@example.com')).body)).toEqual({
-    providers: accountProviders,
-    hasAccountSignIn: true,
-    emailCode: false,
-  })
+  await invite('hooli', 'pat@example.com')
+  await invite('hooli', 'old@example.com', { expiresIn: '-1 second' })
+  for (const email of [
+    'stranger@example.com',
+    'alice@example.com',
+    'pat@example.com',
+    ' Pat@Example.com ',
+    'old@example.com',
+  ])
+    expect(await providersOf(email)).toEqual({ status: 200, body: JSON.stringify(offered) })
   expect(
     JSON.parse((await providersOf('alice@example.com', createApp({ database, ...testAuthSettings }))).body),
   ).toEqual({ providers: [], hasAccountSignIn: true, emailCode: false })
@@ -266,10 +250,16 @@ test('sign-in goes to the chosen provider with the address as a hint, and an unk
   for (const provider of ['workspace-1', 'workspace-x', 'google', ''])
     for (const email of ['pat@example.com', 'stranger@example.com']) {
       const refused = await app.request(`/auth/login?email=${email}&provider=${provider}`)
-      expect(refused.status).toBe(404)
+      const isOrganizationSignIn = provider.startsWith('workspace-')
+      expect(refused.status).toBe(isOrganizationSignIn ? 403 : 404)
       expect(refused.headers.get('location')).toBeNull()
-      expect(await refused.text()).toContain('"status":"failed"')
+      expect(await refused.text()).toContain(isOrganizationSignIn ? '"status":"refused"' : '"status":"failed"')
     }
+  const strangerSignIn = await app.request('/auth/login?email=stranger%40example.com&provider=workspace-0')
+  expect(strangerSignIn.status).toBe(403)
+  expect(await strangerSignIn.text()).toContain(
+    'stranger@example.com is in no workspace that signs in through its organization: choose another way to sign in.',
+  )
   expect(requestCounts()).toEqual(countsBefore)
 })
 
