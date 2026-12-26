@@ -36,7 +36,7 @@ Both badges open the update dialog. Runtimes switch to the new version at their 
 
 - the host is **Offline**;
 - the host is older than the release that brought **Update now**: run the command once, and the next updates can use the button;
-- the host refuses, and the dialog says why: it runs a locally built image, it is the install's own host (managed by Docker Compose, updated with `spyria upgrade`), or Spyria does not run a release version.
+- the host refuses, and the dialog says why: it runs a locally built image, it is the install's own host (managed by Docker Compose, updated with `spyria upgrade`), Spyria does not run a release version, or the host already runs a newer version than Spyria.
 
 ## Removing a host
 
