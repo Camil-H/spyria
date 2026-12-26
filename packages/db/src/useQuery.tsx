@@ -125,45 +125,72 @@ export const pagesBridgingNewest = (
   return [newest, { fromSeq, beforeSeq: newestOldestSeq, limit: chatMessagesMaximumLimit }, ...pages.slice(1)]
 }
 
-export const pagesSplittingFullBridge = (
+export type PageFill = Readonly<{ rowCount: number; oldestSeq: number }> | undefined
+
+export const pagesSplittingFullRanges = (
   pages: readonly ChatPage[],
-  bridgeRowCount: number | undefined,
-  bridgeOldestSeq: number | undefined,
+  fills: readonly PageFill[],
 ): readonly ChatPage[] => {
-  const [newest = newestPage, bridge, ...older] = pages
-  return bridge?.fromSeq !== undefined &&
-    bridgeRowCount === bridge.limit &&
-    bridgeOldestSeq !== undefined &&
-    bridgeOldestSeq > bridge.fromSeq
-    ? [
-        newest,
-        { ...bridge, fromSeq: bridgeOldestSeq },
-        { fromSeq: bridge.fromSeq, beforeSeq: bridgeOldestSeq, limit: chatMessagesMaximumLimit },
-        ...older,
-      ]
-    : pages
+  const split = pages.flatMap((page, index): readonly ChatPage[] => {
+    const fill = fills[index]
+    return page.fromSeq !== undefined && fill?.rowCount === page.limit && fill.oldestSeq > page.fromSeq
+      ? [
+          { ...page, fromSeq: fill.oldestSeq },
+          { fromSeq: page.fromSeq, beforeSeq: fill.oldestSeq, limit: chatMessagesMaximumLimit },
+        ]
+      : [page]
+  })
+  return split.length === pages.length ? pages : split
 }
 const oldestSeqOf = (roots: readonly object[]) => Math.min(...roots.map((root) => (root as { seq: number }).seq))
 
 export const hasChatWindowOf = (roots: ScopedStatus | undefined, hasShownWindow: boolean) =>
   roots?.isComplete === true || roots?.isLastComplete === true || hasShownWindow
 
-const useWatchedScoped = (
+const isSameStatusList = (
+  previous: readonly (ScopedStatus | undefined)[],
+  next: readonly (ScopedStatus | undefined)[],
+) => previous.length === next.length && previous.every((status, index) => status === next[index])
+
+const useScopedList = (
   workspaceId: WorkspaceId,
   name: ScopedQueryName,
   argsList: readonly Record<string, string | number>[],
 ) => {
   const store = useStore()
-  const key = JSON.stringify(argsList)
+  const [watchByKey] = useState(() => new Map<string, { store: Store; stop: () => void }>())
+  const [statusList] = useState(() => ({ current: [] as readonly (ScopedStatus | undefined)[] }))
+  const keys = JSON.stringify(argsList.map((args) => JSON.stringify(args)))
   useEffect(() => {
-    const stops = (JSON.parse(key) as Record<string, string | number>[]).map((args) =>
-      store.watch(workspaceId, name, args),
+    const argsByKey = new Map(
+      (JSON.parse(keys) as string[]).map((argsKey) => [`${workspaceId}/${name}/${argsKey}`, JSON.parse(argsKey)]),
     )
-    return () => {
-      for (const stop of stops) stop()
-    }
-  }, [store, workspaceId, name, key])
+    for (const [key, watch] of watchByKey)
+      if (!argsByKey.has(key) || watch.store !== store) {
+        watch.stop()
+        watchByKey.delete(key)
+      }
+    for (const [key, args] of argsByKey)
+      if (!watchByKey.has(key)) watchByKey.set(key, { store, stop: store.watch(workspaceId, name, args) })
+  }, [store, workspaceId, name, keys, watchByKey])
+  useEffect(
+    () => () => {
+      for (const watch of watchByKey.values()) watch.stop()
+      watchByKey.clear()
+    },
+    [watchByKey],
+  )
+  return useSyncExternalStore(store.subscribe, () => {
+    const next = argsList.map((args) => store.scopedStatus(workspaceId, name, args))
+    if (!isSameStatusList(statusList.current, next)) statusList.current = next
+    return statusList.current
+  })
 }
+
+const fillOf = (status: ScopedStatus | undefined): PageFill =>
+  status?.isComplete && status.rows.length > 0
+    ? { rowCount: status.rows.length, oldestSeq: oldestSeqOf(status.rows) }
+    : undefined
 
 export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const [shown, setShown] = useState(() => ({
@@ -186,20 +213,16 @@ export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const lastPage = pages.at(-1) ?? newestPage
   const hasOlderPages = pages.length > 1
   const roots = useScoped(workspaceId, 'chatMessages', argsOf(newest))
-  const bridge = pages[1]?.fromSeq !== undefined ? pages[1] : undefined
-  const isBridgeLast = bridge !== undefined && pages.length === 2
-  const lastPageRoots = useScoped(workspaceId, 'chatMessages', hasOlderPages ? argsOf(lastPage) : null)
-  const middleBridgeRoots = useScoped(workspaceId, 'chatMessages', bridge && !isBridgeLast ? argsOf(bridge) : null)
-  useWatchedScoped(workspaceId, 'chatMessages', pages.slice(bridge && !isBridgeLast ? 2 : 1, -1).map(argsOf))
+  const olderPagesRoots = useScopedList(workspaceId, 'chatMessages', pages.slice(1).map(argsOf))
+  const lastPageRoots = olderPagesRoots.at(-1)
   const earlierRoot = useScoped(workspaceId, 'chatEarlierRoot', since === unbounded ? null : { chatId, before: since })
   useScoped(workspaceId, 'chatPinnedSteps', { chatId })
   const rowCount = roots?.rows.length ?? 0
   const lastStatus = hasOlderPages ? lastPageRoots : roots
   const lastPageRowCount = lastStatus?.rows.length ?? 0
-  const bridgeStatus = isBridgeLast ? lastPageRoots : middleBridgeRoots
-  const bridgeRowCount = bridgeStatus?.isComplete ? bridgeStatus.rows.length : undefined
-  const bridgeOldestSeq = bridgeStatus && bridgeRowCount ? oldestSeqOf(bridgeStatus.rows) : undefined
-  const pagesAfterSplit = pagesSplittingFullBridge(pages, bridgeRowCount, bridgeOldestSeq)
+  const bridgeRoots = pages[1]?.fromSeq !== undefined ? olderPagesRoots[0] : undefined
+  const bridgeRowCount = bridgeRoots?.isComplete ? bridgeRoots.rows.length : undefined
+  const pagesAfterSplit = pagesSplittingFullRanges(pages, [undefined, ...olderPagesRoots.map(fillOf)])
   const hasEarlier =
     lastPage.fromSeq !== undefined ||
     lastPageRowCount === lastPage.limit ||

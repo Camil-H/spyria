@@ -9,7 +9,7 @@ import {
   openingSinceOf,
   pagesBridgingNewest,
   pagesLoadingEarlier,
-  pagesSplittingFullBridge,
+  pagesSplittingFullRanges,
 } from './useQuery.tsx'
 import { chatMessagesMaximumLimit } from './zero-queries.ts'
 
@@ -119,23 +119,41 @@ test('when new messages push the oldest out of a full newest window, a bridge ho
   ])
 })
 
-test('a bridge that one burst filled past the most the server serves hands the messages it dropped to a page of their own', () => {
+test('a range page that one burst filled past the most the server serves hands the messages it dropped to a page of their own, until no range page is full', () => {
   const fullNewest = { limit: chatMessagesMaximumLimit }
-  const bridgeOf = (fromSeq: number, beforeSeq: number) => ({ fromSeq, beforeSeq, limit: chatMessagesMaximumLimit })
+  const rangeOf = (fromSeq: number, beforeSeq: number) => ({ fromSeq, beforeSeq, limit: chatMessagesMaximumLimit })
   const older = { beforeSeq: 3001, limit: chatMessagesMaximumLimit }
-  const filled = [fullNewest, bridgeOf(3001, 9000), older]
-  expect(pagesSplittingFullBridge(filled, chatMessagesMaximumLimit, 5200)).toEqual([
-    fullNewest,
-    bridgeOf(5200, 9000),
-    bridgeOf(3001, 5200),
-    older,
-  ])
-  expect(pagesSplittingFullBridge(filled, 999, 3001)).toBe(filled)
-  expect(pagesSplittingFullBridge(filled, undefined, undefined)).toBe(filled)
-  const trimmed = [fullNewest, bridgeOf(5200, 9000), bridgeOf(3001, 5200), older]
-  expect(pagesSplittingFullBridge(trimmed, chatMessagesMaximumLimit, 5200)).toBe(trimmed)
+  const filled = [fullNewest, rangeOf(3001, 9000), older]
+  expect(
+    pagesSplittingFullRanges(filled, [undefined, { rowCount: chatMessagesMaximumLimit, oldestSeq: 5200 }]),
+  ).toEqual([fullNewest, rangeOf(5200, 9000), rangeOf(3001, 5200), older])
+  expect(pagesSplittingFullRanges(filled, [undefined, { rowCount: 999, oldestSeq: 3001 }])).toBe(filled)
+  expect(pagesSplittingFullRanges(filled, [undefined, undefined])).toBe(filled)
   const loaded = [fullNewest, older]
-  expect(pagesSplittingFullBridge(loaded, chatMessagesMaximumLimit, 2001)).toBe(loaded)
+  expect(pagesSplittingFullRanges(loaded, [undefined, { rowCount: chatMessagesMaximumLimit, oldestSeq: 2001 }])).toBe(
+    loaded,
+  )
+
+  const afterSleep = pagesBridgingNewest([fullNewest], 1001, 4001, undefined)
+  const firstSplit = pagesSplittingFullRanges(afterSleep, [
+    undefined,
+    { rowCount: chatMessagesMaximumLimit, oldestSeq: 3001 },
+  ])
+  expect(firstSplit).toEqual([fullNewest, rangeOf(3001, 4001), rangeOf(1001, 3001)])
+  const secondSplit = pagesSplittingFullRanges(firstSplit, [
+    undefined,
+    { rowCount: chatMessagesMaximumLimit, oldestSeq: 3001 },
+    { rowCount: chatMessagesMaximumLimit, oldestSeq: 2001 },
+  ])
+  expect(secondSplit).toEqual([fullNewest, rangeOf(3001, 4001), rangeOf(2001, 3001), rangeOf(1001, 2001)])
+  expect(
+    pagesSplittingFullRanges(secondSplit, [
+      undefined,
+      { rowCount: chatMessagesMaximumLimit, oldestSeq: 3001 },
+      { rowCount: chatMessagesMaximumLimit, oldestSeq: 2001 },
+      { rowCount: chatMessagesMaximumLimit, oldestSeq: 1001 },
+    ]),
+  ).toBe(secondSplit)
 })
 
 test('loading earlier past a bridge pages on before the first seq it holds', () => {
