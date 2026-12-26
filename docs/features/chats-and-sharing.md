@@ -4,7 +4,7 @@ There are two types of chats: channels and AI chats. A channel is where members 
 
 ## Direct messages
 
-Click a member's avatar or name on a message to open their profile, then **DM** to talk with them alone. A DM is a private channel between the two of you, named after the other person in your sidebar, and opening it again from either side returns to the same one. Nobody else can be added, it cannot be made public, and agents can never reach it: they cannot read it, search it or post in it, and no AI chat starts from its messages ([decision 0060](../decisions/0060-direct-messages.md)).
+Click a member's avatar or name on a message to open their profile, then **DM** to talk with them alone. A DM is a private channel between the two of you, named after the other person in your sidebar, and opening it again from either side returns to the same one. It has no side panel: no members list, and no roles to show or change. Nobody else can be added, it cannot be made public, and agents can never reach it: they cannot read it, search it or post in it, and no AI chat starts from its messages ([decision 0060](../decisions/0060-direct-messages.md)).
 
 ## External guests
 

@@ -32,3 +32,13 @@ test('a narrow screen offers files, usage, connected tools and members, never th
   expect(getChatScreens(acme, chatId('chat-welcome'), alice)(snapshot)).toEqual(['members'])
   expect(getChatScreens(acme, chatId('chat-missing'), alice)(snapshot)).toEqual([])
 })
+
+test('a direct message has no panel: its two people need no members list and no roles', () => {
+  const welcome = chatId('chat-welcome')
+  const withDirectChat = {
+    ...snapshot,
+    chats: snapshot.chats.map((chat) => (chat.id === welcome ? { ...chat, visibility: 'direct' as const } : chat)),
+  }
+  expect(getPanelTabs(acme, welcome, alice)(withDirectChat)).toEqual([])
+  expect(getChatScreens(acme, welcome, alice)(withDirectChat)).toEqual([])
+})

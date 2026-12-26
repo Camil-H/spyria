@@ -59,7 +59,7 @@ const ChatRoute = ({ commands }: { commands: Application['conversationCommands']
   return (
     <div className="flex h-full">
       <ChatView
-        headerActions={<PanelToggle />}
+        headerActions={<PanelToggle workspaceId={workspaceId} chatId={chatId} />}
         belowHeader={<ChatScreens {...panelProps} usageTab={usageTab} />}
         runtimeStatus={({ canRetry, canManage, isAgentWorking }) => (
           <RuntimeStatus

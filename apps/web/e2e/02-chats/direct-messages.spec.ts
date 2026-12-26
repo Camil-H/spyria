@@ -1,5 +1,15 @@
 import { openPageAs } from '../stack'
-import { chatLinkOf, expect, mainOf, messageContaining, openChat, type Page, sendMessage, test } from './fixtures'
+import {
+  chatLinkOf,
+  expect,
+  mainOf,
+  messageContaining,
+  openChat,
+  type Page,
+  panelOf,
+  sendMessage,
+  test,
+} from './fixtures'
 
 const profileOf = (page: Page, name: string) => page.getByRole('menu', { name })
 const openProfile = async (page: Page, messageText: string, authorName: string) => {
@@ -12,7 +22,7 @@ test.describe('Direct messages', () => {
     await page.goto('/')
   })
 
-  test('As a member, I open a DM from the profile of a message author: it reaches only the two of us, under the other one’s name, and no AI chat starts from it', {
+  test('As a member, I open a DM from the profile of a message author: it reaches only the two of us, under the other one’s name, and no AI chat starts from it, and it has no members panel', {
     tag: ['@spec-65'],
   }, async ({ page, browser, workerStack }) => {
     const bobPage = await openPageAs(browser, workerStack, 'member-bob')
@@ -22,6 +32,8 @@ test.describe('Direct messages', () => {
     await profileOf(page, 'Bob').getByRole('menuitem', { name: 'DM' }).click()
     await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Bob' })).toBeVisible()
     await expect(chatLinkOf(page, 'Bob')).toBeVisible()
+    await expect(panelOf(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^(Show|Hide) panel/ })).toHaveCount(0)
     await sendMessage(page, 'Just between us')
     await expect(messageContaining(page, 'Just between us')).toHaveCount(1)
     await messageContaining(page, 'Just between us').hover()
