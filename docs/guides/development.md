@@ -139,7 +139,7 @@ docker build -t spyria-host apps/host
 
 Signed in as a workspace admin (Alice), open the workspace menu > Workspace settings > Runtimes > Add runtime host, give it a name and copy the command. Run it in the repository root: when the app's origin is `localhost`, the script it runs builds the `spyria-host` image itself, replaces `localhost` with `host.docker.internal` (a container cannot reach the machine's `localhost`) and maps that name to the host gateway. It detects rootless Docker and mounts the right socket, and on macOS it adds group `0` for the Docker socket. The row turns Online within seconds.
 
-With a host online, a prompt in an AI chat starts that chat's runtime and Pi answers. Runtimes call the model through their host: `spyria-host` relays `/v1/*` (at `http://spyria-gateway-relay:4000/v1` on the runtime's network) to Spyria, which runs each call on the prompting member's key in the gateway.
+With a host online, a prompt in an AI chat starts that chat's runtime and Pi answers. Runtimes call the model through their host: `spyria-host` relays `/v1/*` (at `http://spyria-gateway-relay:4000/v1` on the runtime's network) to Spyria, which runs each call on the prompting member's key in the gateway. Spyria answers only the model call routes (`/v1/chat/completions`, `/v1/messages` and `/v1/messages/count_tokens`); any other path, such as batches or files, gets a 404 before it reaches the gateway.
 
 Each runtime gets its own Docker network (`spyria-rt-<id>-net`), which `spyria-host` joins, so runtimes on one host cannot reach each other where Docker's isolation rules apply (Docker Engine on Linux; OrbStack, for example, accepts traffic between Docker networks).
 
