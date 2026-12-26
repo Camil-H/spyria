@@ -84,6 +84,19 @@ test('editMessage and deleteMessage append events and edit the projection, and a
   ]).toEqual([{ chatId: 'chat-standup', body: 'Final plan', deletedBy: bob }])
 })
 
+test('a message of an archived chat is neither edited nor deleted, and keeps its text', async () => {
+  const chat = await newChat({ ownerId: bob, type: 'channel' })
+  const messageId = `message-${crypto.randomUUID()}`
+  await sendTo(bobInAcme, chat, messageId, 'Decided plan')
+  expect(await resultOf(bobInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId: chat })).toEqual(succeeded)
+  const archived = failedWith('This chat is archived: its messages can no longer be sent, edited or deleted')
+  expect(
+    await resultOf(bobInAcme, 'conversation.editMessage', { workspaceId: acme, messageId, text: 'Rewritten' }),
+  ).toEqual(archived)
+  expect(await resultOf(bobInAcme, 'conversation.deleteMessage', { workspaceId: acme, messageId })).toEqual(archived)
+  expect(await messageRow(messageId)).toMatchObject({ body: 'Decided plan', editedAt: null, deletedAt: null })
+})
+
 test('an edit waiting on a deletion in progress is refused once it commits, so the message stays deleted and its new text is never stored', async () => {
   const chat = await newChat({ ownerId: bob, type: 'channel' })
   await sendTo(bobInAcme, chat, 'message-deleted-while-edited', 'Draft plan')
