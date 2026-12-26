@@ -384,6 +384,11 @@ export const DirectChatNotArchivable = errorKind(
   () => 'A direct message cannot be archived',
   WorkspaceError,
 )
+export const DirectChatOutsideProjects = errorKind(
+  'direct_chat_outside_projects',
+  () => 'A direct message stays under DM, outside any project',
+  WorkspaceError,
+)
 export const NoDirectChatWithSelf = errorKind(
   'no_direct_chat_with_self',
   () => 'A direct message is with another member',

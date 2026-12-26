@@ -26,7 +26,7 @@ export const ProjectGroup = ({
   chatAdornment?: ChatAdornment
 }) => {
   const [isExpanded, setIsExpanded] = useState(true)
-  const group = { projectId: project.id, chatIds: project.chats.map((chat) => chat.id) }
+  const group = { projectId: project.id, chatIds: project.chats.map((chat) => chat.id), isDirect: false }
   const chatDrop = useChatDrop({ workspaceId, group, chatAction })
   const commands = useWorkspaceCommands()
   const [openDialog, setOpenDialog] = useState<'chat' | 'rename' | 'archive' | null>(null)

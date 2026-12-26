@@ -100,25 +100,27 @@ export const ChatRow = ({
               Rename chat
             </Item>
           )}
-          <Sub>
-            <SubTrigger className={menuItemClass}>Move to</SubTrigger>
-            <SubContent sideOffset={4} className={menuContentClass}>
-              {[...projects, { id: null, name: 'No project' }].map((project) => (
-                <Item
-                  className={menuItemClass}
-                  key={project.id ?? ''}
-                  onSelect={() =>
-                    runNotified(
-                      () => commands.moveChat({ workspaceId, chatId: chat.id, projectId: project.id }),
-                      project.id ? `${chat.name} moved to ${project.name}` : `${chat.name} is no longer in a project`,
-                    )
-                  }
-                >
-                  {project.name}
-                </Item>
-              ))}
-            </SubContent>
-          </Sub>
+          {!isDirect && (
+            <Sub>
+              <SubTrigger className={menuItemClass}>Move to</SubTrigger>
+              <SubContent sideOffset={4} className={menuContentClass}>
+                {[...projects, { id: null, name: 'No project' }].map((project) => (
+                  <Item
+                    className={menuItemClass}
+                    key={project.id ?? ''}
+                    onSelect={() =>
+                      runNotified(
+                        () => commands.moveChat({ workspaceId, chatId: chat.id, projectId: project.id }),
+                        project.id ? `${chat.name} moved to ${project.name}` : `${chat.name} is no longer in a project`,
+                      )
+                    }
+                  >
+                    {project.name}
+                  </Item>
+                ))}
+              </SubContent>
+            </Sub>
+          )}
           {chat.canAdmin && (
             <>
               {!isDirect && (

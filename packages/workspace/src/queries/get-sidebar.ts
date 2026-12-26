@@ -1,5 +1,5 @@
 import { type ChatRow, chatPermissionsIn, chatTitleIn, participantIn, type Snapshot } from '@spyria/db'
-import { type ChatId, can, type MemberId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, can, isDirectChat, type MemberId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
 
 type ChatSummaryRow = Readonly<{
   id: ChatId
@@ -13,6 +13,7 @@ type ChatSummaryRow = Readonly<{
 export type Sidebar = Readonly<{
   projects: readonly Readonly<{ id: ProjectId; name: string; chats: readonly ChatSummaryRow[] }>[]
   looseChats: readonly ChatSummaryRow[]
+  directChats: readonly ChatSummaryRow[]
 }>
 
 const sidebarPositionOf = (chat: ChatSummaryRow) => chat.sidebarPosition ?? Number.MAX_SAFE_INTEGER
@@ -26,11 +27,11 @@ export const getSidebar =
     const participantOf = participantIn(snapshot, workspaceId, viewerId)
     const titleOf = chatTitleIn(snapshot, workspaceId, viewerId)
     const chatsByProjectId = new Map<ProjectId | null, ChatSummaryRow[]>()
+    const directChats: ChatSummaryRow[] = []
     for (const chat of snapshot.chats) {
       const participant = participantOf(chat)
       if (chat.workspaceId !== workspaceId || chat.archived || !participant) continue
-      const projectChats = chatsByProjectId.get(participant.projectId) ?? []
-      projectChats.push({
+      const summary = {
         id: chat.id,
         name: titleOf(chat),
         type: chat.type,
@@ -38,7 +39,13 @@ export const getSidebar =
         canAdmin: can(permissionsOf(chat), 'chat.admin'),
         canLeave: chat.ownerId !== viewerId,
         sidebarPosition: participant.sidebarPosition,
-      })
+      }
+      if (isDirectChat(chat)) {
+        directChats.push(summary)
+        continue
+      }
+      const projectChats = chatsByProjectId.get(participant.projectId) ?? []
+      projectChats.push(summary)
       chatsByProjectId.set(participant.projectId, projectChats)
     }
     return {
@@ -46,5 +53,6 @@ export const getSidebar =
         .filter((project) => project.workspaceId === workspaceId && project.ownerId === viewerId && !project.archived)
         .map(({ id, name }) => ({ id, name, chats: inSidebarOrder(chatsByProjectId.get(id)) })),
       looseChats: inSidebarOrder(chatsByProjectId.get(null)),
+      directChats: inSidebarOrder(directChats),
     }
   }

@@ -1,12 +1,15 @@
 import { openPageAs } from '../stack'
 import {
   chatLinkOf,
+  chatMenuButtonOf,
+  chatRowIn,
   expect,
   mainOf,
   messageContaining,
   openChat,
   type Page,
   panelOf,
+  projectGroupOf,
   sendMessage,
   test,
 } from './fixtures'
@@ -22,7 +25,7 @@ test.describe('Direct messages', () => {
     await page.goto('/')
   })
 
-  test('As a member, I open a DM from the profile of a message author: it reaches only the two of us, under the other one’s name, and no AI chat starts from it, and it has no members panel', {
+  test('As a member, I open a DM from the profile of a message author: it reaches only the two of us, under the other one’s name, and no AI chat starts from it, and it has no members panel; it sits under DM, which nothing moves it out of', {
     tag: ['@spec-65'],
   }, async ({ page, browser, workerStack }) => {
     const bobPage = await openPageAs(browser, workerStack, 'member-bob')
@@ -33,6 +36,11 @@ test.describe('Direct messages', () => {
     await expect(mainOf(page).getByRole('heading', { level: 1, name: 'Bob' })).toBeVisible()
     await expect(chatLinkOf(page, 'Bob')).toBeVisible()
     await expect(panelOf(page)).toHaveCount(0)
+    await expect(chatRowIn(projectGroupOf(page, 'DM'), 'Bob')).toBeVisible()
+    await chatMenuButtonOf(page, 'Bob').click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Move to' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: /^(Show|Hide) panel/ })).toHaveCount(0)
     await sendMessage(page, 'Just between us')
     await expect(messageContaining(page, 'Just between us')).toHaveCount(1)

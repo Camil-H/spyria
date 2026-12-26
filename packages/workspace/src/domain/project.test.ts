@@ -26,10 +26,3 @@ test('archivedProject leaves already archived chats alone', () => {
     archivedChat(chatInAcme),
   ])
 })
-
-test('archivedProject with the archive policy leaves a direct message open, only taken out of the project', () => {
-  const directChat = { ...chatInAcme, visibility: 'direct' as const }
-  expect(archivedProject(projectInAcme, [chatInAcme, directChat], 'archive').archivedChats).toEqual([
-    archivedChat(chatInAcme),
-  ])
-})

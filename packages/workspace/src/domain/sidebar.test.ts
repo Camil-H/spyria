@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { chatId } from '@spyria/kernel'
-import { type SidebarPlacement, sidebarOrderWith } from './sidebar.ts'
+import { isPlaceableIn, type SidebarPlacement, sidebarOrderWith } from './sidebar.ts'
 
 const first = chatId('first')
 const second = chatId('second')
@@ -18,4 +18,11 @@ test.each([
   ['appends a chat when the target is not in the group', first, outside, 'before', [second, third, first]],
 ] as const)('sidebarOrderWith %s', (_, placedChatId, targetChatId, placement: SidebarPlacement, expected) => {
   expect(sidebarOrderWith(group, placedChatId, targetChatId, placement)).toEqual([...expected])
+})
+
+test('a direct message is placed only among direct messages, and any other chat only outside them', () => {
+  expect(isPlaceableIn({ visibility: 'direct' }, { isDirect: true })).toBe(true)
+  expect(isPlaceableIn({ visibility: 'direct' }, { isDirect: false })).toBe(false)
+  expect(isPlaceableIn({ visibility: 'private' }, { isDirect: true })).toBe(false)
+  expect(isPlaceableIn({ visibility: 'public' }, { isDirect: false })).toBe(true)
 })

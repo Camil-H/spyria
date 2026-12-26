@@ -1,9 +1,21 @@
 import { expect, test } from 'bun:test'
 import { chatId, memberId } from '@spyria/kernel'
 import { archivedChat } from './chat.ts'
-import { directChat, directChatIdOf, requireDirectChatOf, requireOrdinaryChatId } from './direct-chat.ts'
-import { DirectChatNotArchivable, NoDirectChatWithSelf, NotTheirDirectChat, ReservedChatId } from './errors.ts'
-import { acme } from './testing.ts'
+import {
+  directChat,
+  directChatIdOf,
+  requireDirectChatOf,
+  requireFileableIn,
+  requireOrdinaryChatId,
+} from './direct-chat.ts'
+import {
+  DirectChatNotArchivable,
+  DirectChatOutsideProjects,
+  NoDirectChatWithSelf,
+  NotTheirDirectChat,
+  ReservedChatId,
+} from './errors.ts'
+import { acme, chatInAcme, projectInAcme } from './testing.ts'
 
 const alice = memberId('alice')
 const bob = memberId('bob')
@@ -47,4 +59,12 @@ test('a direct message cannot be archived', () => {
   expect(() => archivedChat(directChat({ workspaceId: acme, ownerId: bob, memberId: alice }))).toThrow(
     DirectChatNotArchivable,
   )
+})
+
+test('a direct message stays outside every project, while any other chat can be filed in one', () => {
+  const opened = directChat({ workspaceId: acme, ownerId: bob, memberId: alice })
+  expect(() => requireFileableIn(opened, projectInAcme.id)).toThrow(DirectChatOutsideProjects)
+  expect(() => requireFileableIn(opened, null)).not.toThrow()
+  expect(() => requireFileableIn(chatInAcme, projectInAcme.id)).not.toThrow()
+  expect(() => requireFileableIn(undefined, projectInAcme.id)).not.toThrow()
 })

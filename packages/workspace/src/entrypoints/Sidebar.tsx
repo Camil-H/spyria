@@ -29,6 +29,7 @@ import { getSidebar } from '../queries/get-sidebar.ts'
 import { listJoinableChats } from '../queries/list-joinable-chats.ts'
 import { type ChatAdornment, ChatRow } from './ChatRow.tsx'
 import { CreateSheet } from './CreateSheet.tsx'
+import { DirectChatsGroup } from './DirectChatsGroup.tsx'
 import { NameDialog } from './NameDialog.tsx'
 import { NewChatDialog } from './NewChatDialog.tsx'
 import { ProjectGroup } from './ProjectGroup.tsx'
@@ -92,7 +93,7 @@ export const Sidebar = ({
   const navigate = useNavigate()
   const hasWorkspaceSettings = useWorkspacePermissions(workspaceId).length > 0
   const chatAction = useGuardedAction()
-  const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id) }
+  const looseGroup = { projectId: null, chatIds: sidebar.looseChats.map((chat) => chat.id), isDirect: false }
   const looseChatDrop = useChatDrop({ workspaceId, group: looseGroup, chatAction })
   const [openDialog, setOpenDialog] = useState<'create' | 'project' | 'chat' | 'chats' | 'search' | null>(null)
   const closeDialog = () => setOpenDialog(null)
@@ -192,6 +193,13 @@ export const Sidebar = ({
               chatAdornment={chatAdornment}
             />
           ))}
+          <DirectChatsGroup
+            workspaceId={workspaceId}
+            directChats={sidebar.directChats}
+            projects={sidebar.projects}
+            chatAction={chatAction}
+            chatAdornment={chatAdornment}
+          />
           <fieldset
             {...looseChatDrop}
             aria-label="Loose chats"

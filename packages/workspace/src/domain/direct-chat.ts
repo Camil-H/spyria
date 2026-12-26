@@ -5,10 +5,11 @@ import {
   directChatIdPrefix,
   isDirectChat,
   type MemberId,
+  type ProjectId,
   type WorkspaceId,
 } from '@spyria/kernel'
 import type { Chat } from './chat.ts'
-import { NoDirectChatWithSelf, NotTheirDirectChat, ReservedChatId } from './errors.ts'
+import { DirectChatOutsideProjects, NoDirectChatWithSelf, NotTheirDirectChat, ReservedChatId } from './errors.ts'
 import { Name } from './name.ts'
 
 export const directChatIdOf = (firstMemberId: MemberId, secondMemberId: MemberId): ChatId => {
@@ -24,6 +25,10 @@ export const requireOrdinaryChatId = (id: string) => {
 export const requireDirectChatOf = (chat: Chat, memberIds: readonly MemberId[]) => {
   if (!isDirectChat(chat) || !memberIds.includes(chat.ownerId)) throw new NotTheirDirectChat()
   return chat
+}
+
+export const requireFileableIn = (chat: Chat | undefined, projectId: ProjectId | null) => {
+  if (projectId !== null && chat && isDirectChat(chat)) throw new DirectChatOutsideProjects()
 }
 
 export const directChat = ({

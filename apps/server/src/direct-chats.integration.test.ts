@@ -203,7 +203,7 @@ test("openDirectChat refuses a chat under the pair's id that is not their direct
   await database.$client`delete from chats where id = ${takenId}`
 })
 
-test('a direct message is never archived: archiving it is refused, and archiving its project only takes it out', async () => {
+test('a direct message is never archived nor filed in a project: both are refused', async () => {
   const chatId = directChatIdOf(alice, bob)
   expect(await openDirectChat(aliceInAcme, bob)).toEqual(succeeded)
   expect(await resultOf(aliceInAcme, 'workspace.archiveChat', { workspaceId: acme, chatId })).toEqual(
@@ -213,10 +213,12 @@ test('a direct message is never archived: archiving it is refused, and archiving
   expect(
     await resultOf(aliceInAcme, 'workspace.createProject', { workspaceId: acme, id: projectId, name: 'Talks' }),
   ).toEqual(succeeded)
-  expect(await resultOf(aliceInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId })).toEqual(succeeded)
-  expect(
-    await resultOf(aliceInAcme, 'workspace.archiveProject', { workspaceId: acme, projectId, chatsPolicy: 'archive' }),
-  ).toEqual(succeeded)
+  expect(await resultOf(aliceInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId })).toEqual(
+    failedWith('A direct message stays under DM, outside any project'),
+  )
+  expect(await resultOf(aliceInAcme, 'workspace.moveChat', { workspaceId: acme, chatId, projectId: null })).toEqual(
+    succeeded,
+  )
   expect(await chatRow(chatId)).toMatchObject({ archived: false })
   expect(
     await database.$client`select project_id as "projectId" from chat_participants where chat_id = ${chatId} and user_id = ${alice}`,
@@ -231,4 +233,26 @@ test('an admin cannot transfer a direct message to someone else', async () => {
   )
   expect(await chatRow(chatId)).toMatchObject({ ownerUserId: alice })
   expect((await participantsOf(chatId)).map(({ userId }) => userId)).not.toContain(lee)
+})
+
+test('a member removed from the workspace leaves each of their direct messages, with its history, to the other member, whichever of the two opened it', async () => {
+  const openedByLee = directChatIdOf(lee, bob)
+  const openedByAlice = directChatIdOf(alice, lee)
+  expect(await openDirectChat(leeInAcme, bob)).toEqual(succeeded)
+  expect(await openDirectChat(aliceInAcme, lee)).toEqual(succeeded)
+  expect(await chatRow(openedByLee)).toMatchObject({ ownerUserId: lee })
+  expect(await chatRow(openedByAlice)).toMatchObject({ ownerUserId: alice })
+  expect(await sendTo(leeInAcme, openedByLee, `message-${crypto.randomUUID()}`, 'Bye Bob')).toEqual(succeeded)
+  expect(await sendTo(leeInAcme, openedByAlice, `message-${crypto.randomUUID()}`, 'Bye Alice')).toEqual(succeeded)
+  expect(await resultOf(aliceInAcme, 'workspace.removeMember', { workspaceId: acme, memberId: lee })).toEqual(succeeded)
+  const bodiesIn = (chatId: string) =>
+    database.$client`select body from messages where workspace_id = ${acme} and chat_id = ${chatId} order by seq`.then(
+      (rows) => rows.map(({ body }) => body),
+    )
+  expect(await bodiesIn(openedByLee)).toContain('Bye Bob')
+  expect(await bodiesIn(openedByAlice)).toContain('Bye Alice')
+  expect((await participantsOf(openedByLee)).map(({ userId }) => userId)).toContain(bob)
+  expect((await participantsOf(openedByAlice)).map(({ userId }) => userId)).toEqual([alice])
+  expect(await sendTo(bobInAcme, openedByLee, `message-${crypto.randomUUID()}`, 'Still here')).toEqual(succeeded)
+  expect(await sendTo(aliceInAcme, openedByAlice, `message-${crypto.randomUUID()}`, 'Still here')).toEqual(succeeded)
 })
