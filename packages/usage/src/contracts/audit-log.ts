@@ -10,7 +10,7 @@ export type AuditQuery = {
   limit: number
 }
 
-export type AuditPlanLimits = Readonly<{ auditExport: boolean; auditRetention: boolean }>
+type AuditPlanLimits = Readonly<{ auditExport: boolean; auditRetention: boolean }>
 
 export type AuditLog = {
   planLimits(): Promise<AuditPlanLimits>

@@ -18,7 +18,7 @@ const publicResolver = () => {
 }
 const noneOnFailure = (lookup: Promise<string[]>) => lookup.catch((): string[] => [])
 
-export const publicDns: PublicDns = {
+const publicDns: PublicDns = {
   cname: (name) => noneOnFailure(publicResolver().resolveCname(name)),
   txt: (name) =>
     noneOnFailure(
@@ -50,7 +50,7 @@ export const waitUntil = async (isDone: () => Promise<boolean>, limit: number, i
   return true
 }
 
-export const servesHttps = (hostname: string) =>
+const servesHttps = (hostname: string) =>
   fetch(`https://${hostname}/health/live`, { signal: AbortSignal.timeout(10_000) })
     .then((response) => response.ok)
     .catch(() => false)
@@ -79,7 +79,7 @@ export type HttpsSteps = {
   log?: (line: string) => void
 }
 
-export const goLiveWait = 30 * 60_000
+const goLiveWait = 30 * 60_000
 const checkInterval = 5_000
 
 export const recordLinesOf = (records: DnsRecord[]) =>

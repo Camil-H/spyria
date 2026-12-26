@@ -1,5 +1,6 @@
 import {
   chosenHistoryDays,
+  dayMilliseconds,
   type HistoryDays,
   historyGraceDays,
   historyPeriodLabelOf,
@@ -13,7 +14,6 @@ export type ExpiredHistory = Readonly<{ messages: number; attachments: number; a
 
 export const historyRunActorId = 'history.retention'
 export const historyBatchSize = 500
-const dayMilliseconds = 24 * 3_600_000
 const historyRunAfterMidnightMilliseconds = 60_000
 
 export const nextHistoryRunAt = (now: number) =>
@@ -43,9 +43,9 @@ export const originalGoneNoticeOf = (periodDays: number | null) =>
   periodDays === null
     ? 'The original message is no longer kept'
     : `The original message is older than ${historyPeriodLabelOf(periodDays)}`
-export const olderMessagesHiddenNoticeOf = (periodDays: number) =>
+const olderMessagesHiddenNoticeOf = (periodDays: number) =>
   `Messages older than ${historyPeriodLabelOf(periodDays)} are hidden`
-export const olderMessagesDeletedNoticeOf = (periodDays: number) =>
+const olderMessagesDeletedNoticeOf = (periodDays: number) =>
   `Messages older than ${historyPeriodLabelOf(periodDays)} were deleted`
 export const shorterPeriodWarningOf = (periodDays: number) =>
   `Messages older than ${historyPeriodLabelOf(periodDays)} will be hidden at once and deleted ${historyGraceDays} days later. Making the period longer before then shows them again.`

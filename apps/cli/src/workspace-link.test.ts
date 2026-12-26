@@ -1,15 +1,14 @@
 import { expect, test } from 'bun:test'
 import { parseFlags } from './flags.ts'
+import { operatorSettings as settings } from './testing/fakes.ts'
 import {
   issueWorkspaceLink,
   newWorkspaceLink,
   revokeWorkspaceLink,
   workspaceLinkCommandOf,
-  workspaceLinkKeyOf,
   workspaceLinkLinesOf,
 } from './workspace-link.ts'
 
-const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const weekMilliseconds = 7 * 24 * 60 * 60 * 1000
 const linkOfServerTest =
   'https://spyria.example.com/?setup=link-1.2000000000.Zy-B9wJ0NENw9_460WYN5479yR3e24Z5VomvGXZYL7zVtfAOqc0vho0zszkG171f'

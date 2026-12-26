@@ -1,6 +1,7 @@
+import { noLimits } from '@spyria/kernel'
 import type { WorkspacePlanTransactor } from '../contracts/workspace-plans.ts'
 import type { Billing } from '../domain/billing.ts'
-import { noLimits, planLimitsOf } from '../domain/limits.ts'
+import { planLimitsOf } from '../domain/limits.ts'
 
 type Dependencies = { transactor: WorkspacePlanTransactor }
 

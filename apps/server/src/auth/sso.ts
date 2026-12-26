@@ -53,7 +53,7 @@ import {
   WorkspaceLinkNotValid,
 } from '@spyria/workspace/server'
 import { recordOperatorAction } from '../operator/operator-log.ts'
-import { discoverIssuer } from './oidc.ts'
+import { discoverIssuer, type ProviderFetch } from './oidc.ts'
 import type { SecretBox } from './secret-box.ts'
 import {
   bindAccountByEmail,
@@ -83,6 +83,7 @@ export type SsoDependencies = {
   billing?: Billing
   enterpriseUrl?: string
   legalLinks?: LegalLinks
+  issuerFetch?: ProviderFetch
 }
 type Member = { workspaceId: string; userId: string }
 type OwnProvider = Omit<SsoProvider, 'workspaceId'>
@@ -96,7 +97,7 @@ export const workspaceProviderOf = async (database: Database, workspaceId: strin
       where workspace_id = ${workspaceId} and workspaces.deleted_at is null`
   )[0]
 
-export type WorkspaceProviderOfEmail = Omit<SsoProvider, 'encryptedClientSecret'> & { isClaiming: boolean }
+type WorkspaceProviderOfEmail = Omit<SsoProvider, 'encryptedClientSecret'> & { isClaiming: boolean }
 
 export const isSameSignInApp = (
   first: Omit<SsoProvider, 'workspaceId' | 'encryptedClientSecret'>,
@@ -154,7 +155,7 @@ type StoredApp = { issuer: string; clientId: string; encryptedClientSecret: stri
 
 const ownProviderFrom = async (
   form: Record<string, unknown>,
-  { microsoftLoginOrigin, instanceApps, secretBox, requiresHttpsIssuers }: SsoDependencies,
+  { microsoftLoginOrigin, instanceApps, secretBox, requiresHttpsIssuers, issuerFetch }: SsoDependencies,
   stored?: StoredApp,
 ): Promise<OwnProvider> => {
   const input: SsoSettingsInput = {
@@ -177,7 +178,7 @@ const ownProviderFrom = async (
     throw new InvalidSsoSettings('A client secret is required')
   if (requiresHttpsIssuers && new URL(settings.issuer).protocol !== 'https:')
     throw new InvalidSsoSettings('The issuer must be an https URL')
-  await discoverIssuer(settings.issuer).catch((error: Error) => {
+  await discoverIssuer(settings.issuer, issuerFetch).catch((error: Error) => {
     log.warn({
       event: 'sso.discovery_failed',
       body: `The discovery of ${settings.issuer} failed`,

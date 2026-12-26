@@ -20,7 +20,7 @@ const recordDay = async (ledger: BillingLedger, offer: RuntimeOffer, { day, now 
     await ledger.recordRuntimeReport({ day, size, seconds: Math.max(extra[size] - reported[size], 0) }, now)
 }
 
-export const recordRuntimeUsageIn = async (ledger: BillingLedger, { lastDay, now }: { lastDay: Date; now: Date }) => {
+const recordRuntimeUsageIn = async (ledger: BillingLedger, { lastDay, now }: { lastDay: Date; now: Date }) => {
   const plan = await ledger.lockPlan()
   if (!plan?.usageSubscriptionId || !plan.runtimeOffer || !(await ledger.customerId())) return
   for (const day of runtimeReportDaysOf(await ledger.lastRuntimeReportDay(), lastDay))

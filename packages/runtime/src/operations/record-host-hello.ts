@@ -28,7 +28,7 @@ type Input = Partial<HostDeclaration> & {
   updateCommandOf?: (host: RuntimeHost) => string
   minimumProtocol?: number
 }
-export type HelloOutcome = ConnectedHost | { refusal: HostRefused } | { awaitsUpdate: ConnectedHost }
+type HelloOutcome = ConnectedHost | { refusal: HostRefused } | { awaitsUpdate: ConnectedHost }
 
 export const recordHostHello = async (
   { transactor }: Dependencies,

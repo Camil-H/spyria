@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Docker, DockerError, hostMachineMapping, type Mount } from './docker.ts'
+import { containerHardening, type Docker, DockerError, hostMachineMapping, type Mount } from './docker.ts'
 import pins from './harnesses.json'
 
 export type HarnessId = keyof typeof pins
@@ -81,9 +81,7 @@ export const installContainerBodyOf = (prefix: string, image: string, harness: H
   Tty: true,
   Labels: { 'spyria.managed': '1' },
   HostConfig: {
-    CapDrop: ['ALL'],
-    SecurityOpt: ['no-new-privileges'],
-    ReadonlyRootfs: true,
+    ...containerHardening,
     NetworkMode: 'bridge',
     ExtraHosts: [hostMachineMapping],
     Tmpfs: { '/home/spyria': 'uid=10001,gid=10001,mode=0700', '/tmp': '' },

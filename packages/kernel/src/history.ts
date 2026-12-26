@@ -1,6 +1,6 @@
 export const chosenHistoryDays = [30, 90, 365, 730, 1825, 2555] as const
 export type HistoryDays = (typeof chosenHistoryDays)[number]
-export const starterHistoryDays = 90
+const starterHistoryDays = 90
 export const historyGraceDays = 7
 export const historyJobType = 'history.retention'
 

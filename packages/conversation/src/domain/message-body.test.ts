@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { BlankMessageBody } from './errors.ts'
-import { chatNameFrom, MessageBody } from './message-body.ts'
+import { BlankMessageBody, MessageTooLong } from './errors.ts'
+import { chatNameFrom, MemberMessageBody, MessageBody, maximumMemberTextLength } from './message-body.ts'
 
 test.each([
   ['  Hello  ', 'Hello', 'Hello'],
@@ -19,4 +19,12 @@ test('MessageBody rejects blank values', () => {
 test('a blank body is allowed only when asked, for a message that carries attachments', () => {
   expect(String(MessageBody('  ', { allowsBlank: true }))).toBe('')
   expect(chatNameFrom(MessageBody('', { allowsBlank: true }), 'photo.png')).toBe('photo.png')
+})
+
+test('a member writes up to the maximum length, one character more is refused and the refusal says the limit', () => {
+  expect(String(MemberMessageBody('x'.repeat(maximumMemberTextLength)))).toHaveLength(maximumMemberTextLength)
+  expect(() => MemberMessageBody('x'.repeat(maximumMemberTextLength + 1))).toThrow(
+    new MessageTooLong(maximumMemberTextLength),
+  )
+  expect(new MessageTooLong(maximumMemberTextLength).message).toBe('A message can hold up to 100,000 characters')
 })

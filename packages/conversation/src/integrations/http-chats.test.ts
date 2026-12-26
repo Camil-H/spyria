@@ -29,21 +29,23 @@ test('an attachment of a message the server has not stored yet is read again unt
   expect(reads).toHaveLength(3)
 })
 
-test('a runtime image that is not found fails at once, since only an attachment may not be stored yet', async () => {
-  const { reads, commands } = commandsAnswering(404)
-  const failure = await commands
-    .readMedia({ workspaceId, path: '/api/chats/chat-1/media?path=screenshot.png' })
-    .catch((error: Error) => error.message)
-  expect(failure).toBe('Not found')
-  expect(reads).toHaveLength(1)
-})
-
-test('a refused media read fails at once with the server message', async () => {
-  const { reads, commands } = commandsAnswering(403)
-  const failure = await commands
-    .readMedia({ workspaceId, path: '/api/chats/chat-1/attachments/attachment-1' })
-    .catch((error: Error) => error.message)
-  expect(failure).toBe('Not allowed')
+test.each([
+  [
+    'a runtime image that is not found fails at once, since only an attachment may not be stored yet',
+    404,
+    '/api/chats/chat-1/media?path=screenshot.png',
+    'Not found',
+  ],
+  [
+    'a refused media read fails at once with the server message',
+    403,
+    '/api/chats/chat-1/attachments/attachment-1',
+    'Not allowed',
+  ],
+] as const)('%s', async (_, status, path, message) => {
+  const { reads, commands } = commandsAnswering(status)
+  const failure = await commands.readMedia({ workspaceId, path }).catch((error: Error) => error.message)
+  expect(failure).toBe(message)
   expect(reads).toHaveLength(1)
 })
 

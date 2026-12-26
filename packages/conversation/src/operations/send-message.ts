@@ -10,7 +10,7 @@ import type { ConversationTransactor } from '../contracts/transactor.ts'
 import { type Attachment, maximumAttachmentsPerMessage, sentAttachmentsOf } from '../domain/attachments.ts'
 import { AttachmentNotFound, NoLlmKey, RunsOnNotChosen, TooManyAttachments } from '../domain/errors.ts'
 import { newMessage, quotedMessageOf, requireOpenChat, threadRootOf } from '../domain/message.ts'
-import { MessageBody } from '../domain/message-body.ts'
+import { MemberMessageBody } from '../domain/message-body.ts'
 import { noLlmKeyNoticeOf } from '../domain/model-call-failures.ts'
 import { localSessionNotices, runsOnWaitingNoticeOf } from '../domain/session-routing.ts'
 import { appendNotice } from './agent-turn.ts'
@@ -55,7 +55,7 @@ export const sendMessage = (
       chatId,
       kind: 'member',
       authorId,
-      body: MessageBody(text, { allowsBlank: sent.length > 0 }),
+      body: MemberMessageBody(text, { allowsBlank: sent.length > 0 }),
       attachments: sent,
       createdAt: new Date(),
       replyToId: null,

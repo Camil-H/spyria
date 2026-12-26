@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test'
 import { parseFlags } from './flags.ts'
-import { workspaceLinkKeyOf } from './workspace-link.ts'
+import { serverListing, operatorSettings as settings } from './testing/fakes.ts'
 import { resumeWorkspace, suspendWorkspace } from './workspace-suspension.ts'
 import { type InstanceWorkspace, workspaceIdOf } from './workspaces.ts'
 
-const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const umbrella: InstanceWorkspace = {
   id: 'w-umbrella',
   name: 'Umbrella',
@@ -17,16 +16,8 @@ const umbrella: InstanceWorkspace = {
   isSuspended: false,
 }
 
-const fakeServer = (workspace: InstanceWorkspace, answer: Response = Response.json({ status: 'suspended' })) => {
-  const requests: string[] = []
-  const fetcher = async (url: string, init: RequestInit) => {
-    const { pathname } = new URL(url)
-    requests.push(`${init.method} ${pathname}${init.body ? ` ${init.body}` : ''}`)
-    if (pathname === '/operator/workspaces') return Response.json({ workspaces: [workspace] })
-    return answer
-  }
-  return { requests, fetcher }
-}
+const fakeServer = (workspace: InstanceWorkspace, answer = Response.json({ status: 'suspended' })) =>
+  serverListing(workspace, answer)
 
 test('workspace-suspend and workspace-resume take the id of one workspace', () => {
   expect(workspaceIdOf(parseFlags(['workspace-suspend', 'w-umbrella', '--cloud', 'aws']))).toBe('w-umbrella')

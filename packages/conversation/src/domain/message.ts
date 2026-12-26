@@ -30,8 +30,8 @@ type MessageFields = Readonly<{
   quotedMessageId: MessageId | null
 }>
 
-export type LiveMessage = MessageFields & Readonly<{ status: 'live' }>
-export type DeletedMessage = MessageFields & Readonly<{ status: 'deleted'; deletedAt: Date }>
+type LiveMessage = MessageFields & Readonly<{ status: 'live' }>
+type DeletedMessage = MessageFields & Readonly<{ status: 'deleted'; deletedAt: Date }>
 export type Message = LiveMessage | DeletedMessage
 
 export type MessageChange = Readonly<{

@@ -12,6 +12,7 @@ import {
   stripeSignatureOf,
   type UsageSubscriptionRequest,
 } from '@spyria/billing/server'
+import { dayMilliseconds } from '@spyria/kernel'
 import { testAuthSettings } from './testing.ts'
 
 export const fakeStripeWebhookSecret = 'whsec_fake_stripe_for_tests'
@@ -26,8 +27,6 @@ type SeatCharge = Readonly<{
   isDeclined: boolean
 }>
 type Request = { request: (path: string, init: RequestInit) => Response | Promise<Response> }
-
-const dayMilliseconds = 24 * 60 * 60 * 1000
 
 export const fakeOffers: readonly Offer[] = [
   { name: 'team-monthly', priceId: 'price_team_monthly', interval: 'month', unitAmount: 1200, currency: 'usd' },
@@ -249,5 +248,3 @@ export const createFakeBillingProvider = ({ origin = testAuthSettings.appOrigin 
     },
   }
 }
-
-export type FakeBillingProvider = ReturnType<typeof createFakeBillingProvider>

@@ -1,6 +1,6 @@
 import type { WorkspaceReading } from '../domain/workspace.ts'
 
-export type KeptReading = { version: string; value: WorkspaceReading }
+type KeptReading = { version: string; value: WorkspaceReading }
 
 const maximumUnwatchedReadings = 30
 

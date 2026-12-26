@@ -1,13 +1,7 @@
-import {
-  type ChatVisibility,
-  chatId,
-  type MemberId,
-  type ProjectId,
-  visibilityOf,
-  type WorkspaceId,
-} from '@spyria/kernel'
+import { type ChatVisibility, type MemberId, type ProjectId, visibilityOf, type WorkspaceId } from '@spyria/kernel'
 import type { WorkspaceTransactor } from '../contracts/transactor.ts'
 import { type Chat, devChat, visibleChat } from '../domain/chat.ts'
+import { requireOrdinaryChatId } from '../domain/direct-chat.ts'
 import { requireRepositoryForMember } from '../domain/github.ts'
 import type { Name } from '../domain/name.ts'
 import { ownedProject } from '../domain/project.ts'
@@ -36,7 +30,7 @@ export const createChat = (
         repository.fullName,
       )
     const newChat: Chat = {
-      id: chatId(id),
+      id: requireOrdinaryChatId(id),
       workspaceId,
       type,
       visibility: visibilityOf(type),

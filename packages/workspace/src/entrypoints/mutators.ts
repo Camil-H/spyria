@@ -19,6 +19,7 @@ import { deleteWorkspaceRole } from '../operations/delete-workspace-role.ts'
 import { endMemberSessions } from '../operations/end-member-sessions.ts'
 import { inviteMember } from '../operations/invite-member.ts'
 import { moveChat } from '../operations/move-chat.ts'
+import { openDirectChat } from '../operations/open-direct-chat.ts'
 import { removeMember } from '../operations/remove-member.ts'
 import { renameChat } from '../operations/rename-chat.ts'
 import { renameProject } from '../operations/rename-project.ts'
@@ -109,6 +110,9 @@ export const workspaceMutators = defineMutators({
         projectId: z.nullable(projectIdArgument),
       }),
       ({ tx, ctx, args }) => createChat(dependenciesOf(tx, ctx, args), { ...args, ownerId: ctx.userId }),
+    ),
+    openDirectChat: defineMutator(z.extend(workspaceArguments, { memberId: memberIdArgument }), ({ tx, ctx, args }) =>
+      openDirectChat(dependenciesOf(tx, ctx, args), { ...args, actorId: ctx.userId }),
     ),
     moveChat: defineMutator(
       z.extend(workspaceArguments, { chatId: chatIdArgument, projectId: z.nullable(projectIdArgument) }),

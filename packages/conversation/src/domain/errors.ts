@@ -67,6 +67,11 @@ export const RuntimeOnlyFromChannel = errorKind(
   () => 'An AI chat starts only from a channel message',
   ConversationError,
 )
+export const AgentsNeverInDirectChats = errorKind(
+  'agents_never_in_direct_chats',
+  () => 'Agents can never reach a direct message',
+  ConversationError,
+)
 export const NotForkable = errorKind('not_forkable', () => 'Only AI chats can be forked', ConversationError)
 export const PublicChatOpenToAll = errorKind(
   'public_chat_open_to_all',
@@ -176,5 +181,10 @@ export const HistoryPeriodNotValid = errorKind(
 export const HistoryPeriodSetByPlan = errorKind(
   'history_period_set_by_plan',
   () => 'This plan sets how long history is kept: only Enterprise lets an Admin choose',
+  ConversationError,
+)
+export const MessageTooLong = errorKind(
+  'message_too_long',
+  (maximum: number) => `A message can hold up to ${maximum.toLocaleString('en')} characters`,
   ConversationError,
 )

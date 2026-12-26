@@ -86,55 +86,64 @@ test('the token formats and the exact current token values are redacted, the res
   })
 })
 
-test('login runs the documented command in a one-off TTY container of the pinned image on the credentials volume, as uid 10001', () => {
-  expect(credentialsContainerBodyOf('spyria-', image, 'claude-code', 'login')).toEqual({
-    Image: image,
-    User: '10001:10001',
-    Entrypoint: ['claude-agent-acp', '--cli', 'auth', 'login', '--claudeai'],
-    Env: harnessEnvironment,
-    Tty: true,
-    OpenStdin: true,
-    StdinOnce: true,
-    AttachStdin: true,
-    AttachStdout: true,
-    AttachStderr: true,
-    Labels: { 'spyria.managed': '1' },
-    HostConfig: {
-      CapDrop: ['ALL'],
-      SecurityOpt: ['no-new-privileges'],
-      ReadonlyRootfs: true,
-      NetworkMode: 'bridge',
-      AutoRemove: true,
-      Tmpfs: { '/home/spyria': 'uid=10001,gid=10001,mode=0700', '/tmp': '' },
-      Mounts: [
-        { Type: 'volume', Source: 'spyria-cred-claude-code', Target: '/home/spyria/.claude' },
-        { Type: 'volume', Source: 'spyria-harnesses', Target: '/harnesses', ReadOnly: true },
-      ],
-    },
-  })
-})
+test.each([
+  ['claude-code', ['claude-agent-acp', '--cli', 'auth', 'login', '--claudeai'], '/home/spyria/.claude'],
+  ['codex', ['codex-acp', 'cli', 'login', '--device-auth'], '/home/spyria/.codex'],
+] as const)(
+  'login %s runs its documented sign-in in a one-off TTY container of the pinned image on its credentials volume, as uid 10001',
+  (tool, entrypoint, target) => {
+    expect(credentialsContainerBodyOf('spyria-', image, tool, 'login')).toEqual({
+      Image: image,
+      User: '10001:10001',
+      Entrypoint: [...entrypoint],
+      Env: harnessEnvironment,
+      Tty: true,
+      OpenStdin: true,
+      StdinOnce: true,
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+      Labels: { 'spyria.managed': '1' },
+      HostConfig: {
+        CapDrop: ['ALL'],
+        SecurityOpt: ['no-new-privileges'],
+        ReadonlyRootfs: true,
+        NetworkMode: 'bridge',
+        AutoRemove: true,
+        Tmpfs: { '/home/spyria': 'uid=10001,gid=10001,mode=0700', '/tmp': '' },
+        Mounts: [
+          { Type: 'volume', Source: `spyria-cred-${tool}`, Target: target },
+          { Type: 'volume', Source: 'spyria-harnesses', Target: '/harnesses', ReadOnly: true },
+        ],
+      },
+    })
+  },
+)
 
-test('logout deletes the credentials file without a network or a terminal', () => {
-  expect(credentialsContainerBodyOf('spyria-', image, 'claude-code', 'logout')).toMatchObject({
+test.each([
+  ['claude-code', '/home/spyria/.claude', '.credentials.json'],
+  ['codex', '/home/spyria/.codex', 'auth.json'],
+] as const)('logout %s deletes its credentials file without a network or a terminal', (tool, target, file) => {
+  expect(credentialsContainerBodyOf('spyria-', image, tool, 'logout')).toMatchObject({
     User: '10001:10001',
-    Entrypoint: ['rm', '-f', '/home/spyria/.claude/.credentials.json'],
+    Entrypoint: ['rm', '-f', `${target}/${file}`],
     Tty: false,
     OpenStdin: false,
-    HostConfig: {
-      NetworkMode: 'none',
-      Mounts: [{ Source: 'spyria-cred-claude-code', Target: '/home/spyria/.claude' }],
-    },
+    HostConfig: { NetworkMode: 'none', Mounts: [{ Source: `spyria-cred-${tool}`, Target: target }] },
   })
 })
 
-test('the credentials reader is never started and mounts the volume where the image owns an empty directory', () => {
-  expect(credentialsReaderBodyOf('spyria-', image, 'claude-code')).toMatchObject({
-    Image: image,
-    User: '10001:10001',
-    NetworkDisabled: true,
-    HostConfig: { NetworkMode: 'none', Mounts: [{ Source: 'spyria-cred-claude-code', Target: '/workspace/project' }] },
-  })
-})
+test.each(['claude-code', 'codex'] as const)(
+  'the %s credentials reader is never started and mounts the volume where the image owns an empty directory',
+  (tool) => {
+    expect(credentialsReaderBodyOf('spyria-', image, tool)).toMatchObject({
+      Image: image,
+      User: '10001:10001',
+      NetworkDisabled: true,
+      HostConfig: { NetworkMode: 'none', Mounts: [{ Source: `spyria-cred-${tool}`, Target: '/workspace/project' }] },
+    })
+  },
+)
 
 test('signedIn includes codex only for a ChatGPT auth.json, and its token values and API key are kept for redaction', async () => {
   expect(await readCredentials(dockerWithArchive(undefined, tarOf(codexAuthFile)), 'spyria-')).toEqual({
@@ -167,51 +176,6 @@ test('a JWT, the exact Codex refresh token and the API key are redacted, the acc
       },
     })}\nother [redacted] [redacted]`,
     ok: 1,
-  })
-})
-
-test('login codex runs the device sign-in in a one-off TTY container on the Codex volume, as uid 10001', () => {
-  expect(credentialsContainerBodyOf('spyria-', image, 'codex', 'login')).toEqual({
-    Image: image,
-    User: '10001:10001',
-    Entrypoint: ['codex-acp', 'cli', 'login', '--device-auth'],
-    Env: harnessEnvironment,
-    Tty: true,
-    OpenStdin: true,
-    StdinOnce: true,
-    AttachStdin: true,
-    AttachStdout: true,
-    AttachStderr: true,
-    Labels: { 'spyria.managed': '1' },
-    HostConfig: {
-      CapDrop: ['ALL'],
-      SecurityOpt: ['no-new-privileges'],
-      ReadonlyRootfs: true,
-      NetworkMode: 'bridge',
-      AutoRemove: true,
-      Tmpfs: { '/home/spyria': 'uid=10001,gid=10001,mode=0700', '/tmp': '' },
-      Mounts: [
-        { Type: 'volume', Source: 'spyria-cred-codex', Target: '/home/spyria/.codex' },
-        { Type: 'volume', Source: 'spyria-harnesses', Target: '/harnesses', ReadOnly: true },
-      ],
-    },
-  })
-})
-
-test('logout codex deletes auth.json without a network or a terminal', () => {
-  expect(credentialsContainerBodyOf('spyria-', image, 'codex', 'logout')).toMatchObject({
-    User: '10001:10001',
-    Entrypoint: ['rm', '-f', '/home/spyria/.codex/auth.json'],
-    Tty: false,
-    OpenStdin: false,
-    HostConfig: { NetworkMode: 'none', Mounts: [{ Source: 'spyria-cred-codex', Target: '/home/spyria/.codex' }] },
-  })
-})
-
-test('the Codex reader mounts its volume where the image owns an empty directory', () => {
-  expect(credentialsReaderBodyOf('spyria-', image, 'codex')).toMatchObject({
-    NetworkDisabled: true,
-    HostConfig: { NetworkMode: 'none', Mounts: [{ Source: 'spyria-cred-codex', Target: '/workspace/project' }] },
   })
 })
 

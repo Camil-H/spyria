@@ -55,7 +55,11 @@ const signatureOf = (body: string, secret = webhookSecret) =>
 const sendWebhook = async (
   event: string,
   payload: object,
-  { delivery = crypto.randomUUID() as string, secret = webhookSecret } = {},
+  {
+    delivery = crypto.randomUUID() as string,
+    secret = webhookSecret,
+    appIdHeader = { 'x-github-hook-installation-target-id': fakeGitHubAppId },
+  }: { delivery?: string; secret?: string; appIdHeader?: Record<string, string> } = {},
 ) => {
   const body = JSON.stringify(payload)
   const response = await app.request('/api/github/webhooks', {
@@ -64,7 +68,7 @@ const sendWebhook = async (
       'content-type': 'application/json',
       'x-github-event': event,
       'x-github-delivery': delivery,
-      'x-github-hook-installation-target-id': fakeGitHubAppId,
+      ...appIdHeader,
       'x-hub-signature-256': signatureOf(body, secret),
     },
     body,
@@ -194,6 +198,30 @@ test('the agent pushes and opens a pull request with the prompter’s own GitHub
       .find((launch) => !launch.parent_conversation_id)
       ?.agent.acp_command.join(' '),
   ).toContain('/mcp/github')
+})
+
+test("a prompter whose role loses access to the chat's repository during their turn is offered no GitHub tools and is refused the one the agent calls, until access is given back", async () => {
+  const { host } = await stack.agentHost('Revoked repository tools host', { routesModelCalls: true })
+  await connectGitHub(bob)
+  const guest = await guestTurnOn(host, 'spyria/revoked-repository')
+  const turnChat = guest.chatId as ChatId
+  expect(await githubToolsOf(bob, turnChat)).toEqual(allGitHubTools)
+  await database.$client`
+    update workspaces set repository_restrictions = '{"acme/app": ["member"]}'::jsonb where workspace_id = ${acme}`
+  try {
+    expect(await githubToolsOf(bob, turnChat)).toEqual([])
+    expect(await guestToolCall(host, guest.token, 'fetch_branch', { branch: 'main' })).toEqual({
+      isError: true,
+      text: "Bob's access to GitHub does not include fetch_branch in this chat",
+    })
+  } finally {
+    await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  }
+  expect(await githubToolsOf(bob, turnChat)).toEqual(allGitHubTools)
+  expect(
+    (await toolCallRows(turnChat)).map(({ prompter_id, tool, status }) => ({ prompter_id, tool, status })),
+  ).toEqual([{ prompter_id: bob, tool: 'fetch_branch', status: 'refused' }])
+  await disconnectGitHub(bob)
 })
 
 test('the server pushes the runtime’s bundle itself: a hostile git config in the runtime neither redirects the push nor sees the owner’s token', async () => {
@@ -358,7 +386,7 @@ test('Always allow on a GitHub tool’s approval runs the call and saves the too
   }
 })
 
-test('a signed webhook updates the card’s checks; a bad signature, a duplicate delivery, an unknown pull request and a ping change nothing', async () => {
+test('a signed webhook updates the card’s checks; a bad signature, a missing app id, a duplicate delivery, an unknown pull request and a ping change nothing', async () => {
   await stack.agentHost('Webhook host', { routesModelCalls: true })
   const { id, branch } = await newDevChat()
   await committedWorkspace(id)
@@ -375,6 +403,10 @@ test('a signed webhook updates the card’s checks; a bad signature, a duplicate
   const stepOf = async () => (await cardOf(id))?.step
 
   expect(await sendWebhook('check_suite', suite('success'), { secret: 'wrong' })).toEqual({
+    status: 401,
+    body: { outcome: 'refused' },
+  })
+  expect(await sendWebhook('check_suite', suite('success'), { appIdHeader: {} })).toEqual({
     status: 401,
     body: { outcome: 'refused' },
   })

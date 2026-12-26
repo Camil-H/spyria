@@ -10,7 +10,7 @@ export const SignedOutScreen = ({
   workspaces,
 }: {
   workspaceId: WorkspaceId
-  workspaces: Snapshot['workspaces']
+  workspaces: Snapshot['accountWorkspaces']
 }) => {
   const { signedInWorkspaceIds, signIn } = useSession()
   const signedOutName = workspaces.find((workspace) => workspace.id === workspaceId)?.name

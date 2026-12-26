@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { workspacePermissions } from '@spyria/kernel'
+import { type WorkspacePermission, workspacePermissions } from '@spyria/kernel'
 import {
   nextTaskOf,
   type OnboardingFacts,
@@ -7,7 +7,6 @@ import {
   type OnboardingTask,
   tasksToRecordOf,
   taskViewsOf,
-  type Viewer,
 } from './tasks.ts'
 
 const nothingDone: OnboardingFacts = {
@@ -19,15 +18,15 @@ const nothingDone: OnboardingFacts = {
   hasProfilePicture: false,
 }
 const noRecords: OnboardingRecords = { completed: new Set(), skipped: new Set() }
-const admin: Viewer = { permissions: workspacePermissions }
-const member: Viewer = { permissions: [] }
+const admin = workspacePermissions
+const member: readonly WorkspacePermission[] = []
 
 const recordsOf = (completed: OnboardingTask[], skipped: OnboardingTask[] = []): OnboardingRecords => ({
   completed: new Set(completed),
   skipped: new Set(skipped),
 })
-const statesOf = (facts: OnboardingFacts, records: OnboardingRecords, viewer: Viewer) =>
-  Object.fromEntries(taskViewsOf(facts, records, viewer).map(({ task, state }) => [task, state]))
+const statesOf = (facts: OnboardingFacts, records: OnboardingRecords, permissions: readonly WorkspacePermission[]) =>
+  Object.fromEntries(taskViewsOf(facts, records, permissions).map(({ task, state }) => [task, state]))
 
 test('an admin of a new workspace sees every task open, workspace tasks first', () => {
   expect(taskViewsOf(nothingDone, noRecords, admin)).toEqual([
@@ -39,20 +38,15 @@ test('an admin of a new workspace sees every task open, workspace tasks first', 
   ])
 })
 
-test('a member without workspace permissions sees only their personal tasks', () => {
-  expect(taskViewsOf(nothingDone, noRecords, member).map(({ task }) => task)).toEqual([
-    'add-ai-key',
-    'add-profile-picture',
-  ])
-})
-
-test('each workspace task is shown only to members holding its permission', () => {
-  const inviter: Viewer = { permissions: ['members.invite'] }
-  expect(taskViewsOf(nothingDone, noRecords, inviter).map(({ task }) => task)).toEqual([
-    'add-ai-key',
-    'invite-members',
-    'add-profile-picture',
-  ])
+test.each<[string, readonly WorkspacePermission[], OnboardingTask[]]>([
+  ['no workspace permission sees only their personal tasks', member, ['add-ai-key', 'add-profile-picture']],
+  [
+    'the invite permission sees the invite task besides their personal ones',
+    ['members.invite'],
+    ['add-ai-key', 'invite-members', 'add-profile-picture'],
+  ],
+])('a member with %s', (_, permissions, tasks) => {
+  expect(taskViewsOf(nothingDone, noRecords, permissions).map(({ task }) => task)).toEqual(tasks)
 })
 
 test('linking a GitHub account is shown once the workspace has had a GitHub App', () => {

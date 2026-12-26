@@ -4,7 +4,6 @@ export type {
   AgentHost,
   BundleOf,
   GitAuthor,
-  RepositoryCheckout,
   RepositoryCheckouts,
   SessionClassifier,
 } from './contracts/agent.ts'
@@ -37,17 +36,13 @@ export {
   subagentFailureOf,
   unknownTaskOf,
 } from './domain/delegation.ts'
-export { type GitAction, isGitAction } from './domain/git-actions.ts'
+export { isGitAction } from './domain/git-actions.ts'
 export {
   githubToolDefinitions,
   githubToolsInstructions,
   githubToolsPath,
-  type Issue,
   type IssueFilter,
   type IssueSummary,
-  type PullRequestChange,
-  type PullRequestChecks,
-  type ReviewThread,
 } from './domain/github-tools.ts'
 export { historyPath } from './domain/history.ts'
 export {
@@ -63,14 +58,13 @@ export {
   type ReviewComment,
 } from './domain/pull-requests.ts'
 export {
-  catalogueToolsPath,
   isReadOnlySpyriaTool,
   isSpyriaTool,
   spyriaCommandInstructions,
   spyriaTools,
   spyriaToolsPath,
 } from './domain/spyria-tools.ts'
-export type { CommandOutputFrame, DelegatedFrame, QuestionFrame } from './domain/streamed-reply.ts'
+export type { DelegatedFrame, QuestionFrame } from './domain/streamed-reply.ts'
 export {
   guestPrompterOf,
   isGuestToolMethod,

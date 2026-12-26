@@ -31,7 +31,7 @@ type Dependencies = Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentCl
 type Input = { chat: AgentChat; actor: Actor; action: PublishAction; draft: PullRequestDraft }
 export type Publication = { isRefused: boolean; text: string; head?: string | null }
 
-const refused = (text: string): Publication => ({ isRefused: true, text })
+export const refused = (text: string): Publication => ({ isRefused: true, text })
 
 const recordPullRequest = (
   { transactor }: { transactor: ConversationTransactor },

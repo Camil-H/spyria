@@ -4,7 +4,7 @@ const templateUrl = new URL(
 )
 const placeholders = ['name', 'claim_url', 'host_image'] as const
 
-export type CloudInitValues = Record<(typeof placeholders)[number], string>
+type CloudInitValues = Record<(typeof placeholders)[number], string>
 
 export const cloudInitTemplate = () => Bun.file(templateUrl).text()
 

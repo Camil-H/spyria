@@ -5,15 +5,14 @@ import { Name } from './name.ts'
 import type { Project } from './project.ts'
 
 export const acme = workspaceId('acme')
-export const globex = workspaceId('globex')
 
-export const projectIn = (workspace: typeof acme): Project => ({
-  id: projectId(`project-${workspace}`),
+export const projectInAcme: Project = {
+  id: projectId('project-acme'),
   ownerId: memberId('alice'),
-  workspaceId: workspace,
+  workspaceId: acme,
   name: Name('Billing'),
   archived: false,
-})
+}
 
 export const chatInAcme: Chat = {
   id: chatId('chat'),

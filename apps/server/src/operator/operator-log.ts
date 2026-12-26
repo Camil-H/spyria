@@ -5,14 +5,7 @@ import type { ArchiveCounts } from './workspace-archive.ts'
 
 type Sql = Database['$client']
 type QueryRunner = { query(text: string, params: unknown[]): Promise<unknown> }
-export type OperatorAction =
-  | 'closed'
-  | 'exported'
-  | 'removed'
-  | 'suspended'
-  | 'resumed'
-  | 'plan_set'
-  | 'self_serve_created'
+type OperatorAction = 'closed' | 'exported' | 'removed' | 'suspended' | 'resumed' | 'plan_set' | 'self_serve_created'
 type SelfServeCreation = { email: string; asksForTeam: boolean }
 export type ArchiveReference = { file: string; bytes: number; sha256: string }
 type OperatorLogEntry = {
@@ -22,7 +15,7 @@ type OperatorLogEntry = {
   plan?: WorkspacePlan
   selfServe?: SelfServeCreation
 }
-export type OperatorLogRow = {
+type OperatorLogRow = {
   action: OperatorAction | 'erased'
   workspaceId: string
   workspaceName: string

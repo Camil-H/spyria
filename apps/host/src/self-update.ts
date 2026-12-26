@@ -21,15 +21,15 @@ export type InspectedContainer = {
   NetworkSettings?: { Networks?: Record<string, { Aliases?: string[] | null }> | null }
 }
 export type InspectedImage = { Config?: ContainerConfig | null }
-export type NetworkEndpoint = { name: string; aliases: string[] }
-export type ImagePuller = (repository: string, tag: string) => Promise<void>
+type NetworkEndpoint = { name: string; aliases: string[] }
+type ImagePuller = (repository: string, tag: string) => Promise<void>
 
 const composeProjectLabel = 'com.docker.compose.project'
 const pullTimeoutMilliseconds = 10 * 60_000
 const networkModesWithoutNetworks = ['host', 'none']
 
 export const replacedContainerOf = (containerName: string) => `${containerName}-replaced`
-export const hostImageRepositoryOf = (images: string) => `${images}/spyria-host`
+const hostImageRepositoryOf = (images: string) => `${images}/spyria-host`
 
 const isSameValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
 const ignoringMissing = (error: unknown) => {
@@ -80,7 +80,7 @@ export const replacementOf = (container: InspectedContainer, oldImage: Inspected
   }
 }
 
-export const assertCanReplace = (container: InspectedContainer, ownHostname: string) => {
+const assertCanReplace = (container: InspectedContainer, ownHostname: string) => {
   if (container.Config.Labels?.[composeProjectLabel])
     throw new HostUpdateRefused('This host is managed by Docker Compose: update it with spyria upgrade')
   if (container.Config.Hostname !== ownHostname)

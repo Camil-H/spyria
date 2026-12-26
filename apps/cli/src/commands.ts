@@ -118,7 +118,7 @@ const mustSucceed = (exitCode: number | null, what: string) => {
   if (exitCode !== 0) throw new Error(`${what} failed`)
 }
 
-export const profilesOf = (environment: Environment) => (environment.COMPOSE_PROFILES ?? '').split(',').filter(Boolean)
+const profilesOf = (environment: Environment) => (environment.COMPOSE_PROFILES ?? '').split(',').filter(Boolean)
 const hostnameOf = (environment: Environment) => URL.parse(environment.SPYRIA_APP_ORIGIN ?? '')?.hostname ?? ''
 
 const answersHealthy = (url: string) =>
@@ -515,13 +515,13 @@ const unverifiedReleaseFilesOf = async (version: string, fileUrlOf: typeof relea
   return { compose, bifrost, caddyfile }
 }
 
-export const releaseFileAssets = {
+const releaseFileAssets = {
   compose: 'spyria-compose.yml',
   bifrost: 'spyria-bifrost.json',
   caddyfile: 'spyria-Caddyfile',
 } as const
 
-export type ReleaseFileSources = {
+type ReleaseFileSources = {
   download?: (version: string) => AssetDownload
   verify?: (version: string) => SignatureCheck
   hasCosign?: () => boolean
@@ -570,7 +570,7 @@ export const writeReleaseFiles = (folder: string, { compose, bifrost, caddyfile 
   if (caddyfile !== undefined) writeFileSync(join(folder, 'Caddyfile'), caddyfile)
 }
 
-export const readReleaseFilesIn = (folder: string): ReleaseFiles => ({
+const readReleaseFilesIn = (folder: string): ReleaseFiles => ({
   compose: readFileSync(composeFileOf(folder), 'utf8'),
   bifrost: readFileSync(join(folder, 'bifrost.json'), 'utf8'),
   caddyfile: existsSync(join(folder, 'Caddyfile')) ? readFileSync(join(folder, 'Caddyfile'), 'utf8') : undefined,

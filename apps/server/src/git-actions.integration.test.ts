@@ -2,10 +2,11 @@ import { expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { chatFileDownloadsPath } from '@spyria/conversation/server'
 import type { ChatId } from '@spyria/kernel'
 import { fakeGitHubLogin, fakeGitHubUserId } from './testing/fake-github.ts'
 import { gitIn, startGitHubStack } from './testing/github-stack.ts'
-import { acme, alice, bob, lee, waitFor } from './testing/testing.ts'
+import { acme, addLlmKey, alice, bob, bobInAcme, lee, sessionTokenOf, waitFor } from './testing/testing.ts'
 
 setDefaultTimeout(60_000)
 const {
@@ -337,4 +338,64 @@ test("the agent copies the files of another granted repository into the runtime 
     { tool: 'read_repository', read_only: true, status: 'succeeded' },
     { tool: 'read_repository', read_only: true, status: 'refused' },
   ])
+})
+
+test("once an admin revokes a role's access to the chat's repository, its members' prompts are refused at turn time and they can no longer read, download or wake the workspace, read the pull request commits or update the branch, while access given back lets them prompt and read again", async () => {
+  const { relay } = await stack.agentHost('Revoked repository host', { routesModelCalls: true })
+  await addLlmKey(bob, 'Mistral')
+  const { id } = await newDevChat(baseBranchOf('revoked'), [{ memberId: bob, roleId: 'prompter' }])
+  await runtimeWorkspaceOf(id)
+  const restrictTo = (roleIds: string[]) =>
+    database.$client`
+      update workspaces set repository_restrictions = ${JSON.stringify({ 'acme/app': roleIds })}::jsonb
+      where workspace_id = ${acme}`
+  const workspaceStatus = (userId: string) => request(userId, 'GET', `/api/chats/${id}/workspace/status?path=`)
+  const refused = { status: 403, body: { error: 'repository_not_allowed', message: 'Your role may not use acme/app' } }
+  const bobBearer = async () => ({ authorization: `Bearer ${await sessionTokenOf(database, acme, bob)}` })
+  const media = async () => stack.app.request(`/api/chats/${id}/media?path=out.png`, { headers: await bobBearer() })
+  const download = async () =>
+    stack.app.request(chatFileDownloadsPath, {
+      method: 'POST',
+      body: new URLSearchParams({ chatId: id, path: 'src', session: await sessionTokenOf(database, acme, bob) }),
+    })
+
+  await restrictTo(['member'])
+  try {
+    const promptId = await stack.prompt(id, 'Read the totals', bobInAcme)
+    await stack.answered(promptId)
+    expect(await stack.repliesTo(promptId, ['kind', 'body'])).toEqual([
+      { kind: 'notice', body: 'Bob can no longer prompt in this chat' },
+    ])
+    expect(await stack.turnOf(id)).toBeNull()
+    expect(await workspaceStatus(bob)).toMatchObject(refused)
+    expect(await request(bob, 'GET', `/api/chats/${id}/pull-requests/1/commits`)).toMatchObject(refused)
+    expect(await request(bob, 'POST', `/api/chats/${id}/workspace/wake`)).toMatchObject(refused)
+    const mediaRefused = await media()
+    expect({ status: mediaRefused.status, body: await mediaRefused.json() }).toMatchObject(refused)
+    const downloadRefused = await download()
+    expect({ status: downloadRefused.status, text: await downloadRefused.text() }).toEqual({
+      status: 403,
+      text: 'Your role may not use acme/app',
+    })
+    expect(await workspaceStatus(alice)).toMatchObject({ status: 200 })
+
+    await restrictTo(['admin'])
+    expect(await gitAction(alice, id, 'update')).toEqual({
+      status: 403,
+      body: { isRefused: true, text: 'Your role may not use acme/app' },
+    })
+    expect(await workspaceStatus(alice)).toMatchObject(refused)
+  } finally {
+    await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  }
+  expect(await workspaceStatus(bob)).toMatchObject({ status: 200 })
+  expect(await workspaceStatus(alice)).toMatchObject({ status: 200 })
+  const promptsBefore = relay.prompts.length
+  const againId = await stack.prompt(id, 'stub:ls', bobInAcme)
+  await stack.answered(againId)
+  expect(await stack.repliesTo(againId, ['kind', 'body'])).not.toContainEqual({
+    kind: 'notice',
+    body: 'Bob can no longer prompt in this chat',
+  })
+  expect(relay.prompts.length).toBeGreaterThan(promptsBefore)
 })

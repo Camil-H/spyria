@@ -13,9 +13,9 @@ export type Repository = {
   setup_command?: string
 }
 export type Preparation = { url: string; token: string; setup_command?: string }
-export type Checkout = { failure?: string; setupCommand?: string }
+type Checkout = { failure?: string; setupCommand?: string }
 export type Prepared = { failure?: string; branch?: string; head?: string; isRestored?: boolean }
-export type CheckoutDirectories = { snapshot: string; home: string }
+type CheckoutDirectories = { snapshot: string; home: string }
 type Environment = Record<string, string>
 
 const withSetup = (repository: Pick<Repository, 'setup_command'>): Checkout => {

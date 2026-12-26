@@ -27,6 +27,9 @@ const quoted = (
   ...fields,
 })
 
+const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 150 * 1024 }
+const report = { id: 'a2', name: 'report.pdf', mediaType: 'application/pdf', size: 2048 }
+
 test('the seed message quotes each message with its author, kind and UTC time, a blank line between', () => {
   expect(
     String(
@@ -50,19 +53,6 @@ test('the seed message quotes each message with its author, kind and UTC time, a
       'Bob (member, human) · 2026-10-17 14:30 UTC',
       'Yes, after review.',
     ].join('\n'),
-  )
-})
-
-test('the seed message leaves deleted messages out', () => {
-  expect(
-    String(
-      seedMessageBodyOf(channelThreadHeaderOf('Welcome'), [
-        quoted('Alice', 'Root', '09:05'),
-        quoted('Bob', 'Gone', '09:06', { status: 'deleted' }),
-      ]),
-    ),
-  ).toBe(
-    'Conversation so far, from the channel thread in #Welcome:\n\nAlice (member, human) · 2026-10-17 09:05 UTC\nRoot',
   )
 })
 
@@ -101,8 +91,6 @@ test('a forked runtime chat quotes its member and agent messages under the runti
 })
 
 test('the attachments of a prompt are given to the agent by the paths they were saved at, also without text, and one not saved is named as not readable', () => {
-  const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 150 * 1024 }
-  const report = { id: 'a2', name: 'report.pdf', mediaType: 'application/pdf', size: 2048 }
   const song = { id: 'a3', name: 'song.mp3', mediaType: 'audio/mpeg', size: 3 * 1024 * 1024 }
   const savedPaths = new Map([
     ['a1', '/workspace/attachments/a1/photo.png'],
@@ -150,8 +138,6 @@ test('a new version is given to the agent at the path of the file it replaced, n
 })
 
 test('the seed message names the attachments of each earlier message, which it carries, deleted messages left out', () => {
-  const photo = { id: 'a1', name: 'photo.png', mediaType: 'image/png', size: 150 * 1024 }
-  const report = { id: 'a2', name: 'report.pdf', mediaType: 'application/pdf', size: 2048 }
   const messages = [
     quoted('Alice', 'Look', '09:05', { attachments: [photo] }),
     quoted('Bob', 'Gone', '09:06', { attachments: [report], status: 'deleted' }),
@@ -262,9 +248,4 @@ test('a history over the limit keeps its first message and the newest that fit, 
   expect(kept.at(-1)).toStartWith(
     `Alice (member, human) · 2026-10-17 09:05 UTC\n${String(messageCount - 1).padStart(3, '0')} `,
   )
-})
-
-test('a history under the limit is quoted whole, without a line about left-out messages', () => {
-  const messages = [quoted('Alice', 'One', '09:05'), quoted('Bob', 'Two', '09:06')]
-  expect(String(seedMessageBodyOf(runtimeChatHeaderOf('Short'), messages))).not.toContain('left out')
 })

@@ -52,7 +52,7 @@ export const LinkedMessageContext = createContext<string | null>(null)
 
 export const HistoryPeriodContext = createContext<number | null>(null)
 
-export type NewVersion = Readonly<{ chatId: ChatId; file: File; replaces: string }>
+type NewVersion = Readonly<{ chatId: ChatId; file: File; replaces: string }>
 
 const createNewVersionInbox = () => {
   let waiting: NewVersion[] = []
@@ -86,3 +86,10 @@ export const QuoteContext = createContext<{
   quoteIn: (threadRootId: MessageId | null) => ComposerQuote | null
   setQuote: (threadRootId: MessageId | null, quote: ComposerQuote | null) => void
 } | null>(null)
+
+export const MemberProfileContext = createContext<{
+  viewerId: MemberId | null
+  openDirectChat: ((memberId: MemberId) => Promise<unknown>) | undefined
+}>({ viewerId: null, openDirectChat: undefined })
+
+export const DirectChatContext = createContext(false)

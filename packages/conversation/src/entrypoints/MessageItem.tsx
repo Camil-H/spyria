@@ -15,6 +15,7 @@ import { EditMessageForm } from './EditMessageForm.tsx'
 import { type ForkAction, ForkButton } from './ForkButton.tsx'
 import { LazyMarkdown, LazyStreamedMarkdown } from './LazyMarkdown.tsx'
 import { AttachmentList } from './Media.tsx'
+import { MemberProfile } from './MemberProfile.tsx'
 import { MessageActions } from './MessageActions.tsx'
 import { linkedMessageParam } from './message-link.ts'
 import {
@@ -182,14 +183,24 @@ export const MessageItem = ({
         ) : (
           <>
             <div className="flex items-center gap-2">
-              {message.kind === 'agent' ? (
-                <AgentAvatar />
-              ) : isDevLoopPrompt(message) ? (
-                <QualityGatesAvatar />
+              {message.authorMemberId ? (
+                <MemberProfile
+                  memberId={message.authorMemberId}
+                  name={message.authorName}
+                  avatar={message.authorAvatar}
+                />
               ) : (
-                <MemberAvatar name={message.authorName} image={message.authorAvatar} />
+                <>
+                  {message.kind === 'agent' ? (
+                    <AgentAvatar />
+                  ) : isDevLoopPrompt(message) ? (
+                    <QualityGatesAvatar />
+                  ) : (
+                    <MemberAvatar name={message.authorName} image={message.authorAvatar} />
+                  )}
+                  <span className="text-sm font-medium">{message.authorName}</span>
+                </>
               )}
-              <span className="text-sm font-medium">{message.authorName}</span>
               <time dateTime={message.createdAt.toISOString()} className="text-xs text-muted">
                 {formatClockTime(message.createdAt)}
               </time>

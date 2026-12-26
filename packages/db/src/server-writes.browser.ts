@@ -25,7 +25,6 @@ export const lockOpenInvitation = skippedOnClient
 export const lockActiveAdminIds = async () => []
 export const verifiedDomainClaimsOn = async () => []
 export const enforcesSsoOn = async () => false
-export const deleteMemberSessions = skippedOnClient
 export const signOutMemberEverywhere = skippedOnClient
 export const deleteGitHubConnection = skippedOnClient
 export const appendWorkspaceEvent = skippedOnClient
@@ -108,7 +107,6 @@ export const workspacePurgeTargetsOf = async () => ({ memberIds: [], runtimeChat
 export const purgeWorkspaceRows = skippedOnClient
 export const openCreatedHostPeriod = skippedOnClient
 export const closeCreatedHostPeriod = skippedOnClient
-export const createdHostHoursStatement = ''
 export const createdHostHoursOf = async () => []
 export const teamHostSecondsOf = async () => []
 export const lastTeamHostSecondOf = async () => null

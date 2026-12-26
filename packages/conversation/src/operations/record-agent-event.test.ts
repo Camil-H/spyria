@@ -28,21 +28,15 @@ const storeDownWhileTurnIs = (activePromptId: typeof promptB | null) => {
   return { transactor }
 }
 
-test("a turn end of an earlier prompt that cannot be stored leaves the newer prompt's turn active", async () => {
-  const recorded = await recordAgentEventEndingLostTurns(storeDownWhileTurnIs(promptB), {
+test.each([
+  ["a turn end of an earlier prompt that cannot be stored leaves the newer prompt's turn active", promptB, promptA],
+  ['a turn end that cannot be stored while no turn is active reports no active turn', null, undefined],
+] as const)('%s', async (_, activePromptId, turnPromptId) => {
+  const recorded = await recordAgentEventEndingLostTurns(storeDownWhileTurnIs(activePromptId), {
     workspaceId: workspaceId('acme'),
     chatId: chatId('chat-1'),
     event: turnEnd,
-    turnPromptId: promptA,
+    ...(turnPromptId && { turnPromptId }),
   })
-  expect(recorded).toEqual({ promptId: promptB, isReplyStored: false, expiredSignIn: undefined })
-})
-
-test('a turn end that cannot be stored while no turn is active reports no active turn', async () => {
-  const recorded = await recordAgentEventEndingLostTurns(storeDownWhileTurnIs(null), {
-    workspaceId: workspaceId('acme'),
-    chatId: chatId('chat-1'),
-    event: turnEnd,
-  })
-  expect(recorded).toEqual({ promptId: null, isReplyStored: false, expiredSignIn: undefined })
+  expect(recorded).toEqual({ promptId: activePromptId, isReplyStored: false, expiredSignIn: undefined })
 })

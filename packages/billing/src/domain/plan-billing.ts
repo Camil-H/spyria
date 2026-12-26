@@ -29,7 +29,7 @@ export type PlanBilling = Readonly<{
   endedUsageSubscriptionId: string | null
 }>
 
-export type Projection =
+type Projection =
   | Readonly<{ kind: 'ignored' }>
   | Readonly<{ kind: 'duplicate' }>
   | Readonly<{ kind: 'projected'; plan: PlanBilling; fellToStarter: boolean; graceStarted: boolean }>

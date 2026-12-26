@@ -1,5 +1,10 @@
-import { type ChatVisibility, mayRoleUseRepository, type RepositoryRestrictions } from '@spyria/kernel'
-import { BranchNotFound, InvalidGitHubSettings, RepositoryNotAllowed, RepositoryNotGranted } from './errors.ts'
+import {
+  type ChatVisibility,
+  mayRoleUseRepository,
+  RepositoryNotAllowed,
+  type RepositoryRestrictions,
+} from '@spyria/kernel'
+import { BranchNotFound, InvalidGitHubSettings, RepositoryNotGranted } from './errors.ts'
 
 export type GitHubSettingsInput = {
   appId: string
@@ -8,7 +13,7 @@ export type GitHubSettingsInput = {
   privateKey?: string
   webhookSecret?: string
 }
-export type GitHubSettings = { appId: string; clientId: string }
+type GitHubSettings = { appId: string; clientId: string }
 export type GitHubSecrets = Required<Pick<GitHubSettingsInput, 'clientSecret' | 'privateKey' | 'webhookSecret'>>
 export type GitHubRepository = { fullName: string; defaultBranch: string }
 export type GitHubMemberAccount = { memberId: string; name: string; login: string | null; needsReconnection: boolean }

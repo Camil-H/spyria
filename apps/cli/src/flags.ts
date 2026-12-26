@@ -33,7 +33,7 @@ export const secretVariables: Record<string, string> = {
 }
 
 export type ProcessEnvironment = Record<string, string | undefined>
-export type SecretReader = (question: string) => string
+type SecretReader = (question: string) => string
 
 const interruptedExitCode = 130
 const hiddenLineReader = [

@@ -1,4 +1,4 @@
-export type MentionQuery = Readonly<{ start: number; query: string }>
+type MentionQuery = Readonly<{ start: number; query: string }>
 export type TextSegment = Readonly<{ text: string; isMention: boolean }>
 
 const maximumQueryLength = 40

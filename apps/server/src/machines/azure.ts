@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import type { MachineCloud, MachinePowerState, MachineSize } from '@spyria/runtime/server'
 import { azureAuthorizationOf, CloudRefused } from '../cloud/identity.ts'
-import { type MachineCloudContext, machineNameOf } from './machine-context.ts'
+import { type MachineCloudContext, machineNameOf, refusedAnswerOf, withoutSecrets } from './machine-context.ts'
 
 export type AzureMachineSettings = {
   cloud: 'azure'
@@ -13,12 +13,12 @@ export type AzureMachineSettings = {
   clientId: string
 }
 
-export type AzurePolling = { intervalMilliseconds: number; maximumPolls: number }
+type AzurePolling = { intervalMilliseconds: number; maximumPolls: number }
 
 type ResourceAnswer = { id?: string; properties?: { provisioningState?: string } }
 type InstanceView = { statuses?: { code?: string }[] }
 
-export const azureVmSizes: Record<MachineSize, string> = {
+const azureVmSizes: Record<MachineSize, string> = {
   small: 'Standard_D2s_v5',
   medium: 'Standard_D4s_v5',
   large: 'Standard_D8s_v5',
@@ -34,7 +34,6 @@ type ResourceType = (typeof resourceTypes)[keyof typeof resourceTypes]
 const computeApiVersion = '2024-07-01'
 const networkApiVersion = '2024-05-01'
 const adminUsername = 'spyria'
-const maximumMessageLength = 300
 const powerStates: Record<string, MachinePowerState> = {
   'PowerState/running': 'running',
   'PowerState/deallocated': 'stopped',
@@ -45,9 +44,6 @@ const powerStates: Record<string, MachinePowerState> = {
 }
 const defaultPolling: AzurePolling = { intervalMilliseconds: 5000, maximumPolls: 120 }
 
-const withoutSecrets = (text: string, secrets: string[]) =>
-  secrets.filter(Boolean).reduce((redacted, secret) => redacted.replaceAll(secret, '[hidden]'), text)
-
 class AzureRefused extends CloudRefused {
   constructor(
     what: string,
@@ -55,7 +51,7 @@ class AzureRefused extends CloudRefused {
     readonly code: string,
     message: string,
   ) {
-    super(`Azure ${what}`, status, `${code}: ${message}`.slice(0, maximumMessageLength))
+    super(`Azure ${what}`, status, refusedAnswerOf(code, message))
   }
 }
 

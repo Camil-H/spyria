@@ -9,7 +9,7 @@ export type LockRunner = {
   read: (command: string[]) => string | undefined
 }
 
-export type StateLock = { id: string; who: string; createdAt: Date | undefined }
+type StateLock = { id: string; who: string; createdAt: Date | undefined }
 
 type LockInfo = { ID?: unknown; Who?: unknown; Created?: unknown }
 
@@ -88,7 +88,7 @@ const runningUpgradeCountOf = (cloud: Cloud, variables: Record<string, unknown>,
   return String(listed.filter((execution) => !execution.status?.completionTime).length)
 }
 
-export const isUpgradeRunning = (cloud: Cloud, variables: Record<string, unknown>, runner: LockRunner) => {
+const isUpgradeRunning = (cloud: Cloud, variables: Record<string, unknown>, runner: LockRunner) => {
   const count = runningUpgradeCountOf(cloud, variables, runner)
   return count !== undefined && /^\d+$/.test(count) && count !== '0'
 }
@@ -96,7 +96,7 @@ export const isUpgradeRunning = (cloud: Cloud, variables: Record<string, unknown
 const isTofuRunningHere = (runner: LockRunner) =>
   !runner.isInstalled('pgrep') || runner.succeeds(['pgrep', '-x', 'tofu'])
 
-export const thisMachine = () => `${userInfo().username}@${hostname()}`
+const thisMachine = () => `${userInfo().username}@${hostname()}`
 
 const ageOf = (milliseconds: number) => {
   const minutes = Math.max(0, Math.floor(milliseconds / 60_000))

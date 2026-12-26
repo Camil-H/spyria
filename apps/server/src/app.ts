@@ -149,7 +149,7 @@ import {
   ssoStopPath,
   workspaceMutators,
 } from '@spyria/workspace/server'
-import { type Context, Hono } from 'hono'
+import { type Context, Hono, type Next } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
@@ -162,7 +162,7 @@ import {
   releaseDomainClaim,
   verifyDomainClaim,
 } from './auth/domain-claims.ts'
-import { createOidc, type OidcSettings } from './auth/oidc.ts'
+import { createOidc, type OidcSettings, type ProviderFetch } from './auth/oidc.ts'
 import { type AuthMode, createAuthRoutes, sessionIdInCookieOf } from './auth/routes.ts'
 import { isSameSecret } from './auth/same-secret.ts'
 import { createSecretBox, type SecretsKeyring, secretsKeyringOf } from './auth/secret-box.ts'
@@ -256,6 +256,21 @@ export const sessionClassifierOf =
   }
 
 const browserDownloadFormBytes = 16 * 1024
+const requestBodyBytes = 1024 * 1024
+const zeroRequestBodyBytes = 16 * 1024 * 1024
+const githubWebhookBodyBytes = 25 * 1024 * 1024
+const attachmentUploadPath = new RegExp(`^${chatAttachmentsPathOf('[^/]+')}$`)
+const bodyLimitOf = (maxSize: number) => bodyLimit({ maxSize, onError: (context) => context.text('Refused', 413) })
+const defaultBodyLimit = bodyLimitOf(requestBodyBytes)
+const bodyLimitByPath = new Map([
+  ['/api/query', bodyLimitOf(zeroRequestBodyBytes)],
+  ['/api/mutate', bodyLimitOf(zeroRequestBodyBytes)],
+  [githubWebhooksPath, bodyLimitOf(githubWebhookBodyBytes)],
+])
+const limitedBody = (context: Context, next: Next) =>
+  attachmentUploadPath.test(context.req.path)
+    ? next()
+    : (bodyLimitByPath.get(context.req.path) ?? defaultBodyLimit)(context, next)
 
 const statusByErrorCode: Record<string, number> = {
   missing_workspace_permission: 403,
@@ -375,6 +390,7 @@ export const createApp = ({
   resolveTxt = dnsResolveTxt,
   trustedProxy,
   zeroUrl,
+  issuerFetch,
 }: {
   database: Database
   tokenSecret: string
@@ -412,6 +428,7 @@ export const createApp = ({
   billingProvider?: BillingProvider
   billingEvents?: BillingEventVerifier
   createdHosts?: CreatedHostSettings
+  issuerFetch?: ProviderFetch
 }) => {
   const rateLimited = rateLimitedBy(limit, trustedProxy)
   const mutatorNamed = (name: string) =>
@@ -444,6 +461,7 @@ export const createApp = ({
     enterpriseUrl,
     legalLinks,
     requiresHttpsIssuers: new URL(appOrigin).protocol === 'https:',
+    issuerFetch,
   }
   const githubDependencies = github ?? { api: createGitHubApi(githubDotCom), secretBox: sso.secretBox }
   const billingSettings = {
@@ -513,6 +531,7 @@ export const createApp = ({
         contextOf(incoming),
       )
     })
+    .use(limitedBody)
     .onError((error, context) => {
       if (error instanceof MissingChatPermission)
         return context.json({ error: error.code, message: error.message }, 403)
@@ -569,7 +588,7 @@ export const createApp = ({
     .post(
       browserDownloadsPath,
       rateLimited('browserDownloads'),
-      bodyLimit({ maxSize: browserDownloadFormBytes, onError: (context) => context.text('Refused', 413) }),
+      bodyLimitOf(browserDownloadFormBytes),
       async (context) => {
         const form = await context.req.parseBody().catch(() => ({}) as Record<string, unknown>)
         const authentication =
@@ -595,7 +614,7 @@ export const createApp = ({
     .post(
       chatFileDownloadsPath,
       rateLimited('workspaceDownloads'),
-      bodyLimit({ maxSize: browserDownloadFormBytes, onError: (context) => context.text('Refused', 413) }),
+      bodyLimitOf(browserDownloadFormBytes),
       async (context) => {
         const form = await context.req.parseBody().catch(() => ({}) as Record<string, unknown>)
         const authentication =
@@ -827,8 +846,8 @@ export const createApp = ({
       const read = context.req.param('read') ?? ''
       if (!isWorkspaceRead(read)) return context.json({ error: 'invalid_read' }, 400)
       const { workspaceId, userId } = context.get('zeroContext')
-      return context.json(
-        await agentBridge
+      return endpointResponse('Reading a chat workspace', 200, () =>
+        agentBridge
           .forDatabase(context.get('database'))
           .readWorkspace(
             { workspaceId, chatId: chatId(context.req.param('chatId') ?? '') },

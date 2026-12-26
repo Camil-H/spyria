@@ -142,11 +142,6 @@ export const RepositoryNotGranted = errorKind(
   (repository: string) => `${repository} is not granted to the workspace's GitHub App`,
   WorkspaceError,
 )
-export const RepositoryNotAllowed = errorKind(
-  'repository_not_allowed',
-  (repository: string) => `Your role may not use ${repository}`,
-  WorkspaceError,
-)
 export const BranchNotFound = errorKind(
   'branch_not_found',
   (repository: string, branch: string) => `${repository} has no branch ${branch}`,
@@ -367,5 +362,30 @@ export const BrowserSiteRulesNotOnPlan = errorKind(
 export const TermsNotAccepted = errorKind(
   'terms_not_accepted',
   () => 'Accept the Terms of Service and the Privacy Policy to create your workspace.',
+  WorkspaceError,
+)
+export const ReservedChatId = errorKind(
+  'reserved_chat_id',
+  (id: string) => `${id} is kept for a direct message`,
+  WorkspaceError,
+)
+export const NotTheirDirectChat = errorKind(
+  'not_their_direct_chat',
+  () => 'This chat is not a direct message between these two members',
+  WorkspaceError,
+)
+export const DirectChatNotArchivable = errorKind(
+  'direct_chat_not_archivable',
+  () => 'A direct message cannot be archived',
+  WorkspaceError,
+)
+export const DirectChatOutsideProjects = errorKind(
+  'direct_chat_outside_projects',
+  () => 'A direct message stays under DM, outside any project',
+  WorkspaceError,
+)
+export const NoDirectChatWithSelf = errorKind(
+  'no_direct_chat_with_self',
+  () => 'A direct message is with another member',
   WorkspaceError,
 )

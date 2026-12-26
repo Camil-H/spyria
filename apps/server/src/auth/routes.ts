@@ -56,6 +56,7 @@ import {
   signInWithGuestEmailCode,
   signOutMemberEverywhere,
   suspendedWorkspaceNameOf,
+  switchableWorkspacesOf,
   type VerifiedIdentity,
 } from './sessions.ts'
 import { getSignedCookie, setSignedCookie } from './signed-cookies.ts'
@@ -247,6 +248,7 @@ export const createAuthRoutes = ({
         issuer: provider.issuer,
         clientId: instanceApp?.clientId ?? provider.clientId,
         clientSecret,
+        providerFetch: sso.issuerFetch,
       }),
     )
   }
@@ -739,9 +741,13 @@ export const createAuthRoutes = ({
       const scope = scopeOf(context)
       const liveSessions = await findLiveSessions(scope.database, sessionIdByWorkspaceOf(context))
       const userId = liveSessions.toSorted((first, second) => +second.createdAt - +first.createdAt)[0]?.userId
-      const sessions = await Promise.all(liveSessions.filter((session) => session.userId === userId).map(scope.issue))
       if (!userId) return context.json({ sessions: [] })
-      return context.json({ userId, sessions, deployment, version, hostImage, createdHostLimit })
+      const userSessions = liveSessions.filter((session) => session.userId === userId)
+      const [sessions, workspaces] = await Promise.all([
+        Promise.all(userSessions.map(scope.issue)),
+        switchableWorkspacesOf(scope.database, userId, userSessions),
+      ])
+      return context.json({ userId, sessions, workspaces, deployment, version, hostImage, createdHostLimit })
     })
     .post('/renew', async (context) => {
       const workspaceId = await workspaceIdOfBody(context)

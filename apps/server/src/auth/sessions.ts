@@ -74,6 +74,23 @@ export const findLiveSessions = async (database: Database, sessionIdByWorkspace:
         and member_sign_outs.user_id = sessions.user_id and member_sign_outs.signed_out_at >= sessions.signed_in_at)
     order by workspaces.created_at`
 
+export const switchableWorkspacesOf = (database: Database, userId: string, liveSessions: readonly SessionClaims[]) =>
+  database.$client<{ workspaceId: string; name: string }[]>`
+    with live as (
+      select * from unnest(${liveSessions.map(({ workspaceId }) => workspaceId)}::text[],
+        ${liveSessions.map(({ sessionId }) => sessionId)}::text[]) as live(workspace_id, id)),
+    account_session as (
+      select 1 from sessions join live using (workspace_id, id) join users on users.id = sessions.user_id
+      where sessions.user_id = ${userId} and not sessions.signed_in_with_email_code
+        and (sessions.provider_workspace_id is null or exists(select 1 from domain_claims
+          where domain_claims.workspace_id = sessions.provider_workspace_id
+            and domain_claims.domain = split_part(users.email, '@', 2) and domain_claims.verified_at is not null)))
+    select workspaces.workspace_id as "workspaceId", workspaces.name
+    from memberships join workspaces using (workspace_id)
+    where memberships.user_id = ${userId} and memberships.removed_at is null and workspaces.deleted_at is null
+      and (exists(select 1 from account_session) or workspaces.workspace_id in (select workspace_id from live))
+    order by workspaces.created_at`
+
 export const suspendedWorkspaceNameOf = async (database: Database, userId: string, workspaceId?: string) =>
   (
     await database.$client<{ name: string }[]>`
@@ -142,7 +159,7 @@ export type VerifiedIdentity = {
   legacySubject?: string
   canBindByEmail: boolean
 }
-export type WorkspaceSignIn = { workspaceId: string; issuer: string; currentSubjectPattern?: string }
+type WorkspaceSignIn = { workspaceId: string; issuer: string; currentSubjectPattern?: string }
 
 export const confirmedEmailOf = ({ confirmedEmail }: VerifiedIdentity) => {
   if (confirmedEmail === null) throw new EmailNotConfirmed()

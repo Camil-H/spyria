@@ -11,7 +11,14 @@ import {
   profileVolumeOf,
   signInHoursLabel,
 } from './browsers.ts'
-import { type Docker, DockerError, hostMachineMapping, type Mount, pullFailureOf } from './docker.ts'
+import {
+  containerHardening,
+  type Docker,
+  DockerError,
+  hostMachineMapping,
+  type Mount,
+  pullFailureOf,
+} from './docker.ts'
 import {
   type HarnessId,
   harnessEnvironment,
@@ -107,7 +114,7 @@ type CreateRequest = {
   packageCacheKey?: string
   snapshotKey?: string
 }
-export type RuntimeCommand =
+type RuntimeCommand =
   | ({ op: CreateOperation } & CreateRequest)
   | { op: 'prepare'; image: string }
   | { op: 'list' }
@@ -201,9 +208,7 @@ const snapshotPrefixOf = (prefix: string, snapshotKey: string) => `${prefix}snap
 const snapshotLabel = 'spyria.snapshot'
 const snapshotCopierOf = (runtimeContainer: string) => `${runtimeContainer}-snapshot`
 const runtimeHardening = {
-  CapDrop: ['ALL'],
-  SecurityOpt: ['no-new-privileges'],
-  ReadonlyRootfs: true,
+  ...containerHardening,
   Privileged: false,
   PublishAllPorts: false,
   Memory: 2 * gibibyte,

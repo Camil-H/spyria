@@ -67,12 +67,11 @@ test('applies the limit when a container of that name belongs to another machine
   })
 })
 
-test('keeps the machine memory when the cgroup limit is above it', async () => {
-  const root = machineRoot('generous', { '/': { 'memory.max': `${64 * gibibyte}\n`, 'memory.current': '0\n' } })
-  expect(await memoryOf(root)).toEqual({ totalBytes: 16 * gibibyte, freeBytes: 12 * gibibyte })
-})
-
 test.each([
+  [
+    'the cgroup limit is above it',
+    machineRoot('generous', { '/': { 'memory.max': `${64 * gibibyte}\n`, 'memory.current': '0\n' } }),
+  ],
   ['memory.max is max', machineRoot('unlimited', { '/': { 'memory.max': 'max\n' } })],
   ['there is no memory.max', machineRoot('no-controller')],
   [

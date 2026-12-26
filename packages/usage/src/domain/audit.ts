@@ -1,4 +1,4 @@
-import type { ActorKind, Integration, MemberId } from '@spyria/kernel'
+import { type ActorKind, dayMilliseconds, type Integration, type MemberId } from '@spyria/kernel'
 import { csvFieldOf } from './csv.ts'
 import { InvalidAuditFilter, InvalidRetention } from './errors.ts'
 
@@ -65,7 +65,7 @@ const auditKindsByGroup = {
     'workspace_role.deleted',
   ],
 } as const
-export type AuditGroup = keyof typeof auditKindsByGroup
+type AuditGroup = keyof typeof auditKindsByGroup
 export const auditGroups = Object.keys(auditKindsByGroup) as AuditGroup[]
 
 const actionByKind: Record<string, string> = {
@@ -163,7 +163,6 @@ export const auditJobTypes = { sweep: 'audit.sweep' } as const
 export const auditSweepIntervalMilliseconds = 24 * 3_600_000
 export const auditPageSize = 50
 export const auditCsvPageSize = 500
-const dayMilliseconds = 24 * 3_600_000
 const cursorPattern = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)~([wcdt]:.+)$/
 
 const labelOf = (name: string) => {

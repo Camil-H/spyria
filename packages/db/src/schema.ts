@@ -7,8 +7,10 @@ import {
   type ConnectionTool,
   type CredentialId,
   type DevLoopSettings,
+  directChatPartnerOf,
   grantedToolsOf,
   type HarnessId,
+  isDirectChat,
   type MemberId,
   type MessageId,
   memberRoleId,
@@ -37,6 +39,7 @@ type WorkspaceRow = {
   historyPeriodDays: number | null
   planLimits: PlanLimits
 }
+type AccountWorkspaceRow = { id: WorkspaceId; name: string }
 type MembershipRow = {
   memberId: MemberId
   workspaceId: WorkspaceId
@@ -282,6 +285,7 @@ type WorkspaceRoleRow = {
 
 export type Snapshot = {
   workspaces: readonly WorkspaceRow[]
+  accountWorkspaces: readonly AccountWorkspaceRow[]
   memberships: readonly MembershipRow[]
   workspaceRoles: readonly WorkspaceRoleRow[]
   invitations: readonly InvitationRow[]
@@ -412,6 +416,15 @@ export const chatParticipantsIn = (
 
 export const participantIn = (snapshot: Snapshot, workspaceId: WorkspaceId, memberId: MemberId) => (chat: ChatRow) =>
   chatParticipantsIn(snapshot, workspaceId, chat.id).find((row) => row.memberId === memberId)
+
+export const chatTitleIn = (snapshot: Snapshot, workspaceId: WorkspaceId, viewerId: MemberId) => (chat: ChatRow) => {
+  if (!isDirectChat(chat)) return chat.name
+  const partnerId = directChatPartnerOf(chat.id, viewerId)
+  const partner = snapshot.memberships.find(
+    (membership) => membership.workspaceId === workspaceId && membership.memberId === partnerId,
+  )
+  return partner?.displayName ?? chat.name
+}
 
 export const chatPermissionsIn =
   (snapshot: Snapshot, workspaceId: WorkspaceId, memberId: MemberId) => (chat: ChatRow) => {

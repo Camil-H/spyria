@@ -192,6 +192,7 @@ export const createMockSnapshot = (): Snapshot => {
         planLimits: noLimits,
       },
     ],
+    accountWorkspaces: [],
     memberships: [
       {
         memberId: alice,

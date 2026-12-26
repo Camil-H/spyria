@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseFlags } from './flags.ts'
-import { workspaceLinkKeyOf } from './workspace-link.ts'
+import { operatorSettings as settings } from './testing/fakes.ts'
 import {
   archiveCountsOf,
   type InstanceWorkspace,
@@ -15,7 +15,6 @@ import {
 
 const work = mkdtempSync(join(tmpdir(), 'spyria-workspaces-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
-const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const umbrella: InstanceWorkspace = {
   id: 'w-umbrella',
   name: 'Umbrella',

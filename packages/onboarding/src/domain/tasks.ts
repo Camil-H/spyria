@@ -28,8 +28,6 @@ export type OnboardingRecords = Readonly<{
   skipped: ReadonlySet<OnboardingTask>
 }>
 
-export type Viewer = Readonly<{ permissions: readonly WorkspacePermission[] }>
-
 const permissionByWorkspaceTask: Partial<Record<OnboardingTask, WorkspacePermission>> = {
   'connect-github-app': 'github.manage',
   'connect-runtime': 'runtimes.manage',
@@ -45,7 +43,12 @@ const factByTask: Record<OnboardingTask, keyof OnboardingFacts> = {
   'add-profile-picture': 'hasProfilePicture',
 }
 
-export const isOnboardingTask = (value: string): value is OnboardingTask => onboardingTasks.includes(value as never)
+export const claimedRuntimeHostStatuses = ['online', 'offline'] as const
+
+const isOnboardingTask = (value: string): value is OnboardingTask => onboardingTasks.includes(value as never)
+
+export const onboardingTasksIn = (rows: readonly { task: string }[]) =>
+  new Set(rows.map(({ task }) => task).filter(isOnboardingTask))
 
 export const scopeOf = (task: OnboardingTask): TaskScope =>
   permissionByWorkspaceTask[task] === undefined ? 'member' : 'workspace'
@@ -62,10 +65,14 @@ export const tasksToRecordOf = (
 ) =>
   onboardingTasks.filter((task) => facts[factByTask[task]] && !records.completed.has(task) && mayDo(task, permissions))
 
-export const taskViewsOf = (facts: OnboardingFacts, records: OnboardingRecords, viewer: Viewer): TaskView[] => {
+export const taskViewsOf = (
+  facts: OnboardingFacts,
+  records: OnboardingRecords,
+  permissions: readonly WorkspacePermission[],
+): TaskView[] => {
   const isDone = (task: OnboardingTask) => records.completed.has(task) || facts[factByTask[task]]
   const isShown = (task: OnboardingTask) => {
-    if (!mayDo(task, viewer.permissions)) return false
+    if (!mayDo(task, permissions)) return false
     if (records.skipped.has(task)) return false
     if (task === 'link-github-account') return isDone('connect-github-app')
     return true

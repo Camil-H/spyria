@@ -1,17 +1,17 @@
-import type { ChatId, ProjectId, WorkspaceId } from '@spyria/kernel'
+import type { ChatId, ChatVisibility, ProjectId, WorkspaceId } from '@spyria/kernel'
 import type { useGuardedAction } from '@spyria/ui'
 import { type DragEvent, useState } from 'react'
-import { type SidebarPlacement, sidebarOrderWith } from '../domain/sidebar.ts'
+import { isPlaceableIn, type SidebarPlacement, sidebarOrderWith } from '../domain/sidebar.ts'
 import { useWorkspaceCommands } from './providers.tsx'
 
 const chatDragType = 'application/x-spyria-chat'
 
-type DraggedChat = { id: ChatId }
+type DraggedChat = Readonly<{ id: ChatId; visibility: ChatVisibility }>
 let draggedChat: DraggedChat | null = null
 
 export const chatDropTargetClass = 'rounded-md data-[drop-target]:bg-hover'
 
-export type ChatGroup = Readonly<{ projectId: ProjectId | null; chatIds: readonly ChatId[] }>
+export type ChatGroup = Readonly<{ projectId: ProjectId | null; chatIds: readonly ChatId[]; isDirect: boolean }>
 type ChatDropOptions = {
   workspaceId: WorkspaceId
   group: ChatGroup
@@ -20,7 +20,7 @@ type ChatDropOptions = {
 
 export const chatDragHandlers = (chat: DraggedChat) => ({
   onDragStart: (event: DragEvent) => {
-    draggedChat = chat
+    draggedChat = { id: chat.id, visibility: chat.visibility }
     event.dataTransfer.setData(chatDragType, chat.id)
     event.dataTransfer.effectAllowed = 'move'
   },
@@ -42,7 +42,8 @@ const usePlaceChat = ({ workspaceId, group, chatAction }: ChatDropOptions) => {
 export const useChatDrop = (options: ChatDropOptions) => {
   const placeChat = usePlaceChat(options)
   const [isDropTarget, setIsDropTarget] = useState(false)
-  const isMovingIn = () => draggedChat !== null && !options.group.chatIds.includes(draggedChat.id)
+  const isMovingIn = () =>
+    draggedChat !== null && isPlaceableIn(draggedChat, options.group) && !options.group.chatIds.includes(draggedChat.id)
   return {
     'data-drop-target': isDropTarget || undefined,
     onDropCapture: () => setIsDropTarget(false),
@@ -76,7 +77,7 @@ export const useChatRowDrop = (targetChatId: ChatId, options: ChatDropOptions) =
   return {
     placement,
     onDragOver: (event: DragEvent) => {
-      if (!draggedChat) return
+      if (!draggedChat || !isPlaceableIn(draggedChat, options.group)) return
       event.preventDefault()
       event.stopPropagation()
       event.dataTransfer.dropEffect = 'move'
@@ -88,7 +89,7 @@ export const useChatRowDrop = (targetChatId: ChatId, options: ChatDropOptions) =
     onDrop: (event: DragEvent) => {
       setPlacement(null)
       const chat = draggedChat
-      if (!chat) return
+      if (!chat || !isPlaceableIn(chat, options.group)) return
       event.preventDefault()
       event.stopPropagation()
       placeChat(chat.id, sidebarOrderWith(options.group.chatIds, chat.id, targetChatId, placementAt(event)))

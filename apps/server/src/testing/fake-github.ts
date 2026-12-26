@@ -790,9 +790,6 @@ export const startFakeGitHub = () => {
     dismissReview,
     refusePushesTo,
     userTokens: () => [...userTokens.keys()],
-    expireUserTokens: () => {
-      for (const token of userTokens.keys()) userTokens.set(token, 0)
-    },
     revokeRefreshTokens: () => refreshTokens.clear(),
     failRefreshesWith: (status: number | null) => {
       refreshFailureStatus = status
@@ -806,5 +803,3 @@ export const startFakeGitHub = () => {
     },
   }
 }
-
-export type FakeGitHub = ReturnType<typeof startFakeGitHub>

@@ -7,6 +7,7 @@ export class DockerError extends Error {
   }
 }
 
+export const containerHardening = { CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], ReadonlyRootfs: true }
 export const hostMachineMapping = 'host.docker.internal:host-gateway'
 const progressStreamPaths = ['/images/create']
 

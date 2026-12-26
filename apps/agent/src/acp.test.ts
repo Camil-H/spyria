@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { connectAdapter, spawnJsonLines } from './acp.ts'
+import { connectAdapter, lineReaderOf, spawnJsonLines } from './acp.ts'
 
 const answerThenUpdate = [
   JSON.stringify({ jsonrpc: '2.0', id: 0, result: { stopReason: 'end_turn' } }),
@@ -103,4 +103,19 @@ test('a process whose output stays open after it exits, held by a process it sta
   expect(await exited.promise).toBe(3)
   expect(performance.now() - startedAt).toBeLessThan(3_000)
   lines.close()
+})
+
+test('adapter lines are cut at every newline across chunks: carriage returns and empty lines kept, a last line without newline waits', () => {
+  const lines: string[] = []
+  const read = lineReaderOf((line) => lines.push(line))
+  for (const chunk of ['{"a":1}\r\n{"b"', ':2}', '\n\n', '{"c":', '3}\n{"d":4}']) read(chunk)
+  expect(lines).toEqual(['{"a":1}\r', '{"b":2}', '', '{"c":3}'])
+  read('\n')
+  expect(lines.at(-1)).toBe('{"d":4}')
+  const longLine = JSON.stringify({ text: 'x'.repeat(20 * 1024 * 1024) })
+  const startedAt = performance.now()
+  for (let start = 0; start < longLine.length; start += 64 * 1024) read(longLine.slice(start, start + 64 * 1024))
+  read('\n')
+  expect(performance.now() - startedAt).toBeLessThan(150)
+  expect(lines.at(-1)).toBe(longLine)
 })

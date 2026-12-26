@@ -1,4 +1,4 @@
-# 0060. The server rings for a cloud upgrade; the job runs as it is defined
+# 0061. The server rings for a cloud upgrade; the job runs as it is defined
 
 Amends [decision 0043](0043-upgrades-from-the-app.md) (the server starts the cloud upgrade job directly, with the version to apply) and the reasoning of [decision 0051](0051-hosts-created-by-the-instance.md) (a server that is taken over can already start the upgrade job).
 

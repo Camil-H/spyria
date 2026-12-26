@@ -222,12 +222,9 @@ test('a Pi model switch sets the thinking level after Pi resets it, at launch an
 })
 
 test("a Pi question from the extension's select is one free question: a pick, and Other with a free answer through Pi's input", async () => {
-  const { call, open, create, prompt } = started()
+  const { open, create, prompt, answer } = started()
   const id = await create(piLaunchOf())
   const socket = open(id)
-  const answerTo = (questionId: string, body: object) =>
-    call('POST', `/api/conversations/${id}/questions/${questionId}`, body)
-
   await prompt(id, 'stub:ask')
   const questionId = await questionAt(socket, 1)
   const question = {
@@ -248,8 +245,8 @@ test("a Pi question from the extension's select is one free question: a pick, an
     ],
   }
   expect(socket.events.find(kindOf('question'))?.update).toEqual({ sessionUpdate: 'question', ...question })
-  expect((await answerTo(questionId, { approve: true })).status).toBe(400)
-  expect((await answerTo(questionId, { answers: { answer: 'SQLite' } })).status).toBe(200)
+  expect((await answer(id, questionId, { approve: true })).status).toBe(400)
+  expect((await answer(id, questionId, { answers: { answer: 'SQLite' } })).status).toBe(200)
   await socket.until(kindOf('turn_end'))
   expect(textOf(socket.events)).toBe(`[t1] answer:The member answered: SQLite ${piHello(1).slice(5)}`)
   expect(socket.events.find(kindOf('question_answered'))?.update).toEqual({
@@ -259,24 +256,21 @@ test("a Pi question from the extension's select is one free question: a pick, an
   })
 
   await prompt(id, 'stub:ask')
-  expect((await answerTo(await questionAt(socket, 2), { answers: {}, free: { answer: 'MySQL' } })).status).toBe(200)
+  expect((await answer(id, await questionAt(socket, 2), { answers: {}, free: { answer: 'MySQL' } })).status).toBe(200)
   await socket.until(kindOf('turn_end'), 2)
   expect(textOf(socket.events.slice(-6))).toContain('answer:The member answered: MySQL ')
   expect(socket.events.filter(kindOf('question'))).toHaveLength(2)
 
   await prompt(id, 'stub:ask')
-  await answerTo(await questionAt(socket, 3), { answers: {} })
+  await answer(id, await questionAt(socket, 3), { answers: {} })
   await socket.until(kindOf('turn_end'), 3)
   expect(textOf(socket.events.slice(-6))).toContain('answer:The member did not answer. ')
 })
 
 test("a Pi extension's confirm is a Yes or No question on the tool that asked it, answered to Pi as confirmed or not", async () => {
-  const { call, open, create, prompt } = started()
+  const { open, create, prompt, answer } = started()
   const id = await create(piLaunchOf())
   const socket = open(id)
-  const answerTo = (questionId: string, body: object) =>
-    call('POST', `/api/conversations/${id}/questions/${questionId}`, body)
-
   await prompt(id, 'stub:confirm')
   const questionId = await questionAt(socket, 1)
   expect(socket.events.find(kindOf('question'))?.update).toEqual({
@@ -298,18 +292,18 @@ test("a Pi extension's confirm is a Yes or No question on the tool that asked it
       },
     ],
   })
-  expect((await answerTo(questionId, { answers: { answer: 'Yes' } })).status).toBe(200)
+  expect((await answer(id, questionId, { answers: { answer: 'Yes' } })).status).toBe(200)
   await socket.until(kindOf('turn_end'))
   expect(textOf(socket.events)).toStartWith('[t1] confirmed:true ')
 
   await prompt(id, 'stub:confirm')
-  expect((await answerTo(await questionAt(socket, 2), { answers: { answer: 'No' } })).status).toBe(200)
+  expect((await answer(id, await questionAt(socket, 2), { answers: { answer: 'No' } })).status).toBe(200)
   await socket.until(kindOf('turn_end'), 2)
   expect(textOf(socket.events.slice(-6))).toContain('confirmed:false ')
 })
 
 test('Stop while a Pi question waits closes it as stopped and cancels the dialog; a sub-conversation answers Pi questions itself', async () => {
-  const { call, open, create, prompt } = started()
+  const { call, open, create, prompt, answer } = started()
   const id = await create(piLaunchOf())
   const socket = open(id)
   await prompt(id, 'stub:ask')
@@ -321,9 +315,7 @@ test('Stop while a Pi question waits closes it as stopped and cancels the dialog
     sessionUpdate: 'turn_end',
     stopReason: 'cancelled',
   })
-  expect(
-    (await call('POST', `/api/conversations/${id}/questions/${questionId}`, { answers: { answer: 'SQLite' } })).status,
-  ).toBe(409)
+  expect((await answer(id, questionId, { answers: { answer: 'SQLite' } })).status).toBe(409)
   await prompt(id, 'hello')
   await socket.until(kindOf('turn_end'), 2)
   expect(textOf(socket.events.slice(-4))).toContain(piHello(2))

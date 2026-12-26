@@ -7,7 +7,7 @@ type FreeSignUpSettings = Pick<SsoDependencies, 'billing' | 'organizations'> & {
   instanceApps: InstanceApps
 }
 
-export const isFreeSignUpWithoutAccountSignIn = ({ authMode, instanceApps, ...settings }: FreeSignUpSettings) =>
+const isFreeSignUpWithoutAccountSignIn = ({ authMode, instanceApps, ...settings }: FreeSignUpSettings) =>
   isSelfServeOpen(settings) && authMode === 'sso' && accountProvidersOf(instanceApps).length === 0
 
 export const warnWhenFreeSignUpCannotWork = (settings: FreeSignUpSettings) => {

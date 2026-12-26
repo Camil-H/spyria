@@ -1,3 +1,4 @@
+import { DomainError, errorKind } from './errors.ts'
 import { ownValueOf } from './tool-access.ts'
 import { isExternalGuestRole } from './workspace-access.ts'
 
@@ -38,3 +39,9 @@ export const repositoryRestrictionsWith = (
   }
   return Object.fromEntries(changed)
 }
+
+export const RepositoryNotAllowed = errorKind(
+  'repository_not_allowed',
+  (repository: string) => `Your role may not use ${repository}`,
+  DomainError,
+)

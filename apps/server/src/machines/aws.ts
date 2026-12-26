@@ -1,13 +1,13 @@
 import type { MachineCloud, MachinePowerState, MachineSize } from '@spyria/runtime/server'
 import { signedHeadersOf } from '../cloud/aws-signature.ts'
 import { awsCredentialsOf, CloudRefused } from '../cloud/identity.ts'
-import { type MachineCloudContext, machineNameOf } from './machine-context.ts'
+import { type MachineCloudContext, machineNameOf, refusedAnswerOf, withoutSecrets } from './machine-context.ts'
 
 export type AwsMachineSettings = { cloud: 'aws'; region: string; launchTemplateId: string }
 
 type XmlElement = { name: string; text: string; children: XmlElement[] }
 
-export const awsInstanceTypes: Record<MachineSize, string> = {
+const awsInstanceTypes: Record<MachineSize, string> = {
   small: 'm7g.large',
   medium: 'm7g.xlarge',
   large: 'm7g.2xlarge',
@@ -15,7 +15,6 @@ export const awsInstanceTypes: Record<MachineSize, string> = {
 export const createdHostTag = 'spyria:created-host'
 const liveInstanceStates = ['pending', 'running', 'stopping', 'stopped']
 const apiVersion = '2016-11-15'
-const maximumMessageLength = 300
 const instanceGone = 'InvalidInstanceID.NotFound'
 
 type Instance = { id: string; state: string }
@@ -58,9 +57,6 @@ const textAt = (element: XmlElement | undefined, ...path: string[]) => path.redu
 const descendantsNamed = (element: XmlElement, name: string): XmlElement[] =>
   element.children.flatMap((child) => (child.name === name ? [child] : descendantsNamed(child, name)))
 
-const withoutSecrets = (text: string, secrets: string[]) =>
-  secrets.filter(Boolean).reduce((redacted, secret) => redacted.replaceAll(secret, '[hidden]'), text)
-
 class Ec2Refused extends CloudRefused {
   constructor(
     action: string,
@@ -68,7 +64,7 @@ class Ec2Refused extends CloudRefused {
     readonly code: string,
     message: string,
   ) {
-    super(`EC2 ${action}`, status, `${code}: ${message}`.slice(0, maximumMessageLength))
+    super(`EC2 ${action}`, status, refusedAnswerOf(code, message))
   }
 }
 

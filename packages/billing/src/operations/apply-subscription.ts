@@ -3,11 +3,9 @@ import type { BillingLedger } from '../contracts/billing-ledger.ts'
 import type { BillingProvider } from '../contracts/billing-provider.ts'
 import { billingActorId } from '../domain/jobs.ts'
 import { hasLiveSubscription, isLiveTeam, isPaidTeam, type PlanBilling, projectionOf } from '../domain/plan-billing.ts'
-import { keptHostsDays } from '../domain/plans.ts'
+import { keptHostsRemovalAtOf } from '../domain/plans.ts'
 import { prorationDateOf, seatTakingOf } from '../domain/seats.ts'
 import type { ProviderSubscription } from '../domain/subscription.ts'
-
-const dayMilliseconds = 24 * 60 * 60 * 1000
 
 const withSeatsTakenDuringCheckout = async (ledger: BillingLedger, plan: PlanBilling, now: Date) => {
   if (plan.status === 'trialing' || !plan.subscriptionId || !plan.currentPeriodStart) return plan
@@ -60,7 +58,7 @@ export const applySubscription = async (
   if (projection.fellToStarter) {
     await ledger.endExternalGuestAccess(now)
     await ledger.stopHostsLater()
-    await ledger.removeKeptHostsAt(new Date(now.getTime() + keptHostsDays * dayMilliseconds))
+    await ledger.removeKeptHostsAt(keptHostsRemovalAtOf(now))
   }
   if (hasLiveSubscription(plan) && (await ledger.isBeingErased())) await ledger.cancelSubscriptionLater()
   return 'applied' as const

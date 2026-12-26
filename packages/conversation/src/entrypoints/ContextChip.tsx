@@ -13,7 +13,7 @@ import { type ContextSize, contextFullnessOf } from '../domain/context-size.ts'
 const radius = 6
 const circumference = 2 * Math.PI * radius
 
-export type CompactAction = { compact: () => Promise<unknown>; isAgentWorking: boolean }
+type CompactAction = { compact: () => Promise<unknown>; isAgentWorking: boolean }
 
 export const ContextChip = ({ context, compactAction }: { context: ContextSize; compactAction?: CompactAction }) => {
   const { percent, isNearlyFull, shown, label } = contextFullnessOf(context)

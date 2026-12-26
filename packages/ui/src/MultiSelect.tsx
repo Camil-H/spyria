@@ -2,7 +2,7 @@ import { CheckboxItem, Content, ItemIndicator, Root, Trigger } from '@radix-ui/r
 import { Check, ChevronDown } from 'lucide-react'
 import { fieldClass, menuContentClass, menuItemClass } from './classes.ts'
 
-export type MultiSelectOption = { value: string; label: string }
+type MultiSelectOption = { value: string; label: string }
 
 export const MultiSelect = ({
   label,

@@ -165,7 +165,7 @@ test('a model call sent right after the host’s hello is relayed once the hello
   expect(await answer).toMatchObject({ status: 200, ended: 'gw_end' })
 })
 
-test('calls outside /v1, without an active turn or with another host’s runtime token are refused before the gateway', async () => {
+test('calls outside the model call routes, such as batches and files, without an active turn or with another host’s runtime token are refused before the gateway', async () => {
   const host = await fakeHost('Turn host')
   const otherHost = await fakeHost('Other host')
   const { chatId, token } = await runtimeTurn(host, bob)
@@ -180,6 +180,13 @@ test('calls outside /v1, without an active turn or with another host’s runtime
     '/v1/..%2fapi/providers',
     '/v1\\..\\api/providers',
     '/mcp/../api/providers',
+    '/v1/batches',
+    '/v1/files',
+    '/v1/files/file-1/content',
+    '/v1/messages/batches',
+    '/v1/models',
+    '/v1/embeddings',
+    '/v1/responses',
   ])
     expect(await host.modelCall({ path, headers, body: completion })).toMatchObject({
       status: 404,

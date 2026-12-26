@@ -1,4 +1,4 @@
-import { agentActor, can, DomainError, type MemberId, type MessageId, messageId } from '@spyria/kernel'
+import { agentActor, can, DomainError, isDirectChat, type MemberId, type MessageId, messageId } from '@spyria/kernel'
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ToolCallDecision } from '../contracts/repositories.ts'
 import { isWebPage, openedPageOf, openPageTool, pageOpenedText } from '../domain/browser-pages.ts'
@@ -209,6 +209,7 @@ const postMessage = async (
     const permissions = await chats.permissions(post.chatId, memberId)
     if (!can(permissions, 'chat.read')) return refused(noChannelRefusal)
     const channel = await chats.get(post.chatId)
+    if (isDirectChat(channel)) return refused(noChannelRefusal)
     if (channel.type !== 'channel') return refused(notAChannelRefusal)
     const prompterName = await members.displayNameOf(memberId)
     if (!can(permissions, 'chat.post')) return refused(readOnlyChannelRefusalOf(prompterName))

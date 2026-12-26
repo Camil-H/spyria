@@ -21,7 +21,7 @@ export type InstanceWorkspace = {
   includedRuntimeHours?: IncludedRuntimeHours | null
   createdThrough?: 'first-workspace' | 'operator-link' | 'self-serve'
 }
-export type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
+type WorkspaceRemovalRequest = { workspaceId: string; archivePath: string }
 export type ArchiveCounts = Record<string, number>
 export type ArchiveReference = { file: string; bytes: number; sha256: string }
 type Wait = (milliseconds: number) => Promise<unknown>

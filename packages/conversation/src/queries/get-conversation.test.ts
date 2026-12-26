@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
 import { acme, alice, bob, createMockSnapshot, lee, type Snapshot } from '@spyria/db'
-import { chatId, defaultDevLoopRules, messageId, minimumHostProtocol, runtimeHostId, runtimeId } from '@spyria/kernel'
+import {
+  chatId,
+  defaultDevLoopRules,
+  directChatIdOfPair,
+  messageId,
+  minimumHostProtocol,
+  runtimeHostId,
+  runtimeId,
+} from '@spyria/kernel'
 import { cancelledTaskOf, stillRunningOf, taskProgressOf } from '../domain/delegation.ts'
 import { type DevLoopStep, newDevLoop, restarted, stopped } from '../domain/dev-loop.ts'
 import type { RunsOn } from '../domain/session-routing.ts'
@@ -426,30 +434,29 @@ const delegationsOf = (conversation: ReturnType<typeof conversationWith>) =>
       : [],
   )
 
-test('the steps of a delegation are grouped into the delegate action whose task they carry', () => {
-  const conversation = conversationWith([
-    replyRow(2, 'step', { step: delegateAction('List the files', 'Two files.'), at: 2 }),
-    replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
-    replyRow(4, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
-    replyRow(5, 'agent', { body: 'Listed.', at: 12 }),
-  ])
-  expect(itemSummaryOf(conversation)).toEqual(['member', 'step tool', 'agent'])
-  expect(delegationsOf(conversation)).toMatchObject([
+test.each([
+  [
+    'the steps of a delegation are grouped into the delegate action whose task they carry',
+    [
+      replyRow(2, 'step', { step: delegateAction('List the files', 'Two files.'), at: 2 }),
+      replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
+      replyRow(4, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
+    ],
     { id: 'message-2', actionResult: 'Two files.', steps: ['message-3', 'message-4'], durationMilliseconds: 7000 },
-  ])
-})
-
-test('a delegate action stored after its delegation steps still gathers them, where the action sits', () => {
-  const conversation = conversationWith([
-    replyRow(2, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
-    replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
-    replyRow(4, 'step', { step: delegateAction('List the files', 'Two files.'), at: 10 }),
-    replyRow(5, 'agent', { body: 'Listed.', at: 12 }),
-  ])
-  expect(itemSummaryOf(conversation)).toEqual(['member', 'step tool', 'agent'])
-  expect(delegationsOf(conversation)).toMatchObject([
+  ],
+  [
+    'a delegate action stored after its delegation steps still gathers them, where the action sits',
+    [
+      replyRow(2, 'step', { step: delegatedEdit('delegation-1'), at: 5 }),
+      replyRow(3, 'step', { step: delegatedEdit('delegation-1'), at: 9 }),
+      replyRow(4, 'step', { step: delegateAction('List the files', 'Two files.'), at: 10 }),
+    ],
     { id: 'message-4', actionResult: 'Two files.', steps: ['message-2', 'message-3'], durationMilliseconds: 5000 },
-  ])
+  ],
+])('%s', (_, steps, delegation) => {
+  const conversation = conversationWith([...steps, replyRow(5, 'agent', { body: 'Listed.', at: 12 })])
+  expect(itemSummaryOf(conversation)).toEqual(['member', 'step tool', 'agent'])
+  expect(delegationsOf(conversation)).toMatchObject([delegation])
 })
 
 test('a delegation without a matching delegate action is still one group, at its first step', () => {
@@ -1109,4 +1116,39 @@ test('a message an agent posted in a channel for its prompter reads as Agent fro
   const shown = conversation?.messages.find(({ id }) => id === posted.id)
   expect(shown).toMatchObject({ kind: 'agent', authorName: 'Agent from Bob', canEdit: false })
   expect(shown?.canReply).toBe(true)
+})
+
+test("a direct message is titled with the other member's name, even once they left it, and member messages name their author for the profile", () => {
+  const snapshot = snapshotWith({ turn: false, waiting: false })
+  const directChatId = directChatIdOfPair(alice, bob)
+  const toDirectChat = <Row extends { chatId: string }>(row: Row) =>
+    row.chatId === research ? { ...row, chatId: directChatId } : row
+  const researchAsDirectChat = withResearch(snapshot, { type: 'channel', visibility: 'direct' })
+  const direct = {
+    ...researchAsDirectChat,
+    chats: researchAsDirectChat.chats.map((chat) => (chat.id === research ? { ...chat, id: directChatId } : chat)),
+    messages: [...snapshot.messages, replyRow(2, 'agent')].map(toDirectChat),
+    chatMembers: [
+      ...snapshot.chatMembers,
+      {
+        workspaceId: acme,
+        chatId: research,
+        memberId: bob,
+        roleId: 'prompter',
+        sidebarPosition: null,
+        projectId: null,
+      },
+    ].map(toDirectChat),
+  }
+  const afterBobLeft = { ...direct, chatMembers: direct.chatMembers.filter(({ memberId }) => memberId !== bob) }
+  expect(viewOf(direct, { chat: directChatId })).toMatchObject({ title: 'Bob', isDirect: true })
+  expect(viewOf(direct, { chat: directChatId, viewer: bob })).toMatchObject({ title: 'Alice', isDirect: true })
+  expect(viewOf(afterBobLeft, { chat: directChatId })).toMatchObject({ title: 'Bob', isDirect: true })
+  expect(viewOf(snapshot)).toMatchObject({ title: 'Research', isDirect: false })
+  expect(
+    viewOf(direct, { chat: directChatId })?.messages.map(({ kind, authorMemberId }) => [kind, authorMemberId]),
+  ).toEqual([
+    ['member', alice],
+    ['agent', null],
+  ])
 })
