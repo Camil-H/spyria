@@ -227,27 +227,32 @@ test('a prompter without a gateway key is refused and Spyria’s notice is recor
   }
 })
 
-test('a prompter whose removed key has not yet left the gateway is refused before the gateway until it has', async () => {
+test('a prompter whose removed key has not yet left the gateway is refused before the gateway until it has, while a replaced key, already out of their gateway key, refuses nothing', async () => {
   const host = await fakeHost('Removed key host')
   const { chatId, token } = await runtimeTurn(host, bob)
-  const removalId = `job-${crypto.randomUUID()}`
-  await database.$client`
-    insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
-    values (${acme}, ${removalId}, 'profile.gateway-sync',
-      ${JSON.stringify({ workspaceId: acme, memberId: bob, key: { provider: 'mistral', id: 'removed-key' } })}::jsonb,
-      now() + interval '1 hour', 0, 'queued')`
-  const callsBefore = fakeLlmCalls.length
+  const call = () => host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })
+  const queueGatewaySync = async (payload: object) => {
+    const jobId = `job-${crypto.randomUUID()}`
+    await database.$client`
+      insert into jobs (workspace_id, id, type, payload, run_at, attempts, state)
+      values (${acme}, ${jobId}, 'profile.gateway-sync',
+        ${JSON.stringify({ workspaceId: acme, memberId: bob, ...payload })}::jsonb, now() + interval '1 hour', 0, 'queued')`
+    return jobId
+  }
+  const removedKey = { provider: 'mistral', id: 'removed-key' }
+  const jobIds = [await queueGatewaySync({ key: { provider: 'mistral', id: 'replaced-key' } })]
   try {
-    const refused = await host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })
+    expect(await call()).toMatchObject({ status: 200 })
+    jobIds.push(await queueGatewaySync({ key: removedKey, withdrawsServedKey: true }))
+    const callsBefore = fakeLlmCalls.length
+    const refused = await call()
     expect(refused.status).toBe(401)
     expect(await failureOf(chatId)).toBe('Bob has no LLM key in this workspace')
     expect(fakeLlmCalls.length).toBe(callsBefore)
   } finally {
-    await database.$client`delete from jobs where workspace_id = ${acme} and id = ${removalId}`
+    for (const jobId of jobIds) await database.$client`delete from jobs where workspace_id = ${acme} and id = ${jobId}`
   }
-  expect(await host.modelCall({ headers: { authorization: `Bearer ${token}` }, body: completion })).toMatchObject({
-    status: 200,
-  })
+  expect(await call()).toMatchObject({ status: 200 })
 })
 
 test('a prompter whose gateway key serves only tools, with no LLM key, is refused before the gateway', async () => {

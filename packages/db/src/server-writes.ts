@@ -310,7 +310,7 @@ const traceContextOf = (delayMilliseconds: number) => {
   return carrier
 }
 
-export const hasKeyRemovalOnTheWayOf = async (
+export const isWithdrawingServedKeyOf = async (
   tx: Transaction,
   job: { workspaceId: string; userId: string; type: string },
 ) =>
@@ -320,7 +320,7 @@ export const hasKeyRemovalOnTheWayOf = async (
       `select exists (
         select 1 from jobs
         where state in ('queued', 'running') and workspace_id = $1 and type = $2
-          and payload->>'memberId' = $3 and payload ? 'key'
+          and payload->>'memberId' = $3 and payload->>'withdrawsServedKey' = 'true'
       ) as "isOnTheWay"`,
       [job.workspaceId, job.type, job.userId],
     )

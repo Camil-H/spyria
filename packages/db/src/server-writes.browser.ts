@@ -29,7 +29,7 @@ export const signOutMemberEverywhere = skippedOnClient
 export const deleteGitHubConnection = skippedOnClient
 export const appendWorkspaceEvent = skippedOnClient
 export const enqueueJob = skippedOnClient
-export const hasKeyRemovalOnTheWayOf = async () => false
+export const isWithdrawingServedKeyOf = async () => false
 export const insertAttachment = skippedOnClient
 export const storedAttachmentBytesOf = async () => ({ pendingOfMember: 0, inWorkspace: 0 })
 export const deleteAbandonedAttachments = skippedOnClient
