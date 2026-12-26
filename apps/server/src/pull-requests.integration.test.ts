@@ -200,6 +200,30 @@ test('the agent pushes and opens a pull request with the prompter’s own GitHub
   ).toContain('/mcp/github')
 })
 
+test("a prompter whose role loses access to the chat's repository during their turn is offered no GitHub tools and is refused the one the agent calls, until access is given back", async () => {
+  const { host } = await stack.agentHost('Revoked repository tools host', { routesModelCalls: true })
+  await connectGitHub(bob)
+  const guest = await guestTurnOn(host, 'spyria/revoked-repository')
+  const turnChat = guest.chatId as ChatId
+  expect(await githubToolsOf(bob, turnChat)).toEqual(allGitHubTools)
+  await database.$client`
+    update workspaces set repository_restrictions = '{"acme/app": ["member"]}'::jsonb where workspace_id = ${acme}`
+  try {
+    expect(await githubToolsOf(bob, turnChat)).toEqual([])
+    expect(await guestToolCall(host, guest.token, 'fetch_branch', { branch: 'main' })).toEqual({
+      isError: true,
+      text: "Bob's access to GitHub does not include fetch_branch in this chat",
+    })
+  } finally {
+    await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  }
+  expect(await githubToolsOf(bob, turnChat)).toEqual(allGitHubTools)
+  expect(
+    (await toolCallRows(turnChat)).map(({ prompter_id, tool, status }) => ({ prompter_id, tool, status })),
+  ).toEqual([{ prompter_id: bob, tool: 'fetch_branch', status: 'refused' }])
+  await disconnectGitHub(bob)
+})
+
 test('the server pushes the runtime’s bundle itself: a hostile git config in the runtime neither redirects the push nor sees the owner’s token', async () => {
   const { relay } = await stack.agentHost('Hostile config host', { routesModelCalls: true })
   const { id, branch } = await newDevChat()

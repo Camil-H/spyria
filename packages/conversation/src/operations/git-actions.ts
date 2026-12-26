@@ -1,4 +1,4 @@
-import { DomainError, type MemberId, requireChatPermission } from '@spyria/kernel'
+import { DomainError, type MemberId, RepositoryNotAllowed, requireChatPermission } from '@spyria/kernel'
 import type { AgentChat, AgentEndpoint, GitAuthor } from '../contracts/agent.ts'
 import {
   asleepRefusal,
@@ -11,6 +11,7 @@ import {
 } from '../domain/git-actions.ts'
 import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.ts'
 import type { AgentDependencies } from './agent-turn.ts'
+import { mayUseChatRepository } from './chat-repository-access.ts'
 
 type Dependencies = Required<Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>>
 type Input = { chat: AgentChat; memberId: MemberId; action: GitAction }
@@ -39,18 +40,20 @@ export const runGitAction = async (
   { chat, memberId, action }: Input,
 ): Promise<GitActionOutcome> => {
   const { transactor, runtimes, checkouts } = dependencies
-  const { ownerId, ownerName, isOwnerRemoved, baseBranch, isTurnRunning } = await transactor.run(
-    async ({ chats, members, agentTurns }) => {
+  const { ownerId, ownerName, isOwnerRemoved, repository, mayUseRepository, baseBranch, isTurnRunning } =
+    await transactor.run(async (unitOfWork) => {
+      const { chats, members, agentTurns } = unitOfWork
       await requireChatPermission(chats, chat.chatId, memberId, 'chat.read')
       const stored = await chats.get(chat.chatId)
       return {
         ...stored,
         ownerName: stored.ownerId ? await members.displayNameOf(stored.ownerId) : 'the owner',
+        mayUseRepository: await mayUseChatRepository(unitOfWork, chat.chatId, memberId),
         isTurnRunning: (await agentTurns.toolCallTurn(chat.chatId)).promptId !== null,
       }
-    },
-  )
+    })
   if (!ownerId || memberId !== ownerId || isOwnerRemoved) return refused(gitActionRefusalOf(ownerName))
+  if (repository && !mayUseRepository) return refused(new RepositoryNotAllowed(repository).message)
   if (!baseBranch || !checkouts) return refused('This chat has no repository')
   if (isTurnRunning) return refused(turnRunningRefusal)
   const endpoint = await runtimes.endpointOf(chat)

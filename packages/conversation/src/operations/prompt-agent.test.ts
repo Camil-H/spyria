@@ -32,7 +32,13 @@ const chatUnfrozenAfterFirstRead = () => {
     chats: {
       get: async () => {
         chatReads += 1
-        return { type: 'runtime', isOwnerRemoved: chatReads === 1, localSession: false, archived: false }
+        return {
+          type: 'runtime',
+          isOwnerRemoved: chatReads === 1,
+          localSession: false,
+          archived: false,
+          repository: null,
+        }
       },
       permissions: async () => ['chat.post'],
     },

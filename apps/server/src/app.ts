@@ -842,8 +842,8 @@ export const createApp = ({
       const read = context.req.param('read') ?? ''
       if (!isWorkspaceRead(read)) return context.json({ error: 'invalid_read' }, 400)
       const { workspaceId, userId } = context.get('zeroContext')
-      return context.json(
-        await agentBridge
+      return endpointResponse('Reading a chat workspace', 200, () =>
+        agentBridge
           .forDatabase(context.get('database'))
           .readWorkspace(
             { workspaceId, chatId: chatId(context.req.param('chatId') ?? '') },
