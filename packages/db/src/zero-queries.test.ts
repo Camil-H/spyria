@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test'
 import type { Transaction } from '@rocicorp/zero'
 import { DomainError } from '@spyria/kernel'
-import { caseVariantsOf, likeEscaped, queries, transactorOver, type ZeroContext } from './zero-queries.ts'
+import {
+  caseVariantsOf,
+  chatMessagesMaximumLimit,
+  likeEscaped,
+  queries,
+  transactorOver,
+  type ZeroContext,
+} from './zero-queries.ts'
 
 const transactionOf = (location: string, reason: string) => ({ location, reason }) as Transaction
 const runOn = (tx: Transaction, work: () => Promise<unknown>) => transactorOver(tx, {}).run(work)
@@ -143,4 +150,12 @@ test('the browser and the server sync the plans of the workspace with billing on
         { type: 'simple', left: { type: 'column', name: 'plan' }, right: { type: 'literal', value: null }, op: 'IS' },
       ],
     })
+})
+
+test('a chat window asks for at least one and at most the maximum number of messages', () => {
+  const windowOf = (limit: number) => () =>
+    queries.chatMessages.fn({ ctx: probeContext, args: { chatId: 'chat-probe', limit, since: 0 } } as never)
+  expect(windowOf(chatMessagesMaximumLimit)).not.toThrow()
+  for (const limit of [chatMessagesMaximumLimit + 1, 0, -1, 1.5, Number.POSITIVE_INFINITY])
+    expect(windowOf(limit)).toThrow('Validation failed for query chatMessages')
 })

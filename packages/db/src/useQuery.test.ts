@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import { chatId, workspaceId } from '@spyria/kernel'
 import { alice, createMockSnapshot } from './mock-data.ts'
 import type { DraftRow, Snapshot } from './schema.ts'
-import { createQueryCache, hasChatWindowOf, openingSinceOf } from './useQuery.tsx'
+import { createQueryCache, grownLimitOf, hasChatWindowOf, openingSinceOf } from './useQuery.tsx'
+import { chatMessagesMaximumLimit } from './zero-queries.ts'
 
 const runs: string[] = []
 const chatNamesIn = (workspaceId: string) => (snapshot: Snapshot) => {
@@ -56,4 +57,10 @@ test('a chat shows its window once zero-cache answers, while its last answered w
   expect(hasChatWindowOf({ isComplete: true, rows: [] }, false)).toBe(true)
   expect(hasChatWindowOf({ isComplete: false, isLastComplete: true, rows: [] }, false)).toBe(true)
   expect(hasChatWindowOf({ isComplete: false, rows: [] }, true)).toBe(true)
+})
+
+test('loading earlier messages grows the window by a page, up to the most messages the server serves', () => {
+  expect(grownLimitOf(50)).toBe(100)
+  expect(grownLimitOf(chatMessagesMaximumLimit - 10)).toBe(chatMessagesMaximumLimit)
+  expect(grownLimitOf(chatMessagesMaximumLimit)).toBe(chatMessagesMaximumLimit)
 })

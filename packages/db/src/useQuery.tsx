@@ -1,6 +1,7 @@
 import type { ChatId, WorkspaceId } from '@spyria/kernel'
 import { createContext, type ReactNode, use, useEffect, useState, useSyncExternalStore } from 'react'
 import type { DraftRow, Snapshot } from './schema.ts'
+import { chatMessagesMaximumLimit } from './zero-queries.ts'
 import type { ScopedQueryName, ScopedStatus, Store } from './zero-store.ts'
 
 const isContainer = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -92,6 +93,8 @@ const unbounded = 0
 export const openingSinceOf = (now: number) =>
   Math.floor((now - openingHistoryMilliseconds) / hourMilliseconds) * hourMilliseconds
 
+export const grownLimitOf = (limit: number) => Math.min(limit + chatPageSize, chatMessagesMaximumLimit)
+
 const oldestSeqOf = (roots: readonly object[]) => Math.min(...roots.map((root) => (root as { seq: number }).seq))
 
 export const hasChatWindowOf = (roots: ScopedStatus | undefined, hasShownWindow: boolean) =>
@@ -111,17 +114,18 @@ export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const earlierRoot = useScoped(workspaceId, 'chatEarlierRoot', since === unbounded ? null : { chatId, before: since })
   useScoped(workspaceId, 'chatPinnedSteps', { chatId })
   const rowCount = roots?.rows.length ?? 0
-  const hasEarlier = rowCount === limit || (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)
+  const canGrow = limit < chatMessagesMaximumLimit
+  const hasEarlier = (rowCount === limit && canGrow) || (since !== unbounded && (earlierRoot?.rows.length ?? 0) > 0)
   const isComplete = roots?.isComplete === true && (since === unbounded || earlierRoot?.isComplete === true)
   const oldestSeq = roots?.isComplete && rowCount > 0 ? oldestSeqOf(roots.rows) : undefined
   const hasWindow = hasChatWindowOf(roots, isShownChat && shown.oldestSeq !== Number.POSITIVE_INFINITY)
-  const loadEarlier = () => setShown({ ...shown, chatId, since: unbounded, limit: rowCount + chatPageSize })
+  const loadEarlier = () => setShown({ ...shown, chatId, since: unbounded, limit: grownLimitOf(rowCount) })
   if (!isShownChat) setShown({ chatId, limit, since, oldestSeq: Number.POSITIVE_INFINITY })
   else if (isComplete && rowCount === 0 && hasEarlier) loadEarlier()
   else if (oldestSeq !== undefined && oldestSeq !== shown.oldestSeq)
     setShown(
-      rowCount === limit && oldestSeq > shown.oldestSeq
-        ? { ...shown, limit: limit + chatPageSize }
+      rowCount === limit && oldestSeq > shown.oldestSeq && canGrow
+        ? { ...shown, limit: grownLimitOf(limit) }
         : { ...shown, oldestSeq },
     )
   return {

@@ -100,6 +100,8 @@ const id = z.string().check(z.minLength(1))
 export const pinnedStepTypes = ['question', 'pull_request', 'dev_loop']
 export const searchTextMinimumLength = 2
 export const searchResultLimit = 30
+export const chatMessagesMaximumLimit = 1000
+const chatMessagesLimit = z.int().check(z.positive(), z.maximum(chatMessagesMaximumLimit))
 export const searchTextMaximumLength = 200
 const searchText = z.string().check(z.minLength(searchTextMinimumLength), z.maxLength(searchTextMaximumLength))
 export const likeEscaped = (text: string) => text.replace(/[\\%_]/g, '\\$&')
@@ -251,7 +253,7 @@ export const queries = defineQueries({
           .limit(1),
     ),
   ),
-  chatMessages: defineQuery(z.object({ chatId: id, limit: z.number(), since: time }), ({ ctx, args }) =>
+  chatMessages: defineQuery(z.object({ chatId: id, limit: chatMessagesLimit, since: time }), ({ ctx, args }) =>
     rootMessagesOf(ctx, args.chatId)
       .where('createdAt', '>=', args.since)
       .orderBy('seq', 'desc')
