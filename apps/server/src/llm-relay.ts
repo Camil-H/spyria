@@ -114,6 +114,8 @@ const relayPathOf = (path: string) => {
   const isNormalized = url?.origin === relayOrigin && `${url.pathname}${url.search}` === path
   return isNormalized && !/%2e|%2f|%5c/i.test(url.pathname) ? path : ''
 }
+const modelCallPaths = ['/v1/chat/completions', '/v1/messages', '/v1/messages/count_tokens']
+const isModelCallPath = (path: string) => modelCallPaths.includes(path.split('?')[0] ?? '')
 const modelOf = (body: string) => (jsonOf(body) as { model?: unknown } | undefined)?.model?.toString()
 const carriesToolsOf = (body: string) => {
   const { tools } = (jsonOf(body) ?? {}) as { tools?: unknown }
@@ -234,7 +236,7 @@ export const createModelCallRelay = ({
     const isToolPath = path === '/mcp' || path.startsWith('/mcp?')
     if (
       ![routerPath, githubToolsPath, webToolsPath, spyriaToolsPath].includes(path) &&
-      !path.startsWith('/v1/') &&
+      !isModelCallPath(path) &&
       !isToolPath
     )
       return answer(404, { error: { message: 'Not found', type: 'not_found' } })
