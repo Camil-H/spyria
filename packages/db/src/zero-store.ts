@@ -40,9 +40,11 @@ type ScopedWatch = {
   status?: ScopedStatus
 }
 export type WorkspaceSession = { workspaceId: WorkspaceId; token: string; expiresAt: number }
+export type AccountWorkspace = { workspaceId: WorkspaceId; name: string }
 type ZeroStoreOptions = {
   memberId: MemberId
   sessions: readonly WorkspaceSession[]
+  accountWorkspaces?: readonly AccountWorkspace[]
   renew: (workspaceId: WorkspaceId) => Promise<WorkspaceSession | undefined>
   cacheURL: string
   billing: 'off' | 'stripe'
@@ -161,7 +163,8 @@ const emptyRows: readonly never[] = []
 const renewalLeadMilliseconds = 60_000
 const renewalRetryMilliseconds = 5_000
 
-export const createSnapshotBuilder = (viewerId: MemberId) => {
+export const createSnapshotBuilder = (viewerId: MemberId, accountWorkspaces: readonly AccountWorkspace[] = []) => {
+  const accountWorkspaceRows = accountWorkspaces.map(({ workspaceId, name }) => ({ id: workspaceId, name }))
   const concatenatedRowsBySource = new Map<string, (...rows: readonly (readonly object[])[]) => readonly object[]>()
   const messageRowByZeroRow = new WeakMap<ZeroRows['messages'][number], Unbranded<MessageRow>>()
   const messageRowOf = (row: ZeroRows['messages'][number], needsReply: boolean) => {
@@ -431,6 +434,7 @@ export const createSnapshotBuilder = (viewerId: MemberId) => {
     const workspaces = workspacesOf(rowsOf('workspaces'))
     const snapshot: Unbranded<Snapshot> = {
       workspaces: workspaceRowsOf(workspaces, rowsOf('workspacePlans')),
+      accountWorkspaces: accountWorkspaceRows,
       memberships: membershipsOf(workspaces, rowsOf('memberships'), rowsOf('users')),
       workspaceRoles: workspaceRolesOf(rowsOf('workspaceRoles'), rowsOf('workspaceRolePermissions')),
       invitations: invitationsOf(rowsOf('invitations')),
@@ -485,6 +489,7 @@ const failureOf = (details: MutatorResultDetails) => {
 export const createZeroStore = ({
   memberId,
   sessions,
+  accountWorkspaces,
   renew,
   cacheURL,
   billing,
@@ -508,7 +513,7 @@ export const createZeroStore = ({
   let drafts: readonly DraftRow[] = Array.from({ length: draftStorage?.length ?? 0 }, (_, index) =>
     draftStorage?.key(index),
   ).flatMap((key) => (key?.startsWith(draftKeyPrefix) ? [JSON.parse(draftStorage?.getItem(key) ?? '{}')] : []))
-  const snapshotOf = createSnapshotBuilder(memberId)
+  const snapshotOf = createSnapshotBuilder(memberId, accountWorkspaces)
   let snapshot = snapshotOf([])
   const listeners = new Set<() => void>()
   const draftListeners = new Set<() => void>()

@@ -59,13 +59,13 @@ const asksForTeam = isStartLink && startSearch.get('plan') === 'team'
 const openApp = async (preferredWorkspaceId?: WorkspaceId) => {
   const loaded = await loadSessions()
   if (!loaded.userId) return 'signed_out'
-  const { userId, sessions, ...instance } = loaded
+  const { userId, sessions, workspaces, ...instance } = loaded
   const defaultSession = sessions.find(({ workspaceId }) => workspaceId === preferredWorkspaceId) ?? sessions[0]
   if (!defaultSession) return 'signed_out'
   const [{ createApp }, { App }] = await (earlyAppModules ?? appModules())
   rememberSignedIn()
   const slowLoadTimer = setTimeout(() => root.render(<WorkspaceLoadingScreen />), slowWorkspaceLoadMilliseconds)
-  const app = await createApp(userId, defaultSession.workspaceId, sessions, instance).finally(() =>
+  const app = await createApp(userId, defaultSession.workspaceId, sessions, workspaces, instance).finally(() =>
     clearTimeout(slowLoadTimer),
   )
   if (!app) return 'session_ended'

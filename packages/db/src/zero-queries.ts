@@ -176,15 +176,14 @@ export const queries = defineQueries({
       visibleTo(ctx.userId)(membership.where('workspaceId', ctx.workspaceId).where('removedAt', 'IS', null)),
     ),
   ),
-  workspaces: defineQuery(({ ctx }) => {
-    const memberOf = zql.workspaces
+  workspaces: defineQuery(({ ctx }) =>
+    zql.workspaces
+      .where('workspaceId', ctx.workspaceId)
       .where('deletedAt', 'IS', null)
-      .whereExists('memberships', (membership) => membership.where('userId', ctx.userId).where('removedAt', 'IS', null))
-      .orderBy('createdAt', 'asc')
-    return ctx.signedInThrough === 'workspace sso' || ctx.signedInThrough === 'email code'
-      ? memberOf.where('workspaceId', ctx.workspaceId)
-      : memberOf
-  }),
+      .whereExists('memberships', (membership) =>
+        membership.where('userId', ctx.userId).where('removedAt', 'IS', null),
+      ),
+  ),
   workspacePlans: defineQuery(({ ctx }) => {
     const plans = zql.workspacePlans.where('workspaceId', ctx.workspaceId)
     return ctx.billing === 'stripe' ? plans : plans.where('plan', 'IS', null)

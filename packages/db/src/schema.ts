@@ -37,6 +37,7 @@ type WorkspaceRow = {
   historyPeriodDays: number | null
   planLimits: PlanLimits
 }
+type AccountWorkspaceRow = { id: WorkspaceId; name: string }
 type MembershipRow = {
   memberId: MemberId
   workspaceId: WorkspaceId
@@ -282,6 +283,7 @@ type WorkspaceRoleRow = {
 
 export type Snapshot = {
   workspaces: readonly WorkspaceRow[]
+  accountWorkspaces: readonly AccountWorkspaceRow[]
   memberships: readonly MembershipRow[]
   workspaceRoles: readonly WorkspaceRoleRow[]
   invitations: readonly InvitationRow[]
