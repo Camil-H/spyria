@@ -2,7 +2,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { createApp } from './app.ts'
 import { sessionEndingsOf } from './auth/session-endings.ts'
 import { serverWebSocket } from './runtime-hosts/gateway.ts'
-import { acme, alice, issueTestSession, openSharedTestApp, testAuthSettings, waitFor } from './testing/testing.ts'
+import { acme, alice, issueTestSession, lee, openSharedTestApp, testAuthSettings, waitFor } from './testing/testing.ts'
 
 const { database } = await openSharedTestApp()
 const fakeZeroCache = Bun.serve({
@@ -61,4 +61,27 @@ test('a Zero socket forwarded by the server closes as not signed in once its ses
   expect(endedClose.code).toBe(4001)
   expect(otherSocket.socket.readyState).toBe(WebSocket.OPEN)
   otherSocket.socket.close()
+})
+
+test("a guest's Zero socket closes as not signed in once their access ends, whether it is ended now or its end comes, and other members' sockets stay open", async () => {
+  const member = await issueTestSession(database, acme, alice)
+  const memberSocket = await openZeroSocket(member.token)
+  const sessionEndings = sessionEndingsOf(database)
+  const accessEndingIn = async (interval: string) => {
+    const guest = await issueTestSession(database, acme, lee)
+    const guestSocket = await openZeroSocket(guest.token)
+    await waitFor(() => sessionEndings.isWatching({ workspaceId: acme, sessionId: guest.sessionId }))
+    await database.$client`
+      update memberships set access_expires_at = now() + ${interval}::interval where workspace_id = ${acme} and user_id = ${lee}`
+    return (await guestSocket.closed).code
+  }
+  try {
+    expect(await accessEndingIn('-1 second')).toBe(4001)
+    await database.$client`update memberships set access_expires_at = null where workspace_id = ${acme} and user_id = ${lee}`
+    expect(await accessEndingIn('1.5 seconds')).toBe(4001)
+  } finally {
+    await database.$client`update memberships set access_expires_at = null where workspace_id = ${acme} and user_id = ${lee}`
+  }
+  expect(memberSocket.socket.readyState).toBe(WebSocket.OPEN)
+  memberSocket.socket.close()
 })
