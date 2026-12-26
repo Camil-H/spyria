@@ -22,7 +22,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0016](0016-deployment-name-prefix.md) | A deployment name prefixes every Docker object |
 | [0017](0017-one-compose-file-one-origin.md) | One Compose file and one origin |
 | [0018](0018-tests-on-their-own-stack.md) | Tests run on their own Postgres, with fakes for everything external |
-| [0019](0019-business-source-license.md) | Business Source License with a member threshold (amended by 0046) |
+| [0019](0019-business-source-license.md) | Business Source License with a member threshold (amended by 0046, superseded by 0062) |
 | [0020](0020-instance-sign-in-apps.md) | One-click Google and Microsoft sign-in through the apps of the instance (amended by 0029) |
 | [0021](0021-ci-on-github-actions-through-develop.md) | CI on GitHub Actions, with `main` fed from a tested `develop` |
 | [0022](0022-no-screenshot-baselines.md) | No screenshot baselines; reviewers judge the looks |
@@ -49,7 +49,7 @@ Each record states one decision: the context that called for it, what was decide
 | [0043](0043-upgrades-from-the-app.md) | Upgrades start from the app, and the server only asks (amended by 0051 and 0061) |
 | [0044](0044-projects-per-person.md) | Projects belong to one person, and each participant files a chat in their own |
 | [0045](0045-external-guests.md) | External guests reach only their chats, and may sign in to a workspace enforcing SSO with an account |
-| [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees |
+| [0046](0046-revenue-or-headcount-threshold.md) | Free production use below USD 1 million in revenue or 5 employees (superseded by 0062) |
 | [0047](0047-mobile-is-the-responsive-web-app.md) | Mobile is the responsive web app, one screen at a time, with no native app in v1 |
 | [0048](0048-workspaces-created-by-operator-link.md) | Workspaces are created by an operator link (amended by 0049, 0050, 0052 and 0053) |
 | [0049](0049-one-organization-or-several.md) | An instance serves one organization or several |
@@ -65,3 +65,4 @@ Each record states one decision: the context that called for it, what was decide
 | [0059](0059-wake-on-review.md) | A review that requests changes wakes the dev chat (amends 0025 and 0058) |
 | [0060](0060-direct-messages.md) | Direct messages are channels with a third visibility, out of every agent's reach |
 | [0061](0061-upgrade-job-started-unchanged.md) | The server rings for a cloud upgrade; the job runs as it is defined (amends 0043 and 0051) |
+| [0062](0062-closed-source.md) | Spyria is closed source (supersedes 0019 and 0046) |

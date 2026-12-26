@@ -1,8 +1,8 @@
 # Spyria documentation
 
-Start with the architecture overview, then the page for what you are doing. The project rules for contributors are in [AGENTS.md](../AGENTS.md).
+Start with the architecture overview, then the page for what you are doing. The project rules are in [AGENTS.md](../AGENTS.md).
 
-The install guides (install, one page per cloud, operations, security and troubleshooting) are also published at [spyria.dev/docs/install](https://spyria.dev/docs/install), and `deploy/install.sh` at `https://spyria.dev/install`. The site lives in its own repository, [spyria-landing](https://github.com/Camil-H/spyria-landing), which renders these pages from this folder at the commit in its `product.ref`; moving that commit to each stable release keeps the guides and `/install` matching the release the script downloads.
+The public site, spyria.dev, lives in its own repository, [spyria-landing](https://github.com/Camil-H/spyria-landing). It keeps its own, shorter pages on using Spyria and a copy of `deploy/install.sh`, served at `https://spyria.dev/install`; update both by hand when a release changes them. The install guides are not published there: self-hosting is part of the Enterprise plan.
 
 ## Architecture
 

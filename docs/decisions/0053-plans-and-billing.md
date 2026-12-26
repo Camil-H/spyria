@@ -4,7 +4,7 @@ Amends [decision 0005](0005-runtime-hosts-dial-out.md) (an organization pairs th
 
 ## Context
 
-A hosted instance serves several organizations ([decision 0049](0049-one-organization-or-several.md)), and each one now gets its workspace from an operator link and costs the operator whatever its runtimes use. To be a product, it needs a free way in, a paid plan that scales with the team, and an enterprise plan negotiated by hand. The limits have to be enforced by the server, as every rule is. A self-hosted instance is different: the license ([decision 0046](0046-revenue-or-headcount-threshold.md)) is its contract, and it never talks to a payment provider.
+A hosted instance serves several organizations ([decision 0049](0049-one-organization-or-several.md)), and each one now gets its workspace from an operator link and costs the operator whatever its runtimes use. To be a product, it needs a free way in, a paid plan that scales with the team, and an enterprise plan negotiated by hand. The limits have to be enforced by the server, as every rule is. A self-hosted instance is different: its Enterprise agreement ([decision 0062](0062-closed-source.md)) is its contract, and it never talks to a payment provider.
 
 Billing depends on facts that only the instance has: who joined, who left, how many tool servers and how many machine hours. The landing site only shows prices. Card payments, 3D Secure, stored cards, retries after a failed payment, invoices and tax are Stripe Billing's job: an orchestrator that routes single payments between providers would have to rebuild all of that before it routed a single renewal.
 

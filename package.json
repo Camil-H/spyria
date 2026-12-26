@@ -1,7 +1,7 @@
 {
   "name": "spyria",
   "private": true,
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "UNLICENSED",
   "workspaces": [
     "apps/*",
     "packages/*"
