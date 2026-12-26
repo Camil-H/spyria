@@ -9,11 +9,12 @@ import {
   type Fetch,
   gcpAuthorizationOf,
 } from '../cloud/identity.ts'
-import { UpgradeNotStarted, UpgradeRefused, UpgraderUnreachable } from './errors.ts'
+import { UpgradeRefused, UpgraderUnreachable } from './errors.ts'
+import type { UpgradeRequest } from './upgrade-requests.ts'
 import type { Upgrader, UpgradeStatus } from './upgrader.ts'
 
 export type UpgradeJob =
-  | { cloud: 'aws'; region: string; cluster: string; taskDefinition: string; eventBus: string }
+  | { cloud: 'aws'; region: string; cluster: string; taskDefinition: string; eventBus: string; eventRule: string }
   | {
       cloud: 'azure'
       subscription: string
@@ -27,7 +28,6 @@ export type UpgradeJob =
 
 type Execution = { state: UpgradeStatus['state']; startedAt: string }
 type CloudJob = { start: () => Promise<void>; latest: () => Promise<Execution | undefined> }
-type Release = { version: string; publishedAt: string }
 
 const upgradeRequest = { source: 'spyria.server', detailType: 'Upgrade requested' }
 
@@ -197,36 +197,42 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
 }
 
 const clockSlackMilliseconds = 10_000
+const startWindowMilliseconds = 5 * 60_000
 
-const pendingRequestMilliseconds = 10 * 60_000
-
-const whereToLookOf = (job: UpgradeJob) =>
+const notStartedMessageOf = (job: UpgradeJob) =>
   job.cloud === 'aws'
-    ? `the failed invocations of the EventBridge rule ${job.taskDefinition} are in CloudWatch`
+    ? `The cloud did not start the upgrade job: the failed invocations of the EventBridge rule ${job.eventRule} are in CloudWatch`
     : job.cloud === 'azure'
-      ? `the run history of the Logic App ${job.workflow} says why`
-      : `the executions of the Cloud Run job ${job.job} say why`
+      ? `The cloud did not start the upgrade job: the run history of the Logic App ${job.workflow} says why`
+      : `The cloud did not start the upgrade job: the executions of the Cloud Run job ${job.job} say why`
 
-const hasStartedSince = (execution: Execution | undefined, since: number) =>
-  execution !== undefined && Date.parse(execution.startedAt) >= since - clockSlackMilliseconds
-
-const isBefore = (execution: Execution, release: Release | null) =>
-  release !== null && Date.parse(execution.startedAt) < Date.parse(release.publishedAt)
+const upgradeOf = (
+  job: UpgradeJob,
+  request: UpgradeRequest | undefined,
+  execution: Execution | undefined,
+  now: number,
+): UpgradeStatus | null => {
+  if (!request) return null
+  const requestedAt = Date.parse(request.requestedAt)
+  const versions = { from: request.fromVersion, to: request.version }
+  if (execution && Date.parse(execution.startedAt) >= requestedAt - clockSlackMilliseconds)
+    return {
+      state: execution.state,
+      ...versions,
+      at: execution.startedAt,
+      ...(execution.state === 'failed' && { message: failedMessageOf[job.cloud] }),
+    }
+  if (now - requestedAt < startWindowMilliseconds) return { state: 'running', ...versions, at: request.requestedAt }
+  return { state: 'failed', ...versions, at: request.requestedAt, message: notStartedMessageOf(job) }
+}
 
 export const createCloudUpgrader = (
   job: UpgradeJob,
-  runningVersion: string,
   {
     fetchWith = fetch,
     environment = process.env,
-    latestRelease = async () => null,
-    startWait = { timeoutMilliseconds: 60_000, pollMilliseconds: 2000 },
-  }: {
-    fetchWith?: Fetch
-    environment?: Environment
-    latestRelease?: () => Promise<Release | null>
-    startWait?: { timeoutMilliseconds: number; pollMilliseconds: number }
-  } = {},
+    now = Date.now,
+  }: { fetchWith?: Fetch; environment?: Environment; now?: () => number } = {},
 ): Upgrader => {
   const cloudJob =
     job.cloud === 'aws'
@@ -234,49 +240,17 @@ export const createCloudUpgrader = (
       : job.cloud === 'azure'
         ? azureJobOf(job, fetchWith, environment)
         : gcpJobOf(job, fetchWith)
-  let pendingRequestAt: number | undefined
-  const isRequestPending = (latest: Execution | undefined) =>
-    pendingRequestAt !== undefined &&
-    Date.now() - pendingRequestAt < pendingRequestMilliseconds &&
-    !hasStartedSince(latest, pendingRequestAt)
-  const latestOrNothing = () => cloudJob.latest().catch(() => undefined)
   return {
     kind: 'cloud',
-    status: async () => {
+    status: async (latestRequest) => ({
+      isAvailable: true,
+      upgrade: upgradeOf(job, latestRequest, await cloudJob.latest(), now()),
+    }),
+    start: async (_version, latestRequest) => {
       const execution = await cloudJob.latest()
-      if (!execution) return { isAvailable: true, upgrade: null }
-      const release = await latestRelease()
-      if (execution.state !== 'running' && (release === null || isBefore(execution, release)))
-        return { isAvailable: true, upgrade: null }
-      return {
-        isAvailable: true,
-        upgrade: {
-          state: execution.state,
-          from: runningVersion,
-          to: release?.version ?? '',
-          at: execution.startedAt,
-          ...(execution.state === 'failed' && { message: failedMessageOf[job.cloud] }),
-        },
-      }
-    },
-    start: async () => {
-      const latest = await cloudJob.latest()
-      if (latest?.state === 'running') throw new UpgradeRefused('An upgrade of Spyria is already running')
-      if (isRequestPending(latest))
-        throw new UpgradeRefused(
-          `The last upgrade request is still waiting for the cloud to start the job: ${whereToLookOf(job)}`,
-        )
-      const requestedAt = Date.now()
+      if (execution?.state === 'running' || upgradeOf(job, latestRequest, execution, now())?.state === 'running')
+        throw new UpgradeRefused('An upgrade of Spyria is already running')
       await cloudJob.start()
-      pendingRequestAt = requestedAt
-      const deadline = requestedAt + startWait.timeoutMilliseconds
-      while (Date.now() < deadline) {
-        if (hasStartedSince(await latestOrNothing(), requestedAt)) return
-        await Bun.sleep(startWait.pollMilliseconds)
-      }
-      throw new UpgradeNotStarted(
-        `The cloud took the upgrade request but has not started the job yet: ${whereToLookOf(job)}. Spyria takes no other request for 10 minutes, so the job does not run twice.`,
-      )
     },
   }
 }

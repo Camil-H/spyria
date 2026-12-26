@@ -16,11 +16,10 @@ const hour = 60 * 60_000
 test('the latest release is asked of GitHub at most every 6 hours, and a failed check keeps the last answer and retries sooner', async () => {
   let now = 0
   const latest = createReleaseCheck({ githubApi: github.url.origin, now: () => now })
-  answers = [Response.json({ tag_name: 'v1.4.0', published_at: '2026-12-01T00:00:00Z' })]
+  answers = [Response.json({ tag_name: 'v1.4.0' })]
   expect(await latest()).toEqual({
     version: '1.4.0',
     notesUrl: 'https://github.com/Camil-H/spyria/releases/tag/v1.4.0',
-    publishedAt: '2026-12-01T00:00:00Z',
   })
   now = 5 * hour
   expect(await latest()).toMatchObject({ version: '1.4.0' })

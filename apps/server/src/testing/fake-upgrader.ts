@@ -15,11 +15,7 @@ export const createFakeUpgrades = (runningVersion: string, latestVersion: string
   }
   return {
     upgrader,
-    releaseCheck: async () => ({
-      version: latestVersion,
-      notesUrl: releaseNotesUrlOf(latestVersion),
-      publishedAt: '2026-12-01T00:00:00Z',
-    }),
+    releaseCheck: async () => ({ version: latestVersion, notesUrl: releaseNotesUrlOf(latestVersion) }),
     set: (next: { refusal?: string; status?: UpgradeStatus | null }) => {
       refusal = next.refusal
       status = next.status ?? null

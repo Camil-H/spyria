@@ -13,4 +13,3 @@ export const UpgradesUnavailable = errorKind(
   () => 'This Spyria upgrades only with spyria upgrade, or spyria setup --cloud, on the machine that installed it',
   UpgradeError,
 )
-export const UpgradeNotStarted = errorKind('upgrade_not_started', (reason: string) => reason, UpgradeError)

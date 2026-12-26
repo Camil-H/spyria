@@ -90,7 +90,7 @@ resource "google_cloud_run_v2_job" "upgrade" {
 resource "google_project_iam_custom_role" "starts_upgrades" {
   count       = local.upgrades ? 1 : 0
   project     = var.project
-  role_id     = "${replace(var.name, "-", "_")}_starts_upgrades"
+  role_id     = "${local.created_host_roles}_starts_upgrades"
   title       = "Spyria ${var.name}: starts upgrades"
   description = "Runs the upgrade job as it is defined, without overrides, and reads its executions"
   permissions = ["run.jobs.get", "run.jobs.run", "run.executions.get", "run.executions.list"]

@@ -454,6 +454,15 @@ run "with_a_state_backend_the_server_may_start_the_upgrade_job_which_applies_the
     }
   }
 
+  override_resource {
+    target = aws_iam_role.upgrade_starter
+    values = { arn = "arn:aws:iam::123456789012:role/spyria-upgrade-starter" }
+  }
+  override_resource {
+    target = aws_ecs_task_definition.upgrade
+    values = { arn = "arn:aws:ecs:eu-west-1:123456789012:task-definition/spyria-upgrade:1" }
+  }
+
   assert {
     condition     = length(aws_ecs_task_definition.upgrade) == 1 && aws_ecs_task_definition.upgrade[0].family == "spyria-upgrade"
     error_message = "The upgrade job is a task definition of its own"

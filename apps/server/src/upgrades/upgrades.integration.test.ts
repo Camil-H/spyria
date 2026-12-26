@@ -9,8 +9,8 @@ import {
   sessionTokenOf,
   testAuthSettings,
 } from '../testing/testing.ts'
+import { createCloudUpgrader } from './cloud-upgrader.ts'
 import { createComposeUpgrader } from './compose-upgrader.ts'
-import { UpgradeNotStarted } from './errors.ts'
 import { createReleaseCheck } from './release-check.ts'
 
 const { database } = await openSharedTestApp()
@@ -57,7 +57,8 @@ afterAll(() => {
   void github.stop(true)
   void updater.stop(true)
 })
-beforeEach(() => {
+beforeEach(async () => {
+  await database.$client`delete from spyria_upgrade_requests`
   latestTag = 'v1.4.0'
   updaterRefusal = undefined
   upgradeRequests = []
@@ -192,7 +193,11 @@ test('an upgrade to a newer version that is not the latest release, or while the
     ),
   ).toMatchObject({
     status: 409,
-    body: { error: 'upgrade_refused', message: 'Spyria could not check its latest release: try again later' },
+    body: {
+      error: 'upgrade_refused',
+      message:
+        'This Spyria does not check for new releases, so it upgrades only with spyria upgrade, or spyria setup --cloud, on the machine that installed it',
+    },
   })
   expect(upgradeRequests).toEqual([])
   expect(await upgradeEvents()).toHaveLength(before)
@@ -232,27 +237,75 @@ test('an updater that cannot upgrade this install, like a manual install, or tha
   })
 })
 
-test('As an admin, I am told when the cloud took my upgrade request but has not started the job, and the audit log still records it', async () => {
+const gcpCloud = () => {
+  const runs: string[] = []
+  let executions: object[] = []
+  const fetchWith = async (url: string) => {
+    if (url.startsWith('http://metadata.google.internal')) return Response.json({ access_token: 'gcp-token' })
+    if (url.includes('/executions')) return Response.json({ executions })
+    runs.push(url)
+    await Bun.sleep(100)
+    return Response.json({})
+  }
+  const upgrader = createCloudUpgrader(
+    { cloud: 'gcp', project: 'acme', region: 'europe-west1', job: 'spyria-upgrade' },
+    { fetchWith, environment: {} },
+  )
+  return { upgrader, runs, setExecutions: (next: object[]) => (executions = next) }
+}
+const upgradeRequestsRecorded = () =>
+  database.$client<
+    { version: string; from_version: string }[]
+  >`select version, from_version from spyria_upgrade_requests`
+
+test('As an admin, I start a cloud upgrade: the cloud is asked once, the request and the audit log record it, and the page shows it waiting for the job', async () => {
   const before = (await upgradeEvents()).length
-  const notStarting = appWith({
-    upgrader: {
-      kind: 'cloud',
-      status: async () => ({ isAvailable: true, upgrade: null }),
-      start: async () => {
-        throw new UpgradeNotStarted('The cloud took the upgrade request but has not started the job yet')
-      },
-    },
+  const cloud = gcpCloud()
+  const onCloud = appWith({ upgrader: cloud.upgrader })
+  const [first, second] = await Promise.all(
+    [1, 2].map(() => asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)),
+  )
+  expect([first?.status, second?.status].toSorted()).toEqual([202, 409])
+  expect([first, second].find((answer) => answer?.status === 409)?.body).toMatchObject({
+    error: 'upgrade_refused',
+    message: 'An upgrade of Spyria is already running',
   })
+  expect(cloud.runs).toHaveLength(1)
+  expect([...(await upgradeRequestsRecorded())]).toEqual([{ version: '1.4.0', from_version: '1.3.0' }])
+  expect(await upgradeEvents()).toHaveLength(before + 1)
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
+    upgrader: 'cloud',
+    upgrade: { state: 'running', from: '1.3.0', to: '1.4.0' },
+  })
+  cloud.setExecutions([{ createTime: new Date().toISOString() }])
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
+    upgrade: { state: 'running', from: '1.3.0', to: '1.4.0' },
+  })
+})
+
+test('a cloud that refuses the upgrade request leaves no request and nothing audited', async () => {
+  const before = (await upgradeEvents()).length
+  const refusing = createCloudUpgrader(
+    { cloud: 'gcp', project: 'acme', region: 'europe-west1', job: 'spyria-upgrade' },
+    {
+      fetchWith: async (url: string) =>
+        url.startsWith('http://metadata.google.internal')
+          ? Response.json({ access_token: 'gcp-token' })
+          : url.includes('/executions')
+            ? Response.json({ executions: [] })
+            : new Response('denied', { status: 403 }),
+      environment: {},
+    },
+  )
   expect(
-    await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, notStarting),
-  ).toMatchObject({
-    status: 409,
-    body: {
-      error: 'upgrade_not_started',
-      message: 'The cloud took the upgrade request but has not started the job yet',
-    },
-  })
-  const events = await upgradeEvents()
-  expect(events).toHaveLength(before + 1)
-  expect(events.at(-1)).toEqual({ actor_id: alice, payload: { from: '1.3.0', to: '1.4.0' } })
+    await asked(
+      aliceInAcme,
+      'POST',
+      '/api/spyria-version/upgrade',
+      { version: '1.4.0' },
+      appWith({ upgrader: refusing }),
+    ),
+  ).toMatchObject({ status: 409, body: { error: 'upgrade_refused', message: 'Cloud Run answered 403: denied' } })
+  expect([...(await upgradeRequestsRecorded())]).toEqual([])
+  expect(await upgradeEvents()).toHaveLength(before)
 })

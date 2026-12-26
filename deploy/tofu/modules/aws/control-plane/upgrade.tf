@@ -7,6 +7,7 @@ locals {
     cluster        = aws_ecs_cluster.main.name
     taskDefinition = local.upgrade_family
     eventBus       = local.upgrade_family
+    eventRule      = local.upgrade_family
   }) : ""
   upgrade_request = { source = "spyria.server", detail_type = "Upgrade requested" }
   upgrade_secrets = {

@@ -1,3 +1,5 @@
+import type { UpgradeRequest } from './upgrade-requests.ts'
+
 export type UpgradeStatus = {
   state: 'running' | 'succeeded' | 'failed'
   from: string
@@ -8,6 +10,8 @@ export type UpgradeStatus = {
 
 export type Upgrader = {
   kind: 'compose' | 'cloud'
-  status: () => Promise<{ isAvailable: boolean; upgrade: UpgradeStatus | null }>
-  start: (version: string) => Promise<void>
+  status: (
+    latestRequest: UpgradeRequest | undefined,
+  ) => Promise<{ isAvailable: boolean; upgrade: UpgradeStatus | null }>
+  start: (version: string, latestRequest: UpgradeRequest | undefined) => Promise<void>
 }

@@ -290,6 +290,17 @@ export const operatorLog = table(
   ],
 )
 
+export const spyriaUpgradeRequests = table(
+  'spyria_upgrade_requests',
+  {
+    id: text().primaryKey().default(sql`gen_random_uuid()::text`),
+    version: text().notNull(),
+    fromVersion: text().notNull(),
+    requestedAt: instant().notNull().defaultNow(),
+  },
+  (table) => [index().on(table.requestedAt)],
+)
+
 export const termsAcceptances = table(
   'terms_acceptances',
   {
