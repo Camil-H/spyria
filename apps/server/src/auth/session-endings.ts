@@ -6,6 +6,8 @@ const sessionsEndedChannel = 'sessions_ended'
 type WatchedSession = { workspaceId: string; sessionId: string; end: () => void }
 
 const listenRetryMilliseconds = 5000
+const shortestAccessEndCheckMilliseconds = 1000
+const longestTimerMilliseconds = 2 ** 31 - 1
 
 const keyOf = ({ workspaceId, sessionId }: { workspaceId: string; sessionId: string }) => `${workspaceId}/${sessionId}`
 
@@ -15,19 +17,34 @@ const watchSessionEndingsIn = (database: Database) => {
   let isChecking = false
   let hasLoggedListenFailure = false
   let listening: Promise<{ unlisten: () => Promise<void> } | undefined> | undefined
+  let accessEndCheck: ReturnType<typeof setTimeout> | undefined
+  const checkAtAccessEnd = (accessEndsAt: number[]) => {
+    clearTimeout(accessEndCheck)
+    accessEndCheck = undefined
+    if (accessEndsAt.length === 0 || watched.size === 0) return
+    const delay = Math.min(
+      Math.max(Math.min(...accessEndsAt) - Date.now(), shortestAccessEndCheckMilliseconds),
+      longestTimerMilliseconds,
+    )
+    accessEndCheck = setTimeout(check, delay)
+    accessEndCheck.unref()
+  }
   const endEndedSessions = async () => {
     const sessions = [...watched]
-    if (sessions.length === 0) return
-    const liveKeys = new Set(
-      (
-        await database.$client<{ workspaceId: string; sessionId: string }[]>`
-          select workspace_id as "workspaceId", id as "sessionId" from sessions
-          where (workspace_id, id) in (
-            select * from unnest(${sessions.map(({ workspaceId }) => workspaceId)}::text[],
-              ${sessions.map(({ sessionId }) => sessionId)}::text[]))`
-      ).map(keyOf),
-    )
+    if (sessions.length === 0) return checkAtAccessEnd([])
+    const liveSessions = await database.$client<
+      { workspaceId: string; sessionId: string; accessEndsAt: number | null }[]
+    >`
+      select sessions.workspace_id as "workspaceId", sessions.id as "sessionId",
+        (extract(epoch from memberships.access_expires_at) * 1000)::float8 as "accessEndsAt"
+      from sessions left join memberships using (workspace_id, user_id)
+      where (sessions.workspace_id, sessions.id) in (
+          select * from unnest(${sessions.map(({ workspaceId }) => workspaceId)}::text[],
+            ${sessions.map(({ sessionId }) => sessionId)}::text[]))
+        and (memberships.access_expires_at is null or memberships.access_expires_at > now())`
+    const liveKeys = new Set(liveSessions.map(keyOf))
     for (const session of sessions) if (!liveKeys.has(keyOf(session)) && watched.delete(session)) session.end()
+    checkAtAccessEnd(liveSessions.flatMap(({ accessEndsAt }) => (accessEndsAt === null ? [] : [accessEndsAt])))
   }
   const check = () => {
     isCheckDue = true
@@ -77,6 +94,7 @@ const watchSessionEndingsIn = (database: Database) => {
       [...watched].some((watchedSession) => keyOf(watchedSession) === keyOf(session)),
     release: async () => {
       watched.clear()
+      checkAtAccessEnd([])
       await (await listening)?.unlisten()
     },
   }
