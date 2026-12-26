@@ -28,6 +28,7 @@ import { htmlTextOf } from '../html-text.ts'
 import { guestEmailCodeMailOf } from '../mail/guest-email-code-mail.ts'
 import type { Mailer } from '../mail/mailer.ts'
 import type { FreeWorkspaceLimit, RateLimitName } from '../rate-limits.ts'
+import { pageNonceOf } from '../response-security.ts'
 import { claimsDomainOf } from './domain-claims.ts'
 import {
   consumeGuestEmailCode,
@@ -288,7 +289,7 @@ export const createAuthRoutes = ({
   }
   const popup = (context: Context, result: PopupResult, status: 200 | 400 | 401 | 403 | 404 = 200) =>
     context.html(
-      `<!doctype html><meta charset="utf-8"><title>Signing in to Spyria</title><p style="font:16px system-ui;margin:2rem">${htmlTextOf(popupTextOf(result))} <a href="${htmlTextOf(appOrigin)}">Return to Spyria</a></p><script>window.opener?.postMessage(${JSON.stringify(result).replaceAll('<', '\\u003c')}, ${JSON.stringify(appOrigin)});if (window.opener) setTimeout(close, ${popupSelfCloseMilliseconds})</script>`,
+      `<!doctype html><meta charset="utf-8"><title>Signing in to Spyria</title><p style="font:16px system-ui;margin:2rem">${htmlTextOf(popupTextOf(result))} <a href="${htmlTextOf(appOrigin)}">Return to Spyria</a></p><script nonce="${pageNonceOf(context)}">window.opener?.postMessage(${JSON.stringify(result).replaceAll('<', '\\u003c')}, ${JSON.stringify(appOrigin)});if (window.opener) setTimeout(close, ${popupSelfCloseMilliseconds})</script>`,
       status,
     )
   const isGuestEmailCodeOffered = authMode === 'sso' && mailer !== undefined

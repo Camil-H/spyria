@@ -1,22 +1,25 @@
-import { createHash } from 'node:crypto'
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 
-const inlineScriptPattern = /<script>([\s\S]*?)<\/script>/g
 const strictTransportSecurity = 'max-age=31536000'
+const nonceByRequest = new WeakMap<Request, string>()
 
-const scriptHashOf = (script: string) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`
+export const pageNonceOf = (context: Context) => {
+  const issued = nonceByRequest.get(context.req.raw)
+  if (issued) return issued
+  const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
+  nonceByRequest.set(context.req.raw, nonce)
+  return nonce
+}
 
-export const pagePolicyOf = (html: string) => {
-  const scriptHashes = [...html.matchAll(inlineScriptPattern)].map(([, script = '']) => scriptHashOf(script))
-  return [
+export const pagePolicyOf = (nonce: string | undefined) =>
+  [
     "default-src 'none'",
-    `script-src ${scriptHashes.length > 0 ? [...new Set(scriptHashes)].join(' ') : "'none'"}`,
+    `script-src ${nonce ? `'nonce-${nonce}'` : "'none'"}`,
     "style-src 'unsafe-inline'",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
   ].join('; ')
-}
 
 const isUnguardedPage = (response: Response) =>
   (response.headers.get('content-type') ?? '').startsWith('text/html') &&
@@ -29,9 +32,8 @@ export const securedResponses = (appOrigin: string): MiddlewareHandler => {
     if (context.res.status === 101) return
     const isPage = isUnguardedPage(context.res)
     if (!isPage && !isServedOverHttps) return
-    const html = isPage ? await context.res.text() : undefined
-    const secured = new Response(html ?? context.res.body, context.res)
-    if (html !== undefined) secured.headers.set('content-security-policy', pagePolicyOf(html))
+    const secured = new Response(context.res.body, context.res)
+    if (isPage) secured.headers.set('content-security-policy', pagePolicyOf(nonceByRequest.get(context.req.raw)))
     if (isServedOverHttps) secured.headers.set('strict-transport-security', strictTransportSecurity)
     context.res = undefined
     context.res = secured

@@ -17,10 +17,15 @@ test('a waiting sign-in accepts only the callback of its own state, or any callb
 })
 
 test('the callback script carries a state from the address without letting it end the script', () => {
-  const script = signInCallbackScriptOf('spyria-tool-consent', {
-    state: '</script><script>alert(1)</script>\u2028',
-    connected: true,
-  })
+  const script = signInCallbackScriptOf(
+    'spyria-tool-consent',
+    {
+      state: '</script><script>alert(1)</script>\u2028',
+      connected: true,
+    },
+    'page-nonce',
+  )
+  expect(script.startsWith('<script nonce="page-nonce">')).toBe(true)
   expect(script.match(/<\/script>/g)).toHaveLength(1)
   expect(script).not.toContain('\u2028')
   const posted = JSON.parse(

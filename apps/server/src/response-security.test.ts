@@ -1,17 +1,16 @@
 import { expect, test } from 'bun:test'
-import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
-import { pagePolicyOf, securedResponses } from './response-security.ts'
+import { pageNonceOf, pagePolicyOf, securedResponses } from './response-security.ts'
 
-const sha256Of = (script: string) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`
-const page = '<!doctype html><p style="margin:2rem">Signed in</p><script>close()</script>'
+const injected = '<script>fetch("//evil.test")</script>'
 const appServing = (appOrigin: string) =>
   new Hono()
     .use(securedResponses(appOrigin))
     .get('/page', (context) => {
       context.header('set-cookie', 'spyria=1')
-      return context.html(page)
+      return context.html(`<p>${injected}</p><script nonce="${pageNonceOf(context)}">close()</script>`)
     })
+    .get('/plain', (context) => context.html('<p>No script</p>'))
     .get(
       '/app',
       () =>
@@ -21,23 +20,33 @@ const appServing = (appOrigin: string) =>
     )
     .get('/json', (context) => context.json({ status: 'ok' }))
 
-test('a server-rendered page runs only its own inline scripts, loads nothing else and cannot be framed', () => {
-  expect(pagePolicyOf(page)).toBe(
-    `default-src 'none'; script-src ${sha256Of('close()')}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+const nonceIn = (policy: string | null) => policy?.match(/'nonce-([^']+)'/)?.[1]
+
+test('a server-rendered page runs only the scripts its builder marked with this response’s nonce, never one injected into its text, loads nothing else and cannot be framed', async () => {
+  const app = appServing('http://localhost:5190')
+  const served = await app.request('/page')
+  const policy = served.headers.get('content-security-policy')
+  const nonce = nonceIn(policy)
+  expect(nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/)
+  expect(policy).toBe(pagePolicyOf(nonce))
+  expect(policy).toBe(
+    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   )
-  expect(pagePolicyOf('<p>No script</p>')).toContain("script-src 'none';")
-  expect(pagePolicyOf('<script>a()</script><script>b()</script><script>a()</script>')).toContain(
-    `script-src ${sha256Of('a()')} ${sha256Of('b()')};`,
-  )
+  const page = await served.text()
+  expect(page).toContain(`<script nonce="${nonce}">close()</script>`)
+  expect(page).toContain(injected)
+  expect(policy).not.toContain('sha256')
+  expect(nonceIn((await app.request('/page')).headers.get('content-security-policy'))).not.toBe(nonce)
+  expect((await app.request('/plain')).headers.get('content-security-policy')).toContain("script-src 'none';")
 })
 
 test('over HTTPS every response asks browsers to keep to HTTPS, and a page without a policy gets one with its body and cookies kept', async () => {
   const app = appServing('https://spyria.example.com')
   const served = await app.request('/page')
   expect(served.headers.get('strict-transport-security')).toBe('max-age=31536000')
-  expect(served.headers.get('content-security-policy')).toBe(pagePolicyOf(page))
+  expect(nonceIn(served.headers.get('content-security-policy'))).toBeDefined()
   expect(served.headers.getSetCookie()).toEqual(['spyria=1'])
-  expect(await served.text()).toBe(page)
+  expect(await served.text()).toContain('close()')
   const appPage = await app.request('/app')
   expect(appPage.headers.get('content-security-policy')).toBe("default-src 'self'")
   expect(appPage.headers.get('strict-transport-security')).toBe('max-age=31536000')
@@ -51,6 +60,6 @@ test('over plain HTTP no response asks for HTTPS, and pages still get their poli
   const app = appServing('http://localhost:5190')
   const served = await app.request('/page')
   expect(served.headers.has('strict-transport-security')).toBe(false)
-  expect(served.headers.get('content-security-policy')).toBe(pagePolicyOf(page))
+  expect(nonceIn(served.headers.get('content-security-policy'))).toBeDefined()
   expect((await app.request('/json')).headers.has('strict-transport-security')).toBe(false)
 })
