@@ -1,6 +1,5 @@
 import {
   type ChatId,
-  can,
   chatModelsOf,
   cheapestModelOf,
   createBoundedCache,
@@ -50,6 +49,7 @@ import {
   releaseAgentTurn,
   requeue,
 } from './agent-turn.ts'
+import { mayPrompt } from './chat-repository-access.ts'
 import { decide, routingUnavailableOf } from './decide.ts'
 import { loopOfPrompt } from './dev-loop-turns.ts'
 
@@ -108,14 +108,14 @@ const savedAttachmentListOf = (attachments: readonly Attachment[], savedPaths: R
   })
 
 const pickUpQueuedPrompt = async (unitOfWork: UnitOfWork, chatId: ChatId) => {
-  const { agentTurns, messages, chats } = unitOfWork
+  const { agentTurns, messages } = unitOfWork
   const turnPromptId = await agentTurns.lock(chatId)
   if (turnPromptId === null) return undefined
   const [queued] = (await agentTurns.waitingPrompts(chatId)).filter((prompt) => prompt.pickedUpAt === null)
   const turnPrompt = await messages.get(turnPromptId)
   if (!queued?.authorId || !joinsRunningTurn(turnPrompt, queued)) return undefined
   if (await loopOfPrompt(unitOfWork, turnPrompt)) return undefined
-  if (!can(await chats.permissions(chatId, queued.authorId), 'chat.post')) return undefined
+  if (!(await mayPrompt(unitOfWork, chatId, queued.authorId))) return undefined
   await pickUp(messages, queued)
   return queued
 }
@@ -244,12 +244,11 @@ const earlyRoutes = createBoundedCache<string, Promise<EarlyRoute | undefined>>(
 const earlyRouteKeyOf = ({ workspaceId, chatId }: AgentChat) => `${workspaceId}:${chatId}`
 
 const firstPromptRouteOf = async (dependencies: AgentDependencies, chat: AgentChat) => {
-  const prompt = await dependencies.transactor.run(async ({ chats, agentTurns }) => {
+  const prompt = await dependencies.transactor.run(async (unitOfWork) => {
+    const { chats, agentTurns } = unitOfWork
     const next = (await chats.hasAgentSession(chat.chatId)) ? undefined : await agentTurns.nextPrompt(chat.chatId)
     const isRunnable =
-      next?.authorId &&
-      !hasOutlivedWait(next, Date.now()) &&
-      can(await chats.permissions(chat.chatId, next.authorId), 'chat.post')
+      next?.authorId && !hasOutlivedWait(next, Date.now()) && (await mayPrompt(unitOfWork, chat.chatId, next.authorId))
     return isRunnable ? next : undefined
   })
   if (!prompt?.authorId) return undefined

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { ChatId } from '@spyria/kernel'
 import { fakeGitHubLogin, fakeGitHubUserId } from './testing/fake-github.ts'
 import { gitIn, startGitHubStack } from './testing/github-stack.ts'
-import { acme, alice, bob, lee, waitFor } from './testing/testing.ts'
+import { acme, addLlmKey, alice, bob, bobInAcme, lee, waitFor } from './testing/testing.ts'
 
 setDefaultTimeout(60_000)
 const {
@@ -337,4 +337,41 @@ test("the agent copies the files of another granted repository into the runtime 
     { tool: 'read_repository', read_only: true, status: 'succeeded' },
     { tool: 'read_repository', read_only: true, status: 'refused' },
   ])
+})
+
+test("once an admin revokes a role's access to the chat's repository, its members' prompts are refused at turn time and they can no longer read the workspace or the pull request commits, use GitHub tools or update the branch, while access given back restores them", async () => {
+  await stack.agentHost('Revoked repository host', { routesModelCalls: true })
+  await addLlmKey(bob, 'Mistral')
+  const { id } = await newDevChat(baseBranchOf('revoked'), [{ memberId: bob, roleId: 'prompter' }])
+  await runtimeWorkspaceOf(id)
+  const restrictTo = (roleIds: string[]) =>
+    database.$client`
+      update workspaces set repository_restrictions = ${JSON.stringify({ 'acme/app': roleIds })}::jsonb
+      where workspace_id = ${acme}`
+  const workspaceStatus = (userId: string) => request(userId, 'GET', `/api/chats/${id}/workspace/status?path=`)
+  const refused = { status: 403, body: { error: 'repository_not_allowed', message: 'Your role may not use acme/app' } }
+
+  await restrictTo(['member'])
+  try {
+    const promptId = await stack.prompt(id, 'Read the totals', bobInAcme)
+    await stack.answered(promptId)
+    expect(await stack.repliesTo(promptId, ['kind', 'body'])).toEqual([
+      { kind: 'notice', body: 'Bob can no longer prompt in this chat' },
+    ])
+    expect(await stack.turnOf(id)).toBeNull()
+    expect(await workspaceStatus(bob)).toMatchObject(refused)
+    expect(await request(bob, 'GET', `/api/chats/${id}/pull-requests/1/commits`)).toMatchObject(refused)
+    expect(await workspaceStatus(alice)).toMatchObject({ status: 200 })
+
+    await restrictTo(['admin'])
+    expect(await gitAction(alice, id, 'update')).toEqual({
+      status: 403,
+      body: { isRefused: true, text: 'Your role may not use acme/app' },
+    })
+    expect(await workspaceStatus(alice)).toMatchObject(refused)
+  } finally {
+    await database.$client`update workspaces set repository_restrictions = null where workspace_id = ${acme}`
+  }
+  expect(await workspaceStatus(bob)).toMatchObject({ status: 200 })
+  expect(await workspaceStatus(alice)).toMatchObject({ status: 200 })
 })

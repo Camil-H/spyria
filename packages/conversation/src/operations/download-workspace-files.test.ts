@@ -24,7 +24,7 @@ const runtimeServing = (prepared: object, { failingChunk }: { failingChunk?: num
   }
   const chats = {
     permissions: async () => ['chat.read'],
-    get: async () => ({ type: 'runtime', name: 'Brand refresh' }),
+    get: async () => ({ type: 'runtime', name: 'Brand refresh', repository: null }),
   }
   const dependencies = {
     transactor: { run: (work: (unitOfWork: { chats: typeof chats }) => unknown) => work({ chats }) },

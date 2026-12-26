@@ -1,12 +1,4 @@
-import {
-  type ChatId,
-  can,
-  type MemberId,
-  type MessageId,
-  messageId,
-  systemActor,
-  type WorkspaceId,
-} from '@spyria/kernel'
+import { type ChatId, type MemberId, type MessageId, messageId, systemActor, type WorkspaceId } from '@spyria/kernel'
 import type {
   AgentChat,
   AgentClient,
@@ -21,6 +13,7 @@ import { ChatFrozen } from '../domain/errors.ts'
 import { isFrozen, type Message, newMessage } from '../domain/message.ts'
 import { MessageBody } from '../domain/message-body.ts'
 import { type BudgetPeriod, noLlmKeyNoticeOf, noLongerPromptsNoticeOf } from '../domain/model-call-failures.ts'
+import { mayPrompt } from './chat-repository-access.ts'
 import { afterLoopTurn } from './dev-loop-turns.ts'
 import { cancelToolApprovalsOf } from './pending-approvals.ts'
 import { forgetDelegationsOf } from './running-delegations.ts'
@@ -110,7 +103,7 @@ export const beginAgentTurn = async (
     await skipPrompt(unitOfWork, prompt, expiredPromptNotice)
     return beginAgentTurn(unitOfWork, chatId)
   }
-  if (prompt?.authorId && !can(await unitOfWork.chats.permissions(chatId, prompt.authorId), 'chat.post')) {
+  if (prompt?.authorId && !(await mayPrompt(unitOfWork, chatId, prompt.authorId))) {
     await skipPrompt(unitOfWork, prompt, noLongerPromptsNoticeOf(await members.displayNameOf(prompt.authorId)))
     return beginAgentTurn(unitOfWork, chatId)
   }

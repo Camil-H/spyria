@@ -19,14 +19,16 @@ import {
   type WorkspaceRead,
 } from '../domain/workspace-reads.ts'
 import type { AgentDependencies } from './agent-turn.ts'
+import { requireChatRepository } from './chat-repository-access.ts'
 
 type Dependencies = Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient'>
 type Input = { chat: AgentChat; memberId: MemberId }
 
 const permittedChat = ({ transactor }: Dependencies, { chat, memberId }: Input, permission: ChatPermission) =>
-  transactor.run(async ({ chats }) => {
-    await requireChatPermission(chats, chat.chatId, memberId, permission)
-    return chats.get(chat.chatId)
+  transactor.run(async (unitOfWork) => {
+    await requireChatPermission(unitOfWork.chats, chat.chatId, memberId, permission)
+    await requireChatRepository(unitOfWork, chat.chatId, memberId)
+    return unitOfWork.chats.get(chat.chatId)
   })
 
 const liveReadingOf = async ({ runtimes, agentClient }: Dependencies, chat: AgentChat, path: string) => {

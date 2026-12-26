@@ -10,25 +10,26 @@ import {
 import type { AgentChat } from '../contracts/agent.ts'
 import type { ConversationTransactor, UnitOfWork } from '../contracts/transactor.ts'
 import { ChatFrozen } from '../domain/errors.ts'
+import { repositoryNotAllowedRefusalOf } from '../domain/github-tools.ts'
 import { isFrozen } from '../domain/message.ts'
 import { cannotPostRefusalOf, githubAccessRefusalOf } from '../domain/pull-requests.ts'
+import { mayPrompt } from './chat-repository-access.ts'
 
 type Dependencies = { transactor: ConversationTransactor }
 
 const githubAccessInChatOf = async (
-  { chats, toolCalls }: Pick<UnitOfWork, 'chats' | 'toolCalls'>,
+  unitOfWork: Pick<UnitOfWork, 'chats' | 'toolCalls' | 'members'>,
   chatId: ChatId,
   memberId: MemberId,
 ) => {
-  const chat = await chats.get(chatId)
-  const mayUse =
-    chat.baseBranch !== null && !isFrozen(chat) && can(await chats.permissions(chatId, memberId), 'chat.post')
-  const { holder, accessRows, approvals } = await toolCalls.githubAccessOf(memberId)
+  const chat = await unitOfWork.chats.get(chatId)
+  const mayUse = chat.baseBranch !== null && !isFrozen(chat) && (await mayPrompt(unitOfWork, chatId, memberId))
+  const { holder, accessRows, approvals } = await unitOfWork.toolCalls.githubAccessOf(memberId)
   return { tools: mayUse && holder ? githubToolsOf(accessRows, holder) : [], approvals }
 }
 
 const githubToolsInChatOf = async (
-  unitOfWork: Pick<UnitOfWork, 'chats' | 'toolCalls'>,
+  unitOfWork: Pick<UnitOfWork, 'chats' | 'toolCalls' | 'members'>,
   chatId: ChatId,
   memberId: MemberId,
 ) => (await githubAccessInChatOf(unitOfWork, chatId, memberId)).tools
@@ -59,8 +60,11 @@ export const githubRefusalOf = async (
   tool: string,
 ) => {
   const memberName = await unitOfWork.members.displayNameOf(memberId)
-  if (isFrozen(await unitOfWork.chats.get(chatId))) return new ChatFrozen().message
+  const chat = await unitOfWork.chats.get(chatId)
+  if (isFrozen(chat)) return new ChatFrozen().message
   if (!can(await unitOfWork.chats.permissions(chatId, memberId), 'chat.post')) return cannotPostRefusalOf(memberName)
+  if (chat.repository !== null && !(await unitOfWork.members.mayUseRepository(memberId, chat.repository)))
+    return repositoryNotAllowedRefusalOf(chat.repository)
   if ((await githubToolsInChatOf(unitOfWork, chatId, memberId)).includes(tool)) return undefined
   return githubAccessRefusalOf(memberName, tool)
 }

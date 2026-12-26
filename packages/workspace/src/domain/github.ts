@@ -1,5 +1,10 @@
-import { type ChatVisibility, mayRoleUseRepository, type RepositoryRestrictions } from '@spyria/kernel'
-import { BranchNotFound, InvalidGitHubSettings, RepositoryNotAllowed, RepositoryNotGranted } from './errors.ts'
+import {
+  type ChatVisibility,
+  mayRoleUseRepository,
+  RepositoryNotAllowed,
+  type RepositoryRestrictions,
+} from '@spyria/kernel'
+import { BranchNotFound, InvalidGitHubSettings, RepositoryNotGranted } from './errors.ts'
 
 export type GitHubSettingsInput = {
   appId: string
