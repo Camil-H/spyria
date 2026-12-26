@@ -165,7 +165,7 @@ export const chatPermissionsOf = (tx: Transaction, workspaceId: WorkspaceId) => 
         .one(),
     )
     const membership = chat?.memberships[0]
-    if (!chat || (membership && !hasAccessAt(membership, Date.now()))) return []
+    if (!chat || (membership && (membership.removedAt !== null || !hasAccessAt(membership, Date.now())))) return []
     return permissionsOf(chat, chat.participants[0]?.role, membership?.role ?? memberRoleId)
   },
 })
