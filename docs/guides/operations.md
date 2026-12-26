@@ -340,3 +340,17 @@ Good to know:
   ```sh
   spyria compose exec -T postgres pg_dumpall -U spyria > all-databases.sql
   ```
+
+## Releases in a private repository
+
+The `spyria` tool downloads releases with the login of the [GitHub CLI](https://cli.github.com) when it is signed in, and without signing in otherwise. Once Spyria's repository is private, run `gh auth login` on the machine where you run `spyria setup` or `spyria upgrade`, with an account that can read the repository; with several accounts, `gh auth switch` picks the one used. The login goes to GitHub's API only.
+
+- To install or update the tool itself, download it for your machine (`spyria-darwin-arm64`, `spyria-darwin-x64`, `spyria-linux-arm64` or `spyria-linux-x64`):
+
+  ```sh
+  gh release download --repo Camil-H/spyria --pattern spyria-darwin-arm64 --output ~/.local/bin/spyria --clobber
+  chmod +x ~/.local/bin/spyria
+  ```
+
+- **Upgrade to …** in the app has no GitHub login, so it needs a public repository: upgrade with the tool instead.
+- The images are public, so runtime hosts and members' machines need no login.

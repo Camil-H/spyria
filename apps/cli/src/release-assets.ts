@@ -1,7 +1,8 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { releaseSignerOf, repository } from './release.ts'
+import { accessAdvice, fetchFromRepository, type GithubAccess, repository, signedInAccess } from './github.ts'
+import { releaseSignerOf } from './release.ts'
 
 export type AssetDownload = (name: string) => Promise<Uint8Array>
 export type SignatureCheck = (checksums: Uint8Array, bundle: Uint8Array) => Promise<boolean>
@@ -17,14 +18,41 @@ export const checksumIn = (checksums: string, name: string) =>
 
 const sha256Of = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 
-export const downloadFrom =
+const downloadTimeoutMilliseconds = 120_000
+
+const publicDownloadFrom =
   (version: string): AssetDownload =>
   async (name) => {
     const url = releaseAssetUrlOf(version, name)
-    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) })
-    if (!response.ok) throw new Error(`Downloading ${url} failed (${response.status})`)
+    const response = await fetch(url, { signal: AbortSignal.timeout(downloadTimeoutMilliseconds) })
+    if (!response.ok) throw new Error(`Downloading ${url} failed (${response.status}): ${accessAdvice}`)
     return new Uint8Array(await response.arrayBuffer())
   }
+
+const assetIdsOf = async (version: string, access: GithubAccess) => {
+  const response = await fetchFromRepository(`releases/tags/v${version}`, access)
+  if (!response.ok) throw new Error(`GitHub did not show the release ${version} (${response.status}): ${accessAdvice}`)
+  const { assets } = (await response.json()) as { assets: { id: number; name: string }[] }
+  return new Map(assets.map(({ id, name }) => [name, id]))
+}
+
+const signedInDownloadFrom = (version: string, access: GithubAccess): AssetDownload => {
+  let assetIds: ReturnType<typeof assetIdsOf> | undefined
+  return async (name) => {
+    assetIds ??= assetIdsOf(version, access)
+    const id = (await assetIds).get(name)
+    if (id === undefined) throw new Error(`The release ${version} has no ${name}`)
+    const response = await fetchFromRepository(`releases/assets/${id}`, access, {
+      accept: 'application/octet-stream',
+      timeoutMilliseconds: downloadTimeoutMilliseconds,
+    })
+    if (!response.ok) throw new Error(`Downloading ${name} of the release ${version} failed (${response.status})`)
+    return new Uint8Array(await response.arrayBuffer())
+  }
+}
+
+export const downloadFrom = (version: string, access: GithubAccess = signedInAccess()): AssetDownload =>
+  access.token === undefined ? publicDownloadFrom(version) : signedInDownloadFrom(version, access)
 
 export const cosignCheckOf =
   (version: string, cosign = 'cosign'): SignatureCheck =>
