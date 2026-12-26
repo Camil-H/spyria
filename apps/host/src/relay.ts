@@ -1,6 +1,12 @@
 import { type BrowserStream, type BrowserStreamListener, browserKeyPattern } from './browsers.ts'
 import { Refused, RuntimeMissing, relayUrlOf } from './commands.ts'
-import { isAllowedOnPersonalHost, isFileHoldingSecret, redacted } from './personal.ts'
+import {
+  createStreamRedactor,
+  isAllowedOnPersonalHost,
+  isBundleHoldingSecret,
+  isFileHoldingSecret,
+  redacted,
+} from './personal.ts'
 import { contextOf, traceHeadersOf, withSpan } from './telemetry.ts'
 
 export type Frame = { type: string; sid?: unknown; [field: string]: unknown }
@@ -127,6 +133,8 @@ export const createRelay = ({
       const body = Buffer.from(await response.arrayBuffer())
       if (personal && isFileHoldingSecret(String(frame.path), body.toString('utf8'), personal.secrets()))
         return send({ type: 'http_res', sid, error: 'refused: this file holds a secret' })
+      if (personal && isBundleHoldingSecret(String(frame.path), body.toString('utf8'), personal.secrets()))
+        return send({ type: 'http_res', sid, error: 'refused: these commits hold a secret' })
       answer(sid, frame, response, body)
     } catch (error) {
       send({ type: 'http_res', sid, ...failureOf(error) })
@@ -216,7 +224,8 @@ export const createRelay = ({
         for (const data of stream.queue ?? []) socket.send(data)
         stream.queue = null
       }
-      socket.onmessage = (message) => relayFromRuntime(sid, stream, forwarded(String(message.data)))
+      const forwardedMessage = personal ? createStreamRedactor(personal.secrets) : (data: string) => data
+      socket.onmessage = (message) => relayFromRuntime(sid, stream, forwardedMessage(String(message.data)))
       socket.onclose = () => {
         stream.isRuntimeClosed = true
         if (streams.get(sid) === stream && stream.held.length === 0) closeStream(sid)

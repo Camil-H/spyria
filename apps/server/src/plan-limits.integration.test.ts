@@ -246,7 +246,7 @@ test('a workspace host paired on Team is refused at its next hello once the work
   }
   const connected: unknown[] = []
   await expect(
-    handlers.hello({ token: paired.token, system, hostVersion: 'test', protocolVersion: 7 }, (connectedHost) =>
+    handlers.hello({ token: paired.token, system, hostVersion: 'test', protocolVersion: 8 }, (connectedHost) =>
       connected.push(connectedHost),
     ),
   ).rejects.toMatchObject({ code: 'host_not_on_plan' })
@@ -254,7 +254,7 @@ test('a workspace host paired on Team is refused at its next hello once the work
   expect(
     (
       await handlers.hello(
-        { token: pairedMachine.token, system, personal: true, hostVersion: 'test', protocolVersion: 7 },
+        { token: pairedMachine.token, system, personal: true, hostVersion: 'test', protocolVersion: 8 },
         () => undefined,
       )
     ).host,

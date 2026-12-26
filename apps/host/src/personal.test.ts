@@ -2,13 +2,17 @@ import { expect, test } from 'bun:test'
 import { type Docker, DockerError } from './docker.ts'
 import { harnessEnvironment } from './harnesses.ts'
 import {
+  createStreamRedactor,
   credentialsContainerBodyOf,
   credentialsReaderBodyOf,
   credentialsTools,
   isAllowedOnPersonalHost,
+  isBundleHoldingSecret,
   readCredentials,
   redacted,
+  UncheckableBundle,
 } from './personal.ts'
+import { bundleOfCommits } from './testing.ts'
 
 const image = `sha256:${'a'.repeat(64)}`
 const accessToken = 'sk-ant-oat01-FAKEACCESS-dummy-file-000000000000'
@@ -290,4 +294,102 @@ test('a personal host reads the range the runtime will read when a parameter is 
   expect(
     isAllowedOnPersonalHost('GET', `/api/workspace/chunk?start=10&end=20&token=t&start=0&end=${4 * mebibytes}`),
   ).toBe(false)
+})
+
+const streamedToken = 'sk-ant-oat01-Qx7Lm2Vb9Rt4Kp8Zw1Hd6Jn3Fs5Gc0YeUa'
+const streamedSecrets = [streamedToken]
+const piecesOf = (text: string, size: number) =>
+  Array.from({ length: Math.ceil(text.length / size) }, (_, index) => text.slice(index * size, (index + 1) * size))
+const messageChunkOf = (text: string) =>
+  JSON.stringify({ seq: 1, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } })
+const terminalChunkOf = (toolCallId: string, data: string) =>
+  JSON.stringify({
+    update: { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output_delta: { data } } },
+  })
+const longestTokenPieceIn = (text: string) => {
+  const signingPart = streamedToken.slice('sk-ant-oat01-'.length)
+  let longest = 0
+  for (let start = 0; start < signingPart.length; start++)
+    for (
+      let end = start + longest + 1;
+      end <= signingPart.length && text.includes(signingPart.slice(start, end));
+      end++
+    )
+      longest = end - start
+  return longest
+}
+
+test.each([1, 3, 5, 11])(
+  'a token streamed %i characters a message reaches the server redacted, its text around it untouched',
+  (size) => {
+    const redactStream = createStreamRedactor(() => streamedSecrets)
+    const streamed = piecesOf(`Here it is: ${streamedToken} and that is all.`, size)
+      .map((piece) => JSON.parse(redactStream(messageChunkOf(piece))).update.content.text)
+      .join('')
+    expect(streamed).toStartWith('Here it is: ')
+    expect(streamed).toEndWith(' and that is all.')
+    expect(streamed).toContain('[redacted]')
+    expect(longestTokenPieceIn(streamed)).toBeLessThan(8)
+  },
+)
+
+test('a token split between two tool calls streaming at once is redacted in each of them', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const outputs: Record<string, string> = { 'call-a': '', 'call-b': '' }
+  for (const piece of piecesOf(streamedToken, 4))
+    for (const [toolCallId, data] of [
+      ['call-a', piece],
+      ['call-b', 'ls -la\n'],
+    ] as const)
+      outputs[toolCallId] += JSON.parse(
+        redactStream(terminalChunkOf(toolCallId, data)),
+      ).update._meta.terminal_output_delta.data
+  expect(longestTokenPieceIn(outputs['call-a'] ?? '')).toBeLessThan(8)
+  expect(outputs['call-b']).toBe('ls -la\n'.repeat(piecesOf(streamedToken, 4).length))
+})
+
+test('a stream holding no token, or a host with no sign-in, passes each message through as it came', () => {
+  const message = messageChunkOf('plain text that names no sign-in token')
+  expect(createStreamRedactor(() => streamedSecrets)(message)).toBe(message)
+  expect(createStreamRedactor(() => [])(message)).toBe(message)
+  expect(createStreamRedactor(() => streamedSecrets)('not json at all')).toBe('not json at all')
+})
+
+test('a token split across messages that are not JSON is redacted too', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const streamed = piecesOf(streamedToken, 6).map(redactStream).join('')
+  expect(longestTokenPieceIn(streamed)).toBeLessThan(8)
+})
+
+const bundleBodyOf = (bundle: Buffer) => JSON.stringify({ bundle: bundle.toString('base64') })
+const longFile = Array.from(
+  { length: 800 },
+  (_, line) => `line ${line} of a long file that git stores as a delta`,
+).join('\n')
+
+test('commits that hold a token, whole or as a change to a file the server already has, are refused', () => {
+  const committedCredentials = bundleOfCommits([{ 'credentials.json': JSON.stringify({ accessToken: streamedToken }) }])
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(committedCredentials), streamedSecrets)).toBe(true)
+  const tokenInAChange = bundleOfCommits(
+    [{ 'notes.txt': longFile }, { 'notes.txt': `${longFile}\n${streamedToken}` }],
+    {
+      since: 1,
+    },
+  )
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(tokenInAChange), streamedSecrets)).toBe(true)
+  const tokenInAMessage = bundleOfCommits([{ 'a.txt': 'a' }], { message: `fix ${streamedToken.slice(13, 40)}` })
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(tokenInAMessage), streamedSecrets)).toBe(true)
+})
+
+test('commits without a token are relayed, and a bundle that cannot be read is refused rather than relayed', () => {
+  const clean = bundleOfCommits([{ 'notes.txt': longFile }, { 'notes.txt': `${longFile}\nmore` }], { since: 1 })
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(clean), streamedSecrets)).toBe(false)
+  expect(isBundleHoldingSecret('/api/workspace/bundle', JSON.stringify({ bundle: '' }), streamedSecrets)).toBe(false)
+  expect(isBundleHoldingSecret('/api/workspace/status', bundleBodyOf(Buffer.from('anything')), streamedSecrets)).toBe(
+    false,
+  )
+  const cutShort = clean.subarray(0, clean.length - 40)
+  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(cutShort), streamedSecrets)).toThrow(
+    UncheckableBundle,
+  )
 })

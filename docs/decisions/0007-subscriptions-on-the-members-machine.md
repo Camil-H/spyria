@@ -14,7 +14,8 @@ Many members already pay for a Claude or ChatGPT plan and want to use it in Spyr
 
 ## Consequences
 
-- The agent in such a session can read the sign-in, as it could on the member's laptop. Isolating it would need relaxed sandboxing and still leave gaps, so the host protects the boundary instead: it forwards only the requests Spyria needs and redacts token formats and current token values from everything it sends.
+- The agent in such a session can read the sign-in, as it could on the member's laptop. Isolating it would need relaxed sandboxing and still leave gaps, so the host protects the boundary instead: it forwards only the requests Spyria needs and redacts token formats and current token values from everything it sends, follows a token across the messages of a stream, and refuses commits that hold one.
+- Redaction only finds a token as it is. An agent told to rewrite it first (reverse it, encode it, cut it with other text), for instance by an instruction hidden in a file it reads, can still get it to the server. Closing that needs the token out of the agent's reach.
 - Never run personal mode on a machine others use.
 - Usage on these sessions does not appear in Spyria's spend or budgets.
 - Spyria redistributes no proprietary harness.

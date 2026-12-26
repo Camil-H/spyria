@@ -103,7 +103,11 @@ The agent of a chat runs in the **owner**'s runtime, and its model and tool call
 Claude Code and Codex subscriptions may not be used by a third-party service, so Spyria never handles them. A member who wants to use their plan runs `spyria-host` in personal mode on their own machine and signs in there. Because the agent in that session can read the sign-in just as it could on a laptop, the host protects what leaves the machine instead:
 
 - it forwards only the requests Spyria needs (start a conversation, prompt, interrupt, answer a question, read the working copy) and refuses anything else;
-- it replaces token formats and the current token values with `[redacted]` in every frame it sends to the server.
+- it replaces token formats and the current token values with `[redacted]` in every frame it sends to the server;
+- it follows each text of the events stream from one message to the next, so a token the agent streams a few characters at a time is redacted too (no more than its first 7 characters get through);
+- it refuses commits that hold a current token, or 8 characters of one, in any object of the bundle it relays, since the bundle is compressed and its text cannot be redacted.
+
+This stops a token printed or committed as it is, not one the agent rewrites first (reversed, encoded, or cut by other text): an instruction hidden in a file the agent reads can ask for that, so redaction narrows the risk without closing it ([decision 0007](../decisions/0007-subscriptions-on-the-members-machine.md)).
 
 Admins can turn these sessions off for the workspace. See [machines](../features/machines.md).
 

@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib'
 import { containerHardening, type Docker, DockerError, type Mount } from './docker.ts'
 import { harnessEnvironment, harnessesMountOf, harnessNames, installHarness, isHarnessInstalled } from './harnesses.ts'
 
@@ -87,6 +88,178 @@ export const isFileHoldingSecret = (path: string, body: string, secrets: readonl
   if (!fileContentPath.test(path)) return false
   const decoded = decodedFileOf(body)
   return redacted(decoded, secrets) !== decoded
+}
+
+const redactionMark = '[redacted]'
+const publicTokenPrefix = /^(?:sk-ant-(?:oat|ort|api)\d*-|sk-(?:proj-)?|rt_)/
+const fragmentLength = minimumSecretLength
+const fragmentsBySecrets = new WeakMap<readonly string[], Set<string>>()
+
+const signingPartOf = (secret: string) => {
+  const segments = secret.split('.')
+  return segments.length === 3 ? (segments[2] ?? '') : secret.replace(publicTokenPrefix, '')
+}
+
+const fragmentsOf = (secrets: readonly string[]) => {
+  const known = fragmentsBySecrets.get(secrets)
+  if (known) return known
+  const fragments = new Set<string>()
+  for (const signingPart of secrets.map(signingPartOf))
+    for (let start = 0; start + fragmentLength <= signingPart.length; start++)
+      fragments.add(signingPart.slice(start, start + fragmentLength))
+  fragmentsBySecrets.set(secrets, fragments)
+  return fragments
+}
+
+const fragmentMaskOf = (text: string, fragments: Set<string>) => {
+  const mask = new Uint8Array(text.length)
+  if (fragments.size === 0) return mask
+  for (let start = 0; start + fragmentLength <= text.length; start++)
+    if (fragments.has(text.slice(start, start + fragmentLength))) mask.fill(1, start, start + fragmentLength)
+  return mask
+}
+
+type StreamTail = { text: string; endsRedacted: boolean }
+const noTail: StreamTail = { text: '', endsRedacted: false }
+const maximumStreamTails = 1024
+
+const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Set<string>) => {
+  const combined = tail.text + value
+  const mask = fragmentMaskOf(combined, fragments)
+  const parts: string[] = []
+  let isRedacting = tail.endsRedacted
+  for (let start = tail.text.length; start < combined.length; ) {
+    const isMasked = mask[start] === 1
+    let end = start
+    while (end < combined.length && (mask[end] === 1) === isMasked) end++
+    if (!isMasked) parts.push(combined.slice(start, end))
+    else if (!isRedacting) parts.push(redactionMark)
+    isRedacting = isMasked
+    start = end
+  }
+  return {
+    text: parts.join(''),
+    tail: { text: combined.slice(-(fragmentLength - 1)), endsRedacted: isRedacting },
+  }
+}
+
+const parsedJsonOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+const channelOf = (message: unknown) => {
+  const update = (message as { update?: { sessionUpdate?: unknown; toolCallId?: unknown } } | null)?.update
+  return `${String(update?.sessionUpdate ?? '')}/${String(update?.toolCallId ?? '')}`
+}
+
+const mappedLeavesOf = (value: unknown, path: string, mapLeaf: (path: string, text: string) => string): unknown => {
+  if (typeof value === 'string') return mapLeaf(path, value)
+  if (Array.isArray(value)) return value.map((item, index) => mappedLeavesOf(item, `${path}/${index}`, mapLeaf))
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, mappedLeavesOf(item, `${path}/${key}`, mapLeaf)]),
+  )
+}
+
+export const createStreamRedactor = (secrets: () => readonly string[]) => {
+  const tails = new Map<string, StreamTail>()
+  const remember = (channel: string, tail: StreamTail) => {
+    tails.delete(channel)
+    tails.set(channel, tail)
+    const oldest = tails.keys().next().value
+    if (tails.size > maximumStreamTails && oldest !== undefined) tails.delete(oldest)
+  }
+  return (data: string) => {
+    const current = secrets()
+    const fragments = fragmentsOf(current)
+    let isChanged = false
+    const continued = (channel: string, value: string) => {
+      const redaction = continuedRedactionOf(tails.get(channel) ?? noTail, value, fragments)
+      remember(channel, redaction.tail)
+      if (redaction.text !== value) isChanged = true
+      return redaction.text
+    }
+    const message = parsedJsonOf(data)
+    if (message === undefined) return redacted(continued('', data), current)
+    const leaves = mappedLeavesOf(message, channelOf(message), continued)
+    return redacted(isChanged ? JSON.stringify(leaves) : data, current)
+  }
+}
+
+const bundlePath = /^\/api\/workspace\/bundle$/
+const maximumInflatedBundleBytes = 512 * 1024 * 1024
+const offsetDeltaType = 6
+const referenceDeltaType = 7
+const packHeaderBytes = 12
+
+export class UncheckableBundle extends Error {
+  constructor() {
+    super('refused: these commits could not be checked for a secret')
+  }
+}
+
+const endOfVarintFrom = (pack: Buffer, offset: number) => {
+  let end = offset
+  while ((pack[end] ?? 0) & 0x80) end++
+  return end + 1
+}
+
+const packOf = (bundle: Buffer) => {
+  const headerEnd = bundle.indexOf('\n\n')
+  if (headerEnd < 0) throw new UncheckableBundle()
+  const header = bundle.toString('latin1', 0, headerEnd)
+  const pack = bundle.subarray(headerEnd + 2)
+  if (pack.length < packHeaderBytes || pack.toString('latin1', 0, 4) !== 'PACK') throw new UncheckableBundle()
+  return { header, pack, objectIdBytes: /^-?[0-9a-f]{64} /m.test(header) ? 32 : 20 }
+}
+
+const inflatedAt = (pack: Buffer, offset: number, maximumBytes: number) => {
+  try {
+    return inflateSync(pack.subarray(offset), { info: true, maxOutputLength: maximumBytes }) as unknown as {
+      buffer: Buffer
+      engine: { bytesWritten: number }
+    }
+  } catch {
+    throw new UncheckableBundle()
+  }
+}
+
+function* bundleContentsOf(bundle: Buffer) {
+  const { header, pack, objectIdBytes } = packOf(bundle)
+  yield header
+  let offset = packHeaderBytes
+  let inflatedBytes = 0
+  for (let remaining = pack.readUInt32BE(8); remaining > 0; remaining--) {
+    const type = ((pack[offset] ?? 0) >> 4) & 7
+    offset = endOfVarintFrom(pack, offset)
+    if (type === offsetDeltaType) offset = endOfVarintFrom(pack, offset)
+    if (type === referenceDeltaType) offset += objectIdBytes
+    if (offset >= pack.length) throw new UncheckableBundle()
+    const { buffer, engine } = inflatedAt(pack, offset, maximumInflatedBundleBytes - inflatedBytes)
+    inflatedBytes += buffer.length
+    offset += engine.bytesWritten
+    yield buffer.toString('latin1')
+  }
+}
+
+const bundleBytesOf = (body: string) => {
+  const { bundle } = (parsedJsonOf(body) ?? {}) as { bundle?: unknown }
+  return typeof bundle === 'string' ? Buffer.from(bundle, 'base64') : Buffer.alloc(0)
+}
+
+export const isBundleHoldingSecret = (path: string, body: string, secrets: readonly string[]) => {
+  if (!bundlePath.test(path)) return false
+  const bundle = bundleBytesOf(body)
+  if (bundle.length === 0) return false
+  const fragments = fragmentsOf(secrets)
+  for (const content of bundleContentsOf(bundle))
+    if (secrets.some((secret) => content.includes(secret)) || fragmentMaskOf(content, fragments).includes(1))
+      return true
+  return false
 }
 
 const credentialsMountOf = (prefix: string, tool: CredentialsTool, target = credentialStores[tool].target): Mount => ({

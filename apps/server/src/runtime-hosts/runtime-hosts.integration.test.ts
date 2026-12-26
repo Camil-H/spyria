@@ -141,7 +141,7 @@ const claim = async (code: string) => {
 const refusalOf = async (outcome: Awaited<ReturnType<typeof claim>>['outcome']) =>
   'closed' in outcome ? outcome.closed.reason : 'not refused'
 
-const hostVersions = { hostVersion: 'test', protocolVersion: 7 }
+const hostVersions = { hostVersion: 'test', protocolVersion: 8 }
 
 const pairedHost = async (
   name = 'Home server',

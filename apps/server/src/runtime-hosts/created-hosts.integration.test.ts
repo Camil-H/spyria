@@ -211,7 +211,7 @@ const pairHost = async (hostId: string) => {
   claiming.socket.close()
   const host = await connect()
   host.socket.send(
-    JSON.stringify({ type: 'hello', token, system: hostSystem, hostVersion: 'test', protocolVersion: 7 }),
+    JSON.stringify({ type: 'hello', token, system: hostSystem, hostVersion: 'test', protocolVersion: 8 }),
   )
   await waitFor(async () => (await hostRow(hostId)).status === 'online')
   return host.socket
