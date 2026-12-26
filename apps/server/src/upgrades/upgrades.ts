@@ -3,7 +3,7 @@ import { holdsEveryWorkspacePermission, memberActor, memberId, NotWorkspaceAdmin
 import { recordWorkspaceEvent } from '../auth/sso.ts'
 import { UpgradeRefused, UpgradesUnavailable } from './errors.ts'
 import type { ReleaseCheck } from './release-check.ts'
-import { latestUpgradeRequestOf, lockUpgradeRequests, recordUpgradeRequest } from './upgrade-requests.ts'
+import { latestUpgradeRequestOf, recordUpgradeRequest, tryLockUpgradeRequests } from './upgrade-requests.ts'
 import type { Upgrader } from './upgrader.ts'
 import { isNewerVersion, isStableVersion } from './versions.ts'
 
@@ -57,7 +57,7 @@ export const upgradeSpyria = async (
   if (!isStableVersion(target) || !isNewerVersion(target, version))
     throw new UpgradeRefused(`Spyria runs ${version}: it upgrades only to a newer release`)
   if (!releaseCheck) throw new UpgradeRefused(releaseCheckOffMessage)
-  const latest = await releaseCheck()
+  const latest = await releaseCheck({ fresh: true })
   if (latest?.version !== target)
     throw new UpgradeRefused(
       latest
@@ -65,7 +65,7 @@ export const upgradeSpyria = async (
         : 'Spyria could not check its latest release: try again later',
     )
   await database.$client.begin(async (sql) => {
-    await lockUpgradeRequests(sql)
+    if (!(await tryLockUpgradeRequests(sql))) throw new UpgradeRefused('An upgrade of Spyria is already running')
     await upgrader.start(target, await latestUpgradeRequestOf(sql))
     await recordUpgradeRequest(sql, { version: target, fromVersion: version })
     await recordWorkspaceEvent(

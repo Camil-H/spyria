@@ -5,8 +5,11 @@ type Sql = Database['$client'] | TransactionSql
 
 export type UpgradeRequest = { version: string; fromVersion: string; requestedAt: string }
 
-export const lockUpgradeRequests = (sql: Sql) =>
-  sql`select pg_advisory_xact_lock(hashtextextended('spyria_upgrade_requests', 0))`
+export const tryLockUpgradeRequests = async (sql: Sql) => {
+  const [row] = await sql<{ locked: boolean }[]>`
+    select pg_try_advisory_xact_lock(hashtextextended('spyria_upgrade_requests', 0)) as locked`
+  return row?.locked === true
+}
 
 export const latestUpgradeRequestOf = async (sql: Sql): Promise<UpgradeRequest | undefined> => {
   const [request] = await sql<{ version: string; fromVersion: string; requestedAt: Date }[]>`

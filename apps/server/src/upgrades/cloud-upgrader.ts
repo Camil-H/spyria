@@ -12,6 +12,7 @@ import {
 import { UpgradeRefused, UpgraderUnreachable } from './errors.ts'
 import type { UpgradeRequest } from './upgrade-requests.ts'
 import type { Upgrader, UpgradeStatus } from './upgrader.ts'
+import { isNewerVersion } from './versions.ts'
 
 export type UpgradeJob =
   | { cloud: 'aws'; region: string; cluster: string; taskDefinition: string; eventBus: string; eventRule: string }
@@ -199,20 +200,32 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
 const clockSlackMilliseconds = 10_000
 const startWindowMilliseconds = 5 * 60_000
 
-const notStartedMessageOf = (job: UpgradeJob) =>
+const defaultCallTimeoutMilliseconds = 20_000
+
+const unseenRunMessageOf = (job: UpgradeJob) =>
   job.cloud === 'aws'
-    ? `The cloud did not start the upgrade job: the failed invocations of the EventBridge rule ${job.eventRule} are in CloudWatch`
+    ? `The upgrade job did not start or did not finish: the failed invocations of the EventBridge rule ${job.eventRule}, and the job's log under the stream prefix upgrade, are in CloudWatch`
     : job.cloud === 'azure'
-      ? `The cloud did not start the upgrade job: the run history of the Logic App ${job.workflow} says why`
-      : `The cloud did not start the upgrade job: the executions of the Cloud Run job ${job.job} say why`
+      ? `The upgrade job did not start or did not finish: the run history of the Logic App ${job.workflow} and the Log Analytics workspace of Spyria say why`
+      : `The upgrade job did not start or did not finish: the executions of the Cloud Run job ${job.job} and Cloud Logging say why`
+
+const timedFetchOf =
+  (fetchWith: Fetch, timeoutMilliseconds: number): Fetch =>
+  (url, init) =>
+    fetchWith(url, { ...init, signal: AbortSignal.timeout(timeoutMilliseconds) }).catch((error: unknown) => {
+      if (error instanceof Error && error.name === 'TimeoutError')
+        throw new UpgradeRefused(`The cloud did not answer within ${timeoutMilliseconds / 1000} seconds: try again`)
+      throw error
+    })
 
 const upgradeOf = (
   job: UpgradeJob,
+  runningVersion: string | undefined,
   request: UpgradeRequest | undefined,
   execution: Execution | undefined,
   now: number,
 ): UpgradeStatus | null => {
-  if (!request) return null
+  if (!request || (runningVersion !== undefined && !isNewerVersion(request.version, runningVersion))) return null
   const requestedAt = Date.parse(request.requestedAt)
   const versions = { from: request.fromVersion, to: request.version }
   if (execution && Date.parse(execution.startedAt) >= requestedAt - clockSlackMilliseconds)
@@ -223,32 +236,43 @@ const upgradeOf = (
       ...(execution.state === 'failed' && { message: failedMessageOf[job.cloud] }),
     }
   if (now - requestedAt < startWindowMilliseconds) return { state: 'running', ...versions, at: request.requestedAt }
-  return { state: 'failed', ...versions, at: request.requestedAt, message: notStartedMessageOf(job) }
+  return { state: 'failed', ...versions, at: request.requestedAt, message: unseenRunMessageOf(job) }
 }
 
 export const createCloudUpgrader = (
   job: UpgradeJob,
   {
+    runningVersion,
     fetchWith = fetch,
     environment = process.env,
     now = Date.now,
-  }: { fetchWith?: Fetch; environment?: Environment; now?: () => number } = {},
+    callTimeoutMilliseconds = defaultCallTimeoutMilliseconds,
+  }: {
+    runningVersion?: string
+    fetchWith?: Fetch
+    environment?: Environment
+    now?: () => number
+    callTimeoutMilliseconds?: number
+  } = {},
 ): Upgrader => {
+  const timedFetch = timedFetchOf(fetchWith, callTimeoutMilliseconds)
   const cloudJob =
     job.cloud === 'aws'
-      ? awsJobOf(job, fetchWith, environment)
+      ? awsJobOf(job, timedFetch, environment)
       : job.cloud === 'azure'
-        ? azureJobOf(job, fetchWith, environment)
-        : gcpJobOf(job, fetchWith)
+        ? azureJobOf(job, timedFetch, environment)
+        : gcpJobOf(job, timedFetch)
+  const upgradeAt = (request: UpgradeRequest | undefined, execution: Execution | undefined) =>
+    upgradeOf(job, runningVersion, request, execution, now())
   return {
     kind: 'cloud',
     status: async (latestRequest) => ({
       isAvailable: true,
-      upgrade: upgradeOf(job, latestRequest, await cloudJob.latest(), now()),
+      upgrade: upgradeAt(latestRequest, await cloudJob.latest()),
     }),
     start: async (_version, latestRequest) => {
       const execution = await cloudJob.latest()
-      if (execution?.state === 'running' || upgradeOf(job, latestRequest, execution, now())?.state === 'running')
+      if (execution?.state === 'running' || upgradeAt(latestRequest, execution)?.state === 'running')
         throw new UpgradeRefused('An upgrade of Spyria is already running')
       await cloudJob.start()
     },

@@ -694,7 +694,7 @@ test('on Azure, setup takes a subscription name or id, keeps its id, and registe
   expect(registrations).toContain(
     'az provider register --subscription subscription-id --namespace Microsoft.App --wait',
   )
-  expect(registrations).toHaveLength(16)
+  expect(registrations).toHaveLength(18)
   expect(() => preparedAzureSubscription('Unknown', azureRunnerOf({}).runner)).toThrow(
     "The Azure CLI's sign-in has no subscription Unknown: az account list shows yours, then run this again",
   )

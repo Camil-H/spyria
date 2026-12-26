@@ -26,10 +26,11 @@ export const createReleaseCheck = ({
     const version = String(tag ?? '').replace(/^v/, '')
     return isStableVersion(version) ? { version, notesUrl: releaseNotesUrlOf(version) } : null
   }
-  return async () => {
-    if (known && now() < known.nextCheckAt) return known.release
+  return async ({ fresh = false }: { fresh?: boolean } = {}) => {
+    if (!fresh && known && now() < known.nextCheckAt) return known.release
     const checkedAt = now()
     const release = await fetchLatest().catch(() => undefined)
+    if (fresh && release === undefined) return null
     known =
       release === undefined
         ? { release: known?.release ?? null, checkedAt, nextCheckAt: checkedAt + retryAfterFailureMilliseconds }
