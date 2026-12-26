@@ -4,13 +4,13 @@ import type { Sql as TransactionSql } from '../auth/sessions.ts'
 type Sql = Database['$client']
 type ArchivePageRow = { row: Record<string, unknown>; cursor: string }
 
-export const workspaceArchiveFormat = 1
-export const archivePageRows = 100
+const workspaceArchiveFormat = 1
+const archivePageRows = 100
 export const filePageRows = 10
 export const fileChunkBytes = 3 * 1024 * 1024
 export const largestPostgresValueBytes = 1024 ** 3
 export const archiveKinds = ['member', 'chat', 'event', 'workspace_event', 'file'] as const
-export type ArchiveKind = (typeof archiveKinds)[number]
+type ArchiveKind = (typeof archiveKinds)[number]
 export type ArchiveCounts = Record<ArchiveKind | 'file_chunk', number>
 export type ArchivePage = { records: Record<string, unknown>[]; next: string | null }
 

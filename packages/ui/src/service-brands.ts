@@ -18,7 +18,7 @@ import {
   siVercel,
 } from 'simple-icons'
 
-export type ServiceBrand = { names: readonly string[]; hosts: readonly string[]; logo: SimpleIcon | string }
+type ServiceBrand = { names: readonly string[]; hosts: readonly string[]; logo: SimpleIcon | string }
 
 const markOf = (file: string) => `/service-marks/${file}`
 

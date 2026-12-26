@@ -1,6 +1,6 @@
-export const reloadLoopMilliseconds = 30_000
+const reloadLoopMilliseconds = 30_000
 
-export type AfterFailedAppFile = 'reload' | 'tell_to_reload' | 'leave_to_offline_handling'
+type AfterFailedAppFile = 'reload' | 'tell_to_reload' | 'leave_to_offline_handling'
 
 export const afterFailedAppFile = ({
   isOnline,

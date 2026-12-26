@@ -10,8 +10,7 @@ export type MachineCloudSettings = AwsMachineSettings | AzureMachineSettings | G
 
 const asMachineRefused = <Result>(work: Promise<Result>) =>
   work.catch((error: unknown) => {
-    if (error instanceof CloudRefused) throw new MachineRefused(error.message)
-    if (error instanceof CloudIdentityMissing) throw new MachineRefused(error.message)
+    if (error instanceof CloudRefused || error instanceof CloudIdentityMissing) throw new MachineRefused(error.message)
     throw error
   })
 

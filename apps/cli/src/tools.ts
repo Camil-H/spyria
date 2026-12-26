@@ -15,7 +15,7 @@ export type PinnedTool = {
   versionIn: (output: string) => string | undefined
 }
 
-export const fileInZip = (zip: Buffer, wanted: string) => {
+const fileInZip = (zip: Buffer, wanted: string) => {
   const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
   let entry = zip.readUInt32LE(end + 16)
   for (let index = 0; index < zip.readUInt16LE(end + 10); index++) {
@@ -82,7 +82,7 @@ export const toolPlatformOf = (platform: string, architecture: string): ToolPlat
   return `${system}_${processor}` as ToolPlatform
 }
 
-export type ToolSources = {
+type ToolSources = {
   pins?: Record<ToolName, PinnedTool>
   folder?: string
   platform?: ToolPlatform

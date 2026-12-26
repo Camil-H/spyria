@@ -1,3 +1,5 @@
+import { dayMilliseconds } from '@spyria/kernel'
+import { periodStartOf } from './budgets.ts'
 import { InvalidSpendFilter } from './errors.ts'
 
 export const spendPeriods = ['this_month', 'last_month', 'last_30_days', 'last_90_days', 'custom'] as const
@@ -60,14 +62,12 @@ export type SpendReport = {
   decomposition: SpendDecomposition
 }
 
-const dayMilliseconds = 24 * 3_600_000
 const maximumCustomDays = 366
 const chartSeriesLimit = 5
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
 
 const monthStartOf = (date: Date, monthsLater = 0) =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + monthsLater, 1))
-const dayStartOf = (date: Date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
 const daysLater = (date: Date, days: number) => new Date(date.getTime() + days * dayMilliseconds)
 const isoDateOf = (date: Date) => date.toISOString().slice(0, 10)
 const precedingRangeOf = ({ from, to }: SpendRange): SpendRange => ({
@@ -93,8 +93,8 @@ const rangesOf = (period: SpendPeriod, query: Readonly<Record<string, string | u
     period === 'custom'
       ? { from: customDateOf(query.from), to: daysLater(customDateOf(query.to), 1) }
       : {
-          from: daysLater(dayStartOf(now), 1 - (period === 'last_30_days' ? 30 : 90)),
-          to: daysLater(dayStartOf(now), 1),
+          from: daysLater(periodStartOf('day', now), 1 - (period === 'last_30_days' ? 30 : 90)),
+          to: daysLater(periodStartOf('day', now), 1),
         }
   if (current.to <= current.from || current.to.getTime() - current.from.getTime() > maximumCustomDays * dayMilliseconds)
     throw new InvalidSpendFilter()
@@ -119,16 +119,10 @@ export const spendFilterFrom = (query: Readonly<Record<string, string | undefine
   return { ...rangesOf(period, query, now), granularity, scope: scopeOf(query) }
 }
 
-const bucketStartOf = (date: Date, granularity: SpendGranularity) => {
-  if (granularity === 'month') return monthStartOf(date)
-  const day = dayStartOf(date)
-  return granularity === 'day' ? day : daysLater(day, -((day.getUTCDay() + 6) % 7))
-}
-
 export const bucketStartsOf = ({ from, to }: SpendRange, granularity: SpendGranularity) => {
   const starts: string[] = []
   for (
-    let start = bucketStartOf(from, granularity);
+    let start = periodStartOf(granularity, from);
     start < to;
     start = granularity === 'month' ? monthStartOf(start, 1) : daysLater(start, granularity === 'week' ? 7 : 1)
   )

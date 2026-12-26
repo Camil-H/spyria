@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test'
 import { parseFlags } from './flags.ts'
-import { workspaceLinkKeyOf } from './workspace-link.ts'
+import { serverListing as fakeServer, operatorSettings as settings } from './testing/fakes.ts'
 import { setWorkspacePlan, workspacePlanRequestOf } from './workspace-plan.ts'
 import type { InstanceWorkspace } from './workspaces.ts'
 
-const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const umbrella: InstanceWorkspace = {
   id: 'w-umbrella',
   name: 'Umbrella',
@@ -15,17 +14,6 @@ const umbrella: InstanceWorkspace = {
   claimedDomains: [],
   isBeingRemoved: false,
   plan: 'grandfathered',
-}
-
-const fakeServer = (workspace: InstanceWorkspace, answer: Response) => {
-  const requests: string[] = []
-  const fetcher = async (url: string, init: RequestInit) => {
-    const { pathname } = new URL(url)
-    requests.push(`${init.method} ${pathname}${init.body ? ` ${init.body}` : ''}`)
-    if (pathname === '/operator/workspaces') return Response.json({ workspaces: [workspace] })
-    return answer
-  }
-  return { requests, fetcher }
 }
 
 test('workspace-plan takes one workspace and a plan, with the included runtime hours of each size for enterprise', () => {

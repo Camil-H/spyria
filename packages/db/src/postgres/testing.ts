@@ -376,7 +376,7 @@ export const testGatewayAt = (url: string) => {
 }
 type TestGateway = ReturnType<typeof testGatewayAt>
 
-export const testDexIssuer = 'http://localhost:5557/dex'
+const testDexIssuer = 'http://localhost:5557/dex'
 const testDexConfig = new URL('../../../../apps/web/e2e/dex-test.yaml', import.meta.url).pathname
 
 const startTestContainer = async (name: string, runArguments: string[], isReady: () => Promise<boolean>) => {

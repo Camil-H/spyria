@@ -266,7 +266,7 @@ export const verifiedDomainClaimsOn = (tx: Transaction, workspaceId: string, dom
 export const enforcesSsoOn = async (tx: Transaction, workspaceId: string) =>
   (await onServer(tx, 'select 1 from workspace_sso where workspace_id = $1', [workspaceId])).length > 0
 
-export const deleteMemberSessions = (tx: Transaction, workspaceId: string, userId: string) =>
+const deleteMemberSessions = (tx: Transaction, workspaceId: string, userId: string) =>
   onServer(tx, 'delete from sessions where workspace_id = $1 and user_id = $2', [workspaceId, userId])
 
 export const signOutMemberEverywhere = async (tx: Transaction, workspaceId: string, userId: string) => {
@@ -581,7 +581,7 @@ export const closeCreatedHostPeriod = (tx: Transaction, host: RuntimeHostKey, st
     [host.workspaceId, host.id, stoppedAt],
   )
 
-export const createdHostHoursStatement = `
+const createdHostHoursStatement = `
   select workspace_id as "workspaceId", size,
     sum(extract(epoch from least(coalesce(stopped_at, $3::timestamptz), $3::timestamptz)
       - greatest(started_at, $2::timestamptz)) / 3600)::float8 as hours

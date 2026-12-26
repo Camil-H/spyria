@@ -1,3 +1,4 @@
+import { dayMilliseconds } from '@spyria/kernel'
 import { RuntimeLimitNotValid } from './errors.ts'
 import { type HostSize, hostSizes } from './plans.ts'
 import { startOfUtcDay } from './seats.ts'
@@ -35,14 +36,19 @@ export type RuntimeMonth = Readonly<{
 }>
 
 const secondsPerHour = 3600
-const dayMilliseconds = 24 * 60 * 60 * 1000
 const mostLimitAmount = 100_000_000
 const mostCatchUpDays = 31
 export const meterSettleMilliseconds = 60 * 60 * 1000
 export const meterResendMilliseconds = 23 * 60 * 60 * 1000
 export const runtimeReportsRetryMilliseconds = 60 * 60 * 1000
 
-export const noSeconds: SizeFigures = { small: 0, medium: 0, large: 0 }
+export const bySize = <Value>(figureOf: (size: HostSize) => Value): SizeFigures<Value> => ({
+  small: figureOf('small'),
+  medium: figureOf('medium'),
+  large: figureOf('large'),
+})
+
+export const noSeconds: SizeFigures = bySize(() => 0)
 
 export const monthStartOf = (instant: Date) => new Date(Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth(), 1))
 
@@ -51,11 +57,8 @@ const trialMonthDays = 28
 const trialHoursOf = (offer: RuntimeOffer, size: HostSize) =>
   Math.round((offer.includedHours[size] * offer.trialDays) / trialMonthDays)
 
-export const allowanceSecondsOf = (offer: RuntimeOffer, isTrial: boolean): SizeFigures => {
-  const allowanceOf = (size: HostSize) =>
-    Math.floor((isTrial ? trialHoursOf(offer, size) : offer.includedHours[size]) * secondsPerHour)
-  return { small: allowanceOf('small'), medium: allowanceOf('medium'), large: allowanceOf('large') }
-}
+export const allowanceSecondsOf = (offer: RuntimeOffer, isTrial: boolean): SizeFigures =>
+  bySize((size) => Math.floor((isTrial ? trialHoursOf(offer, size) : offer.includedHours[size]) * secondsPerHour))
 
 export const monthlyAllowancePriceOf = (offer: RuntimeOffer) => {
   const allowance = allowanceSecondsOf(offer, false)
@@ -64,11 +67,8 @@ export const monthlyAllowancePriceOf = (offer: RuntimeOffer) => {
   )
 }
 
-export const extraSecondsOf = (allowance: SizeFigures, used: SizeFigures): SizeFigures => ({
-  small: Math.max(used.small - allowance.small, 0),
-  medium: Math.max(used.medium - allowance.medium, 0),
-  large: Math.max(used.large - allowance.large, 0),
-})
+export const extraSecondsOf = (allowance: SizeFigures, used: SizeFigures): SizeFigures =>
+  bySize((size) => Math.max(used[size] - allowance[size], 0))
 
 export const runtimeMonthOf = ({
   offer,

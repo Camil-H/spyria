@@ -19,7 +19,7 @@ import { queries, type ZeroContext } from './zero-queries.ts'
 type TableName = keyof Schema['tables']
 type ZeroRows = { [Table in TableName]: readonly Row<Schema['tables'][Table]>[] }
 type SourceRows = Partial<Record<string, readonly object[]>>
-export const scopedQueryNames = [
+const scopedQueryNames = [
   'chatMessages',
   'chatEarlierRoot',
   'chatPinnedSteps',

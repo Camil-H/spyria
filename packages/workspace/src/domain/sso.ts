@@ -15,9 +15,7 @@ export type SsoSettingsInput = {
 export type SsoSettings = { preset: SsoPreset; issuer: string; clientId: string }
 export type WorkspaceAddresses = { addresses: string[]; count: number }
 export type SsoSettingsView = SsoSettings & { tenantId: string; hasSecret: boolean; usesInstanceApp: boolean }
-export type SsoEmail =
-  | { email: string; refusal?: undefined }
-  | { email?: undefined; refusal: 'unconfirmed' | 'untrusted' }
+type SsoEmail = { email: string; refusal?: undefined } | { email?: undefined; refusal: 'unconfirmed' | 'untrusted' }
 type InstanceApp = { clientId: string; clientSecret: string; issuer?: string }
 export type InstanceApps = {
   google?: InstanceApp

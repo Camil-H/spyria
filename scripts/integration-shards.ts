@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { attributeOf } from './junit.ts'
 
 type Timings = Record<string, number>
 
@@ -24,10 +25,6 @@ export const shardOf = (files: string[], timings: Timings, shard: number, shardC
 }
 
 export const readTimings = (): Timings => JSON.parse(readFileSync(timingsFile, 'utf8'))
-
-const entities: Record<string, string> = { '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&' }
-const unescapeXml = (text: string) => text.replace(/&(quot|apos|lt|gt|amp);/g, (entity) => entities[entity] ?? entity)
-const attributeOf = (tag: string, name: string) => unescapeXml(new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? '')
 
 export const timingsOfJunit = (xml: string): Timings =>
   Object.fromEntries(

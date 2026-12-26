@@ -8,7 +8,7 @@ type DnsRecord = { id: string; type: string; content: string }
 const tunnelTarget = '.cfargotunnel.com'
 const isTunnelRecord = ({ type, content }: DnsRecord) => type === 'CNAME' && content.endsWith(tunnelTarget)
 
-export class CloudflareRefused extends Error {}
+class CloudflareRefused extends Error {}
 
 type CloudflareCall = <Result>(method: string, path: string, body?: object) => Promise<Result>
 

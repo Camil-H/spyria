@@ -1,5 +1,5 @@
 export type ModelTier = 'large' | 'medium' | 'small'
-export type RoutableModel = Readonly<{ id: string; name: string; tier?: ModelTier }>
+type RoutableModel = Readonly<{ id: string; name: string; tier?: ModelTier }>
 export type ListedModel = Readonly<{
   id: string
   contextWindow?: number
@@ -25,7 +25,6 @@ export const aiProviders = [
   aliases: readonly string[]
   kind: 'lab' | 'router'
 }[]
-export type AiProviderId = (typeof aiProviders)[number]['id']
 export type AiProviderAllowList = readonly string[]
 
 export const aiProviderAllowListFrom = (stored: unknown): AiProviderAllowList | null => {

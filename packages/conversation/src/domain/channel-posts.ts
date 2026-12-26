@@ -3,7 +3,7 @@ import { agentNameOf } from './message.ts'
 
 type Refusal = { refusal: string }
 
-export type ChannelPost = Readonly<{ chatId: ChatId; text: string; threadRootId: MessageId | null }>
+type ChannelPost = Readonly<{ chatId: ChatId; text: string; threadRootId: MessageId | null }>
 
 export const postMessageTool = {
   name: 'post_message',

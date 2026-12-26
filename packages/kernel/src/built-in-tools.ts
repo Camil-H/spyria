@@ -9,9 +9,9 @@ import {
 } from './tool-access.ts'
 
 export const builtInFeatures = { browser: 'browser', qualityGates: 'quality_gates' } as const
-export type BuiltInFeature = (typeof builtInFeatures)[keyof typeof builtInFeatures]
-export type BuiltInTool = ConnectionTool & Readonly<{ summary: string; feature: BuiltInFeature | null }>
-export type GitHubTool = ConnectionTool & Readonly<{ summary: string }>
+type BuiltInFeature = (typeof builtInFeatures)[keyof typeof builtInFeatures]
+type BuiltInTool = ConnectionTool & Readonly<{ summary: string; feature: BuiltInFeature | null }>
+type GitHubTool = ConnectionTool & Readonly<{ summary: string }>
 
 const builtInTool = (name: string, readOnly: boolean, summary: string, feature: BuiltInFeature | null = null) => ({
   name,
@@ -126,13 +126,8 @@ export const githubRoleAccessOf = (roleId: string, accessRows: readonly ToolServ
     toolChanges: {},
   }
 
-export const githubAccessOf = (accessRows: readonly ToolServerAccess[], holder: ToolHolder): ToolServerAccess =>
-  githubRoleAccessOf(holder.roleId, accessRows)
-
 export const githubToolsOf = (accessRows: readonly ToolServerAccess[], holder: ToolHolder) =>
-  toolsAllowedBy(githubTools, githubAccessOf(accessRows, holder)).map(({ name }) => name)
-
-export const isGitHubTool = (name: string) => githubTools.some((tool) => tool.name === name)
+  toolsAllowedBy(githubTools, githubRoleAccessOf(holder.roleId, accessRows)).map(({ name }) => name)
 
 export const isReadOnlyGitHubTool = (name: string) => githubTools.some((tool) => tool.name === name && tool.readOnly)
 

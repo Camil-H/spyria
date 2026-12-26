@@ -3,7 +3,7 @@ import type { BillingProvider } from '../contracts/billing-provider.ts'
 import { MeterEventRefused } from '../domain/errors.ts'
 import { meterResendMilliseconds, meterStampOf } from '../domain/runtime-hours.ts'
 
-export type RuntimeReportSend =
+type RuntimeReportSend =
   | Readonly<{ outcome: 'none' }>
   | Readonly<{ outcome: 'sent'; report: RuntimeReport }>
   | Readonly<{ outcome: 'refused'; report: RuntimeReport; error: unknown }>

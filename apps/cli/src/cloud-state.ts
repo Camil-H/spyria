@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type StateBackend = Record<string, string>
-export type ReadCommand = (command: string[]) => string | undefined
+type ReadCommand = (command: string[]) => string | undefined
 export type RunCommand = (command: string[]) => boolean
-export type CommandLine = {
+type CommandLine = {
   read: ReadCommand
   run: RunCommand
   check: RunCommand

@@ -5,7 +5,7 @@ import { workspaceOf, workspacePathOf } from './workspaces.ts'
 
 const planNames = ['starter', 'team', 'enterprise'] as const
 type PlanName = (typeof planNames)[number]
-export type WorkspacePlanRequest = {
+type WorkspacePlanRequest = {
   workspaceId: string
   plan: PlanName
   includedRuntimeHours: IncludedRuntimeHours | null

@@ -21,7 +21,7 @@ import {
 import type { CreatedHostChoices } from './commands.ts'
 import { useRuntimeCommands } from './providers.tsx'
 
-export const machineSizeLabels: Record<MachineSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' }
+const machineSizeLabels: Record<MachineSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' }
 const machineSizeHints: Record<MachineSize, string> = {
   small: 'About 6 chats at once',
   medium: 'About 14 chats at once',

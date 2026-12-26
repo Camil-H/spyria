@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { noLimits, planLimitsOf } from './limits.ts'
+import { noLimits } from '@spyria/kernel'
+import { planLimitsOf } from './limits.ts'
 
 test('Starter caps members, tool servers, guests, custom roles, runtime hosts and the Enterprise features once billing is on', () => {
   expect(planLimitsOf('stripe', 'starter')).toEqual({
@@ -23,12 +24,14 @@ test('Team has no cap but keeps the audit export, audit retention and browser si
   })
 })
 
-test('Enterprise and a grandfathered workspace have no limit', () => {
-  expect(planLimitsOf('stripe', 'enterprise')).toEqual(noLimits)
-  expect(planLimitsOf('stripe', undefined)).toEqual(noLimits)
-})
-
-test('with billing off, even a plan the operator set limits nothing', () => {
-  expect(planLimitsOf('off', 'starter')).toEqual(noLimits)
-  expect(planLimitsOf('off', 'team')).toEqual(noLimits)
-})
+test.each([
+  ['stripe', 'enterprise'],
+  ['stripe', undefined],
+  ['off', 'starter'],
+  ['off', 'team'],
+] as const)(
+  'with billing %p, the plan %p limits nothing: Enterprise, a grandfathered workspace, or any plan with billing off',
+  (billing, plan) => {
+    expect(planLimitsOf(billing, plan)).toEqual(noLimits)
+  },
+)

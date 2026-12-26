@@ -16,7 +16,7 @@ const markdownStyles = [
   'underline',
 ] as const
 export type MarkdownStyle = (typeof markdownStyles)[number]
-export type StyledRun = Readonly<{ start: number; text: string; styles: readonly MarkdownStyle[] }>
+type StyledRun = Readonly<{ start: number; text: string; styles: readonly MarkdownStyle[] }>
 
 const maximumStyledLength = 4_000
 const maximumCachedBlocks = 500

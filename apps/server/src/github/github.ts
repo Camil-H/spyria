@@ -1,4 +1,4 @@
-import { createHmac, createPrivateKey, timingSafeEqual } from 'node:crypto'
+import { createPrivateKey } from 'node:crypto'
 import {
   type AgentChat,
   checkStateOf,
@@ -41,6 +41,7 @@ import {
   requireRepositoryForMember,
 } from '@spyria/workspace/server'
 import type { SecretBox } from '../auth/secret-box.ts'
+import { signedValueOf, verifiedValueOf } from '../auth/signed-cookies.ts'
 import { recordWorkspaceEvent, requireMemberPermission } from '../auth/sso.ts'
 import { branchBundle, pushBundle, repositoryArchive } from './bundles.ts'
 import {
@@ -64,7 +65,7 @@ import {
 } from './webhooks.ts'
 
 export type GitHubDependencies = { api: GitHubApi; secretBox?: SecretBox }
-export type GitHubConnectionView = { login: string; state: 'connected' | 'needs_reconnection' }
+type GitHubConnectionView = { login: string; state: 'connected' | 'needs_reconnection' }
 type Member = { workspaceId: string; userId: string }
 type AppRow = {
   appId: string
@@ -159,7 +160,7 @@ const repositoryTokenOf = async (
   return api.installationToken(jwt, id, { repositories: [fullName.split('/')[1]], permissions })
 }
 
-export const grantedRepositories = async (
+const grantedRepositories = async (
   database: Database,
   dependencies: GitHubDependencies,
   workspaceId: string,
@@ -314,20 +315,13 @@ export const saveGitHubSettings = async (
   return readGitHubSettings(database, dependencies, member)
 }
 
-const signatureOf = (tokenSecret: string, purpose: StatePurpose, payload: string) =>
-  createHmac('sha512', tokenSecret).update(`${purpose}.${payload}`).digest('base64url')
-
-const signedStateOf = (tokenSecret: string, purpose: StatePurpose, state: SignedState) => {
-  const payload = Buffer.from(JSON.stringify(state)).toString('base64url')
-  return `${payload}.${signatureOf(tokenSecret, purpose, payload)}`
-}
+const signedStateOf = (tokenSecret: string, purpose: StatePurpose, state: SignedState) =>
+  signedValueOf(tokenSecret, purpose, JSON.stringify(state))
 
 const verifiedStateOf = (tokenSecret: string, purpose: StatePurpose, signed: string) => {
-  const [payload = '', signature = ''] = signed.split('.')
-  const expected = Buffer.from(signatureOf(tokenSecret, purpose, payload))
-  const given = Buffer.from(signature)
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return undefined
-  const state = JSON.parse(Buffer.from(payload, 'base64url').toString()) as SignedState
+  const verified = verifiedValueOf(tokenSecret, purpose, signed)
+  if (verified === undefined) return undefined
+  const state = JSON.parse(verified) as SignedState
   return state.expiresAt > Date.now() ? state : undefined
 }
 

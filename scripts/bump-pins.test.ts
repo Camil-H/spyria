@@ -71,13 +71,15 @@ test('a package pinned at a pre-release follows its channel until a stable versi
   ])
 })
 
-test('a major change is a new first version number, or a new minor below 1.0', () => {
-  expect(isMajorChange('2.1.296', '2.1.310')).toBe(false)
-  expect(isMajorChange('24.24.0-bookworm-slim', '26.1.0-bookworm-slim')).toBe(true)
-  expect(isMajorChange('0.118.1', '0.119.2')).toBe(true)
-  expect(isMajorChange('0.118.1', '0.118.4')).toBe(false)
-  expect(isMajorChange('v3.10.1', 'v4.0.0')).toBe(true)
-  expect(isMajorChange('1.0.0-rc.4', '1.0.0-rc.6')).toBe(false)
+test.each([
+  ['2.1.296', '2.1.310', false],
+  ['24.24.0-bookworm-slim', '26.1.0-bookworm-slim', true],
+  ['0.118.1', '0.119.2', true],
+  ['0.118.1', '0.118.4', false],
+  ['v3.10.1', 'v4.0.0', true],
+  ['1.0.0-rc.4', '1.0.0-rc.6', false],
+])('a major change is a new first version number, or a new minor below 1.0: %p to %p is %p', (from, to, isMajor) => {
+  expect(isMajorChange(from, to)).toBe(isMajor)
 })
 
 test('an image tag only moves to a newer tag of the same shape, within its major when asked', () => {
@@ -122,27 +124,26 @@ test('every image the repository pins by digest has its version next to it and a
   expect(unfollowedImages([...pins.keys()])).toEqual([])
 })
 
-test('a registry digest is written only when it is a sha256 of 64 hex characters', () => {
-  expect(isDigest(digest('a'))).toBe(true)
-  expect(isDigest('sha256:abc')).toBe(false)
-  expect(isDigest(`sha256:${'A'.repeat(64)}`)).toBe(false)
-  expect(isDigest(`${digest('a')}\nX-Injected: 1`)).toBe(false)
-  expect(isDigest(null)).toBe(false)
+test.each([
+  [digest('a'), true],
+  ['sha256:abc', false],
+  [`sha256:${'A'.repeat(64)}`, false],
+  [`${digest('a')}\nX-Injected: 1`, false],
+  [null, false],
+])('a registry digest is written only when it is a sha256 of 64 hex characters: %p is %p', (candidate, isWritten) => {
+  expect(isDigest(candidate)).toBe(isWritten)
 })
 
-test('Docker Hub images resolve to its registry and library namespace, others to their own host', () => {
-  expect(registryLocationOf('postgres')).toEqual({ host: 'registry-1.docker.io', path: 'library/postgres' })
-  expect(registryLocationOf('oven/bun')).toEqual({ host: 'registry-1.docker.io', path: 'oven/bun' })
-  expect(registryLocationOf('gcr.io/distroless/cc-debian12')).toEqual({
-    host: 'gcr.io',
-    path: 'distroless/cc-debian12',
-  })
-})
-
-test('every place that names the Bun or Node version is found where the bump expects it', () => {
-  for (const edit of [...bunTextEdits, ...nodeTextEdits])
-    expect(() => applyTextEdit(readRepositoryFile(edit.file), edit, '30.1.0')).not.toThrow()
-})
+test.each([
+  ['postgres', { host: 'registry-1.docker.io', path: 'library/postgres' }],
+  ['oven/bun', { host: 'registry-1.docker.io', path: 'oven/bun' }],
+  ['gcr.io/distroless/cc-debian12', { host: 'gcr.io', path: 'distroless/cc-debian12' }],
+])(
+  'Docker Hub images resolve to its registry and library namespace, others to their own host: %p',
+  (repository, location) => {
+    expect(registryLocationOf(repository)).toEqual(location)
+  },
+)
 
 test('a Bun bump moves the setup action, the runtime setup script, the README, the guide and AGENTS.md', () => {
   const moved = bunTextEdits.map((edit) => applyTextEdit(readRepositoryFile(edit.file), edit, '1.6.2'))

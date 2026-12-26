@@ -204,7 +204,7 @@ export const isOfflineLongEnoughToStop = (host: CreatedHost, now: number, watchi
   now - watchingHostsSince > offlineStopMilliseconds &&
   offlineFor(host, now) > offlineStopMilliseconds
 
-export type HoursUsedUpReason = 'limit' | 'trial' | 'unpaid'
+type HoursUsedUpReason = 'limit' | 'trial' | 'unpaid'
 export type UsedUpHostSizes = Readonly<{ sizes: readonly MachineSize[]; reason: HoursUsedUpReason }>
 export type HostWake = 'none' | 'starting' | 'hours_used_up' | 'trial_hours_used_up' | 'unpaid_hours_used_up'
 

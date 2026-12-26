@@ -6,9 +6,9 @@ import type { Sql as TransactionSql } from './sessions.ts'
 
 type Sql = Database['$client'] | TransactionSql
 export type WorkspaceLink = { id: string; expiresAt: number }
-export type WorkspaceLinkRevocation = 'revoked' | 'already_used' | 'already_revoked'
-export type IssuedWorkspaceLink = WorkspaceLink & { note: string | null }
-export type WorkspaceLinkStatus = 'pending' | 'used' | 'revoked' | 'expired'
+type WorkspaceLinkRevocation = 'revoked' | 'already_used' | 'already_revoked'
+type IssuedWorkspaceLink = WorkspaceLink & { note: string | null }
+type WorkspaceLinkStatus = 'pending' | 'used' | 'revoked' | 'expired'
 export type WorkspaceLinkListing = {
   id: string
   note: string | null

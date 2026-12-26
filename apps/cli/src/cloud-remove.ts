@@ -22,7 +22,7 @@ type StateModule = { resources?: StateResource[]; child_modules?: StateModule[] 
 
 export type Tofu = { run: (args: string[]) => boolean; read: (args: string[]) => string | undefined }
 
-export type RemovalTools = {
+type RemovalTools = {
   runner?: CommandRunner
   tofuIn?: (folder: string) => Promise<Tofu>
   clock?: Clock

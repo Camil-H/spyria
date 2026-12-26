@@ -3,33 +3,18 @@ import { memberId, messageId } from '@spyria/kernel'
 import { prerender } from 'react-dom/static'
 import { MemoryRouter } from 'react-router'
 import type { ConversationMessage } from '../queries/get-conversation.ts'
+import { conversationMessageOf } from '../queries/testing.ts'
 import { MessageItem } from './MessageItem.tsx'
 import { MentionNamesContext } from './providers.tsx'
 
-const answer: ConversationMessage = {
+const answer = conversationMessageOf({
   id: messageId('message-answer'),
   kind: 'agent',
   authorName: 'Agent',
-  authorAvatar: null,
-  authorMemberId: null,
-  createdAt: new Date('2026-10-01T09:00:00.000Z'),
   body: 'The **total** is `42`',
-  attachments: [],
-  step: null,
   replyToId: messageId('message-prompt'),
-  isOriginalHidden: false,
-  canEdit: false,
-  isQueued: false,
-  isDeleted: false,
-  isEdited: false,
   isRunning: true,
-  canReply: false,
-  isOnViewersPrompt: false,
-  canQuote: false,
-  quote: null,
-  thread: null,
-  runtimes: [],
-}
+})
 const htmlOf = async (message: ConversationMessage) => {
   const { prelude } = await prerender(<MessageItem message={message} hasMenu={false} />)
   return new Response(prelude).text()

@@ -1,4 +1,4 @@
-export const colorModes = ['light', 'dark', 'system'] as const
+const colorModes = ['light', 'dark', 'system'] as const
 
 export type ColorMode = (typeof colorModes)[number]
 

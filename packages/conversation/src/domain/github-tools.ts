@@ -1,7 +1,7 @@
 import { isReadOnlyGitHubTool } from '@spyria/kernel'
 import { type CheckState, checkStateOf, type PublishAction, type PullRequestDraft } from './pull-requests.ts'
 
-export type ThreadComment = { author: string; body: string }
+type ThreadComment = { author: string; body: string }
 export type ReviewThread = {
   path: string
   line: number | null
@@ -22,7 +22,7 @@ export type IssueSummary = {
 }
 export type Issue = IssueSummary & { url: string; body: string; thread: ThreadComment[] }
 export type PullRequestChange = { title?: string; body?: string }
-export type CheckAnnotation = {
+type CheckAnnotation = {
   path: string
   startLine: number
   endLine: number

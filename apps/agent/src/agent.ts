@@ -145,7 +145,7 @@ type Launch = {
 
 const inheritedEnvironment = ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CLAUDE_CODE_EXECUTABLE', 'CODEX_PATH']
 const permissiveModes = ['bypassPermissions', 'agent-full-access']
-export const formShapes: Record<'claude-code' | 'codex', FormShape> = {
+const formShapes: Record<'claude-code' | 'codex', FormShape> = {
   'claude-code': { free: '_custom', header: 'title', text: 'description' },
   codex: { free: '_note', header: 'description', text: 'title', none: 'None of the above' },
 }

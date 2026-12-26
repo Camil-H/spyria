@@ -1,6 +1,6 @@
 import { planLimitsIn } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
-import type { WorkspaceId, WorkspacePermission } from '@spyria/kernel'
+import { dayMilliseconds, type WorkspaceId, type WorkspacePermission } from '@spyria/kernel'
 import {
   buttonClass,
   cardClass,
@@ -23,7 +23,6 @@ import { useUsageCommands } from './providers.tsx'
 type Filters = { person: string; group: string; from: string; to: string }
 
 const noFilters: Filters = { person: '', group: '', from: '', to: '' }
-const dayMilliseconds = 24 * 3_600_000
 
 const searchOf = ({ person, group, from, to }: Filters, cursor?: string) =>
   Object.fromEntries(

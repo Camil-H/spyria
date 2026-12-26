@@ -1,4 +1,4 @@
-export const gracePeriodHours = 72
+const gracePeriodHours = 72
 const hourMilliseconds = 60 * 60 * 1000
 
 export const graceEndOf = (firstFailureAt: Date) =>

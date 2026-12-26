@@ -27,6 +27,8 @@ const endpoint: AgentConversation = {
     openBrowserFile: () => ({ send: () => {}, close: () => {} }),
   },
 }
+const envIn = (command: readonly string[], name: string) =>
+  command.find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1)
 const toolsSecretsOf = (token: string) => ({ SPYRIA_MCP_TOKEN: { kind: 'StaticSecret', value: token } })
 const createdBodyOf = async (harness: HarnessId, adapterModel?: string) => {
   requests.length = 0
@@ -67,8 +69,7 @@ test('Pi summarizes on its compaction model through its provider, starts at the 
     { ...piLaunch, compaction: budgets },
     { sub: false },
   )
-  const settings = tested.find((part) => part.startsWith('SPYRIA_PI_SETTINGS='))?.slice('SPYRIA_PI_SETTINGS='.length)
-  expect(JSON.parse(settings ?? '')).toMatchObject({
+  expect(JSON.parse(envIn(tested, 'SPYRIA_PI_SETTINGS') ?? '')).toMatchObject({
     extensions: ['/usr/local/lib/spyria/pi/spyria-compaction.ts', '/usr/local/lib/spyria/pi/spyria-tools.ts'],
     compaction: budgets,
   })
@@ -196,7 +197,7 @@ const createdPiOf = async (sub?: { parentConversationId: string }, llm = {}) => 
   )
   const created = JSON.parse(requests[0]?.body ?? '{}')
   const command: string[] = created.agent.acp_command
-  const envOf = (name: string) => command.find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1)
+  const envOf = (name: string) => envIn(command, name)
   const filesOf = (name: string) => JSON.parse(envOf(name) ?? '{}')
   return { created, command, envOf, models: filesOf('SPYRIA_PI_MODELS'), mcp: filesOf('SPYRIA_PI_MCP') }
 }
@@ -297,9 +298,7 @@ test.each([
     { models: [{ id, name: id, reasoning: true, readsImages: false }], compactionModel: id },
     { sub: false },
   )
-  const models = JSON.parse(
-    command.find((part) => part.startsWith('SPYRIA_PI_MODELS='))?.slice('SPYRIA_PI_MODELS='.length) ?? '{}',
-  )
+  const models = JSON.parse(envIn(command, 'SPYRIA_PI_MODELS') ?? '{}')
   expect(models.providers).toEqual({
     spyria: expect.objectContaining({
       api: 'openai-completions',
@@ -324,9 +323,7 @@ test('Pi keeps thinking budgets and thinking off for a Claude model older than a
     { models: [{ id, name: id, reasoning: true, readsImages: false }], compactionModel: id },
     { sub: false },
   )
-  const models = JSON.parse(
-    command.find((part) => part.startsWith('SPYRIA_PI_MODELS='))?.slice('SPYRIA_PI_MODELS='.length) ?? '{}',
-  )
+  const models = JSON.parse(envIn(command, 'SPYRIA_PI_MODELS') ?? '{}')
   expect(models.providers['spyria-anthropic'].models).toEqual([{ id, name: id, reasoning: true, input: ['text'] }])
 })
 
@@ -370,9 +367,7 @@ test('a parent Pi reaches Spyria tools, web search and the router directly and t
 })
 
 test('a parent Pi in a dev chat also reaches the GitHub tools, waiting past their approval window; a sub never does', () => {
-  const mcpOf = (command: string[]) =>
-    JSON.parse(command.find((part) => part.startsWith('SPYRIA_PI_MCP='))?.slice('SPYRIA_PI_MCP='.length) ?? '{}')
-      .mcpServers
+  const mcpOf = (command: string[]) => JSON.parse(envIn(command, 'SPYRIA_PI_MCP') ?? '{}').mcpServers
   const gateway = 'http://spyria-gateway-relay:4000/v1'
   expect(mcpOf(piCommandOf(gateway, piLaunch, { sub: false, hasRepository: true })).github).toEqual({
     url: 'http://spyria-gateway-relay:4000/mcp/github',
