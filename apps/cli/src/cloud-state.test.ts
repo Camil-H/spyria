@@ -68,7 +68,20 @@ test('on AWS the state goes to a versioned private bucket of the account and reg
   ])
   const existing = commandLine({ 'aws sts get-caller-identity': '123456789012' })
   stateBackendOf('aws', settings, existing)
-  expect(existing.ran).toEqual(['aws s3api head-bucket --bucket spyria-state-123456789012-eu-west-1'])
+  expect(existing.ran).toEqual([
+    'aws s3api head-bucket --bucket spyria-state-123456789012-eu-west-1 --expected-bucket-owner 123456789012',
+  ])
+})
+
+test('on AWS a state bucket of that name owned by another account is never used, so setup stops', () => {
+  const settings = { region: 'eu-west-1', hostname: 'spyria.example.com' }
+  const squatted = commandLine({ 'aws sts get-caller-identity': '123456789012' }, [
+    'aws s3api head-bucket',
+    'aws s3api create-bucket',
+  ])
+  expect(() => stateBackendOf('aws', settings, squatted)).toThrow(
+    'Creating the state bucket spyria-state-123456789012-eu-west-1 failed',
+  )
 })
 
 test('on Azure the state goes to a storage account named after the subscription, reached with Entra ID only', () => {
@@ -114,7 +127,7 @@ test('on Azure an existing state resource group is kept where it is, even when t
 })
 
 test('on Google Cloud the state goes to a bucket of the project, and a failed creation stops setup', () => {
-  const created = commandLine({}, ['gcloud storage buckets describe'])
+  const created = commandLine({})
   expect(stateBackendOf('gcp', { project: 'acme', region: 'europe-west1', hostname: 'h' }, created)).toEqual({
     bucket: 'acme-spyria-state',
     prefix: 'h',
@@ -123,6 +136,15 @@ test('on Google Cloud the state goes to a bucket of the project, and a failed cr
   expect(() => stateBackendOf('gcp', { project: 'acme', region: 'europe-west1', hostname: 'h' }, refused)).toThrow(
     'Creating the state bucket acme-spyria-state failed',
   )
+})
+
+test('on Google Cloud the state bucket is used only when the project lists it as its own', () => {
+  const settings = { project: 'acme', region: 'europe-west1', hostname: 'h' }
+  const owned = commandLine({ 'gcloud storage buckets': 'acme-spyria-state' })
+  expect(stateBackendOf('gcp', settings, owned)).toEqual({ bucket: 'acme-spyria-state', prefix: 'h' })
+  expect(owned.ran).toEqual([])
+  const squatted = commandLine({ 'gcloud storage buckets': 'acme-spyria-state-old' }, ['gcloud storage buckets create'])
+  expect(() => stateBackendOf('gcp', settings, squatted)).toThrow('Creating the state bucket acme-spyria-state failed')
 })
 
 test('on Azure a service principal is granted the state as a service principal, and the container is retried while its role propagates', () => {

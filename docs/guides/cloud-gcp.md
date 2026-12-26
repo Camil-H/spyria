@@ -87,7 +87,7 @@ Run it in the folder of the setup, or add `--folder`. Add `--note 'Umbrella Corp
 ## Upgrades
 
 - On an instance serving one organization (`organizations = "one"`), a workspace admin upgrades from **Upgrade to …**, next to the version at the bottom of the sidebar; on one serving several, the operator upgrades with `spyria setup --cloud`, since an upgrade concerns every workspace. Spyria is unavailable for a few minutes; a failed upgrade leaves the old release running, and its log is in Cloud Logging, under the upgrade job.
-- Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a private, versioned Cloud Storage bucket of the project (`<project>-spyria-state`), written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
+- Setup keeps the OpenTofu state, which contains the deployment's passwords and keys, in a private, versioned Cloud Storage bucket of the project (`<project>-spyria-state`), and stops if a bucket of that name belongs to another project; the backend is written as `state.tf.json` in the folder, so the upgrade job and any machine running setup apply the same state. A backend you declare yourself in another file, like `backend.tf`, is kept instead; then Spyria upgrades from setup only.
 
 ### Updating runtime host VMs
 
