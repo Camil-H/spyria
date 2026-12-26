@@ -21,13 +21,10 @@ export const createUpgradeJobs = (database: Database, upgrader: Upgrader) => ({
     const request = await upgradeRequestOf(database.$client, requestId)
     if (request?.outcome !== 'queued') return
     if ((await latestUpgradeRequestOf(database.$client))?.id !== request.id) return
-    if (isHandOverOver(request, Date.now())) {
-      await markUpgradeRequestRefused(database.$client, request.id, notTakenMessage)
-      return
-    }
     try {
-      await upgrader.start(request.version, request)
-      await markUpgradeRequestSent(database.$client, request.id)
+      const handOver = await upgrader.start(request.version, request, { isLate: isHandOverOver(request, Date.now()) })
+      if (handOver === 'sent') await markUpgradeRequestSent(database.$client, request.id)
+      else await markUpgradeRequestRefused(database.$client, request.id, notTakenMessage)
     } catch (error) {
       const isRefused = isFinalRefusal(error)
       if (isRefused || isLastAttempt)

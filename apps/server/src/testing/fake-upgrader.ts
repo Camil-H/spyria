@@ -8,9 +8,11 @@ export const createFakeUpgrades = (runningVersion: string, latestVersion: string
   const upgrader: Upgrader = {
     kind: 'compose',
     status: async () => ({ isAvailable: true, upgrade: status }),
-    start: async (version) => {
+    start: async (version, _request, { isLate }) => {
+      if (isLate) return 'not sent'
       if (refusal) throw new UpgradeRefused(refusal)
       status = { state: 'running', from: runningVersion, to: version, at: new Date().toISOString() }
+      return 'sent'
     },
   }
   return {

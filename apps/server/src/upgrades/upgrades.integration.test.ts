@@ -405,3 +405,23 @@ test('a request whose job never ran, such as one queued by a workspace suspended
   await runUpgradeJobs(cloud.upgrader)
   expect(cloud.runs).toHaveLength(1)
 })
+
+test('a late attempt whose start reached the cloud before the server stopped records the request as sent, and the page follows its run', async () => {
+  const cloud = gcpCloud()
+  const onCloud = appWith({ upgrader: cloud.upgrader })
+  await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)
+  const [lateJob] = (await queuedUpgradeJobs()).map(({ payload }) => payload)
+  await database.$client`update spyria_upgrade_requests set requested_at = now() - interval '11 minutes'`
+  cloud.setExecutions([{ createTime: new Date(Date.now() - 10 * 60_000).toISOString() }])
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
+    upgrade: { state: 'running', from: '1.3.0', to: '1.4.0' },
+  })
+  expect(
+    (await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)).body,
+  ).toMatchObject({ message: 'An upgrade of Spyria is already running' })
+  await runUpgradeJob(cloud.upgrader, lateJob ?? {})
+  expect(cloud.runs).toHaveLength(0)
+  expect([...(await upgradeRequestsRecorded())]).toEqual([
+    { version: '1.4.0', from_version: '1.3.0', outcome: 'sent', refusal: null },
+  ])
+})

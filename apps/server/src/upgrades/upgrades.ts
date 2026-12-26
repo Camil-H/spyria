@@ -38,11 +38,10 @@ const upgradeShownOf = (
   request: UpgradeRequest | undefined,
   version: string,
   reported: UpgradeStatus | null | undefined,
-  now = Date.now(),
 ): UpgradeStatus | null => {
   if (!request || !isNewerVersion(request.version, version) || reported?.state === 'running') return reported ?? null
   const requested = { from: request.fromVersion, to: request.version, at: request.requestedAt }
-  if (request.outcome === 'queued' && !isHandOverOver(request, now)) return { state: 'running', ...requested }
+  if (request.outcome === 'queued' && !isHandOverOver(request, Date.now())) return { state: 'running', ...requested }
   if (request.outcome === 'queued') return { state: 'failed', ...requested, message: notTakenMessage }
   if (request.outcome === 'refused') return { state: 'failed', ...requested, message: request.refusal ?? '' }
   return reported ?? null

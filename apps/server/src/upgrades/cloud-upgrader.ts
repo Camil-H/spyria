@@ -245,7 +245,7 @@ const upgradeOf = (
   runs: Execution[],
   now: number,
 ): UpgradeStatus | null => {
-  if (request?.outcome !== 'sent') return null
+  if (!request || request.outcome === 'refused') return null
   if (runningVersion !== undefined && !isNewerVersion(request.version, runningVersion)) return null
   const versions = { from: request.fromVersion, to: request.version }
   const [run] = runsSinceOf(request, runs)
@@ -256,6 +256,7 @@ const upgradeOf = (
       at: run.startedAt,
       ...(run.state === 'failed' && { message: failedMessageOf[job.cloud] }),
     }
+  if (request.outcome === 'queued') return null
   if (now - Date.parse(request.requestedAt) < startWindowMilliseconds)
     return { state: 'running', ...versions, at: request.requestedAt }
   return { state: 'failed', ...versions, at: request.requestedAt, message: unseenRunMessageOf(job) }
@@ -292,13 +293,15 @@ export const createCloudUpgrader = (
         isAvailable: true,
         upgrade: upgradeOf(job, runningVersion, latestRequest, await cloudJob.runs(), now()),
       })),
-    start: (_version, request) =>
+    start: (_version, request, { isLate }) =>
       withCloudJob(deadlinesMilliseconds.start, async (cloudJob) => {
         const runs = await cloudJob.runs()
-        if (request && runsSinceOf(request, runs).length > 0) return
+        if (runsSinceOf(request, runs).length > 0) return 'sent'
+        if (isLate) return 'not sent'
         if (runs.some((run) => run.state === 'running'))
           throw new UpgradeRefused('An upgrade of Spyria is already running')
         await cloudJob.start()
+        return 'sent'
       }),
   }
 }

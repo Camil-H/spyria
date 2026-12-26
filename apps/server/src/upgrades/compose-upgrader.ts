@@ -24,13 +24,14 @@ export const createComposeUpgrader = ({ url, token }: { url: string; token: stri
       }
       return { isAvailable: isAvailable === true, upgrade }
     },
-    start: async (version) => {
+    start: async (version, _request, { isLate }) => {
+      if (isLate) return 'not sent'
       const response = await asked(
         '/upgrade',
         { method: 'POST', body: JSON.stringify({ version }) },
         startTimeoutMilliseconds,
       )
-      if (response.status === 202) return
+      if (response.status === 202) return 'sent'
       const body = (await response.json().catch(() => ({}))) as { message?: string }
       throw new UpgradeRefused(body.message ?? `The updater answered ${response.status}`)
     },
