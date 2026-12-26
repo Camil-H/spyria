@@ -1,3 +1,4 @@
+import type { LookupAddress, LookupOptions } from 'node:dns'
 import { lookup } from 'node:dns/promises'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
@@ -31,18 +32,23 @@ const nullBodyStatuses = new Set([204, 205, 304])
 
 const notPublic = () => new Error('A tool server address must be public')
 
-const publicOnlyLookup: LookupFunction = (hostname, options, callback) => {
-  lookup(hostname, { all: true, family: options.family }).then(
-    (entries) => {
-      const [first] = entries
-      if (!first || entries.some((entry) => isPrivateAddress(entry.address)))
-        return callback(Object.assign(notPublic(), { code: 'ENOTFOUND' }), '', 4)
-      if (options.all) return callback(null, entries)
-      callback(null, first.address, first.family)
-    },
-    (error: NodeJS.ErrnoException) => callback(error, '', 4),
-  )
-}
+type AddressResolver = (hostname: string, family: LookupOptions['family']) => Promise<LookupAddress[]>
+type AddressPolicy = { resolveAddresses: AddressResolver; isPrivate: (address: string) => boolean }
+
+const lookupThrough =
+  ({ resolveAddresses, isPrivate }: AddressPolicy): LookupFunction =>
+  (hostname, options, callback) => {
+    resolveAddresses(hostname, options.family).then(
+      (entries) => {
+        const [first] = entries
+        if (!first || entries.some((entry) => isPrivate(entry.address)))
+          return callback(Object.assign(notPublic(), { code: 'ENOTFOUND' }), '', 4)
+        if (options.all) return callback(null, entries)
+        callback(null, first.address, first.family)
+      },
+      (error: NodeJS.ErrnoException) => callback(error, '', 4),
+    )
+  }
 
 const streamOf = (answer: IncomingMessage) =>
   new ReadableStream<Uint8Array>({
@@ -66,24 +72,43 @@ const responseOf = (answer: IncomingMessage) => {
   return new Response(body, { status, statusText: answer.statusMessage, headers })
 }
 
-export const publicOnlyFetch = async (address: string, init: RequestInit) => {
-  const url = new URL(address)
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw notPublic()
-  const hostname = url.hostname.replace(/^\[|\]$/g, '')
-  if (isIP(hostname) && isPrivateAddress(hostname)) throw notPublic()
-  const body = init.body == null ? undefined : Buffer.from(await new Response(init.body).arrayBuffer())
-  return new Promise<Response>((resolve, reject) => {
-    const outgoing = requestOfProtocol[url.protocol as keyof typeof requestOfProtocol](
-      url,
-      {
-        method: init.method ?? 'GET',
-        headers: Object.fromEntries(new Headers(init.headers)),
-        lookup: publicOnlyLookup,
-        signal: init.signal ?? undefined,
-      },
-      (answer) => resolve(responseOf(answer)),
-    )
-    outgoing.on('error', (error) => reject(error.message === notPublic().message ? notPublic() : error))
-    outgoing.end(body)
-  })
+export const fetchFromPublicAddresses = (policy: AddressPolicy) => {
+  const lookupChecked = lookupThrough(policy)
+  return async (address: string, init: RequestInit) => {
+    const url = new URL(address)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw notPublic()
+    const hostname = url.hostname.replace(/^\[|\]$/g, '')
+    if (isIP(hostname) && policy.isPrivate(hostname)) throw notPublic()
+    const body = init.body == null ? undefined : Buffer.from(await new Response(init.body).arrayBuffer())
+    return new Promise<Response>((resolve, reject) => {
+      const outgoing = requestOfProtocol[url.protocol as keyof typeof requestOfProtocol](
+        url,
+        {
+          method: init.method ?? 'GET',
+          headers: Object.fromEntries(new Headers(init.headers)),
+          lookup: lookupChecked,
+          signal: init.signal ?? undefined,
+        },
+        (answer) => {
+          try {
+            resolve(responseOf(answer))
+          } catch (error) {
+            answer.destroy()
+            reject(error)
+          }
+        },
+      )
+      outgoing.on('upgrade', (_answer, socket) => {
+        socket.destroy()
+        reject(new Error('The tool server switched to another protocol'))
+      })
+      outgoing.on('error', (error) => reject(error.message === notPublic().message ? notPublic() : error))
+      outgoing.end(body)
+    })
+  }
 }
+
+export const publicOnlyFetch = fetchFromPublicAddresses({
+  resolveAddresses: (hostname, family) => lookup(hostname, { all: true, family }),
+  isPrivate: isPrivateAddress,
+})
