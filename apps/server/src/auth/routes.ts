@@ -247,6 +247,7 @@ export const createAuthRoutes = ({
         issuer: provider.issuer,
         clientId: instanceApp?.clientId ?? provider.clientId,
         clientSecret,
+        providerFetch: sso.issuerFetch,
       }),
     )
   }

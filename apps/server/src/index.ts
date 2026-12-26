@@ -167,6 +167,7 @@ const app = createApp({
   billingProvider,
   billingEvents,
   createdHosts,
+  issuerFetch: organizations === 'several' ? publicOnlyFetch : fetch,
 })
 setModelDirectory(llmGateway.listedModels)
 void llmGateway.refreshListedModels()

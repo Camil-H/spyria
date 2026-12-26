@@ -28,7 +28,5 @@ test("a tool server's metadata is never read from a private address", async () =
     'http://[::1]/mcp',
     'http://10.0.0.1/mcp',
   ])
-    expect(await publicOnlyFetch(address, {}).catch((error: Error) => error.message)).toBe(
-      'A tool server address must be public',
-    )
+    expect(await publicOnlyFetch(address, {}).catch((error: Error) => error.message)).toBe('The address must be public')
 })

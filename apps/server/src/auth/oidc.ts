@@ -1,6 +1,8 @@
 import { createSingleflight, DomainError, withRetries } from '@spyria/kernel'
-import { createRemoteJWKSet, decodeJwt, type JWTPayload, jwtVerify } from 'jose'
+import { createRemoteJWKSet, customFetch, decodeJwt, type JWTPayload, jwtVerify } from 'jose'
 import * as oauth from 'oauth4webapi'
+
+export type ProviderFetch = (url: string, init: RequestInit) => Promise<Response>
 
 export type OidcSettings = { issuer: string; clientId: string; redirectUri: string }
 type EmailRefusal = 'unconfirmed' | 'untrusted'
@@ -16,6 +18,7 @@ type ClientSettings = OidcSettings & {
   subjectOf?: (claims: JWTPayload) => string | undefined
   canBindByEmailOf?: (claims: JWTPayload) => boolean
   isIssuerPerTenant?: boolean
+  providerFetch?: ProviderFetch
 }
 type LoginState = { state: string; nonce: string; codeVerifier: string }
 
@@ -45,14 +48,14 @@ const discoveriesInFlight = createSingleflight<oauth.AuthorizationServer>()
 
 const insecureOptionOf = (issuerUrl: URL) => ({ [oauth.allowInsecureRequests]: issuerUrl.protocol === 'http:' })
 
-export const discoverIssuer = (issuer: string) =>
+export const discoverIssuer = (issuer: string, providerFetch: ProviderFetch = fetch) =>
   discoveriesInFlight(`issuer ${issuer}`, async () => {
     const issuerUrl = new URL(issuer)
     const response = await oauth.discoveryRequest(issuerUrl, {
       algorithm: 'oidc',
       ...insecureOptionOf(issuerUrl),
       [oauth.customFetch]: (url, options) =>
-        withRetries((signal) => fetch(url, { ...options, signal }), {
+        withRetries((signal) => providerFetch(url, { ...options, signal }), {
           timeoutMilliseconds: providerTimeoutMilliseconds,
         }),
     })
@@ -92,13 +95,17 @@ export const createOidc = ({
   subjectOf = (claims) => claims.sub,
   canBindByEmailOf = () => true,
   isIssuerPerTenant = false,
+  providerFetch = fetch,
 }: ClientSettings) => {
   const client: oauth.Client = { client_id: clientId }
   const clientAuthentication = clientSecret ? oauth.ClientSecretPost(clientSecret) : oauth.None()
   let discovery: Promise<{ server: oauth.AuthorizationServer; keys: ReturnType<typeof createRemoteJWKSet> }> | undefined
   const discover = () => {
-    discovery ??= (isIssuerPerTenant ? discoverPerTenantIssuer(issuer) : discoverIssuer(issuer))
-      .then((server) => ({ server, keys: createRemoteJWKSet(new URL(server.jwks_uri ?? '')) }))
+    discovery ??= (isIssuerPerTenant ? discoverPerTenantIssuer(issuer) : discoverIssuer(issuer, providerFetch))
+      .then((server) => ({
+        server,
+        keys: createRemoteJWKSet(new URL(server.jwks_uri ?? ''), { [customFetch]: providerFetch }),
+      }))
       .catch((error) => {
         discovery = undefined
         throw error
@@ -137,7 +144,11 @@ export const createOidc = ({
         parameters,
         redirectUri,
         login.codeVerifier,
-        { ...insecureOptionOf(new URL(issuer)), signal: AbortSignal.timeout(providerTimeoutMilliseconds) },
+        {
+          ...insecureOptionOf(new URL(issuer)),
+          signal: AbortSignal.timeout(providerTimeoutMilliseconds),
+          [oauth.customFetch]: providerFetch,
+        },
       )
       const tokenServer = isIssuerPerTenant
         ? { ...server, issuer: await tenantIssuerOf(server, response.clone()) }

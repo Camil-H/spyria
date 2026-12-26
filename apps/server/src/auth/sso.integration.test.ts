@@ -3,6 +3,7 @@ import { resetDatabase } from '@spyria/db/postgres'
 import { createTestDatabase, databaseDropTimeoutMilliseconds } from '@spyria/db/testing'
 import { microsoftPersonalAccountsTenantId } from '@spyria/workspace/server'
 import { createApp } from '../app.ts'
+import { publicOnlyFetch } from '../public-fetch.ts'
 import { rateBudgets } from '../rate-limits.ts'
 import { commonPath, startFakeIdp } from '../testing/fake-idp.ts'
 import { runOperator } from '../testing/operator.ts'
@@ -673,6 +674,45 @@ test('Setup SSO is only for members who may set it up, and refuses another origi
   }
   expect(await database.$client`select 1 from workspace_sso where workspace_id = 'stark'`).toHaveLength(0)
   expect(JSON.parse((await readSso('stark')).body)).toEqual({ settings: null })
+})
+
+test('on a Spyria that refuses internal addresses, Setup SSO with an issuer on one is refused without reaching it, changing nothing', async () => {
+  const publicOnlyApp = createApp({ database, ...ssoSettings, issuerFetch: publicOnlyFetch })
+  const requestsBefore = starkIdp.requests.length
+  const refused = await publicOnlyApp.request('/auth/workspace-sso', {
+    method: 'POST',
+    headers: { origin: testAuthSettings.appOrigin, cookie: await sessionCookieOf('stark', alice) },
+    body: new URLSearchParams({ workspaceId: 'stark', ...starkForm }),
+  })
+  expect(refused.status).toBe(400)
+  expect(await refused.text()).toContain(`"status":"refused","message":"The discovery of ${starkIdp.issuer} failed`)
+  expect(starkIdp.requests.length).toBe(requestsBefore)
+  expect(await database.$client`select 1 from workspace_sso where workspace_id = 'stark'`).toHaveLength(0)
+})
+
+test("every request to a workspace's own provider, its discovery, keys and token, goes through the issuer fetch of this Spyria", async () => {
+  const fetchedUrls: string[] = []
+  const recordingApp = createApp({
+    database,
+    ...ssoSettings,
+    issuerFetch: (url, init) => {
+      fetchedUrls.push(new URL(url).pathname)
+      return fetch(url, init)
+    },
+  })
+  const started = await recordingApp.request('/auth/workspace-sso', {
+    method: 'POST',
+    headers: { origin: testAuthSettings.appOrigin, cookie: await sessionCookieOf('stark', alice) },
+    body: new URLSearchParams({ workspaceId: 'stark', ...starkForm }),
+  })
+  const confirmed = await callbackAfter(
+    starkIdp,
+    started,
+    { sub: 'alice-stark', email: 'alice@example.com' },
+    recordingApp,
+  )
+  expect(confirmed.page).toContain('"status":"signed_in"')
+  expect(new Set(fetchedUrls)).toEqual(new Set(['/.well-known/openid-configuration', '/token', '/keys']))
 })
 
 test("confirming Setup SSO needs the admin's own address at the new provider: another address changes nothing", async () => {
