@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { deflateSync } from 'node:zlib'
 import { type Docker, DockerError } from './docker.ts'
 import { harnessEnvironment } from './harnesses.ts'
 import {
@@ -431,6 +432,53 @@ test('commits that inflate past what a push needs are refused without being read
   const huge = bundleOfCommits([{ 'dump.log': 'a'.repeat(40 * 1024 * 1024) }])
   const started = performance.now()
   expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(huge), streamedSecrets)).toThrow(
+    UncheckableBundle,
+  )
+  expect(performance.now() - started).toBeLessThan(1000)
+})
+
+const codeLines = Array.from({ length: 400 }, (_, line) => `const value${line} = ${line} * 2`).join('\n')
+const fileAround = (line: string) => `${codeLines}\n${line}\n${codeLines}`
+const signedJwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXZhbHVl'
+const unsignedHeader = 'eyJhbGciOiJSUzI1NiJ9.placeholder'
+
+test('a token completed by a change to a file is found once the change is applied to its base in the bundle', () => {
+  const completed = bundleOfCommits([
+    { 'auth.ts': fileAround(`const token = '${unsignedHeader}'`) },
+    { 'auth.ts': fileAround(`const token = '${signedJwt}'`) },
+  ])
+  expect(completed.includes(signedJwt)).toBe(false)
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(completed), [])).toBe(true)
+})
+
+test('a token whose start the server already has is found in the commits that change the rest of it', () => {
+  const oldToken = `sk-ant-oat01-${'Aa1Bb2Cc3Dd4Ee5Ff6'.repeat(5)}`
+  const newToken = `sk-ant-oat01-${'Zz9Yy8Xx7Ww6Vv5Uu4'.repeat(5)}`
+  const commits = [
+    { 'sample.ts': fileAround(`const sample = '${oldToken}'`) },
+    { 'sample.ts': fileAround(`const sample = '${newToken}'`) },
+  ]
+  expect(isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(bundleOfCommits(commits, { since: 1 })), [])).toBe(
+    true,
+  )
+  const thin = bundleOfCommits(commits, { since: 1, isThin: true })
+  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(thin), [])).toThrow(UncheckableBundle)
+})
+
+test('a bundle of many tiny objects is refused without reading them all', () => {
+  const emptyBlob = Buffer.concat([Buffer.from([0x30]), deflateSync(Buffer.alloc(0))])
+  const objectCount = 500_000
+  const packHeader = Buffer.alloc(12)
+  packHeader.write('PACK')
+  packHeader.writeUInt32BE(2, 4)
+  packHeader.writeUInt32BE(objectCount, 8)
+  const bundle = Buffer.concat([
+    Buffer.from(`# v2 git bundle\n${'0'.repeat(40)} refs/heads/work\n\n`),
+    packHeader,
+    ...Array.from({ length: objectCount }, () => emptyBlob),
+  ])
+  const started = performance.now()
+  expect(() => isBundleHoldingSecret('/api/workspace/bundle', bundleBodyOf(bundle), streamedSecrets)).toThrow(
     UncheckableBundle,
   )
   expect(performance.now() - started).toBeLessThan(1000)
