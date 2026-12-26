@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { type Docker, DockerError } from './docker.ts'
 import { harnessEnvironment } from './harnesses.ts'
 import {
+  createStreamRedactor,
   credentialsContainerBodyOf,
   credentialsReaderBodyOf,
   credentialsTools,
@@ -290,4 +291,133 @@ test('a personal host reads the range the runtime will read when a parameter is 
   expect(
     isAllowedOnPersonalHost('GET', `/api/workspace/chunk?start=10&end=20&token=t&start=0&end=${4 * mebibytes}`),
   ).toBe(false)
+})
+
+const streamedToken = 'sk-ant-oat01-Qx7Lm2Vb9Rt4Kp8Zw1Hd6Jn3Fs5Gc0YeUa'
+const streamedSecrets = [streamedToken]
+const piecesOf = (text: string, size: number) =>
+  Array.from({ length: Math.ceil(text.length / size) }, (_, index) => text.slice(index * size, (index + 1) * size))
+const messageChunkOf = (text: string) =>
+  JSON.stringify({ seq: 1, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } })
+const terminalChunkOf = (toolCallId: string, data: string) =>
+  JSON.stringify({
+    update: { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output_delta: { data } } },
+  })
+const longestTokenPieceIn = (text: string) => {
+  const signingPart = streamedToken.slice('sk-ant-oat01-'.length)
+  let longest = 0
+  for (let start = 0; start < signingPart.length; start++)
+    for (
+      let end = start + longest + 1;
+      end <= signingPart.length && text.includes(signingPart.slice(start, end));
+      end++
+    )
+      longest = end - start
+  return longest
+}
+
+test.each([1, 3, 5, 11])(
+  'a token streamed %i characters a message reaches the server redacted, its text around it untouched',
+  (size) => {
+    const redactStream = createStreamRedactor(() => streamedSecrets)
+    const streamed = piecesOf(`Here it is: ${streamedToken} and that is all.`, size)
+      .map((piece) => JSON.parse(redactStream(messageChunkOf(piece))).update.content.text)
+      .join('')
+    expect(streamed).toStartWith('Here it is: ')
+    expect(streamed).toEndWith(' and that is all.')
+    expect(streamed).toContain('[redacted]')
+    expect(longestTokenPieceIn(streamed)).toBeLessThan(8)
+  },
+)
+
+test('a token split between two tool calls streaming at once is redacted in each of them', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const outputs: Record<string, string> = { 'call-a': '', 'call-b': '' }
+  for (const piece of piecesOf(streamedToken, 4))
+    for (const [toolCallId, data] of [
+      ['call-a', piece],
+      ['call-b', 'ls -la\n'],
+    ] as const)
+      outputs[toolCallId] += JSON.parse(
+        redactStream(terminalChunkOf(toolCallId, data)),
+      ).update._meta.terminal_output_delta.data
+  expect(longestTokenPieceIn(outputs['call-a'] ?? '')).toBeLessThan(8)
+  expect(outputs['call-b']).toBe('ls -la\n'.repeat(piecesOf(streamedToken, 4).length))
+})
+
+const toolCallOf = (toolCallId: string, rawInput: unknown) =>
+  JSON.stringify({ update: { sessionUpdate: 'tool_call', toolCallId, status: 'pending', rawInput } })
+
+test('a token split across chunks stays redacted when messages with many fields or many tool calls stream in between', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const wideInput = { paths: Array.from({ length: 1100 }, (_, index) => `file-${index}.ts`) }
+  let text = ''
+  let call = 0
+  for (const piece of piecesOf(streamedToken, 4)) {
+    text += JSON.parse(redactStream(messageChunkOf(piece))).update.content.text
+    redactStream(toolCallOf(`wide-${call}`, wideInput))
+    for (let other = 0; other < 1100; other++) redactStream(toolCallOf(`call-${call}-${other}`, { path: 'a.ts' }))
+    call++
+  }
+  expect(longestTokenPieceIn(text)).toBeLessThan(8)
+})
+
+test('a piece of a token is redacted in a field that is not joined across messages, such as the end of a command output', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const update = {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'call-a',
+    rawOutput: { formatted_output: `…${streamedToken.slice(20)}` },
+  }
+  const forwarded = JSON.parse(redactStream(JSON.stringify({ update })))
+  expect(longestTokenPieceIn(forwarded.update.rawOutput.formatted_output)).toBeLessThan(8)
+})
+
+test('a tool call that finished starts its output afresh when its id comes back', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const signingPart = streamedToken.slice('sk-ant-oat01-'.length)
+  redactStream(terminalChunkOf('call-a', signingPart.slice(0, 4)))
+  redactStream(
+    JSON.stringify({ update: { sessionUpdate: 'tool_call_update', toolCallId: 'call-a', status: 'completed' } }),
+  )
+  const next = JSON.parse(redactStream(terminalChunkOf('call-a', signingPart.slice(4, 8))))
+  expect(next.update._meta.terminal_output_delta.data).toBe(signingPart.slice(4, 8))
+})
+
+test('a stream holding no token, or a host with no sign-in, passes each message through as it came', () => {
+  const message = messageChunkOf('plain text that names no sign-in token')
+  expect(createStreamRedactor(() => streamedSecrets)(message)).toBe(message)
+  expect(createStreamRedactor(() => [])(message)).toBe(message)
+  expect(createStreamRedactor(() => streamedSecrets)('not json at all')).toBe('not json at all')
+})
+
+test('a token split across messages that are not JSON is redacted too', () => {
+  const redactStream = createStreamRedactor(() => streamedSecrets)
+  const streamed = piecesOf(streamedToken, 6).map(redactStream).join('')
+  expect(longestTokenPieceIn(streamed)).toBeLessThan(8)
+})
+
+const quadraticTokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/
+const seededPicker = (seed: number) => {
+  let state = seed
+  return (count: number) => {
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+    return state % count
+  }
+}
+
+test('no token format is left once redacted, in texts made of the pieces that tokens are built from', () => {
+  const pick = seededPicker(7)
+  const pieces = ['eyJ', 'a', 'B9', '-', '_', '.', ' ', 'xxxxxxxxxx', 'é', 'sk-ant-oat', 'sk-ant-ort', '..']
+  for (let sample = 0; sample < 20_000; sample++) {
+    const text = Array.from({ length: 1 + pick(30) }, () => pieces[pick(pieces.length)]).join('')
+    expect(redacted(text, [])).not.toMatch(quadraticTokenFormat)
+  }
+  expect(redacted('see eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl ok', [])).toBe('see [redacted] ok')
+})
+
+test('redacting a long run that starts like a token takes linear time', () => {
+  const started = performance.now()
+  expect(redacted(`${'eyJ'.repeat(2_000_000)}.end`, [])).toEndWith('.end')
+  expect(performance.now() - started).toBeLessThan(1000)
 })

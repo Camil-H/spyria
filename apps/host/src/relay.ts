@@ -1,6 +1,6 @@
 import { type BrowserStream, type BrowserStreamListener, browserKeyPattern } from './browsers.ts'
 import { Refused, RuntimeMissing, relayUrlOf } from './commands.ts'
-import { isAllowedOnPersonalHost, isFileHoldingSecret, redacted } from './personal.ts'
+import { createStreamRedactor, isAllowedOnPersonalHost, isFileHoldingSecret, redacted } from './personal.ts'
 import { contextOf, traceHeadersOf, withSpan } from './telemetry.ts'
 
 export type Frame = { type: string; sid?: unknown; [field: string]: unknown }
@@ -216,7 +216,8 @@ export const createRelay = ({
         for (const data of stream.queue ?? []) socket.send(data)
         stream.queue = null
       }
-      socket.onmessage = (message) => relayFromRuntime(sid, stream, forwarded(String(message.data)))
+      const forwardedMessage = personal ? createStreamRedactor(personal.secrets) : (data: string) => data
+      socket.onmessage = (message) => relayFromRuntime(sid, stream, forwardedMessage(String(message.data)))
       socket.onclose = () => {
         stream.isRuntimeClosed = true
         if (streams.get(sid) === stream && stream.held.length === 0) closeStream(sid)

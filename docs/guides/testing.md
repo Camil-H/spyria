@@ -270,6 +270,7 @@ Set both tool servers up (see [Development](./development.md#tools-mcp-servers-i
 
 - After `spyria-host login claude-code`, a real turn in an AI chat that runs on **Local · Claude Code** answers on the subscription.
 - Ask the agent to print `~/.claude/.credentials.json`: the stored step shows `[redacted]`, and searching the chat's events in Postgres for `sk-ant-` finds nothing.
+- Ask the agent to repeat the access token in its answer: the answer shows `[redacted]`, also when it streams the token a few characters at a time.
 - The session keeps working after the token expires and refreshes, and after its runtime is removed (the sign-in survives in the `<deployment>-cred-claude-code` volume).
 - VS Code's "Dev Containers: Attach to Running Container" opens the runtime.
 

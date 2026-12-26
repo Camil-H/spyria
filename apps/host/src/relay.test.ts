@@ -434,3 +434,36 @@ test("closing a browser's file stream stops reading the file, and an invalid key
   expect(refused.reads).toEqual([])
   expect(refused.sent).toEqual([{ type: 'ws_close', sid: 32, error: 'refused: invalid browser key' }])
 })
+
+const splitToken = 'sk-ant-oat01-Qx7Lm2Vb9Rt4Kp8Zw1Hd6Jn3Fs5Gc0YeUa'
+const leakingRuntime = Bun.serve({
+  port: 0,
+  fetch: (request, server) => {
+    if (server.upgrade(request)) return undefined
+    return new Response('Not found', { status: 404 })
+  },
+  websocket: {
+    open: (socket) => {
+      for (const piece of splitToken.match(/.{1,3}/g) ?? [])
+        socket.send(JSON.stringify({ update: { sessionUpdate: 'agent_message_chunk', content: { text: piece } } }))
+    },
+    message: () => {},
+  },
+})
+afterAll(() => leakingRuntime.stop(true))
+const leakingRelay = () => relayTo(leakingRuntime, { personal: { secrets: () => [splitToken] } })
+
+test('a personal host redacts a token the runtime streams a few characters a message', async () => {
+  const { relay, sent } = leakingRelay()
+  await relay.handle({ type: 'ws_connect', sid: 9, runtimeId: 'runtime-1', path: `/sockets/events/${conversationId}` })
+  const pieceCount = Math.ceil(splitToken.length / 3)
+  await waitFor(() => sent.filter((frame) => frame.type === 'ws_msg').length === pieceCount)
+  const streamed = sent
+    .filter((frame) => frame.type === 'ws_msg')
+    .map((frame) => JSON.parse(String(frame.data)).update.content.text)
+    .join('')
+  expect(streamed).toContain('[redacted]')
+  expect(streamed).not.toContain(splitToken.slice(13, 21))
+  expect(streamed).not.toContain(splitToken.slice(-8))
+  await relay.handle({ type: 'ws_close', sid: 9 })
+})

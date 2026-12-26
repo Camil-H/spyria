@@ -18,7 +18,9 @@ const downloadChunkBytes = 4 * 1024 * 1024
 const secretOverlapBytes = 4096
 const downloadChunkPath = /^\/api\/workspace\/chunk(\?|$)/
 const wholeNumber = /^\d+$/
-const tokenFormat = /sk-ant-(?:oat|ort)[\w-]*|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g
+const subscriptionTokenFormat = /sk-ant-(?:oat|ort)[\w-]*/g
+const jwtStart = 'eyJ'
+const minimumJwtSegmentLength = 10
 const claudeTokenValue = /"(?:accessToken|refreshToken)"\s*:\s*"([^"]{8,})"/g
 const minimumSecretLength = 8
 const readerTarget = '/workspace/project'
@@ -69,8 +71,61 @@ export const isAllowedOnPersonalHost = (method: string, path: string) =>
   allowedRequests.some((pattern) => pattern.test(`${method} ${path}`)) &&
   (!downloadChunkPath.test(path) || isOverlappingChunk(path))
 
+type WordRun = { start: number; end: number }
+
+const isWordCode = (code: number) =>
+  (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 45
+
+const endOfWordRun = (text: string, start: number) => {
+  let end = start
+  while (end < text.length && isWordCode(text.charCodeAt(end))) end++
+  return end
+}
+
+const jwtSpansOf = (text: string) => {
+  const spans: WordRun[] = []
+  let searchedJwtStart: number | undefined
+  for (let headerStart = 0; headerStart < text.length; ) {
+    const headerEnd = endOfWordRun(text, headerStart)
+    if (headerEnd === headerStart) {
+      headerStart++
+      continue
+    }
+    const payloadEnd = text[headerEnd] === '.' ? endOfWordRun(text, headerEnd + 1) : headerEnd
+    const signatureEnd = text[payloadEnd] === '.' ? endOfWordRun(text, payloadEnd + 1) : payloadEnd
+    const isJwtShape = payloadEnd - headerEnd - 1 >= minimumJwtSegmentLength && signatureEnd > payloadEnd + 1
+    if (isJwtShape && (searchedJwtStart === undefined || (searchedJwtStart >= 0 && searchedJwtStart < headerStart)))
+      searchedJwtStart = text.indexOf(jwtStart, headerStart)
+    if (
+      isJwtShape &&
+      searchedJwtStart !== undefined &&
+      searchedJwtStart >= 0 &&
+      searchedJwtStart + jwtStart.length + minimumJwtSegmentLength <= headerEnd
+    )
+      spans.push({ start: searchedJwtStart, end: signatureEnd })
+    headerStart = headerEnd
+  }
+  return spans
+}
+
+const withoutJwts = (text: string) => {
+  const spans = jwtSpansOf(text)
+  if (spans.length === 0) return text
+  const parts: string[] = []
+  let kept = 0
+  for (const span of spans) {
+    if (span.start >= kept) parts.push(text.slice(kept, span.start), '[redacted]')
+    kept = Math.max(kept, span.end)
+  }
+  parts.push(text.slice(kept))
+  return parts.join('')
+}
+
 export const redacted = (text: string, secrets: readonly string[]) =>
-  secrets.reduce((result, secret) => result.replaceAll(secret, '[redacted]'), text).replace(tokenFormat, '[redacted]')
+  withoutJwts(secrets.reduce((result, secret) => result.replaceAll(secret, '[redacted]'), text)).replace(
+    subscriptionTokenFormat,
+    '[redacted]',
+  )
 
 const fileContentPath = /^\/api\/workspace\/(media|chunk)(\?|$)/
 
@@ -87,6 +142,114 @@ export const isFileHoldingSecret = (path: string, body: string, secrets: readonl
   if (!fileContentPath.test(path)) return false
   const decoded = decodedFileOf(body)
   return redacted(decoded, secrets) !== decoded
+}
+
+const redactionMark = '[redacted]'
+const publicTokenPrefix = /^(?:sk-ant-(?:oat|ort|api)\d*-|sk-(?:proj-)?|rt_)/
+const fragmentLength = minimumSecretLength
+const fragmentsBySecrets = new WeakMap<readonly string[], Set<string>>()
+
+const signingPartOf = (secret: string) => {
+  const segments = secret.split('.')
+  return segments.length === 3 ? (segments[2] ?? '') : secret.replace(publicTokenPrefix, '')
+}
+
+const fragmentsOf = (secrets: readonly string[]) => {
+  const known = fragmentsBySecrets.get(secrets)
+  if (known) return known
+  const fragments = new Set<string>()
+  for (const signingPart of secrets.map(signingPartOf))
+    for (let start = 0; start + fragmentLength <= signingPart.length; start++)
+      fragments.add(signingPart.slice(start, start + fragmentLength))
+  fragmentsBySecrets.set(secrets, fragments)
+  return fragments
+}
+
+const fragmentMaskOf = (text: string, fragments: Set<string>) => {
+  const mask = new Uint8Array(text.length)
+  if (fragments.size === 0) return mask
+  for (let start = 0; start + fragmentLength <= text.length; start++)
+    if (fragments.has(text.slice(start, start + fragmentLength))) mask.fill(1, start, start + fragmentLength)
+  return mask
+}
+
+type StreamTail = { text: string; endsRedacted: boolean }
+const noTail: StreamTail = { text: '', endsRedacted: false }
+const finishedToolStatuses = ['completed', 'failed']
+
+const continuedRedactionOf = (tail: StreamTail, value: string, fragments: Set<string>) => {
+  const combined = tail.text + value
+  const mask = fragmentMaskOf(combined, fragments)
+  const parts: string[] = []
+  let isRedacting = tail.endsRedacted
+  for (let start = tail.text.length; start < combined.length; ) {
+    const isMasked = mask[start] === 1
+    let end = start
+    while (end < combined.length && (mask[end] === 1) === isMasked) end++
+    if (!isMasked) parts.push(combined.slice(start, end))
+    else if (!isRedacting) parts.push(redactionMark)
+    isRedacting = isMasked
+    start = end
+  }
+  return {
+    text: parts.join(''),
+    tail: { text: combined.slice(-(fragmentLength - 1)), endsRedacted: isRedacting },
+  }
+}
+
+const parsedJsonOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+type StreamedUpdate = { sessionUpdate?: unknown; toolCallId?: unknown; status?: unknown }
+const updateOf = (message: unknown) => ((message as { update?: StreamedUpdate } | null)?.update ?? {}) as StreamedUpdate
+const terminalChannelOf = (toolCallId: unknown) => `terminal/${String(toolCallId)}`
+
+const joinedChannelOf = (update: StreamedUpdate, path: string) => {
+  if (String(update.sessionUpdate).endsWith('_chunk') && path === '/update/content/text')
+    return `text/${String(update.sessionUpdate)}`
+  if (path === '/update/_meta/terminal_output_delta/data') return terminalChannelOf(update.toolCallId)
+  return undefined
+}
+
+const mappedLeavesOf = (value: unknown, path: string, mapLeaf: (path: string, text: string) => string): unknown => {
+  if (typeof value === 'string') return mapLeaf(path, value)
+  if (Array.isArray(value)) return value.map((item, index) => mappedLeavesOf(item, `${path}/${index}`, mapLeaf))
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, mappedLeavesOf(item, `${path}/${key}`, mapLeaf)]),
+  )
+}
+
+const forgetFinishedChannels = (tails: Map<string, StreamTail>, update: StreamedUpdate) => {
+  if (update.sessionUpdate === 'turn_end')
+    for (const channel of tails.keys()) if (channel.startsWith('terminal/')) tails.delete(channel)
+  if (finishedToolStatuses.includes(String(update.status))) tails.delete(terminalChannelOf(update.toolCallId))
+}
+
+export const createStreamRedactor = (secrets: () => readonly string[]) => {
+  const tails = new Map<string, StreamTail>()
+  return (data: string) => {
+    const current = secrets()
+    const fragments = fragmentsOf(current)
+    let isChanged = false
+    const continued = (channel: string | undefined, value: string) => {
+      const redaction = continuedRedactionOf((channel && tails.get(channel)) || noTail, value, fragments)
+      if (channel) tails.set(channel, redaction.tail)
+      if (redaction.text !== value) isChanged = true
+      return redaction.text
+    }
+    const message = parsedJsonOf(data)
+    if (message === undefined) return redacted(continued('raw', data), current)
+    const update = updateOf(message)
+    const leaves = mappedLeavesOf(message, '', (path, value) => continued(joinedChannelOf(update, path), value))
+    forgetFinishedChannels(tails, update)
+    return redacted(isChanged ? JSON.stringify(leaves) : data, current)
+  }
 }
 
 const credentialsMountOf = (prefix: string, tool: CredentialsTool, target = credentialStores[tool].target): Mount => ({
