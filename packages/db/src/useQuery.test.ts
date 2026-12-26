@@ -90,16 +90,30 @@ test('loading earlier messages grows the newest window by a page up to the most 
   ])
 })
 
-test('when new messages push the oldest out of a full newest window, a page anchored at its new oldest message keeps the history shown without a gap', () => {
+test('when new messages push the oldest out of a full newest window, pages anchored at its new oldest message cover every message it no longer holds', () => {
   const fullNewest = { limit: chatMessagesMaximumLimit }
-  const older = { beforeSeq: 4000, limit: chatMessagesMaximumLimit }
-  expect(pagesBridgingNewest([fullNewest], 4010)).toEqual([fullNewest, { beforeSeq: 4010, limit: 50 }])
-  expect(pagesBridgingNewest([fullNewest, { beforeSeq: 4010, limit: 50 }, older], 4020)).toEqual([
+  const older = { beforeSeq: 3001, limit: chatMessagesMaximumLimit }
+  expect(pagesBridgingNewest([fullNewest], 4000, 4010)).toEqual([fullNewest, { beforeSeq: 4010, limit: 10 }])
+  expect(pagesBridgingNewest([fullNewest, { beforeSeq: 4010, limit: 50 }, older], 4010, 4020)).toEqual([
     fullNewest,
-    { beforeSeq: 4020, limit: 100 },
+    { beforeSeq: 4020, limit: 60 },
     older,
   ])
-  expect(pagesBridgingNewest([fullNewest, older], 4030)).toEqual([fullNewest, { beforeSeq: 4030, limit: 50 }, older])
+  expect(pagesBridgingNewest([fullNewest, older], 3001, 3121)).toEqual([
+    fullNewest,
+    { beforeSeq: 3121, limit: 120 },
+    older,
+  ])
+  expect(pagesBridgingNewest([fullNewest], 1000, 3500)).toEqual([
+    fullNewest,
+    { beforeSeq: 3500, limit: chatMessagesMaximumLimit },
+    { beforeSeq: 2500, limit: chatMessagesMaximumLimit },
+    { beforeSeq: 1500, limit: 500 },
+  ])
+  expect(pagesBridgingNewest([fullNewest, { beforeSeq: 4010, limit: 50 }], 4000, 4005)).toEqual([
+    fullNewest,
+    { beforeSeq: 4005, limit: 50 },
+  ])
 })
 
 test('loading earlier messages grows the window by a page, up to the most messages the server serves', () => {

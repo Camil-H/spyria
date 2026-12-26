@@ -111,11 +111,23 @@ export const pagesLoadingEarlier = (
   return lastPageOldestSeq === undefined ? pages : [...pages, { beforeSeq: lastPageOldestSeq, limit: chatPageSize }]
 }
 
-export const pagesBridgingNewest = (pages: readonly ChatPage[], newestOldestSeq: number): readonly ChatPage[] => {
-  const [newest = newestPage, bridge, ...older] = pages
-  return bridge && bridge.limit < chatMessagesMaximumLimit
-    ? [newest, { beforeSeq: newestOldestSeq, limit: grownLimitOf(bridge.limit) }, ...older]
-    : [newest, { beforeSeq: newestOldestSeq, limit: chatPageSize }, ...(bridge ? [bridge] : []), ...older]
+const pagesCoveringSeqs = (fromSeq: number, beforeSeq: number): readonly ChatPage[] =>
+  Array.from({ length: Math.max(0, Math.ceil((beforeSeq - fromSeq) / chatMessagesMaximumLimit)) }, (_, index) => {
+    const pageBeforeSeq = beforeSeq - index * chatMessagesMaximumLimit
+    return { beforeSeq: pageBeforeSeq, limit: Math.min(chatMessagesMaximumLimit, pageBeforeSeq - fromSeq) }
+  })
+
+export const pagesBridgingNewest = (
+  pages: readonly ChatPage[],
+  previousOldestSeq: number,
+  newestOldestSeq: number,
+): readonly ChatPage[] => {
+  const [newest = newestPage, next, ...older] = pages
+  const reachedSeq = next?.beforeSeq ?? previousOldestSeq
+  const nextLimit = next ? next.limit + Math.max(0, newestOldestSeq - reachedSeq) : Number.POSITIVE_INFINITY
+  return next && nextLimit <= chatMessagesMaximumLimit
+    ? [newest, { beforeSeq: newestOldestSeq, limit: nextLimit }, ...older]
+    : [newest, ...pagesCoveringSeqs(reachedSeq, newestOldestSeq), ...(next ? [next] : []), ...older]
 }
 const oldestSeqOf = (roots: readonly object[]) => Math.min(...roots.map((root) => (root as { seq: number }).seq))
 
@@ -184,7 +196,7 @@ export const useChatMessages = (workspaceId: WorkspaceId, chatId: ChatId) => {
   const shownAfterNewestMoved = (newestOldestSeq: number) =>
     newest.limit < chatMessagesMaximumLimit
       ? { ...shown, pages: [{ ...newest, limit: grownLimitOf(newest.limit) }, ...pages.slice(1)] }
-      : { ...shown, oldestSeq: newestOldestSeq, pages: pagesBridgingNewest(pages, newestOldestSeq) }
+      : { ...shown, oldestSeq: newestOldestSeq, pages: pagesBridgingNewest(pages, shown.oldestSeq, newestOldestSeq) }
   if (!isShownChat) setShown({ chatId, pages, since, oldestSeq: Number.POSITIVE_INFINITY })
   else if (isComplete && rowCount === 0 && hasEarlier) loadEarlier()
   else if (oldestSeq !== undefined && oldestSeq !== shown.oldestSeq)
