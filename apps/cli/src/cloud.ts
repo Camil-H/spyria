@@ -8,8 +8,9 @@ import { type DnsRecord, finishHttps, recordLinesOf } from './cloud-https.ts'
 import { backendFileOf, hasOwnBackend, signedInPrincipalOf, stateBackendOf, stateFileName } from './cloud-state.ts'
 import { installFolderOf } from './commands.ts'
 import { askerOf, type Flags, type ProcessEnvironment } from './flags.ts'
+import { repository } from './github.ts'
 import type { OperatorSettings } from './operator-api.ts'
-import { cliVersion, isNewerVersion, latestVersion, repository } from './release.ts'
+import { cliVersion, isNewerVersion, latestVersion } from './release.ts'
 import {
   type AssetDownload,
   cosignCheckOf,
