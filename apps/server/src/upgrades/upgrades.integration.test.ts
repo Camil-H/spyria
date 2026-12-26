@@ -12,8 +12,8 @@ import {
 import { createCloudUpgrader } from './cloud-upgrader.ts'
 import { createComposeUpgrader } from './compose-upgrader.ts'
 import { createReleaseCheck } from './release-check.ts'
-import { createUpgradeJobs, notTakenMessage } from './upgrade-jobs.ts'
-import { upgradeJobType } from './upgrade-requests.ts'
+import { createUpgradeJobs } from './upgrade-jobs.ts'
+import { notTakenMessage, upgradeJobType } from './upgrade-requests.ts'
 import type { Upgrader } from './upgrader.ts'
 
 const { database } = await openSharedTestApp()
@@ -380,4 +380,28 @@ test('a cloud that does not answer refuses the click within its deadline, with n
   })
   expect([...(await upgradeRequestsRecorded())]).toEqual([])
   expect([...(await queuedUpgradeJobs())]).toEqual([])
+})
+
+test('a request whose job never ran, such as one queued by a workspace suspended since, stops blocking upgrades after 10 minutes and is never handed over late', async () => {
+  const cloud = gcpCloud()
+  const onCloud = appWith({ upgrader: cloud.upgrader })
+  expect((await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)).status).toBe(
+    202,
+  )
+  const [lostJob] = (await queuedUpgradeJobs()).map(({ payload }) => payload)
+  await database.$client`delete from jobs where type = ${upgradeJobType}`
+  await database.$client`update spyria_upgrade_requests set requested_at = now() - interval '11 minutes'`
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
+    upgrade: { state: 'failed', from: '1.3.0', to: '1.4.0', message: notTakenMessage },
+  })
+  await runUpgradeJob(cloud.upgrader, lostJob ?? {})
+  expect(cloud.runs).toHaveLength(0)
+  expect([...(await upgradeRequestsRecorded())]).toEqual([
+    { version: '1.4.0', from_version: '1.3.0', outcome: 'refused', refusal: notTakenMessage },
+  ])
+  expect((await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)).status).toBe(
+    202,
+  )
+  await runUpgradeJobs(cloud.upgrader)
+  expect(cloud.runs).toHaveLength(1)
 })

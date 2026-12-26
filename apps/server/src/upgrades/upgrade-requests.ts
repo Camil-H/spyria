@@ -13,6 +13,11 @@ export type UpgradeRequest = {
 }
 
 export const upgradeJobType = 'spyria.upgrade'
+export const notTakenMessage = 'Spyria could not hand the upgrade over: try again'
+const handOverWindowMilliseconds = 10 * 60_000
+
+export const isHandOverOver = (request: UpgradeRequest, now: number) =>
+  now - Date.parse(request.requestedAt) >= handOverWindowMilliseconds
 
 export const tryLockUpgradeRequests = async (sql: Sql) => {
   const [row] = await sql<{ locked: boolean }[]>`
