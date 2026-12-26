@@ -3,6 +3,7 @@ import { isStableVersion } from './versions.ts'
 export const spyriaRepository = 'Camil-H/spyria'
 const checkEveryMilliseconds = 6 * 60 * 60_000
 const retryAfterFailureMilliseconds = 15 * 60_000
+export const releaseCheckTimeoutMilliseconds = 4_000
 
 export type LatestRelease = { version: string; notesUrl: string }
 
@@ -19,7 +20,7 @@ export const createReleaseCheck = ({
   const fetchLatest = async (): Promise<LatestRelease | null> => {
     const response = await fetch(`${githubApi}/repos/${spyriaRepository}/releases/latest`, {
       headers: { accept: 'application/vnd.github+json' },
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(releaseCheckTimeoutMilliseconds),
     })
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for the latest release`)
     const { tag_name: tag } = (await response.json()) as { tag_name?: string }

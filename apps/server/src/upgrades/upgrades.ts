@@ -34,9 +34,10 @@ export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrade
   if (permissions === null) throw new NotWorkspaceAdmin()
   if (!isWorkspaceAdmin(permissions))
     return { version, latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null }
-  const latest = (await releaseCheck?.()) ?? null
-  const upgrades =
-    upgrader && (await upgrader.status(await latestUpgradeRequestOf(database.$client)).catch(() => undefined))
+  const [latest, upgrades] = await Promise.all([
+    releaseCheck ? releaseCheck() : null,
+    upgrader?.status(await latestUpgradeRequestOf(database.$client)).catch(() => undefined),
+  ])
   return {
     version,
     latest,

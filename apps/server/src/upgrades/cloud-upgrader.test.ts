@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { createCloudUpgrader, type UpgradeJob } from './cloud-upgrader.ts'
+import { cloudDeadlineMilliseconds, createCloudUpgrader, type UpgradeJob } from './cloud-upgrader.ts'
+import { releaseCheckTimeoutMilliseconds } from './release-check.ts'
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: unknown }
 const fakeCloud = (answer: (call: Call) => unknown) => {
@@ -228,17 +229,33 @@ test('once the server runs the version it was asked for, the upgrade is over eve
   expect((await upgraderRunning('1.3.0').status(request)).upgrade?.state).toBe('failed')
 })
 
-test('a cloud that does not answer in time is reported instead of holding the request open', async () => {
+test('a cloud that does not answer, or stalls in its answer, is reported within one deadline for the whole request', async () => {
   const silent = (_url: string, init?: RequestInit) =>
     new Promise<Response>((_resolve, reject) =>
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
     )
-  const upgrader = createCloudUpgrader(
-    { cloud: 'gcp', project: 'p', region: 'r', job: 'j' },
-    { fetchWith: silent, environment: {}, callTimeoutMilliseconds: 50 },
-  )
-  expect(await outcome(upgrader.start('1.4.0', undefined))).toBe(
-    'The cloud did not answer within 0.05 seconds: try again',
-  )
-  expect(await outcome(upgrader.status(request))).toBe('The cloud did not answer within 0.05 seconds: try again')
+  const stalledBody = async (_url: string, init?: RequestInit) =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => {
+          controller.enqueue(new TextEncoder().encode('{"access'))
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason))
+        },
+      }),
+    )
+  const deaf = () => new Promise<Response>(() => {})
+  const gcp: UpgradeJob = { cloud: 'gcp', project: 'p', region: 'r', job: 'j' }
+  for (const fetchWith of [silent, stalledBody, deaf]) {
+    const upgrader = createCloudUpgrader(gcp, { fetchWith, environment: {}, deadlineMilliseconds: 50 })
+    const startedAt = Date.now()
+    expect(await outcome(upgrader.start('1.4.0', undefined))).toBe(
+      'The cloud did not answer within 0.05 seconds: try again',
+    )
+    expect(await outcome(upgrader.status(request))).toBe('The cloud did not answer within 0.05 seconds: try again')
+    expect(Date.now() - startedAt).toBeLessThan(1_000)
+  }
+})
+
+test('an upgrade request asks GitHub and the cloud within the 10 seconds Bun gives a request', () => {
+  expect(releaseCheckTimeoutMilliseconds + cloudDeadlineMilliseconds).toBeLessThan(10_000)
 })

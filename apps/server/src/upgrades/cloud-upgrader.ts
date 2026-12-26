@@ -9,7 +9,7 @@ import {
   type Fetch,
   gcpAuthorizationOf,
 } from '../cloud/identity.ts'
-import { UpgradeRefused, UpgraderUnreachable } from './errors.ts'
+import { CloudUnanswered, UpgradeRefused, UpgraderUnreachable } from './errors.ts'
 import type { UpgradeRequest } from './upgrade-requests.ts'
 import type { Upgrader, UpgradeStatus } from './upgrader.ts'
 import { isNewerVersion } from './versions.ts'
@@ -200,7 +200,7 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
 const clockSlackMilliseconds = 10_000
 const startWindowMilliseconds = 5 * 60_000
 
-const defaultCallTimeoutMilliseconds = 20_000
+export const cloudDeadlineMilliseconds = 5_000
 
 const unseenRunMessageOf = (job: UpgradeJob) =>
   job.cloud === 'aws'
@@ -209,14 +209,22 @@ const unseenRunMessageOf = (job: UpgradeJob) =>
       ? `The upgrade job did not start or did not finish: the run history of the Logic App ${job.workflow} and the Log Analytics workspace of Spyria say why`
       : `The upgrade job did not start or did not finish: the executions of the Cloud Run job ${job.job} and Cloud Logging say why`
 
-const timedFetchOf =
-  (fetchWith: Fetch, timeoutMilliseconds: number): Fetch =>
-  (url, init) =>
-    fetchWith(url, { ...init, signal: AbortSignal.timeout(timeoutMilliseconds) }).catch((error: unknown) => {
-      if (error instanceof Error && error.name === 'TimeoutError')
-        throw new UpgradeRefused(`The cloud did not answer within ${timeoutMilliseconds / 1000} seconds: try again`)
-      throw error
-    })
+const withinDeadline = <Result>(
+  fetchWith: Fetch,
+  deadlineMilliseconds: number,
+  work: (deadlineFetch: Fetch) => Promise<Result>,
+) => {
+  const signal = AbortSignal.timeout(deadlineMilliseconds)
+  const unanswered = () => new CloudUnanswered(deadlineMilliseconds / 1000)
+  const deadline = new Promise<never>((_resolve, reject) =>
+    signal.addEventListener('abort', () => reject(unanswered()), { once: true }),
+  )
+  const deadlineFetch: Fetch = (url, init) => fetchWith(url, { ...init, signal })
+  return Promise.race([work(deadlineFetch), deadline]).catch((error: unknown) => {
+    if (signal.aborted) throw unanswered()
+    throw error
+  })
+}
 
 const upgradeOf = (
   job: UpgradeJob,
@@ -246,35 +254,38 @@ export const createCloudUpgrader = (
     fetchWith = fetch,
     environment = process.env,
     now = Date.now,
-    callTimeoutMilliseconds = defaultCallTimeoutMilliseconds,
+    deadlineMilliseconds = cloudDeadlineMilliseconds,
   }: {
     runningVersion?: string
     fetchWith?: Fetch
     environment?: Environment
     now?: () => number
-    callTimeoutMilliseconds?: number
+    deadlineMilliseconds?: number
   } = {},
 ): Upgrader => {
-  const timedFetch = timedFetchOf(fetchWith, callTimeoutMilliseconds)
-  const cloudJob =
+  const cloudJobWith = (deadlineFetch: Fetch) =>
     job.cloud === 'aws'
-      ? awsJobOf(job, timedFetch, environment)
+      ? awsJobOf(job, deadlineFetch, environment)
       : job.cloud === 'azure'
-        ? azureJobOf(job, timedFetch, environment)
-        : gcpJobOf(job, timedFetch)
+        ? azureJobOf(job, deadlineFetch, environment)
+        : gcpJobOf(job, deadlineFetch)
+  const withCloudJob = <Result>(work: (cloudJob: CloudJob) => Promise<Result>) =>
+    withinDeadline(fetchWith, deadlineMilliseconds, (deadlineFetch) => work(cloudJobWith(deadlineFetch)))
   const upgradeAt = (request: UpgradeRequest | undefined, execution: Execution | undefined) =>
     upgradeOf(job, runningVersion, request, execution, now())
   return {
     kind: 'cloud',
-    status: async (latestRequest) => ({
-      isAvailable: true,
-      upgrade: upgradeAt(latestRequest, await cloudJob.latest()),
-    }),
-    start: async (_version, latestRequest) => {
-      const execution = await cloudJob.latest()
-      if (execution?.state === 'running' || upgradeAt(latestRequest, execution)?.state === 'running')
-        throw new UpgradeRefused('An upgrade of Spyria is already running')
-      await cloudJob.start()
-    },
+    status: (latestRequest) =>
+      withCloudJob(async (cloudJob) => ({
+        isAvailable: true,
+        upgrade: upgradeAt(latestRequest, await cloudJob.latest()),
+      })),
+    start: (_version, latestRequest) =>
+      withCloudJob(async (cloudJob) => {
+        const execution = await cloudJob.latest()
+        if (execution?.state === 'running' || upgradeAt(latestRequest, execution)?.state === 'running')
+          throw new UpgradeRefused('An upgrade of Spyria is already running')
+        await cloudJob.start()
+      }),
   }
 }

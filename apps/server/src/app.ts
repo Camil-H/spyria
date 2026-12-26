@@ -293,6 +293,7 @@ const statusByErrorCode: Record<string, number> = {
   upgrade_refused: 409,
   upgrades_unavailable: 409,
   upgrader_unreachable: 502,
+  cloud_unanswered: 504,
   attachment_not_allowed: 415,
   attachment_too_large: 413,
   too_many_pending_uploads: 413,
