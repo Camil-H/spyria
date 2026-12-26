@@ -20,6 +20,7 @@ const requestOf = (outcome: UpgradeRequest['outcome']): UpgradeRequest => ({
   requestedAt,
   outcome,
   refusal: outcome === 'refused' ? 'Cloud Run answered 403: denied' : null,
+  sentAt: outcome === 'sent' ? requestedAt : null,
 })
 const observationOf = (runSinceRequest: UpgradeRun | null, isRunning = false): UpgradeObservation => ({
   isAvailable: true,
@@ -71,6 +72,19 @@ for (const outcome of ['queued', 'sent', 'refused'] as const)
             : (expectedWithoutRun[outcome][minutes] as UpgradeStatus),
         )
       })
+
+test('a request handed over late waits 5 minutes from its hand-over for its run, not from the click', () => {
+  const sentLate = { ...requestOf('sent'), sentAt: new Date(minutesAfterRequest(7)).toISOString() }
+  const statusAt = (minutes: number) =>
+    upgradeStatusOf({
+      request: sentLate,
+      version: '1.3.0',
+      observation: observationOf(null),
+      now: minutesAfterRequest(minutes),
+    })
+  expect(statusAt(9)).toEqual({ state: 'running', ...requested, at: requestedAt })
+  expect(statusAt(13)).toEqual({ state: 'failed', ...requested, at: requestedAt, message: unseenRunMessage })
+})
 
 test('without a request, or once the server runs the version asked for, the upgrader reports its own last upgrade', () => {
   for (const [request, version] of [

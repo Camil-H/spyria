@@ -347,6 +347,7 @@ export const createApp = ({
   hostImage,
   releaseCheck,
   upgrader,
+  offersUpgrades = false,
   version = 'dev',
   setupToken,
   installHostToken,
@@ -400,6 +401,7 @@ export const createApp = ({
   hostImage?: string
   releaseCheck?: ReleaseCheck
   upgrader?: Upgrader
+  offersUpgrades?: boolean
   version?: string
   setupToken?: string
   installHostToken?: string
@@ -1106,7 +1108,7 @@ export const createApp = ({
     .get(spyriaVersionPath, (context) =>
       endpointResponse('Reading the version of Spyria', 200, () =>
         spyriaVersionOf(
-          { database: context.get('database'), version, releaseCheck, upgrader },
+          { database: context.get('database'), version, releaseCheck, upgrader, offersUpgrades },
           context.get('zeroContext'),
         ),
       ),
@@ -1115,7 +1117,7 @@ export const createApp = ({
       const body = await context.req.json().catch(() => null)
       return endpointResponse('Starting an upgrade of Spyria', 202, () =>
         upgradeSpyria(
-          { database: context.get('database'), version, releaseCheck, upgrader },
+          { database: context.get('database'), version, releaseCheck, upgrader, offersUpgrades },
           context.get('zeroContext'),
           body,
         ),

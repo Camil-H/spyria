@@ -4,7 +4,8 @@ CREATE TABLE "spyria_upgrade_requests" (
 	"from_version" text NOT NULL,
 	"requested_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"outcome" text DEFAULT 'queued' NOT NULL,
-	"refusal" text
+	"refusal" text,
+	"sent_at" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE INDEX "spyria_upgrade_requests_requested_at_index" ON "spyria_upgrade_requests" ("requested_at");

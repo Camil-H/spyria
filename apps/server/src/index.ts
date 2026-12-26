@@ -119,7 +119,8 @@ const instanceSignInApps = {
 await assertInstanceAppsConfigured(database, instanceSignInApps)
 const organizations = organizationsOf(process.env.SPYRIA_ORGANIZATIONS)
 await assertOrganizationsServed(database, organizations)
-const upgrader = instanceUpgraderOf(process.env, { servesOneOrganization: organizations === 'one' })
+const offersUpgrades = organizations === 'one'
+const upgrader = instanceUpgraderOf(process.env, { servesOneOrganization: offersUpgrades })
 const billingRefusal = billingRefusalOf(billing, organizations === 'several')
 if (billingRefusal) throw new Error(billingRefusal)
 const { billingProvider, billingEvents } = await billingAdaptersOf(billing, process.env)
@@ -151,6 +152,7 @@ const app = createApp({
   hostImage,
   releaseCheck,
   upgrader,
+  offersUpgrades,
   setupToken: process.env.SPYRIA_SETUP_TOKEN || undefined,
   installHostToken,
   organizations,

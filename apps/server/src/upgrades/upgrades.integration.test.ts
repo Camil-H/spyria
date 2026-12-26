@@ -63,6 +63,7 @@ const appWith = (options: Partial<Parameters<typeof createApp>[0]> = {}) =>
     version: '1.3.0',
     releaseCheck: createReleaseCheck({ githubApi: github.url.origin }),
     upgrader: composeUpgrader,
+    offersUpgrades: true,
     ...options,
   })
 const app = appWith()
@@ -473,5 +474,30 @@ test('a failed run of a request whose hand-over was never recorded shows its own
       to: '1.4.0',
       message: 'The upgrade job failed: its log is in Cloud Logging, under the upgrade job',
     },
+  })
+})
+
+test('on an instance serving several organizations, a workspace admin sees only the version running and cannot start an upgrade, which the operator runs on the machine', async () => {
+  const onSeveral = appWith({ offersUpgrades: false })
+  expect(await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onSeveral)).toEqual({
+    status: 200,
+    body: { version: '1.3.0', latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null },
+  })
+  expect(
+    await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onSeveral),
+  ).toMatchObject({ status: 409, body: { error: 'upgrades_unavailable' } })
+  expect([...(await upgradeRequestsRecorded())]).toEqual([])
+  expect([...(await queuedUpgradeJobs())]).toEqual([])
+})
+
+test('the start window of a request sent late counts from its hand-over, not from the click', async () => {
+  const cloud = gcpCloud()
+  const onCloud = appWith({ upgrader: cloud.upgrader })
+  await asked(aliceInAcme, 'POST', '/api/spyria-version/upgrade', { version: '1.4.0' }, onCloud)
+  await database.$client`update spyria_upgrade_requests set requested_at = now() - interval '7 minutes'`
+  await runUpgradeJobs(cloud.upgrader)
+  expect(cloud.runs).toHaveLength(1)
+  expect((await asked(aliceInAcme, 'GET', '/api/spyria-version', undefined, onCloud)).body).toMatchObject({
+    upgrade: { state: 'running', from: '1.3.0', to: '1.4.0' },
   })
 })

@@ -299,6 +299,7 @@ export const spyriaUpgradeRequests = table(
     requestedAt: instant().notNull().defaultNow(),
     outcome: text().$type<'queued' | 'sent' | 'refused'>().notNull().default('queued'),
     refusal: text(),
+    sentAt: instant(),
   },
   (table) => [index().on(table.requestedAt)],
 )

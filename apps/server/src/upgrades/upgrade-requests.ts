@@ -10,6 +10,7 @@ export type UpgradeRequest = {
   requestedAt: string
   outcome: 'queued' | 'sent' | 'refused'
   refusal: string | null
+  sentAt: string | null
 }
 
 export const upgradeJobType = 'spyria.upgrade'
@@ -20,18 +21,30 @@ export const tryLockUpgradeRequests = async (sql: Sql) => {
   return row?.locked === true
 }
 
-const upgradeRequestsWhere = async (sql: Sql, id: string | null) => {
-  const [request] = await sql<(Omit<UpgradeRequest, 'requestedAt'> & { requestedAt: Date })[]>`
-    select id, version, from_version as "fromVersion", requested_at as "requestedAt", outcome, refusal
-    from spyria_upgrade_requests where ${id}::text is null or id = ${id}
-    order by requested_at desc, id desc limit 1`
-  return request && { ...request, requestedAt: new Date(request.requestedAt).toISOString() }
+type UpgradeRequestRow = Omit<UpgradeRequest, 'requestedAt' | 'sentAt'> & { requestedAt: Date; sentAt: Date | null }
+
+const upgradeRequestOfRow = (row: UpgradeRequestRow | undefined): UpgradeRequest | undefined =>
+  row && {
+    ...row,
+    requestedAt: new Date(row.requestedAt).toISOString(),
+    sentAt: row.sentAt && new Date(row.sentAt).toISOString(),
+  }
+
+export const latestUpgradeRequestOf = async (sql: Sql) => {
+  const [row] = await sql<UpgradeRequestRow[]>`
+    select id, version, from_version as "fromVersion", requested_at as "requestedAt", outcome, refusal,
+      sent_at as "sentAt"
+    from spyria_upgrade_requests order by requested_at desc, id desc limit 1`
+  return upgradeRequestOfRow(row)
 }
 
-export const latestUpgradeRequestOf = (sql: Sql): Promise<UpgradeRequest | undefined> => upgradeRequestsWhere(sql, null)
-
-export const upgradeRequestOf = (sql: Sql, id: string): Promise<UpgradeRequest | undefined> =>
-  upgradeRequestsWhere(sql, id)
+export const upgradeRequestOf = async (sql: Sql, id: string) => {
+  const [row] = await sql<UpgradeRequestRow[]>`
+    select id, version, from_version as "fromVersion", requested_at as "requestedAt", outcome, refusal,
+      sent_at as "sentAt"
+    from spyria_upgrade_requests where id = ${id}`
+  return upgradeRequestOfRow(row)
+}
 
 export const queueUpgradeRequest = (
   sql: Sql,
@@ -46,7 +59,7 @@ export const queueUpgradeRequest = (
     from request`
 
 export const markUpgradeRequestSent = (sql: Sql, id: string) =>
-  sql`update spyria_upgrade_requests set outcome = 'sent' where id = ${id} and outcome = 'queued'`
+  sql`update spyria_upgrade_requests set outcome = 'sent', sent_at = now() where id = ${id} and outcome = 'queued'`
 
 export const markUpgradeRequestRefused = (sql: Sql, id: string, refusal: string) =>
   sql`update spyria_upgrade_requests set outcome = 'refused', refusal = ${refusal} where id = ${id} and outcome = 'queued'`

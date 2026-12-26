@@ -10,6 +10,7 @@ export const upgradeRunningMessage = 'An upgrade of Spyria is already running'
 export const notHandedOverMessage = 'Spyria could not hand the upgrade over: try again'
 
 const ageOf = (request: UpgradeRequest, now: number) => now - Date.parse(request.requestedAt)
+const sinceSentOf = (request: UpgradeRequest, now: number) => now - Date.parse(request.sentAt ?? request.requestedAt)
 
 export const isStartedSince = (request: UpgradeRequest, at: string) =>
   Date.parse(at) >= Date.parse(request.requestedAt) - clockSlackMilliseconds
@@ -38,7 +39,7 @@ export const upgradeStatusOf = ({
     return isHandOverLate(request, now)
       ? { state: 'failed', ...asked, message: notHandedOverMessage }
       : { state: 'running', ...asked }
-  return ageOf(request, now) < startWindowMilliseconds
+  return sinceSentOf(request, now) < startWindowMilliseconds
     ? { state: 'running', ...asked }
     : { state: 'failed', ...asked, message: observation.unseenRunMessage }
 }

@@ -221,6 +221,7 @@ const app = createApp({
   version: e2eSpyriaVersion,
   releaseCheck: fakeUpgrades.releaseCheck,
   upgrader: fakeUpgrades.upgrader,
+  offersUpgrades: true,
   testDatabaseByName: databaseByName,
   billing,
   enterpriseUrl: enterpriseUrlOf(process.env.SPYRIA_ENTERPRISE_URL),

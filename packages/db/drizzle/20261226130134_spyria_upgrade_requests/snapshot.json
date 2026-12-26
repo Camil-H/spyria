@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "722d8bcd-5492-4188-b19b-aecc5a67331f",
+  "id": "fd265e8a-34b9-431b-813f-86026bb72136",
   "prevIds": ["a55938da-0528-4331-955c-45f111db9988"],
   "ddl": [
     {
@@ -5193,6 +5193,19 @@
       "generated": null,
       "identity": null,
       "name": "refusal",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "spyria_upgrade_requests"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "sent_at",
       "entityType": "columns",
       "schema": "public",
       "table": "spyria_upgrade_requests"

@@ -12,7 +12,13 @@ type Member = { workspaceId: string; userId: string }
 
 const releaseCheckOffMessage =
   'This Spyria does not check for new releases, so it upgrades only with spyria upgrade, or spyria setup --cloud, on the machine that installed it'
-type Upgrades = { database: Database; version: string; releaseCheck?: ReleaseCheck; upgrader?: Upgrader }
+type Upgrades = {
+  database: Database
+  version: string
+  releaseCheck?: ReleaseCheck
+  upgrader?: Upgrader
+  offersUpgrades: boolean
+}
 
 const workspacePermissionsOf = async (database: Database, { workspaceId, userId }: Member) => {
   const granted = await database.$client<{ permission: string | null }[]>`
@@ -30,10 +36,13 @@ const requireWorkspaceAdmin = async (database: Database, member: Member) => {
   if (!isWorkspaceAdmin(await workspacePermissionsOf(database, member))) throw new NotWorkspaceAdmin()
 }
 
-export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrader }: Upgrades, member: Member) => {
+export const spyriaVersionOf = async (
+  { database, version, releaseCheck, upgrader, offersUpgrades }: Upgrades,
+  member: Member,
+) => {
   const permissions = await workspacePermissionsOf(database, member)
   if (permissions === null) throw new NotWorkspaceAdmin()
-  if (!isWorkspaceAdmin(permissions))
+  if (!offersUpgrades || !isWorkspaceAdmin(permissions))
     return { version, latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null }
   const request = upgrader && (await latestUpgradeRequestOf(database.$client))
   const [latest, observation] = await Promise.all([
@@ -50,12 +59,12 @@ export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrade
 }
 
 export const upgradeSpyria = async (
-  { database, version, releaseCheck, upgrader }: Upgrades,
+  { database, version, releaseCheck, upgrader, offersUpgrades }: Upgrades,
   member: Member,
   body: unknown,
 ) => {
   await requireWorkspaceAdmin(database, member)
-  if (!upgrader) throw new UpgradesUnavailable()
+  if (!offersUpgrades || !upgrader) throw new UpgradesUnavailable()
   const target = String((body as { version?: unknown } | null)?.version ?? '')
   if (!isStableVersion(target) || !isNewerVersion(target, version))
     throw new UpgradeRefused(`Spyria runs ${version}: it upgrades only to a newer release`)

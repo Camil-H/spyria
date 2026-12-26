@@ -29,6 +29,7 @@ const request = {
   requestedAt: '2026-12-07T00:00:00.000Z',
   outcome: 'queued' as const,
   refusal: null,
+  sentAt: null,
 }
 const secondsOf = (instant: string) => Date.parse(instant) / 1000
 
