@@ -16,6 +16,7 @@ import { doctor, releaseFilesOf, restore, upgrade } from './commands.ts'
 import { parseEnvironment, serializeEnvironment, withSecrets } from './environment.ts'
 import { parseFlags } from './flags.ts'
 import { setup } from './setup.ts'
+import { encoded, publishedOf } from './testing/fakes.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'spyria-commands-'))
 const deployment = `spyria-test-${crypto.randomUUID().slice(0, 8)}`
@@ -69,17 +70,6 @@ const release = Bun.serve({
     if (pathname === '/v0.1.0/deploy/bifrost.json') return new Response('{"release":"0.1.0"}')
     return new Response('not found', { status: 404 })
   },
-})
-const encoded = (text: string) => new TextEncoder().encode(text)
-const sha256Of = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
-const publishedOf = (assets: Record<string, Uint8Array>, checksummed = assets) => ({
-  ...assets,
-  'spyria-checksums.txt': encoded(
-    Object.entries(checksummed)
-      .map(([name, bytes]) => `${sha256Of(bytes)}  ${name}\n`)
-      .join(''),
-  ),
-  'spyria-checksums.txt.sigstore.json': encoded('bundle'),
 })
 const releaseFiles = {
   'spyria-compose.yml': encoded('new compose'),

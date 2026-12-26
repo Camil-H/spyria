@@ -8,7 +8,7 @@ const styleCodes = {
   yellow: [33, 39],
   cyan: [36, 39],
 } as const
-export type Style = keyof typeof styleCodes
+type Style = keyof typeof styleCodes
 
 const markerIndent = '  '
 

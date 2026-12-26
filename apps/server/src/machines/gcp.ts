@@ -1,6 +1,6 @@
 import type { MachineCloud, MachinePowerState, MachineSize } from '@spyria/runtime/server'
 import { CloudRefused, gcpAuthorizationOf } from '../cloud/identity.ts'
-import { type MachineCloudContext, machineNameOf } from './machine-context.ts'
+import { type MachineCloudContext, machineNameOf, refusedAnswerOf, withoutSecrets } from './machine-context.ts'
 
 export type GcpMachineSettings = { cloud: 'gcp'; project: string; zone: string; instanceTemplate: string }
 
@@ -13,14 +13,13 @@ type Operation = {
 }
 type Instance = { status?: string }
 
-export const gcpMachineTypes: Record<MachineSize, string> = {
+const gcpMachineTypes: Record<MachineSize, string> = {
   small: 'e2-standard-2',
   medium: 'e2-standard-4',
   large: 'e2-standard-8',
 }
-export const createdHostLabel = 'spyria-created-host'
+const createdHostLabel = 'spyria-created-host'
 const computeApi = 'https://compute.googleapis.com/compute/v1'
-const maximumMessageLength = 300
 const maximumOperationWaits = 15
 const powerStates: Record<string, MachinePowerState> = {
   RUNNING: 'running',
@@ -34,9 +33,6 @@ const powerStates: Record<string, MachinePowerState> = {
   REPAIRING: 'changing',
 }
 
-const withoutSecrets = (text: string, secrets: string[]) =>
-  secrets.filter(Boolean).reduce((redacted, secret) => redacted.replaceAll(secret, '[hidden]'), text)
-
 class GceRefused extends CloudRefused {
   constructor(
     action: string,
@@ -44,7 +40,7 @@ class GceRefused extends CloudRefused {
     readonly reason: string,
     message: string,
   ) {
-    super(`Compute Engine ${action}`, status, `${reason}: ${message}`.slice(0, maximumMessageLength))
+    super(`Compute Engine ${action}`, status, refusedAnswerOf(reason, message))
   }
 }
 

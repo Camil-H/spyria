@@ -6,6 +6,16 @@ import Markdown, { StreamedMarkdown } from './Markdown.tsx'
 import { ChatMediaContext, ConversationProvider, LoadedRemoteImagesContext } from './providers.tsx'
 
 const render = (text: string) => renderToStaticMarkup(<Markdown text={text} />)
+const renderInRuntimeChat = (markdown: ReactElement) => {
+  const commands = { readMedia: async () => new Blob() } as unknown as ConversationCommands
+  return renderToStaticMarkup(
+    <ConversationProvider commands={commands} agentStream={{ subscribe: () => () => undefined }}>
+      <ChatMediaContext value={{ chatId: 'chat-1', isRuntime: true }}>{markdown}</ChatMediaContext>
+    </ConversationProvider>,
+  )
+}
+const autoLoadedShotsOf = (html: string) =>
+  [...html.matchAll(/aria-label="Loading (Shot \d)"/g)].map(([, shot]) => shot)
 
 test('raw HTML from the model is shown as text, never as elements', () => {
   const html = render('<script>window.ran = true</script>\n\nHello <img src="x" onerror="window.ran = true"> there')
@@ -63,13 +73,8 @@ test('a mention of a workspace member is bold, outside code and links, and on a 
 })
 
 test('in a runtime chat, an image path is a file of the runtime, loaded through the server; a URL still waits for a click', () => {
-  const commands = { readMedia: async () => new Blob() } as unknown as ConversationCommands
-  const html = renderToStaticMarkup(
-    <ConversationProvider commands={commands} agentStream={{ subscribe: () => () => undefined }}>
-      <ChatMediaContext value={{ chatId: 'chat-1', isRuntime: true }}>
-        <Markdown text={'![Sales chart](out/sales%20chart.png)\n\n![Logo](https://images.example.com/logo.png)'} />
-      </ChatMediaContext>
-    </ConversationProvider>,
+  const html = renderInRuntimeChat(
+    <Markdown text={'![Sales chart](out/sales%20chart.png)\n\n![Logo](https://images.example.com/logo.png)'} />,
   )
   expect(html).toContain('aria-label="Loading Sales chart"')
   expect(html).toContain('Load image from images.example.com')
@@ -87,15 +92,10 @@ test('a line break stays a line break when asked, as in member messages; standar
 })
 
 test('in a runtime chat, only the first four images load on their own; later ones wait for a click', () => {
-  const commands = { readMedia: async () => new Blob() } as unknown as ConversationCommands
-  const html = renderToStaticMarkup(
-    <ConversationProvider commands={commands} agentStream={{ subscribe: () => () => undefined }}>
-      <ChatMediaContext value={{ chatId: 'chat-1', isRuntime: true }}>
-        <Markdown
-          text={Array.from({ length: 6 }, (_, index) => `![Chart ${index + 1}](chart-${index + 1}.png)`).join('\n\n')}
-        />
-      </ChatMediaContext>
-    </ConversationProvider>,
+  const html = renderInRuntimeChat(
+    <Markdown
+      text={Array.from({ length: 6 }, (_, index) => `![Chart ${index + 1}](chart-${index + 1}.png)`).join('\n\n')}
+    />,
   )
   expect(html.match(/aria-label="Loading Chart \d"/g)).toHaveLength(4)
   expect(html).toContain('Chart 5')
@@ -126,33 +126,17 @@ test('a streamed answer renders as Markdown while it grows, an open code block a
 })
 
 test('a streamed answer loads its first four runtime images on their own across its blocks, as the stored answer does', () => {
-  const commands = { readMedia: async () => new Blob() } as unknown as ConversationCommands
   const text = Array.from(
     { length: 6 },
     (_, index) => `Shot ${index + 1}:\n\n![Shot ${index + 1}](out/${index + 1}.png)`,
   )
-  const html = renderToStaticMarkup(
-    <ConversationProvider commands={commands} agentStream={{ subscribe: () => () => undefined }}>
-      <ChatMediaContext value={{ chatId: 'chat-1', isRuntime: true }}>
-        <StreamedMarkdown text={text.join('\n\n')} />
-      </ChatMediaContext>
-    </ConversationProvider>,
-  )
-  expect([...html.matchAll(/aria-label="Loading Shot \d"/g)].map(([label]) => label)).toEqual(
-    [1, 2, 3, 4].map((shot) => `aria-label="Loading Shot ${shot}"`),
-  )
+  expect(autoLoadedShotsOf(renderInRuntimeChat(<StreamedMarkdown text={text.join('\n\n')} />))).toEqual([
+    'Shot 1',
+    'Shot 2',
+    'Shot 3',
+    'Shot 4',
+  ])
 })
-
-const renderInRuntimeChat = (markdown: ReactElement) => {
-  const commands = { readMedia: async () => new Blob() } as unknown as ConversationCommands
-  return renderToStaticMarkup(
-    <ConversationProvider commands={commands} agentStream={{ subscribe: () => () => undefined }}>
-      <ChatMediaContext value={{ chatId: 'chat-1', isRuntime: true }}>{markdown}</ChatMediaContext>
-    </ConversationProvider>,
-  )
-}
-const autoLoadedShotsOf = (html: string) =>
-  [...html.matchAll(/aria-label="Loading (Shot \d)"/g)].map(([, shot]) => shot)
 
 test('a streamed answer links a reference once the block defining it is complete, as the stored answer does', () => {
   const text =

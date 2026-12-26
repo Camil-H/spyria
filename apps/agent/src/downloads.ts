@@ -4,7 +4,7 @@ import { basename, join, posix } from 'node:path'
 import { insideWorkspace, openRegularFile, visibleEntriesOf } from './workspace.ts'
 import { FileChangedWhileZipped, maximumZipEntries, writeZip, type ZipEntry } from './zip.ts'
 
-export const maximumDownloadBytes = 2 * 1024 * 1024 * 1024
+const maximumDownloadBytes = 2 * 1024 * 1024 * 1024
 export const maximumDownloadChunkBytes = 5 * 1024 * 1024
 const keptMilliseconds = 15 * 60_000
 const idleZipMilliseconds = 5 * 60_000

@@ -1,4 +1,4 @@
-export type RetryOutcome<Result> = { result: Result } | { error: unknown }
+type RetryOutcome<Result> = { result: Result } | { error: unknown }
 type RetrySettings<Result> = {
   timeoutMilliseconds: number
   attempts?: number
@@ -11,13 +11,13 @@ const retriedStatuses = new Set([429, 502, 503, 504])
 export const isConnectionRefused = (error: unknown) =>
   ['ConnectionRefused', 'ECONNREFUSED'].includes(String((error as { code?: unknown })?.code))
 
-export const isNetworkError = (error: unknown) =>
+const isNetworkError = (error: unknown) =>
   error instanceof Error &&
   error.name !== 'TimeoutError' &&
   error.name !== 'AbortError' &&
   (typeof (error as { code?: unknown }).code === 'string' || error instanceof TypeError)
 
-export const isRetriedResponse = (outcome: RetryOutcome<unknown>) =>
+const isRetriedResponse = (outcome: RetryOutcome<unknown>) =>
   'error' in outcome
     ? isNetworkError(outcome.error)
     : outcome.result instanceof Response && retriedStatuses.has(outcome.result.status)

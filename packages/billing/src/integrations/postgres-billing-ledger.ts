@@ -25,7 +25,7 @@ import {
   usageSubscriptionSerialKey,
 } from '../domain/jobs.ts'
 import type { HostSize } from '../domain/plans.ts'
-import type { RuntimeLimit, RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
+import { bySize, type RuntimeLimit, type RuntimeOffer, type SizeFigures } from '../domain/runtime-hours.ts'
 
 const sweepIntervalMilliseconds = 24 * 60 * 60 * 1000
 const epochOf = (column: string, name: string) => `(extract(epoch from ${column}) * 1000)::float8 as "${name}"`
@@ -132,10 +132,8 @@ const planOf = ({ runtimeLimitKind, runtimeLimitAmount, ...row }: PlanRow): Plan
   fellToStarterAt: dateOf(row.fellToStarterAt),
 })
 
-const sizeFiguresOf = (rows: readonly { size: HostSize; seconds: number }[]): SizeFigures => {
-  const secondsOf = (size: HostSize) => rows.find((row) => row.size === size)?.seconds ?? 0
-  return { small: secondsOf('small'), medium: secondsOf('medium'), large: secondsOf('large') }
-}
+const sizeFiguresOf = (rows: readonly { size: HostSize; seconds: number }[]): SizeFigures =>
+  bySize((size) => rows.find((row) => row.size === size)?.seconds ?? 0)
 
 type ReportRow = { day: number; size: HostSize; seconds: number }
 
@@ -143,7 +141,7 @@ const reportOf = (row: ReportRow): RuntimeReport => ({ day: new Date(row.day), s
 
 const isoOf = (instant: Date | null) => instant?.toISOString() ?? null
 
-export const createPostgresBillingLedger = (tx: Transaction, workspaceId: WorkspaceId): BillingLedger => {
+const createPostgresBillingLedger = (tx: Transaction, workspaceId: WorkspaceId): BillingLedger => {
   const query = async <Row>(statement: string, parameters: unknown[] = []) =>
     (tx.location === 'server'
       ? [...(await tx.dbTransaction.query(statement, [workspaceId, ...parameters]))]

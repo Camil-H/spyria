@@ -1,4 +1,4 @@
-import type { Mount } from './docker.ts'
+import { containerHardening, type Mount } from './docker.ts'
 
 export const browserKeyPattern = /^[a-f0-9]{32}$/
 export const browserFileIdPattern = /^[a-f0-9]{32}$/
@@ -47,9 +47,7 @@ export const browserBodyOf = ({
   HostConfig: {
     Init: true,
     NetworkMode: `container:${runtimeContainerId}`,
-    CapDrop: ['ALL'],
-    SecurityOpt: ['no-new-privileges'],
-    ReadonlyRootfs: true,
+    ...containerHardening,
     Privileged: false,
     PublishAllPorts: false,
     Memory: gibibyte,

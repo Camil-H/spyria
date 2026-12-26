@@ -1,4 +1,4 @@
-export type SpyriaUpgradeStatus = {
+type SpyriaUpgradeStatus = {
   state: 'running' | 'succeeded' | 'failed'
   from: string
   to: string

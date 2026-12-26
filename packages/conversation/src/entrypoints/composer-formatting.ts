@@ -1,7 +1,7 @@
 export type TextSelection = Readonly<{ text: string; start: number; end: number }>
 export type TextEdit = Readonly<{ start: number; end: number; insert: string; selectStart: number; selectEnd: number }>
 export type Formatting = 'bold' | 'italic' | 'underline' | 'code' | 'link'
-export type FormattingKey = Readonly<{ key: string; isPrimary: boolean; isShift: boolean; isOtherModifier: boolean }>
+type FormattingKey = Readonly<{ key: string; isPrimary: boolean; isShift: boolean; isOtherModifier: boolean }>
 
 const markerOf = { bold: '**', italic: '*', underline: '__' } as const
 const urlPattern = /^https?:\/\/\S+$/

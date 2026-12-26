@@ -10,7 +10,7 @@ import {
   unconfiguredToolServerFetch,
 } from './tool-server-metadata.ts'
 
-export type LlmGatewaySettings = {
+type LlmGatewaySettings = {
   url: string
   adminUser: string
   adminPassword: string

@@ -96,7 +96,7 @@ export const workspaceProviderOf = async (database: Database, workspaceId: strin
       where workspace_id = ${workspaceId} and workspaces.deleted_at is null`
   )[0]
 
-export type WorkspaceProviderOfEmail = Omit<SsoProvider, 'encryptedClientSecret'> & { isClaiming: boolean }
+type WorkspaceProviderOfEmail = Omit<SsoProvider, 'encryptedClientSecret'> & { isClaiming: boolean }
 
 export const isSameSignInApp = (
   first: Omit<SsoProvider, 'workspaceId' | 'encryptedClientSecret'>,

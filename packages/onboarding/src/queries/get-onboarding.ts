@@ -1,8 +1,12 @@
 import { type Snapshot, workspacePermissionsIn } from '@spyria/db'
 import type { MemberId, WorkspaceId } from '@spyria/kernel'
-import { isOnboardingTask, type OnboardingFacts, tasksToRecordOf, taskViewsOf } from '../domain/tasks.ts'
-
-const seenHostStatuses = new Set(['online', 'offline'])
+import {
+  claimedRuntimeHostStatuses,
+  type OnboardingFacts,
+  onboardingTasksIn,
+  tasksToRecordOf,
+  taskViewsOf,
+} from '../domain/tasks.ts'
 
 export const getOnboarding = (workspaceId: WorkspaceId, memberId: MemberId) => (snapshot: Snapshot) => {
   const inWorkspace = <Row extends { workspaceId: WorkspaceId }>(rows: readonly Row[]) =>
@@ -13,7 +17,7 @@ export const getOnboarding = (workspaceId: WorkspaceId, memberId: MemberId) => (
   const facts: OnboardingFacts = {
     hasGitHubApp: inWorkspace(snapshot.githubApps).length > 0,
     hasClaimedRuntimeHost: inWorkspace(snapshot.runtimeHosts).some(
-      (host) => host.ownerId === null && seenHostStatuses.has(host.status),
+      (host) => host.ownerId === null && claimedRuntimeHostStatuses.includes(host.status as never),
     ),
     hasInvitedSomeone:
       inWorkspace(snapshot.invitations).length > 0 ||
@@ -23,14 +27,16 @@ export const getOnboarding = (workspaceId: WorkspaceId, memberId: MemberId) => (
     hasProfilePicture: memberships.some((membership) => membership.memberId === memberId && membership.avatar !== null),
   }
   const memberRows = own(snapshot.memberOnboarding)
-  const tasksOf = (rows: readonly { task: string }[]) => new Set(rows.map(({ task }) => task).filter(isOnboardingTask))
   const records = {
-    completed: tasksOf([...inWorkspace(snapshot.workspaceOnboarding), ...memberRows.filter((row) => row.isCompleted)]),
-    skipped: tasksOf(memberRows.filter((row) => row.isSkipped)),
+    completed: onboardingTasksIn([
+      ...inWorkspace(snapshot.workspaceOnboarding),
+      ...memberRows.filter((row) => row.isCompleted),
+    ]),
+    skipped: onboardingTasksIn(memberRows.filter((row) => row.isSkipped)),
   }
   const permissions = workspacePermissionsIn(snapshot, workspaceId, memberId)
   return {
-    tasks: taskViewsOf(facts, records, { permissions }),
+    tasks: taskViewsOf(facts, records, permissions),
     tasksToRecord: tasksToRecordOf(facts, records, permissions),
   }
 }

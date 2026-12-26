@@ -1,5 +1,6 @@
-import { type ChatId, type ChatVisibility, chatId, type ProjectId, refusalOf, type WorkspaceId } from '@spyria/kernel'
+import { type ChatId, type ChatVisibility, chatId, type ProjectId, type WorkspaceId } from '@spyria/kernel'
 import type { GitHubRepository, GitHubSettingsInput, GitHubSettingsView } from '../domain/github.ts'
+import { bodyOf, type GetAsMember, type PostAsMember } from './http-body.ts'
 
 export const githubSettingsPath = '/api/github-settings'
 export const githubConfiguredPath = '/api/github-settings/configured'
@@ -7,15 +8,6 @@ export const githubAppManifestPath = '/api/github-settings/manifest'
 export const githubRepositoriesPath = '/api/github/repositories'
 export const githubBranchesPath = '/api/github/branches'
 export const devChatsPath = '/api/dev-chats'
-
-type PostAsMember = (workspaceId: WorkspaceId, path: string, body?: string) => Promise<Response>
-type GetAsMember = (workspaceId: WorkspaceId, path: string) => Promise<Response>
-
-const bodyOf = async <Body>(response: Response) => {
-  const body = (await response.json().catch(() => ({}))) as Body & { error?: string; message?: string }
-  if (!response.ok) throw refusalOf(response.status, body)
-  return body
-}
 
 export const createHttpGitHubCommands = (postAsMember: PostAsMember, getAsMember: GetAsMember) => ({
   readGitHubSettings: async ({ workspaceId }: { workspaceId: WorkspaceId }) =>

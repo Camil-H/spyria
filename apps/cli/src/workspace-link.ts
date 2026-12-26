@@ -3,8 +3,8 @@ import type { Flags } from './flags.ts'
 import { type Fetcher, type OperatorSettings, requestOperator } from './operator-api.ts'
 import { tableLinesOf } from './terminal.ts'
 
-export type WorkspaceLinkSettings = OperatorSettings
-export type WorkspaceLinkCommand =
+type WorkspaceLinkSettings = OperatorSettings
+type WorkspaceLinkCommand =
   | { kind: 'issue'; note: string | undefined }
   | { kind: 'list' }
   | { kind: 'revoke'; link: string }

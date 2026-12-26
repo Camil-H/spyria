@@ -71,15 +71,6 @@ test('a create with a package cache key mounts that cache volume at the package 
   ])
 })
 
-test.each([
-  ['an unknown harness', { runtimeId: 'runtime-1', harness: 'pi' }],
-  ['no harness', { runtimeId: 'runtime-1' }],
-  ['an image', { runtimeId: 'runtime-1', harness: 'codex', image }],
-  ['a registry', { runtimeId: 'runtime-1', harness: 'codex', registry: 'https://evil.example' }],
-])('refuses an install with %s', (_, fields) => {
-  expect(() => parseCommand('install', fields)).toThrow('refused')
-})
-
 test('a workspace host refuses to check or install a harness', async () => {
   const runner = createCommandRunner({ docker: (async () => ({})) as Docker, prefix: 'spyria-' })
   for (const op of ['installed', 'install'] as const)
@@ -135,6 +126,14 @@ test.each<[label: string, op: string, fields: Record<string, unknown>]>([
   ['an extra argument on stop', 'stop', { runtimeId: 'runtime-1', force: true }],
   ['an extra argument on remove', 'remove', { runtimeId: 'runtime-1', force: true }],
   ['an extra argument on status', 'status', { runtimeId: 'runtime-1', force: true }],
+  ['an install with an unknown harness', 'install', { runtimeId: 'runtime-1', harness: 'pi' }],
+  ['an install with no harness', 'install', { runtimeId: 'runtime-1' }],
+  ['an install with an image', 'install', { runtimeId: 'runtime-1', harness: 'codex', image }],
+  [
+    'an install with a registry',
+    'install',
+    { runtimeId: 'runtime-1', harness: 'codex', registry: 'https://evil.example' },
+  ],
 ])('refuses %s', (_, op, fields) => {
   expect(() => parseCommand(op, fields)).toThrow('refused')
 })

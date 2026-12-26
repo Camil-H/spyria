@@ -1,7 +1,8 @@
+import { dayMilliseconds } from '@spyria/kernel'
 import type { Billing } from './billing.ts'
 import { PlanNotValid } from './errors.ts'
 
-export const workspacePlanNames = ['starter', 'team', 'enterprise'] as const
+const workspacePlanNames = ['starter', 'team', 'enterprise'] as const
 export type WorkspacePlanName = (typeof workspacePlanNames)[number]
 export const hostSizes = ['small', 'medium', 'large'] as const
 export type HostSize = (typeof hostSizes)[number]
@@ -49,4 +50,6 @@ export const startingPlanOf = (billing: Billing, origin: WorkspaceOrigin): Works
   if (billing !== 'stripe') return undefined
   return { plan: origin === 'setup-link' ? 'enterprise' : 'starter', includedRuntimeHours: null }
 }
-export const keptHostsDays = 30
+const keptHostsDays = 30
+
+export const keptHostsRemovalAtOf = (keptSince: Date) => new Date(keptSince.getTime() + keptHostsDays * dayMilliseconds)

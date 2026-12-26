@@ -1,10 +1,10 @@
 import { isStableVersion } from './versions.ts'
 
-export const spyriaRepository = 'Camil-H/spyria'
+const spyriaRepository = 'Camil-H/spyria'
 const checkEveryMilliseconds = 6 * 60 * 60_000
 const retryAfterFailureMilliseconds = 15 * 60_000
 
-export type LatestRelease = { version: string; notesUrl: string }
+type LatestRelease = { version: string; notesUrl: string }
 
 export const releaseNotesUrlOf = (version: string) => `https://github.com/${spyriaRepository}/releases/tag/v${version}`
 

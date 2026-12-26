@@ -1,4 +1,4 @@
-import type { MemberId } from '@spyria/kernel'
+import { dayMilliseconds, type MemberId } from '@spyria/kernel'
 import { BudgetRoleNotFound, InvalidBudget } from './errors.ts'
 
 export const budgetPeriods = ['day', 'week', 'month'] as const
@@ -23,7 +23,6 @@ export type BudgetAlert = { memberId: MemberId; period: BudgetPeriod; startsOn: 
 
 const microsPerDollar = 1_000_000
 const maxBudgetMicros = 1_000_000 * microsPerDollar
-const dayMilliseconds = 24 * 3_600_000
 const periodAdjectives: Readonly<Record<BudgetPeriod, string>> = { day: 'daily', week: 'weekly', month: 'monthly' }
 const longestPeriodsFirst = budgetPeriods.toReversed()
 

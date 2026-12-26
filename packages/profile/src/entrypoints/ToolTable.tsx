@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react'
 import { type ToolKind, toolKindOf, toolKinds } from '../domain/tool-approval.ts'
 
 export type TableTool = ConnectionTool & { summary?: string }
-export type ToolColumn<Tool extends TableTool> = {
+type ToolColumn<Tool extends TableTool> = {
   key: string
   heading: (shownTools: readonly Tool[], kind: ToolKind) => ReactNode
   cell: (tool: Tool) => ReactNode

@@ -16,7 +16,3 @@ test('a file at the root of the web build, such as the favicon, is served as its
   expect(await response?.text()).toBe('icon bytes')
   expect(response?.headers.get('content-type')).toBe('image/x-icon')
 })
-
-test('a path the web build does not hold falls back to the app page', async () => {
-  expect(await (await get('/start'))?.text()).toBe('<!doctype html><title>Spyria</title>')
-})

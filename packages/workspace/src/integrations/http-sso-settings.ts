@@ -1,19 +1,11 @@
-import { refusalOf, type WorkspaceId } from '@spyria/kernel'
+import type { WorkspaceId } from '@spyria/kernel'
 import type { SsoPreset, SsoSettingsView, SsoSuggestion, WorkspaceAddresses } from '../domain/sso.ts'
+import { bodyOf, type GetAsMember, type PostAsMember } from './http-body.ts'
 
 export const ssoSettingsPath = '/api/sso-settings'
 export const ssoStopPath = `${ssoSettingsPath}/stop`
 export const ssoAddressesPath = `${ssoSettingsPath}/addresses`
 export const ssoPresetPath = `${ssoSettingsPath}/preset`
-
-type PostAsMember = (workspaceId: WorkspaceId, path: string, body?: string) => Promise<Response>
-type GetAsMember = (workspaceId: WorkspaceId, path: string) => Promise<Response>
-
-const bodyOf = async <Body extends object>(response: Response) => {
-  const body = (await response.json().catch(() => ({}))) as Body & { error?: string; message?: string }
-  if (!response.ok) throw refusalOf(response.status, body)
-  return body
-}
 
 const noAddresses: WorkspaceAddresses = { addresses: [], count: 0 }
 

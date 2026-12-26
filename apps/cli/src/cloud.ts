@@ -442,7 +442,7 @@ const pinnedCosignCheckOf =
   async (checksums, bundle) =>
     cosignCheckOf(version, await toolPathOf('cosign'))(checksums, bundle)
 
-export type ReleaseChecks = {
+type ReleaseChecks = {
   download?: (version: string) => AssetDownload
   verify?: (version: string) => SignatureCheck
   warn?: (message: string) => void

@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Cloud, CommandRunner } from './cloud.ts'
-import type { Clock } from './cloud-https.ts'
 import { removeCloud, type Tofu } from './cloud-remove.ts'
 import { parseFlags } from './flags.ts'
+import { fakeClock } from './testing/fakes.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'spyria-remove-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -25,17 +25,6 @@ const signInChecks = [
   'az account show',
   'gcloud auth application-default print-access-token',
 ]
-
-const fakeClock = (): Clock & { elapsed: () => number } => {
-  let now = 0
-  return {
-    now: () => now,
-    sleep: async (milliseconds) => {
-      now += milliseconds
-    },
-    elapsed: () => now,
-  }
-}
 
 const withDependents = (state: Resource[], targets: string[]): Set<string> => {
   const destroyed = new Set(targets)

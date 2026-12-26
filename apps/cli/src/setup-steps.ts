@@ -27,7 +27,7 @@ export const smtpUrlOf = (asker: ReturnType<typeof askerOf>, savedUrl: string) =
 const organizationChoices = ['one', 'several'] as const
 export type Organizations = (typeof organizationChoices)[number]
 
-export const organizationsGuide =
+const organizationsGuide =
   'One organization: this Spyria holds a single workspace, the one its setup link creates. Several: each organization gets its own workspace, with its own sign-in provider and domains, from a link you print with spyria workspace-link.'
 
 export const organizationsOf = (asker: Asker, saved: string | undefined, isFirstSetup: boolean): Organizations => {

@@ -84,7 +84,7 @@ export const useScoped = (
   return useSyncExternalStore(store.subscribe, () => (args ? store.scopedStatus(workspaceId, name, args) : undefined))
 }
 
-export const chatPageSize = 50
+const chatPageSize = 50
 const openingHistoryMilliseconds = 7 * 24 * 60 * 60 * 1000
 const hourMilliseconds = 60 * 60 * 1000
 const unbounded = 0

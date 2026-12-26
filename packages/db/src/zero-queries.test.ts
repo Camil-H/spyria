@@ -92,16 +92,18 @@ const keepsHistory = ({ where }: AstNode) =>
   where !== undefined &&
   (isKeptCondition(where) || (where.type === 'and' && (where.conditions ?? []).some(isKeptCondition)))
 
+const builtQueries = Object.entries(queries).flatMap(([name, query]) => {
+  if (typeof query === 'string') return []
+  const built = query.fn({ ctx: probeContext, args: sampleArgumentsByQuery[name] } as never) as unknown as {
+    ast: AstNode
+  }
+  return [{ name, nodes: nodesOf(built.ast) }]
+})
+
 test('every synced query, and every subquery in it, that reads messages leaves out the messages the history period hides', () => {
-  const unkept = Object.entries(queries).flatMap(([name, query]) => {
-    if (typeof query === 'string') return []
-    const built = query.fn({ ctx: probeContext, args: sampleArgumentsByQuery[name] } as never) as unknown as {
-      ast: AstNode
-    }
-    return nodesOf(built.ast)
-      .filter((node) => node.table === 'messages' && !keepsHistory(node))
-      .map(() => name)
-  })
+  const unkept = builtQueries.flatMap(({ name, nodes }) =>
+    nodes.filter((node) => node.table === 'messages' && !keepsHistory(node)).map(() => name),
+  )
   expect(unkept).toEqual([])
 })
 
@@ -109,16 +111,12 @@ const conditionsOf = (condition: AstCondition | undefined): AstCondition[] =>
   condition ? [condition, ...(condition.conditions ?? []).flatMap(conditionsOf)] : []
 
 test('every synced query has no not(exists()), which Zero refuses on the client', () => {
-  const refusedOnClient = Object.entries(queries).flatMap(([name, query]) => {
-    if (typeof query === 'string') return []
-    const built = query.fn({ ctx: probeContext, args: sampleArgumentsByQuery[name] } as never) as unknown as {
-      ast: AstNode
-    }
-    return nodesOf(built.ast)
+  const refusedOnClient = builtQueries.flatMap(({ name, nodes }) =>
+    nodes
       .flatMap(({ where }) => conditionsOf(where))
       .filter(({ op }) => op === 'NOT EXISTS')
-      .map(() => name)
-  })
+      .map(() => name),
+  )
   expect(refusedOnClient).toEqual([])
 })
 

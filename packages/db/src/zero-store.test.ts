@@ -231,8 +231,8 @@ test('a chat window lists each shown root once with its replies and thread repli
   expect(window[3]).toBe(answer)
 })
 
-test('a workspace whose zero-cache answers nothing reports every materialized query as pending with its connection state, and nothing once closed', async () => {
-  const store = createZeroStore({
+const unansweredAcmeStore = () =>
+  createZeroStore({
     memberId: alice,
     sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
     renew: async () => undefined,
@@ -240,6 +240,9 @@ test('a workspace whose zero-cache answers nothing reports every materialized qu
     billing: 'off',
     kvStore: 'mem',
   })
+
+test('a workspace whose zero-cache answers nothing reports every materialized query as pending with its connection state, and nothing once closed', async () => {
+  const store = unansweredAcmeStore()
   const { cacheURL, workspaces } = store.diagnostics()
   expect(cacheURL).toBe('http://localhost:1')
   const acme = workspaces['workspace-acme']
@@ -254,14 +257,7 @@ test('a workspace whose zero-cache answers nothing reports every materialized qu
 })
 
 test('a workspace whose zero-cache answers nothing reads as not connected, as does a workspace never opened', async () => {
-  const store = createZeroStore({
-    memberId: alice,
-    sessions: [{ workspaceId: workspaceId('workspace-acme'), token: 'token', expiresAt: Date.now() + 60_000 }],
-    renew: async () => undefined,
-    cacheURL: 'http://localhost:1',
-    billing: 'off',
-    kvStore: 'mem',
-  })
+  const store = unansweredAcmeStore()
   expect(store.isConnected(workspaceId('workspace-acme'))).toBe(false)
   expect(store.isConnected(workspaceId('workspace-globex'))).toBe(false)
   await store.close()

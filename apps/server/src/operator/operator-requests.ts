@@ -3,7 +3,7 @@ import { isSameSecret } from '../auth/same-secret.ts'
 
 export type OperatorRequest = { method: string; pathAndQuery: string; body: string }
 
-export const operatorAuthorizationScheme = 'Spyria-Operator'
+const operatorAuthorizationScheme = 'Spyria-Operator'
 const allowedClockSkewSeconds = 300
 const authorizationPattern = new RegExp(
   `^${operatorAuthorizationScheme} (\\d{1,12})\\.([\\w-]{16,64})\\.([\\w-]{1,128})$`,

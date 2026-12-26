@@ -2,34 +2,21 @@ import { expect, test } from 'bun:test'
 import { messageId } from '@spyria/kernel'
 import { prerender } from 'react-dom/static'
 import type { AgentStep as Step } from '../domain/agent-steps.ts'
-import type { ConversationMessage } from '../queries/get-conversation.ts'
+import { conversationMessageOf } from '../queries/testing.ts'
 import { AgentStep } from './AgentStep.tsx'
 import type { AgentStream, ConversationCommands } from './commands.ts'
 import { ConversationProvider } from './providers.tsx'
 
-const stepMessageOf = (step: Step): ConversationMessage => ({
-  id: messageId('message-step'),
-  kind: 'step',
-  authorName: 'Agent',
-  authorAvatar: null,
-  createdAt: new Date('2026-10-01T09:00:00.000Z'),
-  body: 'tool',
-  attachments: [],
-  step,
-  replyToId: messageId('message-prompt'),
-  isOriginalHidden: false,
-  canEdit: false,
-  isQueued: false,
-  isDeleted: false,
-  isEdited: false,
-  isRunning: true,
-  canReply: false,
-  isOnViewersPrompt: false,
-  canQuote: false,
-  quote: null,
-  thread: null,
-  runtimes: [],
-})
+const stepMessageOf = (step: Step) =>
+  conversationMessageOf({
+    id: messageId('message-step'),
+    kind: 'step',
+    authorName: 'Agent',
+    body: 'tool',
+    step,
+    replyToId: messageId('message-prompt'),
+    isRunning: true,
+  })
 const htmlOf = async (step: Step) => {
   const { prelude } = await prerender(
     <ConversationProvider commands={{} as ConversationCommands} agentStream={{} as AgentStream}>

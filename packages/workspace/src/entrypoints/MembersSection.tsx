@@ -2,6 +2,7 @@ import { planLimitsIn, type Snapshot } from '@spyria/db'
 import { useQuery } from '@spyria/db/react'
 import {
   canGrantWorkspaceRole,
+  dayMilliseconds,
   isExternalGuestRole,
   memberRoleId,
   type PlanLimits,
@@ -36,7 +37,6 @@ import { listWorkspaceRoles } from '../queries/list-roles.ts'
 import { useWorkspaceCommands } from './providers.tsx'
 import { useWorkspacePermissions } from './useWorkspacePermissions.ts'
 
-const dayMilliseconds = 24 * 60 * 60 * 1000
 const memberLimitLabelOf = (members: number | null) => `More than ${members} members, pending invites included:`
 
 const expiryLabelOf = (expiresAt: number) => {

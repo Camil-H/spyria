@@ -2,7 +2,7 @@ import type { Snapshot } from '@spyria/db'
 import type { MemberId, WorkspaceId } from '@spyria/kernel'
 import { type BudgetPeriod, budgetPeriods, isInCurrentPeriod } from '../domain/budgets.ts'
 
-export type OwnBudgetAlert = { period: BudgetPeriod; threshold: number }
+type OwnBudgetAlert = { period: BudgetPeriod; threshold: number }
 
 const currentAlertsOf = (snapshot: Snapshot, workspaceId: WorkspaceId, today: string) =>
   snapshot.budgetAlerts.filter(

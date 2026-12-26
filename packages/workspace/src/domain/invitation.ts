@@ -1,4 +1,4 @@
-import { isExternalGuestRole, type MemberId, type WorkspaceId } from '@spyria/kernel'
+import { dayMilliseconds, isExternalGuestRole, type MemberId, type WorkspaceId } from '@spyria/kernel'
 import { AccessEndForExternalGuestsOnly, InvalidAccessDays, InvalidEmail } from './errors.ts'
 
 export type Invitation = Readonly<{
@@ -14,7 +14,6 @@ export type Invitation = Readonly<{
   accessExpiresAt: number | null
 }>
 
-const dayMilliseconds = 24 * 60 * 60 * 1000
 export const inviteLifetimeMilliseconds = 7 * dayMilliseconds
 const maximumAccessDays = 3650
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

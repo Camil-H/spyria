@@ -38,12 +38,6 @@ export const clientOf = (port: number) => {
     expect(status).toBe(201)
     return String(body.id)
   }
-  const prompt = (conversationId: string, text: string) =>
-    call('POST', `/api/conversations/${conversationId}/events`, {
-      role: 'user',
-      content: [{ type: 'text', text }],
-      run: true,
-    })
   const promptWithId = (conversationId: string, text: string, promptId: string) =>
     call('POST', `/api/conversations/${conversationId}/events`, {
       content: [{ type: 'text', text }],
@@ -63,7 +57,10 @@ export const clientOf = (port: number) => {
       content: [{ type: 'text', text }, ...attachments.map((attachment) => ({ type: 'attachment', ...attachment }))],
       run: true,
     })
-  return { call, open, create, prompt, promptWithId, attach, promptWith }
+  const prompt = (conversationId: string, text: string) => promptWith(conversationId, text, [])
+  const answer = (conversationId: string, questionId: string, body: object) =>
+    call('POST', `/api/conversations/${conversationId}/questions/${questionId}`, body)
+  return { call, open, create, prompt, promptWithId, attach, promptWith, answer }
 }
 
 export const kindOf = (kind: string) => (event: AgentEvent) => event.update.sessionUpdate === kind
@@ -84,8 +81,9 @@ export const createAgentTestbed = () => {
     secrets,
     workspace: { kind: 'LocalWorkspace', working_dir: stateDirectory },
   })
+  const commandWith = (...variables: string[]) => ['env', ...variables, ...stubCommand.slice(1)]
   const piLaunchOf = (extra: Record<string, unknown> = {}) =>
-    launchOf({ acp_command: ['env', 'STUB_FLAVOUR=pi', ...stubCommand.slice(1)], adapter: 'pi-rpc', ...extra })
+    launchOf({ acp_command: commandWith('STUB_FLAVOUR=pi'), adapter: 'pi-rpc', ...extra })
   const running: { stop: () => void }[] = []
   afterEach(() => {
     for (const agent of running.splice(0)) agent.stop()
@@ -102,5 +100,5 @@ export const createAgentTestbed = () => {
     running.push(agent)
     return { agent, ...clientOf(agent.port) }
   }
-  return { stateDirectory, stubCommand, launchOf, piLaunchOf, running, started }
+  return { stateDirectory, stubCommand, commandWith, launchOf, piLaunchOf, running, started }
 }

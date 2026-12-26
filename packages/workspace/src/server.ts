@@ -1,4 +1,3 @@
-export type { GitHubRepositories } from './contracts/repositories.ts'
 export {
   ClaimableDomain,
   type DomainClaimView,
@@ -9,7 +8,6 @@ export {
 } from './domain/domain-claim.ts'
 export {
   AccountBoundElsewhere,
-  BranchNotFound,
   ClaimedDomainNotInvited,
   ClaimNeedsSso,
   DomainClaimedElsewhere,
@@ -71,12 +69,10 @@ export {
   microsoftPersonalAccountsTenantId,
   normalizedIssuerOf,
   type SignInScope,
-  type SsoEmail,
   type SsoPreset,
   type SsoSettings,
   type SsoSettingsInput,
   type SsoSettingsView,
-  type SsoSuggestion,
   ssoCanBindByEmail,
   ssoEmailOf,
   ssoSettingsFrom,

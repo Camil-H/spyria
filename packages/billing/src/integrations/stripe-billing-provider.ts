@@ -9,12 +9,12 @@ import {
 } from '../domain/errors.ts'
 import { type Offer, offerNames } from '../domain/offers.ts'
 import { type HostSize, hostSizes } from '../domain/plans.ts'
-import type { RuntimeOffer, SizeFigures } from '../domain/runtime-hours.ts'
+import { bySize, type RuntimeOffer, type SizeFigures } from '../domain/runtime-hours.ts'
 import { seatInvoiceMemoOf } from '../domain/seats.ts'
 import type { StripeSettings } from '../domain/stripe-settings.ts'
 import type { BillingInterval, ProviderInvoice, ProviderSubscription } from '../domain/subscription.ts'
 
-export const stripeApiVersion = '2026-12-16.endive'
+const stripeApiVersion = '2026-12-16.endive'
 const stripeApiOrigin = 'https://api.stripe.com'
 
 type Parameters = Readonly<Record<string, unknown>>
@@ -227,16 +227,11 @@ export const createStripeBillingProvider = (
         valueKey: meter.value_settings.event_payload_key,
       }
     }
-    const pricePerHourBySize = (size: HostSize) => pricePerHourOf(priceOf(size) as StripeMeteredPrice)
     runtime = {
       offer: {
         includedHours,
         trialDays: runtimeTrialDays,
-        pricePerHour: {
-          small: pricePerHourBySize('small'),
-          medium: pricePerHourBySize('medium'),
-          large: pricePerHourBySize('large'),
-        },
+        pricePerHour: bySize((size) => pricePerHourOf(priceOf(size) as StripeMeteredPrice)),
         currency: (priceOf('small') as StripeMeteredPrice).currency,
       },
       meters: { small: await meterOf('small'), medium: await meterOf('medium'), large: await meterOf('large') },

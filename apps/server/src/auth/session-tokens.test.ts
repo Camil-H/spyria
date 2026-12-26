@@ -40,17 +40,18 @@ test('accepts an issued token and builds the context from the membership', async
   })
 })
 
-test('tells an account session from one opened through a workspace provider, trusted for a claimed domain or not', async () => {
-  expect(await authenticate(bearer(await issued(aliceInAcme)))).toMatchObject({
-    context: { signedInThrough: 'account' },
-  })
-  expect(await authenticate(bearer(await issued({ ...aliceInAcme, sessionId: 'session-sso' })))).toMatchObject({
-    context: { signedInThrough: 'workspace sso' },
-  })
-  expect(await authenticate(bearer(await issued({ ...aliceInAcme, sessionId: 'session-claimed' })))).toMatchObject({
-    context: { signedInThrough: 'claimed domain' },
-  })
-})
+test.each([
+  ['session-1', 'account'],
+  ['session-sso', 'workspace sso'],
+  ['session-claimed', 'claimed domain'],
+] as const)(
+  'tells an account session from one opened through a workspace provider, trusted for a claimed domain or not: %s is %p',
+  async (sessionId, signedInThrough) => {
+    expect(await authenticate(bearer(await issued({ ...aliceInAcme, sessionId })))).toMatchObject({
+      context: { signedInThrough },
+    })
+  },
+)
 
 test('issues a token with its expiry for the client', async () => {
   const session = await issueSessionToken(secret, aliceInAcme, { lifetimeSeconds: 60 })
@@ -63,36 +64,31 @@ test('accepts a token expired within the 5 second clock tolerance', async () => 
   expect((await authenticate(bearer(await signed(aliceInAcme.workspaceId, nowInSeconds() - 3)))).status).toBe(200)
 })
 
-test('refuses a token expired beyond the clock tolerance', async () => {
-  expect(await authenticate(bearer(await signed(aliceInAcme.workspaceId, nowInSeconds() - 10)))).toEqual({
-    status: 401,
-  })
-})
-
-test('refuses a token signed with another secret', async () => {
-  const forged = await signed(aliceInAcme.workspaceId, nowInSeconds() + 60, 'another-secret')
-  expect(await authenticate(bearer(forged))).toEqual({ status: 401 })
-})
-
-test('refuses a token signed with HS256 under the right secret, since only HS512 is accepted', async () => {
-  const downgraded = await signed(aliceInAcme.workspaceId, nowInSeconds() + 60, secret, 'HS256')
-  expect(await authenticate(bearer(downgraded))).toEqual({ status: 401 })
-})
-
-test('refuses a token whose payload was tampered with', async () => {
+const tamperedToken = async () => {
   const [header, , signature] = (await issued(aliceInAcme)).split('.')
   const tamperedPayload = Buffer.from(
     JSON.stringify({ ...claimsOf('workspace-globex'), sub: aliceInAcme.userId, exp: nowInSeconds() + 60 }),
   ).toString('base64url')
-  expect(await authenticate(bearer(`${header}.${tamperedPayload}.${signature}`))).toEqual({ status: 401 })
-})
-
-test('refuses an unsigned token with alg none', async () => {
-  const unsigned = new UnsecuredJWT(claimsOf(aliceInAcme.workspaceId))
+  return `${header}.${tamperedPayload}.${signature}`
+}
+const unsignedToken = async () =>
+  new UnsecuredJWT(claimsOf(aliceInAcme.workspaceId))
     .setSubject(aliceInAcme.userId)
     .setExpirationTime(nowInSeconds() + 60)
     .encode()
-  expect(await authenticate(bearer(unsigned))).toEqual({ status: 401 })
+
+test.each([
+  ['expired beyond the clock tolerance', () => signed(aliceInAcme.workspaceId, nowInSeconds() - 10)],
+  ['signed with another secret', () => signed(aliceInAcme.workspaceId, nowInSeconds() + 60, 'another-secret')],
+  [
+    'signed with HS256 under the right secret, since only HS512 is accepted',
+    () => signed(aliceInAcme.workspaceId, nowInSeconds() + 60, secret, 'HS256'),
+  ],
+  ['whose payload was tampered with', tamperedToken],
+  ['unsigned with alg none', unsignedToken],
+  ['whose session was revoked', () => issued({ ...aliceInAcme, sessionId: 'session-revoked' })],
+])('refuses with 401 a token %s', async (_, tokenOf) => {
+  expect(await authenticate(bearer(await tokenOf()))).toEqual({ status: 401 })
 })
 
 test.each([undefined, '', 'Bearer', 'Basic abc', 'Bearer not-a-jwt'])(
@@ -105,11 +101,5 @@ test.each([undefined, '', 'Bearer', 'Basic abc', 'Bearer not-a-jwt'])(
 test('refuses with 403 a valid token for a workspace without membership', async () => {
   expect(await authenticate(bearer(await issued({ ...aliceInAcme, workspaceId: 'workspace-globex' })))).toEqual({
     status: 403,
-  })
-})
-
-test('refuses with 401 a valid token whose session was revoked', async () => {
-  expect(await authenticate(bearer(await issued({ ...aliceInAcme, sessionId: 'session-revoked' })))).toEqual({
-    status: 401,
   })
 })

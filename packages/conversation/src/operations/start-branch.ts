@@ -5,12 +5,10 @@ import { asleepRefusal } from '../domain/git-actions.ts'
 import { agentWorkspacePathOf, runtimeHeadsOf } from '../domain/workspace-reads.ts'
 import type { AgentDependencies } from './agent-turn.ts'
 import { githubRefusalOf } from './github-access.ts'
-import type { Publication } from './publish-branch.ts'
+import { type Publication, refused } from './publish-branch.ts'
 
 type Dependencies = Pick<AgentDependencies, 'transactor' | 'runtimes' | 'agentClient' | 'checkouts'>
 type Input = { chat: AgentChat; memberId: MemberId; name: string }
-
-const refused = (text: string): Publication => ({ isRefused: true, text })
 
 const startingChatOf = ({ transactor }: Pick<Dependencies, 'transactor'>, { chat, memberId }: Input) =>
   transactor.run(async (unitOfWork) => {

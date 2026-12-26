@@ -142,7 +142,7 @@ export type VerifiedIdentity = {
   legacySubject?: string
   canBindByEmail: boolean
 }
-export type WorkspaceSignIn = { workspaceId: string; issuer: string; currentSubjectPattern?: string }
+type WorkspaceSignIn = { workspaceId: string; issuer: string; currentSubjectPattern?: string }
 
 export const confirmedEmailOf = ({ confirmedEmail }: VerifiedIdentity) => {
   if (confirmedEmail === null) throw new EmailNotConfirmed()

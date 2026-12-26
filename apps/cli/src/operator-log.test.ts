@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test'
 import { listOperatorLog, operatorLogLinesOf } from './operator-log.ts'
-import { workspaceLinkKeyOf } from './workspace-link.ts'
+import { operatorSettings as settings } from './testing/fakes.ts'
 
-const settings = { origin: 'https://spyria.example.com', key: workspaceLinkKeyOf('integration-test-secret') }
 const sha256 = 'a'.repeat(64)
 
 test('the operator log lists each action on a workspace in UTC, with who created it by sign-up and whether they came for Team, the archive of a removal and the plan set', async () => {
