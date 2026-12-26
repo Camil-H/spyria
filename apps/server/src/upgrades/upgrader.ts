@@ -13,5 +13,5 @@ export type Upgrader = {
   status: (
     latestRequest: UpgradeRequest | undefined,
   ) => Promise<{ isAvailable: boolean; upgrade: UpgradeStatus | null }>
-  start: (version: string, latestRequest: UpgradeRequest | undefined) => Promise<void>
+  start: (version: string, request: UpgradeRequest) => Promise<void>
 }

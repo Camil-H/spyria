@@ -9,7 +9,7 @@ import {
   type Fetch,
   gcpAuthorizationOf,
 } from '../cloud/identity.ts'
-import { CloudUnanswered, UpgradeRefused, UpgraderUnreachable } from './errors.ts'
+import { CloudUnanswered, CloudUnavailable, UpgradeRefused, UpgraderUnreachable } from './errors.ts'
 import type { UpgradeRequest } from './upgrade-requests.ts'
 import type { Upgrader, UpgradeStatus } from './upgrader.ts'
 import { isNewerVersion } from './versions.ts'
@@ -28,7 +28,7 @@ export type UpgradeJob =
   | { cloud: 'gcp'; project: string; region: string; job: string }
 
 type Execution = { state: UpgradeStatus['state']; startedAt: string }
-type CloudJob = { start: () => Promise<void>; latest: () => Promise<Execution | undefined> }
+type CloudJob = { start: () => Promise<void>; runs: () => Promise<Execution[]> }
 
 const upgradeRequest = { source: 'spyria.server', detailType: 'Upgrade requested' }
 
@@ -43,6 +43,8 @@ const awsServiceNames = { ecs: 'ECS', events: 'EventBridge' }
 const asUpgradeError = <Result>(work: Promise<Result>) =>
   work.catch((error: unknown) => {
     if (error instanceof CloudIdentityMissing) throw new UpgraderUnreachable()
+    if (error instanceof CloudRefused && (error.status >= 500 || error.status === 429))
+      throw new CloudUnavailable(error.message)
     if (error instanceof CloudRefused) throw new UpgradeRefused(error.message)
     throw error
   })
@@ -92,7 +94,7 @@ const awsJobOf = (job: Extract<UpgradeJob, { cloud: 'aws' }>, fetchWith: Fetch, 
       if (failed > 0)
         throw new UpgradeRefused(`EventBridge did not take the upgrade request: ${entries[0]?.ErrorMessage}`)
     },
-    latest: async () => {
+    runs: async () => {
       const arns = (
         await Promise.all(
           ['RUNNING', 'STOPPED'].map((desiredStatus) =>
@@ -104,15 +106,15 @@ const awsJobOf = (job: Extract<UpgradeJob, { cloud: 'aws' }>, fetchWith: Fetch, 
           ),
         )
       ).flatMap(({ taskArns }) => taskArns)
-      if (arns.length === 0) return undefined
+      if (arns.length === 0) return []
       const { tasks } = await ecs<{ tasks: Task[] }>('DescribeTasks', { cluster: job.cluster, tasks: arns })
-      const task = tasks.toSorted((first, second) => second.createdAt - first.createdAt)[0]
-      if (!task) return undefined
-      const exitCode = task.containers?.[0]?.exitCode
-      return {
-        state: task.lastStatus !== 'STOPPED' ? 'running' : exitCode === 0 ? 'succeeded' : 'failed',
-        startedAt: new Date(task.createdAt * 1000).toISOString(),
-      }
+      return tasks.map((task): Execution => {
+        const exitCode = task.containers?.[0]?.exitCode
+        return {
+          state: task.lastStatus !== 'STOPPED' ? 'running' : exitCode === 0 ? 'succeeded' : 'failed',
+          startedAt: new Date(task.createdAt * 1000).toISOString(),
+        }
+      })
     },
   }
 }
@@ -143,22 +145,24 @@ const azureJobOf = (
         'The upgrade workflow',
       )
     },
-    latest: async () => {
+    runs: async () => {
       const { value = [] } = (await (
         await answered(
           await fetchWith(`${jobUrl}/executions?api-version=2024-03-01`, { headers: await authorization() }),
           'Azure',
         )
       ).json()) as { value?: JobExecution[] }
-      const execution = value.toSorted((first, second) =>
-        String(second.properties?.startTime).localeCompare(String(first.properties?.startTime)),
-      )[0]?.properties
-      if (!execution) return undefined
-      const status = execution.status ?? ''
-      return {
-        state: ['Running', 'Processing'].includes(status) ? 'running' : status === 'Succeeded' ? 'succeeded' : 'failed',
-        startedAt: execution.startTime ?? '',
-      }
+      return value.map(({ properties: execution }): Execution => {
+        const status = execution?.status ?? ''
+        return {
+          state: ['Running', 'Processing'].includes(status)
+            ? 'running'
+            : status === 'Succeeded'
+              ? 'succeeded'
+              : 'failed',
+          startedAt: execution?.startTime ?? '',
+        }
+      })
     },
   }
 }
@@ -178,29 +182,28 @@ const gcpJobOf = (job: Extract<UpgradeJob, { cloud: 'gcp' }>, fetchWith: Fetch):
         'Cloud Run',
       )
     },
-    latest: async () => {
+    runs: async () => {
       const { executions = [] } = (await (
         await answered(
           await fetchWith(`${jobUrl}/executions?pageSize=5`, { headers: await authorization() }),
           'Cloud Run',
         )
       ).json()) as { executions?: JobExecution[] }
-      const execution = executions.toSorted((first, second) =>
-        String(second.createTime).localeCompare(String(first.createTime)),
-      )[0]
-      if (!execution) return undefined
-      return {
-        state: !execution.completionTime ? 'running' : (execution.succeededCount ?? 0) > 0 ? 'succeeded' : 'failed',
-        startedAt: execution.createTime ?? '',
-      }
+      return executions.map(
+        (execution): Execution => ({
+          state: !execution.completionTime ? 'running' : (execution.succeededCount ?? 0) > 0 ? 'succeeded' : 'failed',
+          startedAt: execution.createTime ?? '',
+        }),
+      )
     },
   }
 }
 
 const clockSlackMilliseconds = 10_000
 const startWindowMilliseconds = 5 * 60_000
-
-export const cloudDeadlineMilliseconds = 5_000
+export const statusDeadlineMilliseconds = 5_000
+const startDeadlineMilliseconds = 30_000
+const statePreference: UpgradeStatus['state'][] = ['running', 'succeeded', 'failed']
 
 const unseenRunMessageOf = (job: UpgradeJob) =>
   job.cloud === 'aws'
@@ -226,24 +229,35 @@ const withinDeadline = <Result>(
   })
 }
 
+const runsSinceOf = (request: UpgradeRequest, runs: Execution[]) =>
+  runs
+    .filter((run) => Date.parse(run.startedAt) >= Date.parse(request.requestedAt) - clockSlackMilliseconds)
+    .toSorted(
+      (first, second) =>
+        statePreference.indexOf(first.state) - statePreference.indexOf(second.state) ||
+        second.startedAt.localeCompare(first.startedAt),
+    )
+
 const upgradeOf = (
   job: UpgradeJob,
   runningVersion: string | undefined,
   request: UpgradeRequest | undefined,
-  execution: Execution | undefined,
+  runs: Execution[],
   now: number,
 ): UpgradeStatus | null => {
-  if (!request || (runningVersion !== undefined && !isNewerVersion(request.version, runningVersion))) return null
-  const requestedAt = Date.parse(request.requestedAt)
+  if (request?.outcome !== 'sent') return null
+  if (runningVersion !== undefined && !isNewerVersion(request.version, runningVersion)) return null
   const versions = { from: request.fromVersion, to: request.version }
-  if (execution && Date.parse(execution.startedAt) >= requestedAt - clockSlackMilliseconds)
+  const [run] = runsSinceOf(request, runs)
+  if (run)
     return {
-      state: execution.state,
+      state: run.state,
       ...versions,
-      at: execution.startedAt,
-      ...(execution.state === 'failed' && { message: failedMessageOf[job.cloud] }),
+      at: run.startedAt,
+      ...(run.state === 'failed' && { message: failedMessageOf[job.cloud] }),
     }
-  if (now - requestedAt < startWindowMilliseconds) return { state: 'running', ...versions, at: request.requestedAt }
+  if (now - Date.parse(request.requestedAt) < startWindowMilliseconds)
+    return { state: 'running', ...versions, at: request.requestedAt }
   return { state: 'failed', ...versions, at: request.requestedAt, message: unseenRunMessageOf(job) }
 }
 
@@ -254,13 +268,13 @@ export const createCloudUpgrader = (
     fetchWith = fetch,
     environment = process.env,
     now = Date.now,
-    deadlineMilliseconds = cloudDeadlineMilliseconds,
+    deadlinesMilliseconds = { status: statusDeadlineMilliseconds, start: startDeadlineMilliseconds },
   }: {
     runningVersion?: string
     fetchWith?: Fetch
     environment?: Environment
     now?: () => number
-    deadlineMilliseconds?: number
+    deadlinesMilliseconds?: { status: number; start: number }
   } = {},
 ): Upgrader => {
   const cloudJobWith = (deadlineFetch: Fetch) =>
@@ -269,21 +283,20 @@ export const createCloudUpgrader = (
       : job.cloud === 'azure'
         ? azureJobOf(job, deadlineFetch, environment)
         : gcpJobOf(job, deadlineFetch)
-  const withCloudJob = <Result>(work: (cloudJob: CloudJob) => Promise<Result>) =>
+  const withCloudJob = <Result>(deadlineMilliseconds: number, work: (cloudJob: CloudJob) => Promise<Result>) =>
     withinDeadline(fetchWith, deadlineMilliseconds, (deadlineFetch) => work(cloudJobWith(deadlineFetch)))
-  const upgradeAt = (request: UpgradeRequest | undefined, execution: Execution | undefined) =>
-    upgradeOf(job, runningVersion, request, execution, now())
   return {
     kind: 'cloud',
     status: (latestRequest) =>
-      withCloudJob(async (cloudJob) => ({
+      withCloudJob(deadlinesMilliseconds.status, async (cloudJob) => ({
         isAvailable: true,
-        upgrade: upgradeAt(latestRequest, await cloudJob.latest()),
+        upgrade: upgradeOf(job, runningVersion, latestRequest, await cloudJob.runs(), now()),
       })),
-    start: (_version, latestRequest) =>
-      withCloudJob(async (cloudJob) => {
-        const execution = await cloudJob.latest()
-        if (execution?.state === 'running' || upgradeAt(latestRequest, execution)?.state === 'running')
+    start: (_version, request) =>
+      withCloudJob(deadlinesMilliseconds.start, async (cloudJob) => {
+        const runs = await cloudJob.runs()
+        if (request && runsSinceOf(request, runs).length > 0) return
+        if (runs.some((run) => run.state === 'running'))
           throw new UpgradeRefused('An upgrade of Spyria is already running')
         await cloudJob.start()
       }),

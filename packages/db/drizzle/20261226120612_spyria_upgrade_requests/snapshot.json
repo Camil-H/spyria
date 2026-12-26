@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "80d0ae18-0078-4958-8d32-3d5506c51942",
+  "id": "722d8bcd-5492-4188-b19b-aecc5a67331f",
   "prevIds": ["a55938da-0528-4331-955c-45f111db9988"],
   "ddl": [
     {
@@ -5167,6 +5167,32 @@
       "generated": null,
       "identity": null,
       "name": "requested_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "spyria_upgrade_requests"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'queued'",
+      "generated": null,
+      "identity": null,
+      "name": "outcome",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "spyria_upgrade_requests"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "refusal",
       "entityType": "columns",
       "schema": "public",
       "table": "spyria_upgrade_requests"

@@ -134,6 +134,7 @@ const databaseByName = (databaseName: string) => {
       retryDelayMilliseconds: 100,
       cleanupRetryDelayMilliseconds: 100,
       maximumCleanupRetryDelayMilliseconds: 400,
+      upgrader: fakeUpgrades.upgrader,
     }),
     syncUsage,
     usageTimer: setInterval(() => syncUsage().catch(() => {}), usageSyncIntervalMilliseconds),

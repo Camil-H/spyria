@@ -180,6 +180,7 @@ const jobWorker = startJobWorker(database, {
   createdHosts,
   billingProvider,
   billing,
+  upgrader,
 })
 const enqueueMissingSweeps = () =>
   enqueueSweeps(database).catch((error) =>

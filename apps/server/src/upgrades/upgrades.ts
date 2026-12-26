@@ -3,8 +3,13 @@ import { holdsEveryWorkspacePermission, memberActor, memberId, NotWorkspaceAdmin
 import { recordWorkspaceEvent } from '../auth/sso.ts'
 import { UpgradeRefused, UpgradesUnavailable } from './errors.ts'
 import type { ReleaseCheck } from './release-check.ts'
-import { latestUpgradeRequestOf, recordUpgradeRequest, tryLockUpgradeRequests } from './upgrade-requests.ts'
-import type { Upgrader } from './upgrader.ts'
+import {
+  latestUpgradeRequestOf,
+  queueUpgradeRequest,
+  tryLockUpgradeRequests,
+  type UpgradeRequest,
+} from './upgrade-requests.ts'
+import type { Upgrader, UpgradeStatus } from './upgrader.ts'
 import { isNewerVersion, isStableVersion } from './versions.ts'
 
 type Member = { workspaceId: string; userId: string }
@@ -25,6 +30,20 @@ const workspacePermissionsOf = async (database: Database, { workspaceId, userId 
 const isWorkspaceAdmin = (permissions: readonly string[] | null) =>
   permissions !== null && holdsEveryWorkspacePermission(permissions)
 
+const upgradeRunningMessage = 'An upgrade of Spyria is already running'
+
+const upgradeShownOf = (
+  request: UpgradeRequest | undefined,
+  version: string,
+  reported: UpgradeStatus | null | undefined,
+): UpgradeStatus | null => {
+  if (!request || !isNewerVersion(request.version, version) || reported?.state === 'running') return reported ?? null
+  const requested = { from: request.fromVersion, to: request.version, at: request.requestedAt }
+  if (request.outcome === 'queued') return { state: 'running', ...requested }
+  if (request.outcome === 'refused') return { state: 'failed', ...requested, message: request.refusal ?? '' }
+  return reported ?? null
+}
+
 const requireWorkspaceAdmin = async (database: Database, member: Member) => {
   if (!isWorkspaceAdmin(await workspacePermissionsOf(database, member))) throw new NotWorkspaceAdmin()
 }
@@ -34,16 +53,17 @@ export const spyriaVersionOf = async ({ database, version, releaseCheck, upgrade
   if (permissions === null) throw new NotWorkspaceAdmin()
   if (!isWorkspaceAdmin(permissions))
     return { version, latest: null, isUpgradeAvailable: false, upgrader: null, upgrade: null }
+  const request = await latestUpgradeRequestOf(database.$client)
   const [latest, upgrades] = await Promise.all([
     releaseCheck ? releaseCheck() : null,
-    upgrader?.status(await latestUpgradeRequestOf(database.$client)).catch(() => undefined),
+    upgrader?.status(request).catch(() => undefined),
   ])
   return {
     version,
     latest,
     isUpgradeAvailable: latest !== null && isNewerVersion(latest.version, version),
     upgrader: upgrades?.isAvailable ? (upgrader?.kind ?? null) : null,
-    upgrade: upgrades?.upgrade ?? null,
+    upgrade: upgradeShownOf(request, version, upgrades?.upgrade),
   }
 }
 
@@ -58,17 +78,28 @@ export const upgradeSpyria = async (
   if (!isStableVersion(target) || !isNewerVersion(target, version))
     throw new UpgradeRefused(`Spyria runs ${version}: it upgrades only to a newer release`)
   if (!releaseCheck) throw new UpgradeRefused(releaseCheckOffMessage)
-  const latest = await releaseCheck({ fresh: true })
+  const request = await latestUpgradeRequestOf(database.$client)
+  const [latest, status] = await Promise.all([
+    releaseCheck({ fresh: true }),
+    upgrader.status(request).then(
+      (answer) => ({ answer }),
+      (error: unknown) => ({ error }),
+    ),
+  ])
   if (latest?.version !== target)
     throw new UpgradeRefused(
       latest
         ? `Spyria upgrades only to its latest release, ${latest.version}`
         : 'Spyria could not check its latest release: try again later',
     )
+  if ('error' in status) throw status.error
+  if (!status.answer.isAvailable) throw new UpgradesUnavailable()
+  if (upgradeShownOf(request, version, status.answer.upgrade)?.state === 'running')
+    throw new UpgradeRefused(upgradeRunningMessage)
   await database.$client.begin(async (sql) => {
-    if (!(await tryLockUpgradeRequests(sql))) throw new UpgradeRefused('An upgrade of Spyria is already running')
-    await upgrader.start(target, await latestUpgradeRequestOf(sql))
-    await recordUpgradeRequest(sql, { version: target, fromVersion: version })
+    if (!(await tryLockUpgradeRequests(sql))) throw new UpgradeRefused(upgradeRunningMessage)
+    if ((await latestUpgradeRequestOf(sql))?.id !== request?.id) throw new UpgradeRefused(upgradeRunningMessage)
+    await queueUpgradeRequest(sql, { workspaceId: member.workspaceId, version: target, fromVersion: version })
     await recordWorkspaceEvent(
       sql,
       member.workspaceId,

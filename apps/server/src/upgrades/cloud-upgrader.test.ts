@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cloudDeadlineMilliseconds, createCloudUpgrader, type UpgradeJob } from './cloud-upgrader.ts'
+import { createCloudUpgrader, statusDeadlineMilliseconds, type UpgradeJob } from './cloud-upgrader.ts'
 import { releaseCheckTimeoutMilliseconds } from './release-check.ts'
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: unknown }
@@ -24,7 +24,15 @@ const outcome = (promise: Promise<unknown>) =>
   )
 const minute = 60_000
 const requestedAt = '2026-12-07T00:00:00.000Z'
-const request = { version: '1.4.0', fromVersion: '1.3.0', requestedAt }
+const request = {
+  id: 'request-1',
+  version: '1.4.0',
+  fromVersion: '1.3.0',
+  requestedAt,
+  outcome: 'sent' as const,
+  refusal: null,
+}
+const queued = { ...request, outcome: 'queued' as const }
 const minutesAfterRequest = (minutes: number) => () => Date.parse(requestedAt) + minutes * minute
 const secondsOf = (instant: string) => Date.parse(instant) / 1000
 
@@ -50,7 +58,7 @@ const awsCloud = (tasks: () => object[], putEvents: object = { FailedEntryCount:
 test('on AWS the server only puts an upgrade request on the upgrade bus and never runs the task itself', async () => {
   const { calls, fetchWith } = awsCloud(() => [])
   const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
-  expect(await outcome(upgrader.start('1.4.0', undefined))).toBe('done')
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('done')
   const put = calls.find((call) => targetOf(call) === 'AWSEvents.PutEvents')
   expect(put?.url).toBe('https://events.eu-west-1.amazonaws.com/')
   expect(put?.headers.authorization).toStartWith('AWS4-HMAC-SHA256 Credential=AKID/')
@@ -70,17 +78,16 @@ test('on AWS an upgrade request EventBridge refuses is reported', async () => {
     Entries: [{ ErrorCode: 'InternalFailure', ErrorMessage: 'Try again' }],
   })
   const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
-  expect(await outcome(upgrader.start('1.4.0', undefined))).toBe(
-    'EventBridge did not take the upgrade request: Try again',
-  )
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('EventBridge did not take the upgrade request: Try again')
 })
 
-test('the status follows the latest upgrade request: waiting for the job, then its run, and old runs never count', async () => {
+test('the status follows the request once it is sent: waiting for the job, then its run, and old runs never count', async () => {
   let tasks: object[] = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'STOPPED', containers: [{}] }]
   const { fetchWith } = awsCloud(() => tasks)
   const upgraderAt = (now: () => number) =>
     createCloudUpgrader(awsJob, { runningVersion: '1.3.0', fetchWith, environment: awsEnvironment, now })
   expect(await upgraderAt(minutesAfterRequest(1)).status(undefined)).toEqual({ isAvailable: true, upgrade: null })
+  expect((await upgraderAt(minutesAfterRequest(1)).status(queued)).upgrade).toBeNull()
   expect((await upgraderAt(minutesAfterRequest(1)).status(request)).upgrade).toEqual({
     state: 'running',
     from: '1.3.0',
@@ -105,27 +112,45 @@ test('the status follows the latest upgrade request: waiting for the job, then i
   })
 })
 
-test('no second request is sent while the last one waits for the job or its job runs, and one is once the last request is over', async () => {
-  let tasks: object[] = []
+test('a second run of the same request, stopped by the state lock, does not hide the run that upgrades', async () => {
+  const { fetchWith } = awsCloud(() => [
+    { createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'RUNNING', containers: [{}] },
+    { createdAt: secondsOf('2026-12-07T00:00:20Z'), lastStatus: 'STOPPED', containers: [{ exitCode: 1 }] },
+  ])
+  const upgrader = createCloudUpgrader(awsJob, {
+    runningVersion: '1.3.0',
+    fetchWith,
+    environment: awsEnvironment,
+    now: minutesAfterRequest(2),
+  })
+  expect((await upgrader.status(request)).upgrade).toMatchObject({ state: 'running', at: '2026-12-07T00:00:05.000Z' })
+})
+
+test('starting a request again sends nothing once one of its runs started, and nothing while an older run is going', async () => {
+  let tasks: object[] = [{ createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'STOPPED', containers: [{}] }]
   const { calls, fetchWith } = awsCloud(() => tasks)
   const requests = () => calls.filter((call) => targetOf(call) === 'AWSEvents.PutEvents').length
-  const upgraderAt = (now: () => number) =>
-    createCloudUpgrader(awsJob, { runningVersion: '1.3.0', fetchWith, environment: awsEnvironment, now })
-  expect(await outcome(upgraderAt(minutesAfterRequest(1)).start('1.4.0', request))).toBe(
-    'An upgrade of Spyria is already running',
-  )
-  tasks = [{ createdAt: secondsOf('2026-12-07T00:00:05Z'), lastStatus: 'RUNNING', containers: [{}] }]
-  expect(await outcome(upgraderAt(minutesAfterRequest(20)).start('1.4.0', request))).toBe(
-    'An upgrade of Spyria is already running',
-  )
+  const upgrader = createCloudUpgrader(awsJob, { fetchWith, environment: awsEnvironment })
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('done')
   tasks = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'RUNNING', containers: [{}] }]
-  expect(await outcome(upgraderAt(minutesAfterRequest(20)).start('1.4.0', undefined))).toBe(
-    'An upgrade of Spyria is already running',
-  )
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('An upgrade of Spyria is already running')
   expect(requests()).toBe(0)
-  tasks = []
-  expect(await outcome(upgraderAt(minutesAfterRequest(6)).start('1.4.0', request))).toBe('done')
+  tasks = [{ createdAt: secondsOf('2026-12-01T00:00:00Z'), lastStatus: 'STOPPED', containers: [{}] }]
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('done')
   expect(requests()).toBe(1)
+})
+
+test('once the server runs the version it was asked for, the upgrade is over even when the cloud no longer lists its run', async () => {
+  const { fetchWith } = awsCloud(() => [])
+  const upgraderRunning = (runningVersion: string) =>
+    createCloudUpgrader(awsJob, {
+      runningVersion,
+      fetchWith,
+      environment: awsEnvironment,
+      now: minutesAfterRequest(120),
+    })
+  expect((await upgraderRunning('1.4.0').status(request)).upgrade).toBeNull()
+  expect((await upgraderRunning('1.3.0').status(request)).upgrade?.state).toBe('failed')
 })
 
 test('on Azure the server only triggers the upgrade workflow and never starts the job itself', async () => {
@@ -148,7 +173,7 @@ test('on Azure the server only triggers the upgrade workflow and never starts th
   })
   const environment = { IDENTITY_ENDPOINT: 'http://identity/token', IDENTITY_HEADER: 'header' }
   const upgrader = createCloudUpgrader(job, { fetchWith, environment, now: minutesAfterRequest(6) })
-  expect(await outcome(upgrader.start('1.4.0', undefined))).toBe('done')
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('done')
   const identity = calls.find((call) => call.url.startsWith('http://identity'))
   expect(identity?.url).toContain('client_id=apps-identity')
   expect(identity?.headers['x-identity-header']).toBe('header')
@@ -187,7 +212,7 @@ test('on Google Cloud the server runs the job as it is defined, without override
     return {}
   })
   const upgrader = createCloudUpgrader(job, { fetchWith, environment: {}, now: minutesAfterRequest(6) })
-  expect(await outcome(upgrader.start('1.4.0', undefined))).toBe('done')
+  expect(await outcome(upgrader.start('1.4.0', queued))).toBe('done')
   expect(calls.find((call) => call.url.startsWith('http://metadata'))?.headers['metadata-flavor']).toBe('Google')
   const run = calls.find((call) => call.url.endsWith(':run'))
   expect(run?.url).toBe('https://run.googleapis.com/v2/projects/acme/locations/europe-west1/jobs/spyria-upgrade:run')
@@ -204,32 +229,28 @@ test('on Google Cloud the server runs the job as it is defined, without override
   })
 })
 
-test('a cloud refusing the request reaches the admin with its answer', async () => {
+test('a cloud refusing the request reaches the admin with its answer, and one that is down answers so it is tried again', async () => {
   const { fetchWith } = fakeCloud(() => undefined)
-  const refusing = async (url: string, init?: RequestInit) =>
-    url.endsWith(':run') ? new Response('denied', { status: 403 }) : fetchWith(url, init)
-  const upgrader = createCloudUpgrader(
+  const answering = (status: number) => async (url: string, init?: RequestInit) =>
+    url.endsWith(':run') ? new Response('denied', { status }) : fetchWith(url, init)
+  const startWith = (status: number) =>
+    outcome(
+      createCloudUpgrader(
+        { cloud: 'gcp', project: 'p', region: 'r', job: 'j' },
+        { fetchWith: answering(status), environment: {} },
+      ).start('1.4.0', queued),
+    )
+  expect(await startWith(403)).toBe('Cloud Run answered 403: denied')
+  const unavailable = await createCloudUpgrader(
     { cloud: 'gcp', project: 'p', region: 'r', job: 'j' },
-    { fetchWith: refusing, environment: {} },
+    { fetchWith: answering(503), environment: {} },
   )
-  expect(await outcome(upgrader.start('1.4.0', undefined))).toBe('Cloud Run answered 403: denied')
+    .start('1.4.0', queued)
+    .catch((error: Error) => error)
+  expect(unavailable).toMatchObject({ code: 'cloud_unavailable', message: 'Cloud Run answered 503: denied' })
 })
 
-test('once the server runs the version it was asked for, the upgrade is over even when the cloud no longer lists its run', async () => {
-  const { fetchWith } = awsCloud(() => [])
-  const upgraderRunning = (runningVersion: string) =>
-    createCloudUpgrader(awsJob, {
-      runningVersion,
-      fetchWith,
-      environment: awsEnvironment,
-      now: minutesAfterRequest(120),
-    })
-  expect((await upgraderRunning('1.4.0').status(request)).upgrade).toBeNull()
-  expect(await outcome(upgraderRunning('1.4.0').start('1.5.0', request))).toBe('done')
-  expect((await upgraderRunning('1.3.0').status(request)).upgrade?.state).toBe('failed')
-})
-
-test('a cloud that does not answer, or stalls in its answer, is reported within one deadline for the whole request', async () => {
+test('a cloud that does not answer, or stalls in its answer, is reported within the deadline of the status or of the start', async () => {
   const silent = (_url: string, init?: RequestInit) =>
     new Promise<Response>((_resolve, reject) =>
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
@@ -246,16 +267,20 @@ test('a cloud that does not answer, or stalls in its answer, is reported within 
   const deaf = () => new Promise<Response>(() => {})
   const gcp: UpgradeJob = { cloud: 'gcp', project: 'p', region: 'r', job: 'j' }
   for (const fetchWith of [silent, stalledBody, deaf]) {
-    const upgrader = createCloudUpgrader(gcp, { fetchWith, environment: {}, deadlineMilliseconds: 50 })
+    const upgrader = createCloudUpgrader(gcp, {
+      fetchWith,
+      environment: {},
+      deadlinesMilliseconds: { status: 50, start: 100 },
+    })
     const startedAt = Date.now()
-    expect(await outcome(upgrader.start('1.4.0', undefined))).toBe(
-      'The cloud did not answer within 0.05 seconds: try again',
-    )
     expect(await outcome(upgrader.status(request))).toBe('The cloud did not answer within 0.05 seconds: try again')
+    expect(await outcome(upgrader.start('1.4.0', queued))).toBe(
+      'The cloud did not answer within 0.1 seconds: try again',
+    )
     expect(Date.now() - startedAt).toBeLessThan(1_000)
   }
 })
 
-test('an upgrade request asks GitHub and the cloud within the 10 seconds Bun gives a request', () => {
-  expect(releaseCheckTimeoutMilliseconds + cloudDeadlineMilliseconds).toBeLessThan(10_000)
+test('the version page and the upgrade request ask GitHub and the cloud within the 10 seconds Bun gives a request', () => {
+  expect(releaseCheckTimeoutMilliseconds + statusDeadlineMilliseconds).toBeLessThan(10_000)
 })
