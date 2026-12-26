@@ -31,6 +31,15 @@ mock_provider "azurerm" {
   mock_resource "azurerm_container_app_job" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.App/jobs/spyria-upgrade" }
   }
+  mock_resource "azurerm_logic_app_workflow" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.Logic/workflows/spyria-upgrade" }
+  }
+  mock_resource "azurerm_logic_app_trigger_http_request" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.Logic/workflows/spyria-upgrade/triggers/upgrade-requested" }
+  }
+  mock_resource "azurerm_logic_app_action_custom" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.Logic/workflows/spyria-upgrade/actions/start-upgrade-job" }
+  }
   mock_resource "azurerm_user_assigned_identity" {
     defaults = {
       id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/spyria/providers/Microsoft.ManagedIdentity/userAssignedIdentities/spyria-apps"

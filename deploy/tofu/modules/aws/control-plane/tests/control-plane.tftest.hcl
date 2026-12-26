@@ -17,6 +17,9 @@ mock_provider "aws" {
   mock_data "aws_ssm_parameter" {
     defaults = { insecure_value = "ami-0ubuntu" }
   }
+  mock_resource "aws_ecs_cluster" {
+    defaults = { arn = "arn:aws:ecs:eu-west-1:123456789012:cluster/spyria" }
+  }
   mock_resource "aws_launch_template" {
     defaults = { id = "lt-0abc", arn = "arn:aws:ec2:eu-west-1:123456789012:launch-template/lt-0abc" }
   }
