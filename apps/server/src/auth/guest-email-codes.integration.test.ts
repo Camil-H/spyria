@@ -288,7 +288,7 @@ test('with email sending and no Google or Microsoft sign-in, an Admin invites an
   ).toEqual(succeeded)
 })
 
-test('a code session stays in the workspaces of its code: it lists no other workspace', async () => {
+test('a code session stays in the workspaces of its code: it lists no other workspace, while an account session lists them all', async () => {
   const gus = 'member-gus'
   await database.$client`insert into users (id, email) values (${gus}, 'gus@gmail.com')`
   await database.$client`
@@ -296,24 +296,16 @@ test('a code session stays in the workspaces of its code: it lists no other work
   await invite('umbrella', 'gus@gmail.com')
   await requestCode('gus@gmail.com')
   const signedIn = await checkCode('gus@gmail.com', await codeMailedTo('gus@gmail.com'))
-  const { sessions } = (await (
-    await app.request('/auth/sessions', { headers: { cookie: cookieHeaderOf(signedIn) } })
-  ).json()) as { sessions: { workspaceId: string; token: string }[] }
-  expect(sessions.map(({ workspaceId }) => workspaceId)).toEqual(['umbrella'])
-  const codeToken = sessions[0]?.token ?? ''
+  type ListedSessions = { sessions: { workspaceId: string }[]; workspaces: { workspaceId: string }[] }
+  const listedBy = async (cookie: string) =>
+    (await (await app.request('/auth/sessions', { headers: { cookie } })).json()) as ListedSessions
+  const codeListed = await listedBy(cookieHeaderOf(signedIn))
+  expect(codeListed.sessions.map(({ workspaceId }) => workspaceId)).toEqual(['umbrella'])
+  expect(codeListed.workspaces.map(({ workspaceId }) => workspaceId)).toEqual(['umbrella'])
 
   const [accountSession] = await openSessions(database, gus, 'side')
-  const { token: accountToken } = await issueSessionToken(testAuthSettings.tokenSecret, accountSession ?? ({} as never))
-  const workspacesQueryOf = async (token: string) =>
-    JSON.stringify(
-      await (
-        await app.request('/api/query', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${token}` },
-          body: JSON.stringify(['transform', [{ id: 'workspaces', name: 'workspaces', args: [] }]]),
-        })
-      ).json(),
-    )
-  expect(await workspacesQueryOf(codeToken)).toContain('"umbrella"')
-  expect(await workspacesQueryOf(accountToken)).not.toContain('"side"')
+  if (!accountSession) throw new Error('missing session')
+  const accountListed = await listedBy(`spyria_s_side=${accountSession.sessionId}`)
+  expect(accountListed.sessions.map(({ workspaceId }) => workspaceId)).toEqual(['side'])
+  expect(accountListed.workspaces.map(({ workspaceId }) => workspaceId).toSorted()).toEqual(['side', 'umbrella'])
 })

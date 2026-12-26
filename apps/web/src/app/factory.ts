@@ -8,7 +8,7 @@ import {
   createStoreDraftRepository,
   saveDraft,
 } from '@spyria/conversation/server'
-import { createZeroStore, type Store, type WorkspaceSession } from '@spyria/db/zero-store'
+import { type AccountWorkspace, createZeroStore, type Store, type WorkspaceSession } from '@spyria/db/zero-store'
 import { type ChatId, githubServerName, type MemberId, unreachableMessage, type WorkspaceId } from '@spyria/kernel'
 import { type OnboardingCommands, onboardingMutators } from '@spyria/onboarding/server'
 import type { PanelCommands } from '@spyria/panel'
@@ -166,11 +166,13 @@ export const createApp = async (
   memberId: MemberId,
   defaultWorkspaceId: WorkspaceId,
   sessions: readonly WorkspaceSession[],
+  accountWorkspaces: readonly AccountWorkspace[],
   instance: { deployment: string; version: string; hostImage?: string; createdHostLimit?: number },
 ): Promise<Application | undefined> => {
   const store = createZeroStore({
     memberId,
     sessions,
+    accountWorkspaces,
     renew,
     cacheURL: testStack?.zeroCacheURL ?? zeroCacheURL,
     billing: (await sharedAuthMode()).billing,

@@ -360,32 +360,17 @@ test('a member’s tool sign-ins are visible to them only, never to the particip
   expect(ownersOf('Lee in Acme')).toEqual([])
 })
 
-test('workspaces lists every workspace of the member and users lists the members of the current workspace', () => {
+test('workspaces syncs only the current workspace, never another workspace of the member, and users lists the members of the current workspace', () => {
   const idsOf = (reader: string, table: string, column: string) =>
     rowsByReader
       .get(reader)
       ?.get(table)
       ?.map((row) => row[column])
-  expect(idsOf('Alice in Acme', 'workspaces', 'workspace_id')).toEqual([acme, globex])
-  expect(idsOf('Alice in Globex', 'workspaces', 'workspace_id')).toEqual([acme, globex])
+  expect(idsOf('Alice in Acme', 'workspaces', 'workspace_id')).toEqual([acme])
+  expect(idsOf('Alice in Globex', 'workspaces', 'workspace_id')).toEqual([globex])
   expect(idsOf('Bob in Acme', 'workspaces', 'workspace_id')).toEqual([acme])
   expect(idsOf('Alice in Acme', 'users', 'id')).toEqual([alice, bob, lee])
   expect(idsOf('Alice in Globex', 'users', 'id')).toEqual([alice])
-})
-
-test("workspaces lists only the current workspace to a session opened through that workspace's own provider", async () => {
-  await testDatabase.database.$client`
-    insert into workspace_sso (workspace_id, preset, issuer, client_id, encrypted_client_secret, updated_at)
-    values (${acme}, 'oidc', 'https://idp.example.com', 'spyria-acme', 'sealed-secret', now())`
-  try {
-    const { astByTable } = await transformOf(await tokenOf(acme, alice), [
-      { id: 'workspaces', name: 'workspaces', args: [] },
-    ])
-    expect((await rowsOf(astByTable.get('workspaces') as AST)).map((row) => row.workspace_id)).toEqual([acme])
-    expect((await readAll(globex, alice)).get('workspaces')?.map((row) => row.workspace_id)).toEqual([acme, globex])
-  } finally {
-    await testDatabase.database.$client`delete from workspace_sso where workspace_id = ${acme}`
-  }
 })
 
 test('crafted query arguments cannot reach another workspace or member', async () => {
@@ -476,4 +461,18 @@ test('the routing read tells a member whether a workspace host of their workspac
     await testDatabase.database.$client`
       delete from runtime_hosts where id in ('host-acme-offline', 'host-bob-machine', 'host-globex-online')`
   }
+})
+
+test('a request body over 1 MB is refused with 413 before any route reads it, except the larger bodies of Zero and GitHub webhooks', async () => {
+  const overOneMegabyte = JSON.stringify({ workspaceId: 'x'.repeat(1024 * 1024) })
+  const post = (path: string, headers: Record<string, string> = {}) =>
+    app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: overOneMegabyte,
+    })
+  expect((await post('/auth/renew', { 'x-spyria-csrf': '1', origin: testAuthSettings.appOrigin })).status).toBe(413)
+  expect((await post(llmCredentialsPath, { authorization: `Bearer ${await tokenOf(acme, alice)}` })).status).toBe(413)
+  expect((await post('/api/github/webhooks')).status).toBe(401)
+  expect((await post('/api/mutate', { authorization: `Bearer ${await tokenOf(acme, alice)}` })).status).not.toBe(413)
 })

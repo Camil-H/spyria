@@ -183,3 +183,8 @@ export const HistoryPeriodSetByPlan = errorKind(
   () => 'This plan sets how long history is kept: only Enterprise lets an Admin choose',
   ConversationError,
 )
+export const MessageTooLong = errorKind(
+  'message_too_long',
+  (maximum: number) => `A message can hold up to ${maximum.toLocaleString('en')} characters`,
+  ConversationError,
+)

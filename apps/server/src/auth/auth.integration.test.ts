@@ -632,3 +632,34 @@ test('a member of only a suspended workspace is told it is suspended and gets no
   await database.$client`update workspaces set suspended_at = null where workspace_id = ${acme}`
   expect((await signInAs('bob@example.com')).page).toContain('"status":"signed_in"')
 })
+
+test("an account session learns the name of each of its member's workspaces, even one that enforces SSO, and nothing else of it; a session through a workspace's own provider learns only that workspace", async () => {
+  await database.$client`
+    update workspaces set setup_commands = '[{"name":"token","command":"echo secret-token"}]'::jsonb
+    where workspace_id = ${globex}`
+  await database.$client`
+    insert into workspace_sso (workspace_id, preset, issuer, client_id, encrypted_client_secret, updated_at)
+    values (${globex}, 'oidc', 'https://idp.example.com', 'spyria-globex', 'sealed-secret', now())`
+  const response = await app.request('/auth/sessions', {
+    headers: { cookie: (await signInAs('alice@example.com')).cookie },
+  })
+  const body = await response.text()
+  const { sessions, workspaces } = JSON.parse(body) as {
+    sessions: { workspaceId: string }[]
+    workspaces: { workspaceId: string; name: string }[]
+  }
+  expect(sessions.map(({ workspaceId }) => workspaceId)).toEqual([acme])
+  expect(workspaces).toEqual([
+    { workspaceId: acme, name: 'Acme' },
+    { workspaceId: globex, name: 'Globex' },
+  ])
+  expect(body).not.toContain('secret-token')
+
+  const [ssoSession] = await openSessions(database, alice, globex, globex)
+  if (!ssoSession) throw new Error('missing session')
+  const ssoCookie = `spyria_s_${globex}=${ssoSession.sessionId}`
+  const ssoSessions = (await (await app.request('/auth/sessions', { headers: { cookie: ssoCookie } })).json()) as {
+    workspaces: { workspaceId: string }[]
+  }
+  expect(ssoSessions.workspaces.map(({ workspaceId }) => workspaceId)).toEqual([globex])
+})

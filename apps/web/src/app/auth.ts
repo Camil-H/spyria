@@ -1,4 +1,4 @@
-import type { WorkspaceSession } from '@spyria/db/zero-store'
+import type { AccountWorkspace, WorkspaceSession } from '@spyria/db/zero-store'
 import { type MemberId, refusalOf, type WorkspaceId } from '@spyria/kernel'
 
 type SignInProvider = { id: string; kind: 'google' | 'microsoft' | 'oidc'; isWorkspaceSso: boolean }
@@ -37,6 +37,7 @@ export const loadSessions = async (): Promise<
   | {
       userId: MemberId
       sessions: WorkspaceSession[]
+      workspaces: AccountWorkspace[]
       deployment: string
       version: string
       hostImage?: string
